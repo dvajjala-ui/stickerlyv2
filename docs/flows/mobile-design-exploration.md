@@ -12,6 +12,8 @@ Keep the Quick Reply placement the owner liked, with search, the Match a chat ca
 
 [Paper Reactions · Figma Make draft](https://www.figma.com/make/SBSs92peUmh68cc64qyNg2/StickerDock-Prototype)
 
+The supplied App Breakdown transcripts are collected in [the transcript library](../research/app-breakdowns/). Future UI work should consult that library alongside the references below and write down which observed pattern is being adapted. Apply the underlying interaction principle to StickerDock's own brand and flows, with local-first privacy, WhatsApp platform limits, accessibility, and the content policy as constraints.
+
 ### Native implementation
 
 The Compose app carries the printed-sticker art through Welcome, Home and the first Discover pack save. Home links to Discover, My stickers and WhatsApp setup. Find a reply searches the local library by tone. Settings links to ZIP backup and restore, the private vault, keyboard setup and Reduce motion. The account, notification digest and chat screenshot designs below are product proposals.

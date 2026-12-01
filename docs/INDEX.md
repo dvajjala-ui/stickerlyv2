@@ -18,7 +18,7 @@ research/architecture-and-patterns → UX_RESEARCH_AND_GAPS → WORK_QUEUE**. Up
 - [PLAY_STORE_LAUNCH.md](PLAY_STORE_LAUNCH.md) — launch checklist: tracks, AAB, data-safety/IARC, IP risk, QA blockers.
 
 ## Research library (why/how, with links)
-- [research/README.md](research/README.md) — index + method. [research/watermark-handling.md](research/watermark-handling.md) ·
+- [research/README.md](research/README.md) — index + method. [research/app-breakdowns/](research/app-breakdowns/) · [research/watermark-handling.md](research/watermark-handling.md) ·
   [research/animated-stickers.md](research/animated-stickers.md) · [research/deduplication.md](research/deduplication.md).
 
 ## Quality, reliability & plan
