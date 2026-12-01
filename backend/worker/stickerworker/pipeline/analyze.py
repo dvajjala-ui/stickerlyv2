@@ -85,7 +85,7 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
                 continue
             if not ctx.settings.recipes.clip and is_animated_source(row):
                 # Animated recipes are paused (owner 2026-11-11): don't spend vision budget on GIFs/video.
-                # Revive with: update source_images set status='analyzed' where last_error='animated_paused'.
+                # Requeue to screened when clips are enabled. These rows have no analysis yet.
                 ctx.store.update_source(row["id"], {"status": "rejected", "locked_until": None,
                                                     "last_error": "animated_paused"})
                 counts["animated_paused"] += 1

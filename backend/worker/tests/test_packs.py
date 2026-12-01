@@ -11,18 +11,19 @@ from stickerworker.imaging import compose
 from stickerworker.imaging.encode import encode_static
 from stickerworker.imaging.validate import inspect_tray
 from stickerworker.pipeline import packs
+from stickerworker.settings import parse_settings
 
 _counter = itertools.count()
 WEBP = encode_static(compose.direct(photo(seed=9), Crop()).image)
 
 
 def add_sticker(store, *, category="office", kind="static", rating="general", quality=7, status="published",
-                tags=("office", "boss"), caption="Kya scene hai", trend_id=None):
+                tags=("office", "boss"), caption="Kya scene hai", trend_id=None, source_id=None, recipe="caption"):
     n = next(_counter)
     sticker_id = f"00000000-0000-4000-8000-{n:012d}"
     store.upload("stickers", f"{sticker_id}.webp", WEBP, "image/webp")
     return store.insert_sticker({
-        "id": sticker_id, "recipe": "caption", "kind": kind, "rating": rating, "category": category,
+        "id": sticker_id, "source_id": source_id, "recipe": recipe, "kind": kind, "rating": rating, "category": category,
         "caption": caption, "tags": list(tags), "emojis": [], "file_path": f"{sticker_id}.webp",
         "sha256": hashlib.sha256(sticker_id.encode()).hexdigest(), "bytes": len(WEBP), "quality": quality,
         "status": status, "trend_id": trend_id})
@@ -120,15 +121,72 @@ def test_held_stickers_are_never_packed_or_counted_towards_the_series_minimum(ct
     assert pack["status"] == "published" and pack["sticker_count"] == 8
 
 
-def test_daily_trend_pack_needs_six_matches(ctx, store):
+def test_daily_trend_pack_needs_six_specific_matches(ctx, store):
     store.upsert_trends([{"title": "World Cup Final", "keywords": ["world cup", "cricket", "final"],
                           "source": "owner", "score": 5.0, "category": "trending"}])
+    unrelated = add_sticker(store, tags=("cricket", "final"), caption="School cricket final")
     for _ in range(5):
-        add_sticker(store, tags=("cricket", "final", "match"), caption="Kya shot hai")
+        add_sticker(store, tags=("World Cup!", "cricket", "final"), caption="Kya shot hai")
     packs.run(ctx)
     assert not [p for p in store.packs() if p["pack_type"] == "daily"]
-    add_sticker(store, tags=("world cup", "cricket"), caption="Final mein dil toot gaya")
+    (trend,) = store.rows("trends")
+    add_sticker(store, caption="Dil toot gaya", trend_id=trend["id"])
     packs.run(ctx)
     (daily,) = [p for p in store.packs() if p["pack_type"] == "daily"]
     assert daily["sticker_count"] == 6 and daily["status"] == "published"
     assert daily["title"].startswith("Trending: World Cup Final")
+    assert all(item["sticker_id"] != unrelated["id"] for item in store.pack_items([daily["id"]]))
+
+
+def test_theme_uses_only_approved_distinct_members_and_separates_formats(ctx, store):
+    source_id = "00000000-0000-4000-8000-000000010000"
+    first = add_sticker(store, category="baby", source_id=source_id, caption="Wah bhai!")
+    same_source = add_sticker(store, category="baby", source_id=source_id, caption="Yay")
+    same_caption = add_sticker(store, category="baby", caption="wah  bhai.")
+    static_ids = [first["id"], *(add_sticker(store, category="baby", caption=f"Reply {n}")["id"] for n in range(7))]
+    animated_ids = [add_sticker(store, category="baby", kind="animated", caption=f"Loop {n}")["id"] for n in range(7)]
+    wrong_category = add_sticker(store, caption="Cute kids")
+    adult = add_sticker(store, category="baby", rating="adult", caption="Separate lane")
+    held = add_sticker(store, category="baby", status="held", caption="Pending review")
+    effect = add_sticker(store, category="baby", kind="animated", recipe="motion", caption="Zoom")
+    unapproved = add_sticker(store, category="baby", caption="Unreviewed")
+    theme = {"id": "cute-kids", "category": "baby", "title": "Cute Kids", "sticker_ids": [
+        *static_ids, *animated_ids, same_source["id"], same_caption["id"], wrong_category["id"], adult["id"],
+        held["id"], effect["id"],
+    ]}
+    store.set_setting("pack_themes", [theme])
+    ctx.settings = parse_settings(store.load_settings())
+    assert packs.run(ctx)["themed_added"] == 15
+    curated = {row["kind"]: row for row in store.packs() if row["series"] == "theme:cute-kids"}
+    assert curated["static"]["title"] == "Cute Kids" and curated["static"]["status"] == "published"
+    assert curated["animated"]["title"] == "Cute Kids Animated" and curated["animated"]["status"] == "draft"
+    for kind, expected in (("static", static_ids), ("animated", animated_ids)):
+        assert [item["sticker_id"] for item in store.pack_items([curated[kind]["id"]])] == expected
+    assert store.sticker(unapproved["id"])["status"] == "published"
+    assert all(item["sticker_id"] != unapproved["id"] for item in store.pack_items([p["id"] for p in store.packs()]))
+    assert packs.run(ctx)["packs_updated"] == 0
+
+
+def test_theme_refills_and_demotes_the_same_pack_after_takedowns(ctx, store, monkeypatch):
+    ids = [add_sticker(store, category="songs", caption=f"Song reply {n}")["id"] for n in range(13)]
+    theme = {"id": "old-school-music", "category": "songs", "title": "Old School Music", "sticker_ids": ids}
+    ctx.settings = parse_settings({"pack_themes": [theme]})
+    packs.run(ctx)
+    (pack,) = store.packs()
+    assert pack["sticker_count"] == 12 and pack["status"] == "published"
+    snapshot = store.published_stickers()
+    store.take_down(ids[0], "creator request")
+    with monkeypatch.context() as m:
+        m.setattr(store, "published_stickers", lambda: snapshot)
+        packs.run(ctx)
+    (refilled,) = store.packs()
+    assert (refilled["id"], refilled["status"], refilled["sticker_count"]) == (pack["id"], "published", 12)
+    remaining = {item["sticker_id"] for item in store.pack_items([pack["id"]])}
+    assert ids[0] not in remaining and ids[-1] in remaining
+    assert refilled["version"] > pack["version"]
+    for sid in ids[1:6]:
+        store.take_down(sid, "creator request")
+    packs.run(ctx)
+    (demoted,) = store.packs()
+    assert (demoted["id"], demoted["status"], demoted["sticker_count"]) == (pack["id"], "draft", 7)
+    assert packs.run(ctx)["packs_updated"] == 0

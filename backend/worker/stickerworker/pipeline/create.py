@@ -13,13 +13,13 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
-from PIL import Image
+from PIL import Image, ImageSequence
 
 from .. import vocab
 from ..ai.base import TrendBrief
 from ..analysis import Analysis, Caption, InvalidAnalysis, analysis_from_row
 from ..imaging import clip, compose, cutout, motion
-from ..imaging.decode import DecodeError, decode_image, sniff_mime
+from ..imaging.decode import DecodeError, decode_image, open_image, sniff_mime
 from ..imaging.encode import EncodeError, encode_animated, encode_static
 from ..imaging.validate import InvalidSticker, require_valid
 from ..policy import decide, screen_source
@@ -33,7 +33,6 @@ from .recipes import Plan, plan_recipes
 
 LEASE_SECONDS = 900
 MAX_ATTEMPTS = 3
-CLIP_FRAME_MS = 100
 STICKER_CACHE_SECONDS = 31_536_000
 CREATED = ("published", "draft", "held")
 
@@ -85,6 +84,10 @@ def _motion(base: Draft, composed: compose.Composed, seed: str) -> Draft:
 
 def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: list[TrendBrief]) -> list[Draft]:
     frames = clip.clip_frames(data, mime)
+    if len(frames) < 2:
+        raise clip.ClipError("clip_too_short")
+    if not clip.has_visible_motion(frames):
+        raise clip.ClipError("clip_no_visible_motion")
     found = CaptionSet((), True, "none") if analysis.has_text else get_captions(ctx, analysis, trends)
     caption = found.captions[0] if found.captions else None
     made = compose.clip_composed(frames, caption.text if caption else None)
@@ -93,7 +96,10 @@ def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: list
         made = compose.clip_composed(frames, None) or compose.ComposedClip([])
     if len(made.frames) < 2:
         raise clip.ClipError("clip_too_short")
-    animated = encode_animated(made.frames, [CLIP_FRAME_MS] * len(made.frames))
+    animated = encode_animated(made.frames, [1000 // clip.FPS] * len(made.frames))
+    with open_image(animated) as output:
+        if not clip.has_visible_motion(ImageSequence.Iterator(output)):
+            raise clip.ClipError("clip_motion_lost_in_render")
     return [Draft("caption" if caption else "direct", "animated", animated, caption, ai_generated=caption is not None,
                   judged=found.judged, text="" if caption else analysis.text, caption_box=made.caption_box)]
 
@@ -161,6 +167,9 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
                         caption=caption_text or "", hints=hints(row), wants_publish=decision.status == "published")
     status = gate.status(decision.status, report)
     review = [*decision.reasons, *([gate.note(report)] if status == "held" else [])]
+    signals = report.signals
+    if draft.kind == "animated":
+        signals = {**signals, "motion_origin": "still_effect" if draft.recipe == "motion" else "source_clip"}
     sticker_id = str(uuid.uuid4())
     path = f"{sticker_id}.webp"
     trend_id = next((t.id for t in trends if draft.caption and draft.caption.trend
@@ -175,7 +184,7 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
         "description": analysis.description or None, "file_path": path, "sha256": sha, "phash": row.get("phash"),
         "bytes": len(draft.data), "ai_generated": draft.ai_generated, "credit": credit(row), "quality": quality,
         "trend_id": trend_id, "status": status, "review_note": ",".join(review) or None,
-        "quality_score": report.score, "quality_reasons": list(report.reasons), "quality_signals": report.signals,
+        "quality_score": report.score, "quality_reasons": list(report.reasons), "quality_signals": signals,
         "render_phash": report.render_phash,
     })
     gate.remember(sticker_id, report, row["id"], status)

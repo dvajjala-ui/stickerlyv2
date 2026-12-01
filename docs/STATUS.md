@@ -2,6 +2,20 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-01 — sticker factory pilot
+
+- Worker `python -m pytest -ra` passed 263 tests with FFmpeg available in a temporary test environment. The
+  [render tests](../backend/worker/tests/test_render.py) exercised the MP4 conversion path.
+- The [pack tests](../backend/worker/tests/test_packs.py) verify editor-approved membership, category and rating
+  checks, separate formats, duplicate filtering, the 8–12 size range, and takedown handling. A specific trend phrase
+  or assigned trend ID qualifies for a daily pack. Generic keyword overlap leaves the candidate out.
+- The [create-stage test](../backend/worker/tests/test_create.py) verifies that a moving GIF becomes a valid animated
+  WebP with `motion_origin=source_clip`. A near-static GIF leaves no sticker in the catalog.
+- An offline [worker run](../backend/worker/stickerworker/pipeline/runner.py) used FakeAI with six generated GIF fixtures,
+  one MP4 and one WebM. It made eight validated animated stickers and composed **Cute Kids Animated** after the
+  IDs were approved. Removing one made the same pack a seven-sticker draft. This was a local fixture catalog.
+- Full-clip editorial review and add, play and send on the Galaxy S24 Ultra are pending.
+
 ## 2026-12-01 — sticker factory audit
 
 - Read-only checks of the [configured storefront catalog](../site/index.html#L223) returned 71 general Discover

@@ -1,9 +1,13 @@
 """Owner settings (the `settings` table) with the migration's defaults as fallback."""
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
+from uuid import UUID
+
+from .textutil import clean_text
 
 DEFAULT_ROWS: dict[str, Any] = {
     # Owner decision 2026-11-11: every safe sticker publishes (no quality hold); the safety policy in
@@ -17,6 +21,7 @@ DEFAULT_ROWS: dict[str, Any] = {
                                "trending", "adult"]},
     "quality_gate": {"enabled": False, "min_score": 60, "vision_judge": False, "judge_band": 20},
     "recipes": {"motion": False, "clip": False},
+    "pack_themes": [],
 }
 
 # Mirrors the migration seed; the database table is authoritative in production.
@@ -78,12 +83,22 @@ class Recipes:
 
 
 @dataclass(frozen=True)
+class PackTheme:
+    id: str
+    category: str
+    title: str
+    description: str
+    sticker_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Settings:
     publish: PublishPolicy
     budgets: Budgets
     categories: tuple[str, ...]
     quality: QualityGate = QualityGate()
     recipes: Recipes = Recipes()
+    pack_themes: tuple[PackTheme, ...] = ()
 
 
 def _int(value: Any, default: int, low: int = 0, high: int = 1_000_000) -> int:
@@ -94,6 +109,30 @@ def _int(value: Any, default: int, low: int = 0, high: int = 1_000_000) -> int:
 
 def _bool(value: Any, default: bool) -> bool:
     return value if isinstance(value, bool) else default
+
+
+def _pack_themes(value: Any, categories: tuple[str, ...]) -> tuple[PackTheme, ...]:
+    if not isinstance(value, list):
+        return ()
+    themes: dict[str, PackTheme] = {}
+    for item in value:
+        if not isinstance(item, Mapping):
+            continue
+        key, category = item.get("id"), item.get("category")
+        title, description, ids = item.get("title"), item.get("description", ""), item.get("sticker_ids")
+        if (not isinstance(key, str) or len(key) > 60 or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", key)
+                or category not in categories or not isinstance(title, str) or not isinstance(description, str)
+                or not isinstance(ids, list) or not all(isinstance(sid, str) for sid in ids)):
+            continue
+        title = clean_text(title, 80)
+        if not title:
+            continue
+        try:
+            approved = tuple(dict.fromkeys(str(UUID(sid)) for sid in ids))
+        except ValueError:
+            continue
+        themes.setdefault(key, PackTheme(key, category, title, clean_text(description, 200), approved))
+    return tuple(themes.values())
 
 
 def parse_settings(rows: Mapping[str, Any]) -> Settings:
@@ -113,6 +152,7 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
     celebrities = policy.get("celebrities")
     enabled = tuple(dict.fromkeys(str(c).strip().lower() for c in categories if str(c).strip())) \
         if isinstance(categories, list) else ()
+    enabled = enabled or tuple(defaults["categories"]["enabled"])
     return Settings(
         publish=PublishPolicy(
             auto_publish=_bool(policy.get("auto_publish"), True),
@@ -129,7 +169,7 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             max_new_stickers_per_day=_int(budgets.get("max_new_stickers_per_day"),
                                           defaults["budgets"]["max_new_stickers_per_day"]),
         ),
-        categories=enabled or tuple(defaults["categories"]["enabled"]),
+        categories=enabled,
         quality=QualityGate(
             enabled=_bool(gate.get("enabled"), defaults["quality_gate"]["enabled"]),
             min_score=_int(gate.get("min_score"), defaults["quality_gate"]["min_score"], 0, 100),
@@ -140,4 +180,5 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             motion=_bool(recipes.get("motion"), defaults["recipes"]["motion"]),
             clip=_bool(recipes.get("clip"), defaults["recipes"]["clip"]),
         ),
+        pack_themes=_pack_themes(rows.get("pack_themes"), enabled),
     )

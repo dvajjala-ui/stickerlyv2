@@ -221,13 +221,14 @@ class SupabaseStore:
     def published_stickers(self, limit: int = 5000) -> list[Row]:
         return self._select_all("stickers", {
             "select": "id,kind,rating,category,quality,caption,tags,description,trend_id,file_path,"
-                      "published_at,created_at,status",
+                      "published_at,created_at,status,source_id,sha256,recipe",
             "status": "eq.published", "order": "published_at.desc,id.desc"}, cap=limit)
 
     def stickers_by_id(self, ids: Sequence[str]) -> list[Row]:
         rows: list[Row] = []
         for batch in _batches(list(ids), 50):
-            rows += self._select("stickers", {"select": "id,status,quality,kind,rating,category,file_path",
+            rows += self._select("stickers", {"select": "id,status,quality,kind,rating,category,file_path,"
+                                                        "source_id,sha256,caption,recipe",
                                               "id": _in(batch)})
         return rows
 

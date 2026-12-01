@@ -75,14 +75,50 @@ Exit codes: `0` ok (also when budgets or rate limits stopped a stage early), `1`
 
 ## Owner settings (`settings` table)
 
-Rows are JSON. Missing or invalid values fall back to these defaults (`settings.py`, seeded by the migrations).
+Rows are JSON. `settings.py` defines the worker defaults when a setting is missing.
 
 | Key | Default | Notes |
 |---|---|---|
 | `publish_policy` | `{"auto_publish": true, "min_quality": 6, "adult_lane": true, "celebrities": "publish", "require_review_sites": []}` | See *Content policy*. `min_quality` (0–10) uses the AI sticker score; below it a sticker is a `draft`. |
 | `budgets` | `{"vision_per_day": 60, "text_per_day": 400, "image_gen_per_day": 0, "max_new_stickers_per_day": 120}` | Daily caps (IST). Held stickers count towards `max_new_stickers_per_day`. |
-| `quality_gate` | `{"enabled": true, "min_score": 60, "vision_judge": false, "judge_band": 20}` | `min_score` 0–100: below it a sticker that would publish is `held`. `enabled: false` records scores but never holds. `vision_judge` asks Groq vision about stickers scoring within `judge_band` of `min_score` (`100` = every sticker without a hard problem). It costs one `vision_per_day` image per sticker. Keep it off on the free tier (~60 images a day). |
+| `quality_gate` | `{"enabled": false, "min_score": 60, "vision_judge": false, "judge_band": 20}` | `min_score` 0–100: below it a sticker that would publish is `held`. `enabled: false` records scores but never holds. `vision_judge` asks Groq vision about stickers scoring within `judge_band` of `min_score` (`100` = every sticker without a hard problem). It costs one `vision_per_day` image per sticker. Keep it off on the free tier (~60 images a day). |
 | `categories` | `{"enabled": [15 categories]}` | Allowed analysis categories, in order. |
+| `recipes` | `{"motion": false, "clip": false}` | Use `clip` to process GIF, animated WebP, MP4, and WebM. `motion` creates the older effects from still images. |
+| `pack_themes` | `[]` | Optional editorial lists of eligible stickers for themed series. |
+
+### Try a themed pack offline
+
+Initialize the local catalog with the theme and an empty list of approved IDs. Set `recipes` before the first run when
+the batch includes clips.
+
+```python
+from pathlib import Path
+from stickerworker.store import LocalStore
+
+store = LocalStore(Path("out"))
+try:
+    store.set_setting("recipes", {"motion": False, "clip": True})
+    store.set_setting("pack_themes", [{
+        "id": "cute-kids",
+        "title": "Cute Kids",
+        "description": "Wholesome reactions for family chats",
+        "category": "baby",
+        "sticker_ids": [],
+    }])
+finally:
+    store.close()
+```
+
+Run `python -m stickerworker run --local demo-in --out out`. Review the stickers and use their IDs from
+`out/report.json` to fill `sticker_ids` in priority order. Save the setting again and run
+`python -m stickerworker run --stage compose --local demo-in --out out`.
+An older source parked with `animated_paused` needs to return to `screened` for analysis.
+
+Each theme can make one static and one animated pack. Only published general stickers in its category qualify.
+The worker chooses up to twelve distinct entries per format, filters repeat sources, files and captions, and excludes
+the still-image effects. Under `auto_publish`, a theme pack publishes at eight and returns to draft below eight.
+General stickers in a themed category can appear as singles. Categories outside the configured themes still use
+the usual series. Use an empty `sticker_ids` list to withdraw a theme's membership.
 
 ## Budgets and the Groq client
 
@@ -116,7 +152,8 @@ Rows are JSON. Missing or invalid values fall back to these defaults (`settings.
      A picture that already has text is never captioned.
    * *cutout* (extra): rembg subject + 8 px white outline + caption.
    * *motion*: pop / shake / zoom-punch / typewriter variants of a strong static sticker.
-   * *clip*: GIF/MP4/WebM trimmed to ≤ 3 s at 10 fps.
+   * *clip* uses source frames trimmed to ≤ 3 s at 10 fps. The worker checks for visible change before rendering and
+     again in the encoded WebP. `quality_signals.motion_origin` records `source_clip` or `still_effect` on animated outputs.
    Every output is checked by `imaging/validate.py`: 512×512 WebP, static ≤ 100 KB, animated ≤ 500 KB, frames ≥ 8 ms,
    ≤ 10 s, complete first frame. Then `policy.decide` sets status/rating. The quality gate (below) may turn
    `published` into `held`. The file is uploaded to `stickers/<id>.webp`. Its row carries sha256, the source pHash (so
@@ -146,12 +183,11 @@ Rows are JSON. Missing or invalid values fall back to these defaults (`settings.
    `judge_band`) go to Groq vision, one strict-JSON call (`{score 0-10, issues[]}`) per sticker. That score is
    blended 50/50 with the local score. When `vision_per_day` is spent, or the provider fails, the judge stops for
    the rest of the run and the local score decides.
-4. **compose**: series packs per (category, kind, rating) grow to 30, then `Vol N+1` opens. Daily packs are made for active
-   trends with ≥ 6 matching stickers. Kind and rating are part of every key, so packs never mix static/animated or
-   general/adult. Only published stickers join packs (draft and held never do), non-published ones are pruned, the
-   best-quality sticker becomes the cover, and a 96×96 tray goes to `stickers/trays/<pack_id>.png`. Packs publish at
-   ≥ 3 published stickers when `auto_publish` is on, so held stickers never count towards WhatsApp's minimum. Titles come
-   from the small text model, with a deterministic Hinglish fallback (adult titles always start with "18+").
+4. **compose** builds series by category, kind and rating. Series publish at 8 stickers and open another volume at 12.
+   Daily drops publish at 6 and cap at 12. A daily candidate needs an assigned trend ID or a specific title or phrase
+   in its own caption, description or tags. Only published stickers qualify. The highest-quality member becomes the
+   cover, with a 96×96 tray at `stickers/trays/<pack_id>.png`. The small text model can name category series, with a
+   deterministic Hinglish fallback. Editor-authored themes supply their own titles.
 5. **trends**: Google Trends IN (`trending/rss?geo=IN`) and PIB RSS. Only titles, keywords and links are kept, never
    article text or images. Tragedies and protected people are skipped. Fetched trends older than 48 h are deactivated;
    owner topics (`source=owner`) are left to the owner.

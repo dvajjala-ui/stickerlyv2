@@ -2,6 +2,13 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-01 — starter implementation for the sticker factory pilot
+
+- Added editor-approved themed packs, more specific matching for daily trend packs, and visible-motion checks for
+  clips. The [worker README](../backend/worker/README.md#try-a-themed-pack-offline) describes the local setup.
+- [STATUS.md](STATUS.md#2026-12-01--sticker-factory-pilot) records the pack and clip checks. The caption preference
+  study and public clip review workflow are the next parts of the pilot plan.
+
 ## 2026-12-01 — sticker factory audit and pilot plan
 
 - Added a [pilot plan](research/sticker-factory-plan.md) for pack membership, genuine motion, editorial feedback,
