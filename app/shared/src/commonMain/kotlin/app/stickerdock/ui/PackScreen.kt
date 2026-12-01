@@ -80,7 +80,7 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
                     IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem({ Text("Rename") }, { menu = false; rename = true })
-                        DropdownMenuItem({ Text("Share pack") }, { menu = false; host.sharePack(packId) })
+                        if (!current.vault) DropdownMenuItem({ Text("Share pack") }, { menu = false; host.sharePack(packId) })
                         if (current.remoteId != null) DropdownMenuItem(
                             { Text(if (current.followUpdates) "Stop getting new stickers" else "Get new stickers automatically") }, {
                                 menu = false
@@ -88,8 +88,8 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
                                 scope.notify(snackbar, if (current.followUpdates) "This pack won't change by itself any more"
                                     else "New stickers from Discover will arrive in this pack")
                             })
-                        DropdownMenuItem({ Text("Refresh in WhatsApp") }, { menu = false; library.bump(packId); scope.notify(snackbar, "WhatsApp will reload this pack") })
-                        if (current.onShelf) DropdownMenuItem({ Text("Stop offering to WhatsApp") }, {
+                        if (!current.vault) DropdownMenuItem({ Text("Refresh in WhatsApp") }, { menu = false; library.bump(packId); scope.notify(snackbar, "WhatsApp will reload this pack") })
+                        if (current.onShelf && !current.vault) DropdownMenuItem({ Text("Stop offering to WhatsApp") }, {
                             menu = false
                             library.setShelf(packId, false)
                             scope.notify(snackbar, "No longer offered to WhatsApp. If WhatsApp still lists it, delete it there.") {
@@ -104,7 +104,7 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
     ) { inner ->
         LazyVerticalGrid(GridCells.Adaptive(76.dp), Modifier.padding(inner).fillMaxSize(), contentPadding = PaddingValues(12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
+            if (!current.vault) item(span = { GridItemSpan(maxLineSpan) }) {
                 val othersOffered = offered.count { it.whatsAppReady && it.id != current.id }
                 WhatsAppAddCard(app, current.id, current.count, current.whatsAppReady, whatsApp.targets, whatsApp.added[current.id].orEmpty(),
                     keyboardReady = whatsApp.keyboardEnabled,
@@ -126,8 +126,8 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
             items(stickers, key = { it.id }) { item ->
                 StickerTile(app.model(item), item.title, selected = item.id in selection, cover = item.id == current.trayStickerId,
                     favorite = item.favorite, animated = item.kind == StickerKind.ANIMATED,
-                    sendHint = true, saveActive = item.favorite, onSave = { SendFirst.toggleFavorite(app, item) },
-                    onClick = { if (selection.isNotEmpty()) selection = selection.toggle(item.id) else SendFirst.sendLocal(app, item.id) },
+                    sendHint = !item.vault, saveActive = item.favorite, onSave = { SendFirst.toggleFavorite(app, item) },
+                    onClick = { if (selection.isNotEmpty() || item.vault) selection = selection.toggle(item.id) else SendFirst.sendLocal(app, item.id) },
                     onLongClick = { selection = selection.toggle(item.id) })
             }
         }

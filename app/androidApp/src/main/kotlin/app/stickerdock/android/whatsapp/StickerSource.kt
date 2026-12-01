@@ -53,6 +53,7 @@ class LocalStickerSource(private val context: Context) : StickerSource {
     }
 
     override fun openSticker(packId: String, stickerId: String): ParcelFileDescriptor? {
+        if (graph.library.pack(packId)?.vault != false) return null
         if (!graph.library.isInPack(packId, stickerId)) return null
         val file = graph.files.file(stickerId).takeIf { it.isFile } ?: return null
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
@@ -66,6 +67,7 @@ class LocalStickerSource(private val context: Context) : StickerSource {
         fun trayFile(context: Context, packId: String): File? {
             val graph = AppGraph.get(context)
             val pack = graph.library.pack(packId) ?: return null
+            if (pack.vault) return null
             val cover = pack.trayStickerId?.takeIf { graph.library.isInPack(packId, it) }
                 ?: graph.library.packPreview(packId).firstOrNull()?.id ?: return null
             return TrayMaker.cached(File(context.filesDir, "trays"), packId, pack.dataVersion) { graph.files.read(cover) }

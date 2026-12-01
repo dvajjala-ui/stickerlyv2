@@ -213,6 +213,10 @@ class Library(
     fun recent(limit: Int = 24, includeAdult: Boolean = false): List<StickerItem> =
         q.recentStickers(false, if (includeAdult) 1L else 0L, limit.toLong(), ::Sticker).executeAsList().map { it.toItem() }
 
+    fun recentFlow(limit: Int, includeAdult: Boolean = false): Flow<List<StickerItem>> =
+        q.recentStickers(false, if (includeAdult) 1L else 0L, limit.toLong(), ::Sticker)
+            .asFlow().mapToList(Dispatchers.Default).map { rows -> rows.map { it.toItem() } }
+
     fun counts(): Map<StickerKind, Long> =
         q.countStickers().executeAsList().associate { StickerKind.valueOf(it.kind) to it.n }
 
@@ -516,6 +520,7 @@ class Library(
     }
 
     fun setShelf(packId: String, onShelf: Boolean) {
+        if (onShelf && q.packById(packId).executeAsOneOrNull()?.vault == true) return
         q.setPackShelf(onShelf, now(), packId)
         notify(listOf(packId))
     }

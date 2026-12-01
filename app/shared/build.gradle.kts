@@ -75,6 +75,10 @@ kotlin {
     }
 }
 
+compose.resources {
+    packageOfResClass = "app.stickerdock.resources"
+}
+
 sqldelight {
     databases {
         create("StickerDatabase") {

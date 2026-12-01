@@ -21,6 +21,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -193,21 +194,35 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
 
     /** Downloads the pack and follows it so new stickers arrive with later versions. */
     suspend fun savePack(pack: RemotePack): String {
-        val existing = library.packByRemote(pack.id)
         val kind = if (pack.animated) StickerKind.ANIMATED else StickerKind.STATIC
-        val packId = existing?.id ?: library.createPack(pack.title, kind, if (pack.adult) Rating.ADULT else Rating.GENERAL,
-            origin = "DISCOVER", remoteId = pack.id, remoteVersion = pack.version, followUpdates = true)
-        val ids = client.packStickers(pack.id).mapNotNull { s ->
-            val bytes = runCatching { client.download(s.filePath) }.getOrNull() ?: return@mapNotNull null
-            when (val r = library.addSticker(bytes, Origin.DISCOVER, originRef = s.id, label = s.caption.orEmpty(),
-                tags = s.tags.joinToString(" "), emojis = s.emojis.joinToString(","), rating = if (s.adult) Rating.ADULT else Rating.GENERAL)) {
+        val rating = if (pack.adult) Rating.ADULT else Rating.GENERAL
+        val remoteStickers = client.packStickers(pack.id).filter { it.adult == pack.adult && it.animated == pack.animated }
+        val ids = remoteStickers.mapNotNull { s ->
+            val bytes = try {
+                client.download(s.filePath)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                return@mapNotNull null
+            }
+            val id = when (val r = library.addSticker(bytes, Origin.DISCOVER, originRef = s.id, label = s.caption.orEmpty(),
+                tags = s.tags.joinToString(" "), emojis = s.emojis.joinToString(","), rating = rating)) {
                 is AddResult.Added -> r.id
                 is AddResult.Duplicate -> r.id
-                is AddResult.Rejected -> null
+                is AddResult.Rejected -> return@mapNotNull null
             }
+            val local = library.sticker(id)
+            id.takeIf { local != null && !local.vault && local.kind == kind && local.rating == rating }
         }
+        check(ids.isNotEmpty()) { "No stickers could be saved from this pack" }
+        val packId = library.packByRemote(pack.id)?.id ?: library.createPack(pack.title, kind, rating,
+            origin = "DISCOVER", remoteId = pack.id, followUpdates = true)
         library.addToPack(packId, ids)
-        library.setRemoteVersion(packId, pack.version)
+        val saved = library.packStickers(packId).map { it.id }.toSet()
+        check(saved.isNotEmpty()) { "No stickers could be saved from this pack" }
+        if (ids.size == remoteStickers.size && ids.all { it in saved } && pack.version > (library.remoteVersion(packId) ?: 0L)) {
+            library.setRemoteVersion(packId, pack.version)
+        }
         return packId
     }
 }

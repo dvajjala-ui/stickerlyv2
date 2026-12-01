@@ -18,6 +18,8 @@ object SendFirst {
 
     /** Tap on a library/pack sticker: straight to the share sheet with the sticker MIME. */
     fun sendLocal(app: AppModel, id: String) {
+        val item = app.library.sticker(id) ?: return
+        if (item.vault) return app.host.showMessage("Move this sticker out of the private vault before sending it.")
         app.library.markUsed(id)
         app.host.shareStickers(listOf(id))
     }
@@ -54,6 +56,7 @@ object SendFirst {
     /** ⋯ "Add to WhatsApp tray": Saved pack + auto-pad + offer to every ready WhatsApp. */
     fun addToTray(app: AppModel, id: String, scope: CoroutineScope, snackbar: SnackbarHostState) {
         val item = app.library.sticker(id) ?: return
+        if (item.vault) return app.host.showMessage("Move this sticker out of the private vault before adding it to WhatsApp.")
         val packId = app.library.savedPack(item.kind, item.rating, item.vault)
         app.library.addToPack(packId, listOf(id))
         offerTray(app, packId, scope, snackbar)

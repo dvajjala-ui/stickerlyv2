@@ -44,6 +44,17 @@ class LibraryTest {
         lib.listener = app.stickerdock.library.PackChangeListener { changed += it }
     }
 
+    @Test fun privatePacksStayOffTheWhatsAppShelf() {
+        val pack = lib.createPack("Private", StickerKind.STATIC, vault = true)
+        val stickers = (1..3).map { addStatic(it, vault = true) }
+        lib.addToPack(pack, stickers)
+        lib.setShelf(pack, true)
+
+        assertEquals(stickers, lib.packStickers(pack).map { it.id })
+        assertTrue(lib.shelfPacks().isEmpty())
+        assertTrue(runBlocking { lib.shelfFlow().first() }.isEmpty())
+    }
+
     private fun addStatic(salt: Int, label: String = "", rating: Rating = Rating.GENERAL, vault: Boolean = false): String =
         (lib.addSticker(TestWebp.vp8(salt = salt), Origin.IMPORT, label = label, rating = rating, vault = vault) as AddResult.Added).id
 

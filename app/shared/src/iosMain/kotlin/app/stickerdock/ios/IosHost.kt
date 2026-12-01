@@ -119,6 +119,7 @@ internal class IosHost(private val graph: IosGraph, private val presenter: Prese
 
     override fun addToWhatsApp(packId: String, targetId: String) {
         val pack = library.pack(packId) ?: return showMessage("Pack not found")
+        if (pack.vault) return showMessage("Private vault packs stay on this phone")
         if (!pack.whatsAppReady) return showMessage("WhatsApp needs 3–30 stickers in a pack")
         if (!WhatsAppSender.installed()) return showMessage("WhatsApp isn't installed on this iPhone")
         if (sending) return
@@ -333,6 +334,7 @@ internal class IosHost(private val graph: IosGraph, private val presenter: Prese
                 runCatching {
                     autoreleasepool {
                         val pack = library.pack(packId) ?: error("Pack not found")
+                        check(!pack.vault) { "Private vault packs stay on this phone" }
                         val tray = PackSnapshot.tray(library, packId, Images::trayPng)
                         val path = Dirs.freshTemp("share") + "/" + Archives.fileName(pack.name) + ".wastickers"
                         writeFile(path) { sink -> Archives.writePack(library, packId, tray, sink, epochMillis()) }

@@ -2,6 +2,22 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-01 — Paper Reactions in the mobile app
+
+- Ported the [design exploration](flows/mobile-design-exploration.md#native-implementation) to the shared
+  Compose UI, including an illustrated Welcome, Home with local tone matching, first-pack success motion and
+  Settings for backup, privacy, motion and WhatsApp setup.
+- The [verification record](STATUS.md#2026-12-01--paper-reactions-native-ui) covers the Android build, compact
+  Compose interactions and SQLDelight. Physical-phone acceptance is pending.
+
+## 2026-11-11 — CI follow-up for `a1a9cf2`
+
+- [STATUS.md](STATUS.md#2026-11-11--ci-for-a1a9cf2) records the Android, iOS, admin, worker and schema run results.
+- Pages setup needs a repository admin or maintainer to select **GitHub Actions** as the publishing source in
+  [Settings → Pages](https://github.com/dvajjala-ui/stickerlyv2/settings/pages). Then rerun the
+  [Pages workflow](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/43007796333). The current workflow
+  publishes the storefront and the demo admin at `/admin/` with sign-in skipped.
+
 ## 2026-11-11 — send-first tap-to-send implemented in the app (owner: "Build it now")
 
 Per `docs/flows/send-first-spec.md`:

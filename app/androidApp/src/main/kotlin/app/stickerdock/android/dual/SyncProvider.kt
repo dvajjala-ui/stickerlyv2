@@ -97,15 +97,20 @@ class SyncProvider : ContentProvider() {
         val file = when (matcher.match(uri)) {
             STICKER -> {
                 val (packId, stickerId) = uri.pathSegments[1] to uri.pathSegments[2]
-                if (!graph.library.isInPack(packId, stickerId)) throw FileNotFoundException("Not in pack")
-                graph.files.file(stickerId)
+                if (graph.library.pack(packId)?.vault != false || !graph.library.isInPack(packId, stickerId)) {
+                    throw FileNotFoundException("Sticker unavailable")
+                }
+                syncFile(stickerId)
             }
-            FILE -> graph.files.file(uri.pathSegments[1])
+            FILE -> syncFile(uri.pathSegments[1])
             TRAY -> LocalStickerSource.trayFile(ctx, uri.pathSegments[1])
             else -> null
         }?.takeIf { it.isFile } ?: throw FileNotFoundException("Missing $uri")
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
     }
+
+    private fun syncFile(stickerId: String) =
+        graph.library.sticker(stickerId)?.takeUnless { it.vault }?.let { graph.files.file(it.id) }
 
     override fun insert(uri: Uri, values: ContentValues?): Uri? {
         values ?: throw IllegalArgumentException("No values")

@@ -184,6 +184,7 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
     override fun addToWhatsApp(packId: String, targetId: String) {
         val target = _whatsApp.value.targets.firstOrNull { it.id == targetId } ?: return showMessage("WhatsApp not found")
         var pack = graph.library.pack(packId) ?: return
+        if (pack.vault) return showMessage("Private vault packs stay on this phone")
         if (!pack.whatsAppReady) {
             // Send-first: the 3+ rule is handled invisibly — top the tray up from favourites/recents.
             val prep = graph.library.prepareTray(packId)
@@ -237,6 +238,7 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
     override fun cancelImport() { ImportWorker.cancel(activity) }
 
     override fun sharePack(packId: String) {
+        if (graph.library.pack(packId)?.vault == true) return showMessage("Private vault packs stay on this phone")
         activity.lifecycleScope.launch {
             val file = withContext(Dispatchers.IO) { runCatching { Exporters.packArchive(activity, packId) } }.getOrElse {
                 return@launch showMessage("Couldn't prepare the pack: ${it.message}")
@@ -249,6 +251,7 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
     }
 
     override fun shareStickers(stickerIds: List<String>) {
+        if (stickerIds.any { graph.library.sticker(it)?.vault == true }) return showMessage("Private vault stickers stay on this phone")
         val uris = stickerIds.mapNotNull { id ->
             graph.files.file(id).takeIf { it.isFile }?.let { FileProvider.getUriForFile(activity, "${activity.packageName}.files", it) }
         }

@@ -1,30 +1,35 @@
 package app.stickerdock.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -40,6 +45,9 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable object HomeRoute
+@Serializable object WelcomeRoute
+@Serializable object FindReplyRoute
+@Serializable object WhatsAppRoute
 @Serializable data class PackRoute(val id: String)
 @Serializable object SettingsRoute
 @Serializable object DuplicatesRoute
@@ -50,6 +58,8 @@ class AppModel(val host: HostActions, val library: Library, val discover: Discov
     var adultEnabled by mutableStateOf(host.prefs.getBoolean(KEY_ADULT))
         private set
     var vaultOpen by mutableStateOf(false)
+    var reduceMotion by mutableStateOf(host.prefs.getBoolean(KEY_REDUCE_MOTION))
+        private set
 
     fun model(item: StickerItem): Any = localModel(library.files.path(item.id))
 
@@ -58,9 +68,16 @@ class AppModel(val host: HostActions, val library: Library, val discover: Discov
         adultEnabled = enabled
     }
 
+    fun setReducedMotion(enabled: Boolean) {
+        host.prefs.putBoolean(KEY_REDUCE_MOTION, enabled)
+        reduceMotion = enabled
+    }
+
     companion object {
         const val KEY_ADULT = "adult_enabled"
-        const val KEY_KEYBOARD_INTRO = "keyboard_intro_shown"
+        const val KEY_WELCOME = "paper_welcome_seen"
+        const val KEY_PACK_CELEBRATION = "first_pack_save_shown"
+        const val KEY_REDUCE_MOTION = "reduce_motion"
     }
 }
 
@@ -75,57 +92,118 @@ fun CoroutineScope.notify(snackbar: SnackbarHostState, message: String, undo: ((
 @Composable
 fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClient, dark: Boolean = isSystemInDarkTheme()) {
     StickerDockTheme(dark) {
-        val app = remember { AppModel(host, library, discover) }
+        val app = remember(host, library, discover) { AppModel(host, library, discover) }
         val nav = rememberNavController()
         val snackbar = remember { SnackbarHostState() }
+        val scope = rememberCoroutineScope()
+        val startDestination = remember(host) {
+            if (host.prefs.getBoolean(AppModel.KEY_WELCOME)) HomeRoute else WelcomeRoute
+        }
+        var tab by rememberSaveable { mutableStateOf(HomeTab.HOME) }
+        var packsRequest by rememberSaveable { mutableIntStateOf(0) }
+        var firstSavedPack by rememberSaveable { mutableStateOf<String?>(null) }
+        val openPack: (String) -> Unit = { nav.navigate(PackRoute(it)) }
+        val openSettings = { nav.navigate(SettingsRoute) }
+        val openWhatsApp = { nav.navigate(WhatsAppRoute) }
+        val goBack: () -> Unit = { nav.popBackStack() }
+        val enter: (HomeTab) -> Unit = { target ->
+            host.prefs.putBoolean(AppModel.KEY_WELCOME, true)
+            tab = target
+            nav.navigate(HomeRoute) { popUpTo<WelcomeRoute> { inclusive = true } }
+        }
         CompositionLocalProvider(LocalSnackbar provides snackbar) {
-            NavHost(nav, startDestination = HomeRoute) {
+            NavHost(nav, startDestination = startDestination) {
+                composable<WelcomeRoute> {
+                    PaperWelcome(
+                        onExplore = { enter(HomeTab.HOME) },
+                        onImport = { enter(HomeTab.LIBRARY); host.importPhoneFolder() },
+                    )
+                }
                 composable<HomeRoute> {
-                    HomeScreen(app, onOpenPack = { nav.navigate(PackRoute(it)) }, onOpenSettings = { nav.navigate(SettingsRoute) })
+                    HomeScreen(
+                        app, tab, onSelectTab = {
+                            if (it != HomeTab.LIBRARY) app.vaultOpen = false
+                            tab = it
+                        }, packsRequest = packsRequest,
+                        onOpenPack = openPack, onOpenSettings = openSettings, onWhatsApp = openWhatsApp,
+                        onFindReply = { nav.navigate(FindReplyRoute) },
+                        onPackSaved = { id ->
+                            if (host.prefs.getBoolean(AppModel.KEY_PACK_CELEBRATION)) {
+                                scope.notify(snackbar, "Pack saved")
+                                openPack(id)
+                            } else {
+                                host.prefs.putBoolean(AppModel.KEY_PACK_CELEBRATION, true)
+                                firstSavedPack = id
+                            }
+                        },
+                    )
+                    val saved = firstSavedPack?.let(library::pack)
+                    if (saved != null) {
+                        PaperPackSaved(saved.name, app.reduceMotion,
+                            onOpenPack = { firstSavedPack = null; openPack(saved.id) },
+                            onBrowseLibrary = { firstSavedPack = null; packsRequest++; tab = HomeTab.LIBRARY },
+                            onDismiss = { firstSavedPack = null })
+                    }
+                }
+                composable<FindReplyRoute> {
+                    FindReplyScreen(app, onBack = goBack, onDiscover = { tab = HomeTab.DISCOVER; goBack() })
+                }
+                composable<WhatsAppRoute> {
+                    Scaffold(topBar = { PaperAppBar("WhatsApp setup", onBack = goBack) },
+                        snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+                        Box(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize(),
+                            contentAlignment = Alignment.TopCenter) {
+                            WhatsAppScreen(app, Modifier.widthIn(max = ScreenWidth).fillMaxSize(), openPack, openSettings)
+                        }
+                    }
                 }
                 composable<PackRoute> { entry ->
-                    PackScreen(app, entry.toRoute<PackRoute>().id, onBack = { nav.popBackStack() })
+                    PackScreen(app, entry.toRoute<PackRoute>().id, onBack = goBack)
                 }
                 composable<SettingsRoute> {
-                    SettingsScreen(app, onBack = { nav.popBackStack() }, onOpenDuplicates = { nav.navigate(DuplicatesRoute) })
+                    SettingsScreen(app, onBack = goBack, onOpenDuplicates = { nav.navigate(DuplicatesRoute) },
+                        onOpenWhatsApp = openWhatsApp, onOpenVault = {
+                            tab = HomeTab.LIBRARY
+                            nav.popBackStack<HomeRoute>(inclusive = false)
+                        })
                 }
-                composable<DuplicatesRoute> { DuplicatesScreen(app, onBack = { nav.popBackStack() }) }
+                composable<DuplicatesRoute> { DuplicatesScreen(app, onBack = goBack) }
             }
         }
     }
 }
 
-private enum class HomeTab(val label: String) { LIBRARY("My stickers"), DISCOVER("Discover"), WHATSAPP("WhatsApp") }
+private enum class HomeTab(val label: String) { HOME("Home"), DISCOVER("Discover"), LIBRARY("My stickers") }
 
 @Composable
-private fun HomeScreen(app: AppModel, onOpenPack: (String) -> Unit, onOpenSettings: () -> Unit) {
-    var tab by rememberSaveable { mutableStateOf(HomeTab.LIBRARY) }
+private fun HomeScreen(
+    app: AppModel,
+    tab: HomeTab,
+    onSelectTab: (HomeTab) -> Unit,
+    packsRequest: Int,
+    onOpenPack: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+    onWhatsApp: () -> Unit,
+    onFindReply: () -> Unit,
+    onPackSaved: (String) -> Unit,
+) {
     val snackbar = LocalSnackbar.current
     val scope = rememberCoroutineScope()
-    // Send-first onboarding: once, push the keyboard — the only path that sends a single sticker inside a chat.
-    val whatsApp by app.host.whatsApp.collectAsState()
-    var introDismissed by rememberSaveable { mutableStateOf(false) }
-    if (!introDismissed && !whatsApp.loading && !whatsApp.keyboardEnabled && !app.host.prefs.getBoolean(AppModel.KEY_KEYBOARD_INTRO)) {
-        val dismiss = { introDismissed = true; app.host.prefs.putBoolean(AppModel.KEY_KEYBOARD_INTRO, true) }
-        AlertDialog(onDismissRequest = dismiss,
-            title = { Text("Send stickers without leaving your chat") },
-            text = { Text("Turn on the StickerDock keyboard once. Then tap any sticker inside WhatsApp and it sends — no packs, no app switching.") },
-            confirmButton = { TextButton({ dismiss(); app.host.openKeyboardSettings() }) { Text("Turn on keyboard") } },
-            dismissButton = { TextButton(dismiss) { Text("Later") } })
-    }
+    val tabs = rememberSaveableStateHolder()
     Scaffold(
+        topBar = { PaperAppBar("StickerDock", onSettings = onOpenSettings) },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            NavigationBar {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                 HomeTab.entries.forEach { item ->
                     NavigationBarItem(
                         selected = tab == item,
-                        onClick = { tab = item },
+                        onClick = { onSelectTab(item) },
                         icon = {
                             Icon(when (item) {
-                                HomeTab.LIBRARY -> Icons.Filled.Home
+                                HomeTab.HOME -> Icons.Filled.Home
                                 HomeTab.DISCOVER -> Icons.Filled.Search
-                                HomeTab.WHATSAPP -> Icons.AutoMirrored.Filled.Send
+                                HomeTab.LIBRARY -> Icons.Filled.Favorite
                             }, contentDescription = null)
                         },
                         label = { Text(item.label) },
@@ -134,11 +212,18 @@ private fun HomeScreen(app: AppModel, onOpenPack: (String) -> Unit, onOpenSettin
             }
         },
     ) { padding ->
-        val modifier = Modifier.padding(padding)
-        when (tab) {
-            HomeTab.LIBRARY -> LibraryScreen(app, modifier, onOpenPack, onOpenSettings, scope)
-            HomeTab.DISCOVER -> DiscoverScreen(app, modifier, onOpenPack, scope)
-            HomeTab.WHATSAPP -> WhatsAppScreen(app, modifier, onOpenPack, onOpenSettings)
+        Box(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            val content = Modifier.widthIn(max = ScreenWidth).fillMaxSize()
+            val inVault = tab == HomeTab.LIBRARY && app.vaultOpen
+            tabs.SaveableStateProvider(if (inVault) "vault" else tab.name) {
+                when (tab) {
+                    HomeTab.HOME -> ReactionHome(app, content, onFindReply,
+                        onLibrary = { onSelectTab(HomeTab.LIBRARY) }, onDiscover = { onSelectTab(HomeTab.DISCOVER) },
+                        onWhatsApp = onWhatsApp, onPackSaved = onPackSaved)
+                    HomeTab.DISCOVER -> DiscoverScreen(app, content, onPackSaved, scope)
+                    HomeTab.LIBRARY -> LibraryScreen(app, content, onOpenPack, scope, if (inVault) 0 else packsRequest)
+                }
+            }
         }
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
@@ -45,17 +47,22 @@ import app.stickerdock.library.Library
 import app.stickerdock.library.Origin
 import app.stickerdock.library.StickerFiles
 import app.stickerdock.library.StickerFilter
+import app.stickerdock.ui.AppModel
 import app.stickerdock.ui.StickerDockRoot
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.map.Mapper
+import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import java.io.File
+import java.net.InetSocketAddress
 import java.util.Properties
 import java.util.UUID
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Renders the shared screens to PNG on the JVM (Compose Desktop + Skia), so layouts can be reviewed without a phone.
@@ -69,12 +76,16 @@ class UiSnapshotTest {
 
     // Each test gets the runner's one-minute budget, so the tour is split in two.
     @Test fun libraryWhatsAppAndDiscover() = app { _ ->
-        settle(); shot("01-library")
+        settle(); shot("00-welcome-dark")
+        tap("Explore stickers"); settle(); shot("00-home-dark")
+        tap("My stickers"); settle(); shot("01-library")
         tap("Packs"); settle(); shot("02-packs")
         tap("Cricket"); settle(); shot("03-pack")
         step { onAllNodes(hasText("Back") or hasContentDescription("Back")).onFirst().performClick() }; settle(1)
-        tap("WhatsApp"); settle(); shot("04-whatsapp")
+        tap("Home"); settle(1)
+        tap("WhatsApp setup"); settle(); shot("04-whatsapp")
         step { scrollList().performScrollToIndex(5) }; settle(1); shot("05-whatsapp-shelf")
+        back(); settle(1)
         tap("Discover"); settle(seconds = 3); shot("06-discover")
         // Scroll in steps so each page load can finish, then jump to the last item (footer).
         listOf(40, 61, 100).forEach { step { scrollList().performScrollToIndex(it) }; settle(seconds = 3) }
@@ -85,10 +96,12 @@ class UiSnapshotTest {
 
     @Test fun sortSettingsAndDuplicates() = app { _ ->
         settle(1)
+        tap("Explore stickers"); settle(1)
+        tap("My stickers"); settle(1)
         tap("Newest"); settle(1); shot("09-sort-menu")
         tap("Most used"); settle(1)
         onAllNodes(hasContentDescription("Settings") and hasClickAction()).onFirst().performClick(); settle(1); shot("10-settings")
-        tap("Find duplicates"); settle(); shot("11-duplicates")
+        action("Find duplicates").performScrollTo().performClick(); settle(); shot("11-duplicates")
         tap("Merge all"); settle(); shot("12-duplicates-merged")
         step { onAllNodes(hasText("Back") or hasContentDescription("Back")).onFirst().performClick() }; settle(1)
         step { onAllNodes(hasText("Back") or hasContentDescription("Back")).onFirst().performClick() }; settle(1)
@@ -100,6 +113,98 @@ class UiSnapshotTest {
         shot("14-selection")
         step { onAllNodes(hasContentDescription("More actions") and hasClickAction()).onFirst().performClick() }; settle(1)
         shot("15-selection-more")
+    }
+
+    @Test fun paperNavigationAtNarrowPhoneWidth() {
+        val library = libraryWith(emptyList())
+        val host = FakeHost()
+        val discover = DiscoverClient.create("", "")
+        runDesktopComposeUiTest(640, 1180) {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                    StickerDockRoot(host, library, discover, dark = false)
+                }
+            }
+            action("Explore stickers").assertIsDisplayed()
+            if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-01-welcome-320dp")
+            tap("Explore stickers")
+            onAllNodes(hasText("Find a reaction")).onFirst().assertIsDisplayed()
+            assertTrue(host.prefs.getBoolean(AppModel.KEY_WELCOME))
+            if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-02-home-320dp")
+            tap("Find a reply")
+            action("Warm").assertIsDisplayed().performClick()
+            onAllNodes(hasText("No warm stickers in your library yet.")).onFirst().assertIsDisplayed()
+            if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-03-reply-320dp")
+            back()
+            action("WhatsApp setup").performScrollTo().performClick()
+            onAllNodes(hasText("WhatsApp setup")).onFirst().assertIsDisplayed()
+            back()
+            onAllNodes(hasContentDescription("Settings") and hasClickAction()).onFirst().performClick()
+            if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-04-settings-320dp")
+            action("Reduce motion").performScrollTo().performClick()
+            assertTrue(host.prefs.getBoolean(AppModel.KEY_REDUCE_MOTION))
+            action("Private vault").performScrollTo().performClick()
+            tap("Open vault")
+            onAllNodes(hasText("Private vault")).onFirst().assertIsDisplayed()
+            tap("Close vault")
+            onAllNodes(hasText("My stickers") and !hasClickAction()).onFirst().assertIsDisplayed()
+        }
+    }
+
+    @Test fun paperShowsSuccessAfterTheFirstDiscoverPackIsStored() {
+        val library = libraryWith(emptyList())
+        val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val fixtures = (1..3).map { TestWebp.vp8(salt = it) }
+        server.createContext("/rest/v1/discover_packs") { request ->
+            val json = """[{"id":"warm","title":"Big feelings","sticker_count":3}]"""
+            request.respond("application/json", json.encodeToByteArray())
+        }
+        server.createContext("/rest/v1/rpc/discover_pack_stickers") { request ->
+            val json = fixtures.indices.joinToString(",", "[", "]") { i ->
+                """{"id":"sticker-$i","file_path":"$i.webp","caption":"Sticker ${i + 1}"}"""
+            }
+            request.respond("application/json", json.encodeToByteArray())
+        }
+        fixtures.forEachIndexed { i, bytes ->
+            server.createContext("/storage/v1/object/public/stickers/$i.webp") { request ->
+                request.respond("image/webp", bytes)
+            }
+        }
+        server.start()
+        try {
+            val discover = DiscoverClient.create("http://127.0.0.1:${server.address.port}", "dev")
+            runDesktopComposeUiTest(640, 1180) {
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                        StickerDockRoot(host, library, discover, dark = false)
+                    }
+                }
+                waitUntil(timeoutMillis = 10_000) {
+                    onAllNodes(hasText("Big feelings") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+                }
+                tap("Big feelings")
+                tap("Save pack")
+                waitUntil(timeoutMillis = 10_000) {
+                    onAllNodes(hasText("Pack saved")).fetchSemanticsNodes().isNotEmpty()
+                }
+                val saved = requireNotNull(library.packByRemote("warm"))
+                assertEquals(3, library.packStickers(saved.id).size)
+                assertTrue(host.prefs.getBoolean(AppModel.KEY_PACK_CELEBRATION))
+                if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-05-first-pack-320dp")
+                tap("View in My stickers")
+                action("Big feelings").assertIsDisplayed()
+            }
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    private fun com.sun.net.httpserver.HttpExchange.respond(contentType: String, body: ByteArray) {
+        requestBody.close()
+        responseHeaders.set("Content-Type", contentType)
+        sendResponseHeaders(200, body.size.toLong())
+        responseBody.use { it.write(body) }
     }
 
     /** The sticker keyboard panel at phone width (310 dp tall, as the IME shows it). */
@@ -148,12 +253,13 @@ class UiSnapshotTest {
             }.build()
         }
         val library = libraryWith(fixtures)
+        val host = FakeHost()
         val discover = DiscoverClient.create(System.getenv("STICKERDOCK_DISCOVER") ?: "http://127.0.0.1:8787", "dev")
         runDesktopComposeUiTest(720, 1560) {
             // Progress indicators animate forever; drive the clock by hand so the test never waits for "idle".
             mainClock.autoAdvance = false
             setContent {
-                CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(FakeHost(), library, discover, dark = true) }
+                CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = true) }
             }
             script(library)
         }
@@ -161,7 +267,11 @@ class UiSnapshotTest {
 
     private fun ComposeUiTest.scrollList() = onAllNodes(hasScrollAction()).onFirst()
 
-    private fun ComposeUiTest.tap(text: String) = onAllNodes(hasText(text, substring = true) and hasClickAction()).onFirst().performClick()
+    private fun ComposeUiTest.action(text: String) = onAllNodes(hasText(text, substring = true) and hasClickAction()).onFirst()
+
+    private fun ComposeUiTest.tap(text: String) = action(text).performClick()
+
+    private fun ComposeUiTest.back() = onAllNodes(hasContentDescription("Back") and hasClickAction()).onFirst().performClick()
 
     /** A scripted step that may not apply (e.g. fewer Discover items than expected): carry on. */
     private fun step(action: () -> Unit) = runCatching(action)

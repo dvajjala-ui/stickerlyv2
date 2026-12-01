@@ -86,7 +86,7 @@ fun StickerTile(
         if (blurred) Text("18+", Modifier.align(Alignment.Center).clip(CircleShape).background(Brand.Adult)
             .padding(horizontal = 8.dp, vertical = 3.dp), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         Row(Modifier.align(Alignment.TopEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            if (cover) Badge("Cover", Brand.Volt, Brand.Ink)
+            if (cover) Badge("Cover", Brand.Leaf, Brand.Ink)
             if (animated) Badge("GIF")
             if (favorite && onSave == null) Badge("★")
         }
@@ -155,8 +155,8 @@ fun PackCard(
                         if (pack.vault) append(" · vault")
                     }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (addedTo.isNotEmpty()) Badge("In ${addedTo.joinToString(" · ")}", Brand.Volt, Brand.Ink)
-                else if (pack.count > StickerRules.MAX_PACK) Badge("Over 30", Brand.Mist, Brand.Ink)
+                if (addedTo.isNotEmpty()) Badge("In ${addedTo.joinToString(" · ")}", Brand.Leaf, Brand.Ink)
+                else if (pack.count > StickerRules.MAX_PACK) Badge("Over 30", Brand.Oat, Brand.Ink)
             }
         }
     }
@@ -185,9 +185,6 @@ fun ImportBanner(progress: ImportProgress, onCancel: () -> Unit, onDismiss: () -
 fun EmptyState(title: String, body: String, primary: Pair<String, () -> Unit>? = null, secondary: Pair<String, () -> Unit>? = null) {
     Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(84.dp).clip(RoundedCornerShape(26.dp)).background(Brand.Volt), contentAlignment = Alignment.Center) {
-            Text("☺", fontSize = 40.sp, color = Brand.Ink)
-        }
         Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         primary?.let { (label, action) -> Button(onClick = action, modifier = Modifier.fillMaxWidth()) { Text(label) } }

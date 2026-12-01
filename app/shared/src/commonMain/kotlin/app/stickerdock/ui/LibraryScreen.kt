@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.AlertDialog
@@ -78,11 +77,12 @@ private enum class KindFilter(val label: String) { ALL("All"), STATIC("Static"),
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Unit, onOpenSettings: () -> Unit, scope: CoroutineScope) {
+fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Unit, scope: CoroutineScope, packsRequest: Int = 0) {
     val library = app.library
     val host = app.host
     val snackbar = LocalSnackbar.current
     var mode by rememberSaveable { mutableStateOf(LibraryMode.STICKERS) }
+    var handledPacksRequest by rememberSaveable { mutableStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     var kindFilter by rememberSaveable { mutableStateOf(KindFilter.ALL) }
     var selection by remember { mutableStateOf(emptySet<String>()) }
@@ -95,6 +95,14 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
 
     var sort by remember { mutableStateOf(StickerSort.entries.firstOrNull { it.name == host.prefs.getString(KEY_SORT) } ?: StickerSort.NEWEST) }
     var sortMenu by remember { mutableStateOf(false) }
+    LaunchedEffect(packsRequest) {
+        if (packsRequest != handledPacksRequest) {
+            mode = LibraryMode.PACKS
+            query = ""
+            app.vaultOpen = false
+            handledPacksRequest = packsRequest
+        }
+    }
 
     // Infinite scroll: the query limit grows by a page when the grid nears its end.
     var pages by remember(query, kindFilter, sort, app.adultEnabled, app.vaultOpen) { mutableStateOf(1) }
@@ -102,7 +110,7 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
         query = query,
         kind = when (kindFilter) { KindFilter.STATIC -> StickerKind.STATIC; KindFilter.ANIMATED -> StickerKind.ANIMATED; else -> null },
         favoritesOnly = kindFilter == KindFilter.FAVORITES,
-        includeAdult = app.adultEnabled,
+        includeAdult = app.adultEnabled || app.vaultOpen,
         vault = app.vaultOpen,
         limit = PAGE * pages,
         sort = sort,
@@ -114,13 +122,15 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
             if (stickers.size >= PAGE * pages && last >= stickers.size - 40) pages++
         }
     }
-    val packs by remember(app.adultEnabled, app.vaultOpen) { library.packsFlow(app.adultEnabled, app.vaultOpen) }.collectAsState(emptyList())
+    val packs by remember(app.adultEnabled, app.vaultOpen) {
+        library.packsFlow(app.adultEnabled || app.vaultOpen, app.vaultOpen)
+    }.collectAsState(emptyList())
     val visiblePacks = if (query.isBlank()) packs else packs.filter { it.name.contains(query, ignoreCase = true) }
 
     Scaffold(
         modifier = modifier,
         floatingActionButton = {
-            if (selection.isEmpty()) ExtendedFloatingActionButton(onClick = { showImport = true },
+            if (selection.isEmpty() && !app.vaultOpen) ExtendedFloatingActionButton(onClick = { showImport = true },
                 icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Add stickers") })
         },
         bottomBar = {
@@ -141,8 +151,8 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
     ) { inner ->
         Column(Modifier.padding(inner).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (app.vaultOpen) "Private vault" else "My stickers", style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(if (app.vaultOpen) "Private vault" else "My stickers", style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.weight(1f))
                 // Search results keep relevance order, so sorting only shows while browsing stickers.
                 if (mode == LibraryMode.STICKERS && query.isBlank()) Box {
                     TextButton({ sortMenu = true }) {
@@ -157,7 +167,9 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                         }
                     }
                 }
-                IconButton(onOpenSettings) { Icon(Icons.Filled.Settings, "Settings") }
+            }
+            if (app.vaultOpen) TextButton({ app.vaultOpen = false }, modifier = Modifier.padding(start = 12.dp)) {
+                Text("Close vault")
             }
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, singleLine = true,
@@ -178,16 +190,17 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
             if (mode == LibraryMode.STICKERS) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(KindFilter.entries) { f -> FilterChip(kindFilter == f, { kindFilter = f }, { Text(f.label) }) }
             }
-            progress?.let { p ->
+            progress?.takeUnless { app.vaultOpen }?.let { p ->
                 val key = "${p.label}-${p.added}-${p.running}"
                 if (p.running || dismissedImport != key) ImportBanner(p, onCancel = host::cancelImport, onDismiss = { dismissedImport = key })
             }
             when {
+                app.vaultOpen && mode == LibraryMode.STICKERS && stickers.isEmpty() && query.isBlank() && kindFilter == KindFilter.ALL ->
+                    EmptyState("Your vault is empty", "To move a sticker here, open its menu in My stickers and choose Move to private vault.")
                 mode == LibraryMode.STICKERS && stickers.isEmpty() && query.isBlank() && kindFilter == KindFilter.ALL ->
                     EmptyState(
                         "Bring your stickers home",
-                        "Import the stickers already on this phone — WhatsApp keeps them in Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Stickers. " +
-                            "Then add them to every WhatsApp you use.",
+                        "Choose your WhatsApp Stickers folder or open a pack file to get started.",
                         "Import from this phone" to host::importPhoneFolder,
                         "Import ZIP or .wastickers" to host::importArchives,
                     )
@@ -200,10 +213,16 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                         StickerTile(
                             model = app.model(item), description = item.title, selected = item.id in selection,
                             favorite = item.favorite, animated = item.kind == StickerKind.ANIMATED,
-                            sendHint = true, saveActive = item.favorite,
+                            sendHint = !item.vault, saveActive = item.favorite,
                             onSave = { SendFirst.toggleFavorite(app, item) },
                             onMore = { detail = item },
-                            onClick = { if (selection.isNotEmpty()) selection = selection.toggle(item.id) else SendFirst.sendLocal(app, item.id) },
+                            onClick = {
+                                when {
+                                    selection.isNotEmpty() -> selection = selection.toggle(item.id)
+                                    item.vault -> detail = item
+                                    else -> SendFirst.sendLocal(app, item.id)
+                                }
+                            },
                             onLongClick = { detail = item },
                         )
                     }
@@ -275,7 +294,9 @@ fun StickerSheet(app: AppModel, item: StickerItem, onDismiss: () -> Unit, onAddT
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 StickerTile(app.model(item), item.title, Modifier.size(220.dp), animated = item.kind == StickerKind.ANIMATED, onClick = {})
             }
-            Button(onClick = { SendFirst.sendLocal(app, item.id); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Send") }
+            if (!item.vault) {
+                Button(onClick = { SendFirst.sendLocal(app, item.id); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Send") }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 var fav by remember(item.id) { mutableStateOf(item.favorite) }
                 IconButton({ fav = !fav; library.setFavorite(item.id, fav) }) {
@@ -317,11 +338,12 @@ internal fun StickerMoreMenu(
     val ids = items.map { it.id }
     val allAdult = items.all { it.rating == Rating.ADULT }
     val allVault = items.all { it.vault }
+    val canShare = items.isNotEmpty() && items.none { it.vault }
     Box {
         IconButton({ open = true }) { Icon(Icons.Filled.MoreVert, menuLabel) }
         DropdownMenu(open, { open = false }) {
-            DropdownMenuItem({ Text(if (ids.size == 1) "Send" else "Share") }, { open = false; app.host.shareStickers(ids) })
-            if (ids.size == 1) DropdownMenuItem({ Text("Add to WhatsApp tray") }, {
+            if (canShare) DropdownMenuItem({ Text(if (ids.size == 1) "Send" else "Share") }, { open = false; app.host.shareStickers(ids) })
+            if (canShare && ids.size == 1) DropdownMenuItem({ Text("Add to WhatsApp tray") }, {
                 open = false; onDone()
                 SendFirst.addToTray(app, ids.first(), scope, snackbar)
             })

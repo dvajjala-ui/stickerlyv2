@@ -229,7 +229,7 @@ SELECT p.*,
     (SELECT COUNT(*) FROM pack_item pi JOIN sticker s ON s.id = pi.sticker_id
         WHERE pi.pack_id = p.id AND s.deleted_at IS NULL) AS item_count
 FROM pack p
-WHERE p.on_shelf = 1
+WHERE p.on_shelf = 1 AND p.vault = 0
 ORDER BY p.created_at;
 
 packsContaining:

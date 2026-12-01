@@ -1,27 +1,28 @@
 package app.stickerdock.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -39,77 +41,98 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(app: AppModel, onBack: () -> Unit, onOpenDuplicates: () -> Unit = {}) {
+fun SettingsScreen(
+    app: AppModel,
+    onBack: () -> Unit,
+    onOpenDuplicates: () -> Unit,
+    onOpenWhatsApp: () -> Unit,
+    onOpenVault: () -> Unit,
+) {
     val host = app.host
     var askAge by remember { mutableStateOf(false) }
     var askVault by remember { mutableStateOf(false) }
     var diagnostics by remember { mutableStateOf<String?>(null) }
     val clipboard = LocalClipboardManager.current
-    Scaffold(topBar = {
-        TopAppBar(title = { Text("Settings") }, navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } })
-    }) { inner ->
-        Column(Modifier.padding(inner).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SettingRow("18+ stickers", "Adult humor in Discover and your library. No nudity.", app.adultEnabled) { on ->
+    Scaffold(topBar = { PaperAppBar("Settings", onBack = onBack) }) { inner ->
+        Box(Modifier.padding(inner).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.widthIn(max = ScreenWidth).fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(13.dp),
+            ) {
+                SettingsPanel("Your library", featured = true) {
+                    Text("Keep a ZIP copy of your stickers and packs. The private vault stays on this phone.",
+                        color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(host::exportBackup) { Text("Export backup", color = MaterialTheme.colorScheme.onPrimaryContainer) }
+                        TextButton(host::importArchives) { Text("Restore backup", color = MaterialTheme.colorScheme.onPrimaryContainer) }
+                    }
+                }
+                SettingsPanel("Privacy") {
+                    SettingRow("18+ stickers", "Show adult humour in Discover and your library.", app.adultEnabled) { on ->
                         if (on) askAge = true else app.setAdult(false)
                     }
                     HorizontalDivider()
-                    SettingRow("Private vault", "Show vault stickers. Vault packs never sync or appear in Discover.", app.vaultOpen) { on ->
+                    SettingRow("Private vault", "Keep sensitive stickers in a separate library on this phone.", app.vaultOpen) { on ->
                         if (on) askVault = true else app.vaultOpen = false
                     }
                 }
-            }
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Clean up", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("Find near-identical stickers (the same picture saved twice, from both WhatsApps or old imports) " +
-                        "and merge them without losing pack places.", style = MaterialTheme.typography.bodySmall)
+                SettingsPanel("WhatsApp and keyboard") {
+                    Text("Choose where your packs go, or set up the keyboard to use stickers from a chat.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(onOpenWhatsApp) { Text("WhatsApp setup") }
+                        TextButton(host::openKeyboardSettings) { Text("Keyboard settings") }
+                        TextButton(host::openKeyboardTest) { Text("Test field") }
+                    }
+                }
+                SettingsPanel("Motion") {
+                    SettingRow("Reduce motion", "Show a still image when a pack is saved.", app.reduceMotion, app::setReducedMotion)
+                }
+                SettingsPanel("Library tools") {
+                    Text("Merge copies of the same sticker and keep their pack places.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onOpenDuplicates) { Text("Find duplicates") }
                     if (host.canAutoTag) {
                         HorizontalDivider()
                         AutoTagRow(app)
                     }
                 }
-            }
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Backup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("Save your whole library (stickers, packs, names and tags) as one ZIP. The vault stays out.",
-                        style = MaterialTheme.typography.bodySmall)
-                    Row { TextButton(host::exportBackup) { Text("Export backup") }; TextButton(host::importArchives) { Text("Restore backup") } }
-                }
-            }
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Keyboard", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Row { TextButton(host::openKeyboardSettings) { Text("Keyboard settings") }; TextButton(host::openKeyboardTest) { Text("Test field") } }
-                }
-            }
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Diagnostics", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("What StickerDock sees on this phone: WhatsApp installs, profiles, keyboard, recent integration events.",
-                        style = MaterialTheme.typography.bodySmall)
+                SettingsPanel("Diagnostics") {
+                    Text("See detected WhatsApp installs, profiles, keyboard and recent integration events.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton({ diagnostics = host.diagnostics() }) { Text("Show diagnostics") }
                 }
+                Text("StickerDock ${host.appVersion}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("StickerDock ${host.appVersion}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (askAge) AgeGateDialog(onConfirm = { app.setAdult(true); askAge = false }, onDismiss = { askAge = false })
     if (askVault) AlertDialog({ askVault = false }, title = { Text("Open private vault?") },
         text = { Text("Vault stickers can be explicit — they're yours, stay on this phone, and are never shared or synced.") },
-        confirmButton = { TextButton({ app.vaultOpen = true; askVault = false }) { Text("Open vault") } },
+        confirmButton = { TextButton({ app.vaultOpen = true; askVault = false; onOpenVault() }) { Text("Open vault") } },
         dismissButton = { TextButton({ askVault = false }) { Text("Cancel") } })
     diagnostics?.let { text ->
         AlertDialog({ diagnostics = null }, title = { Text("Diagnostics") },
             text = { Text(text, Modifier.verticalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) },
             confirmButton = { TextButton({ clipboard.setText(AnnotatedString(text)); diagnostics = null }) { Text("Copy") } },
             dismissButton = { TextButton({ diagnostics = null }) { Text("Close") } })
+    }
+}
+
+@Composable
+private fun SettingsPanel(title: String, featured: Boolean = false, content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = if (featured) colors.primaryContainer else colors.surfaceContainerLow),
+    ) {
+        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge,
+                color = if (featured) colors.onPrimaryContainer else colors.onSurface)
+            content()
+        }
     }
 }
 
@@ -136,11 +159,15 @@ private fun AutoTagRow(app: AppModel) {
 
 @Composable
 private fun SettingRow(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().sizeIn(minHeight = 48.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked, onChange)
+        Switch(checked, onCheckedChange = null)
     }
 }

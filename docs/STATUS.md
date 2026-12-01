@@ -2,11 +2,28 @@
 
 Only claims backed by a test run, build or device check appear here.
 
-## 2026-11-11 — send-first implemented; verification deferred to CI + phone
-- Send-first (tap = Send with sticker MIME, ★ save, ⋯ tray with auto-pad, keyboard-hero onboarding) is
-  implemented in the app with 3 new JVM `LibraryTest` cases, but **not compiled or run on this PC**
-  (no JDK/Android SDK). CI app.yml is the compile/test check on push; the ≤2-tap and keyboard-in-chat
-  acceptance checks need the owner's phone. Nothing here claims those passed yet.
+## 2026-12-01 — Paper Reactions native UI
+
+- The local Android debug APK built with `:androidApp:assembleDebug`. `:shared:jvmTest` and
+  `:shared:verifySqlDelightMigration` also passed. The [vault shelf test](../app/shared/src/jvmTest/kotlin/app/stickerdock/LibraryTest.kt)
+  verifies that private packs stay in the library and off the WhatsApp shelf.
+- The [320 dp Compose checks](../app/shared/src/jvmTest/kotlin/app/stickerdock/UiSnapshotTest.kt)
+  exercised Welcome, Home, Find a reply, WhatsApp setup, Settings, Reduce motion and opening and closing the vault.
+  A local Discover fixture verified that the success screen appears after all three stickers are stored and
+  that View in My stickers opens the saved pack list. Test renders are in `app/shared/build/ui-snapshots/`.
+- Physical Android, live WhatsApp and iOS checks are pending for this build.
+
+## 2026-11-11 — CI for `a1a9cf2`
+- [Android CI](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/43007796313) passed `:shared:jvmTest`,
+  `:shared:verifySqlDelightMigration` and `:androidApp:assembleDebug` for the send-first and A1 compatibility changes.
+- [iOS CI](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/43007796304) passed the unsigned simulator build
+  and shared iOS simulator tests.
+- [Admin web](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/43007796551),
+  [worker tests](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/43007796430) and
+  [schema migration tests](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/43007796229) passed in CI.
+- [Pages](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/43007796333) built the admin bundle and assembled
+  the site. `configure-pages` could not create the Pages site with the workflow token, so deployment was skipped.
+- Phone acceptance is pending for tap-to-send, the keyboard in a WhatsApp chat, animated sends and both accounts.
 
 ## 2026-11-11 — worker/admin/schema runs on this PC (no phone, no JDK/Android SDK)
 - Worker `pytest` **259 passed, 1 skipped** in a fresh `backend/worker/.venv`: publish-all-safe defaults
@@ -16,8 +33,8 @@ Only claims backed by a test run, build or device check appear here.
   18+/general rule is blocked (`ratingBreaksPacks` + unit test).
 - Schema (PGlite) **5/5**: both new migrations apply in order; new test proves an adult sticker in a general
   published pack is NOT served by `discover_pack_stickers` (W2 guard).
-- A1 (Android 9–12L crashes) and W2 verified against code, then fixed; the Kotlin fix is **not compiled
-  locally** (no JDK/SDK on this PC) — CI app.yml is the compile check; device re-check pending.
+- A1 (Android 9–12L crashes) and W2 verified against code, then fixed. The Kotlin fix compiled in the
+  [Android CI run above](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/43007796313). Device re-check pending.
 - Live DB still has the old settings until the two 2026-11-11 migrations are applied (owner action).
 
 ## 2026-11-05 — on the owner's Galaxy S24 Ultra (Android 16 / One UI 8.5), debug build, phone locked (pattern)

@@ -47,6 +47,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,8 +58,11 @@ import app.stickerdock.discover.FeedPager
 import app.stickerdock.discover.RemotePack
 import app.stickerdock.discover.RemoteSticker
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val DISCOVER_PAGE = 60
 
@@ -70,7 +74,7 @@ private val CATEGORIES = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DiscoverScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Unit, scope: CoroutineScope) {
+fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> Unit, scope: CoroutineScope) {
     val client = app.discover
     val snackbar = LocalSnackbar.current
     if (!client.configured) {
@@ -120,7 +124,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Discover", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Discover", style = MaterialTheme.typography.headlineLarge)
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
                     leadingIcon = { Icon(Icons.Filled.Search, null) }, placeholder = { Text("Search reactions, moods, moments…") })
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -217,44 +221,55 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
         }
     }
     openPack?.let { pack ->
-        PackPreviewSheet(app, pack, onDismiss = { openPack = null }, onSaved = { localId -> openPack = null; onOpenPack(localId) }, scope = scope)
+        PackPreviewSheet(app, pack, onDismiss = { openPack = null }, onSaved = { localId -> openPack = null; onPackSaved(localId) }, scope = scope)
     }
     if (askAge) AgeGateDialog(onConfirm = { app.setAdult(true); askAge = false; category = "adult" }, onDismiss = { askAge = false })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PackPreviewSheet(app: AppModel, pack: RemotePack, onDismiss: () -> Unit, onSaved: (String) -> Unit, scope: CoroutineScope) {
+internal fun PackPreviewSheet(app: AppModel, pack: RemotePack, onDismiss: () -> Unit, onSaved: (String) -> Unit, scope: CoroutineScope) {
     val client = app.discover
     val snackbar = LocalSnackbar.current
     var items by remember { mutableStateOf(emptyList<RemoteSticker>()) }
     var saving by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
+    val saveScope = rememberCoroutineScope()
     LaunchedEffect(pack.id) { items = runCatching { client.packStickers(pack.id) }.getOrDefault(emptyList()) }
+    fun save(addToWhatsApp: Boolean) {
+        if (saving) return
+        saving = true
+        saveScope.launch {
+            val id = try {
+                withContext(Dispatchers.Default) { app.saver.savePack(pack) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                scope.notify(snackbar, "Couldn't save this pack. Try again.")
+                return@launch
+            } finally {
+                saving = false
+            }
+            if (addToWhatsApp) {
+                onDismiss()
+                app.host.addToAllWhatsApps(id)
+            } else onSaved(id)
+        }
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(pack.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             pack.description?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            Button(enabled = !saving, onClick = { save(false) }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (saving) "Saving…" else "Save pack")
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(enabled = !saving, onClick = {
-                    saving = true
-                    scope.launch {
-                        runCatching { app.saver.savePack(pack) }
-                            .onSuccess { localId -> saving = false; onDismiss(); app.host.addToAllWhatsApps(localId) }
-                            .onFailure { scope.notify(snackbar, "Couldn't save the pack: ${it.message}"); saving = false }
-                    }
-                }) { Text(if (saving) "Saving…" else "Add all to WhatsApp") }
-                TextButton(enabled = !saving, onClick = {
-                    saving = true
-                    scope.launch {
-                        runCatching { app.saver.savePack(pack) }
-                            .onSuccess(onSaved)
-                            .onFailure { scope.notify(snackbar, "Couldn't save the pack: ${it.message}"); saving = false }
-                    }
-                }) { Text("Save only") }
+                OutlinedButton(enabled = !saving, onClick = { save(true) }, modifier = Modifier.weight(1f)) {
+                    Text("Add to WhatsApp")
+                }
                 ReportButton(app, "pack", pack.id, scope, onDismiss)
             }
-            Text("Saved packs follow updates: new stickers arrive in WhatsApp automatically. Tap any sticker to send it on its own.",
+            Text("Saved packs follow updates. Tap a sticker to share it on its own.",
                 style = MaterialTheme.typography.bodySmall)
             LazyVerticalGrid(GridCells.Adaptive(76.dp), Modifier.fillMaxWidth().heightIn(max = 420.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
