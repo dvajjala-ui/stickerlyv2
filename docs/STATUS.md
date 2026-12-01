@@ -2,6 +2,21 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-01 — source discovery and local intake
+
+- A live `source-search "red panda" --limit 8` returned eight image candidates from Commons and eight from Openverse.
+  Openverse linked to Flickr photo pages. A separate `--media video` search returned four Commons WebM candidates.
+  The [source search tests](../backend/worker/tests/test_source_search.py) also cover license filtering and partial
+  provider failure.
+- `stage-commons` staged one [CC0 photo](https://commons.wikimedia.org/wiki/File%3ARed_Panda_%2824986761703%29.jpg)
+  and one [CC BY-SA WebM](https://commons.wikimedia.org/wiki/File%3A%D0%9C%D0%B0%D0%BB%D0%B0%D1%8F_%D0%BF%D0%B0%D0%BD%D0%B4%D0%B0_Red_panda.webm)
+  in a temporary inbox. Local intake inserted both with creator, source page and license. [Worker commands](../backend/worker/README.md#find-and-stage-source-material)
+- A local run with FakeAI rendered the Commons WebM as a 30-frame, three-second animated WebP at 328,218 bytes.
+  It passed the [WebP validator](../backend/worker/stickerworker/imaging/validate.py) and kept the creator and file page in credit.
+- The [intake tests](../backend/worker/tests/test_prescreen.py) cover blocking a different rendition when its source
+  page matches a takedown.
+- Worker `python -m pytest -ra` passed 267 tests with FFmpeg available in a temporary test environment. [Worker tests](../backend/worker/tests)
+
 ## 2026-12-01 — sticker factory pilot
 
 - Worker `python -m pytest -ra` passed 263 tests with FFmpeg available in a temporary test environment. The

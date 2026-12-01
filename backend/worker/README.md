@@ -53,6 +53,8 @@ uploads are written as previews under `--out/dry-run/`, and FakeAI is used, so n
 |---|---|
 | `run --stage all\|trends\|prescreen\|analyze\|create\|compose [--limit N] [--dry-run] [--local DIR] [--out DIR]` | Run stages (`all` runs them in that order; trends are fetched at most every 3 h). Each stage is recorded in `worker_runs`. |
 | `intake DIR --site upload [--collector handnavigate] [--topic TEXT] [--dry-run]` | Push a folder into Supabase `source_images` (dedupe by sha256, takedown check). |
+| `source-search TOPIC [--provider all\|wikimedia\|openverse] [--media image\|video] [--limit N]` | Find candidates on Commons and Openverse using public APIs. |
+| `stage-commons TITLE --out DIR [--topic TEXT]` | Stage one selected Commons original and its provenance in a local inbox. |
 | `pending [--github-output]` | Print queue counts; CI uses it to skip installing OCR/ffmpeg when idle. |
 
 Exit codes: `0` ok (also when budgets or rate limits stopped a stage early), `1` a stage crashed (see `worker_runs`), `2` configuration error.
@@ -201,6 +203,22 @@ Adult rating applies only to adult category, suggestive cartoon art or an 18+ hu
 Publish policy: published unless `auto_publish` is off, quality < `min_quality`, the site is in
 `require_review_sites`, `celebrities` is `review`, or a caption could not be judged. Any of those makes a `draft`.
 After the policy, the quality gate holds technically weak stickers (`held`). It judges how a sticker looks, not taste.
+
+## Find and stage source material
+
+```powershell
+python -m stickerworker source-search "red panda" --limit 5
+python -m stickerworker source-search "red panda" --media video
+python -m stickerworker stage-commons 'File:Red Panda (24986761703).jpg' --out demo-in --topic 'animal reactions'
+python -m stickerworker run --local demo-in --out out
+```
+
+The image search returns separate Commons and Openverse results. Video file search uses Commons. Results link to the
+original page and include creator and license metadata when supplied. Check the file page and the intended reuse before
+staging. Commons can stage a supported original up to 10 MiB with a sidecar for `source_url`, `page_url`, `author`,
+`license`, and `topic_hint`. Repeating the stage command preserves the existing inbox entry. Openverse is a discovery
+index. Verify the license at the original source and use the same intake sidecar for files obtained from that source.
+[Commons Imageinfo](https://www.mediawiki.org/wiki/API:Imageinfo) · [Openverse license guidance](https://openverse.org/about/)
 
 ## How HandNavigate posts images
 

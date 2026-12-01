@@ -2,6 +2,13 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-01 — source options and screenshot reply design
+
+- Added Commons and Openverse candidate search and local staging for a selected Commons original. The
+  [content strategy](CONTENT_STRATEGY.md#source-options-for-the-pilot) records which sources fit the pilot.
+- Reviewed Qingsheng and wrote a [screenshot reply flow](flows/screenshot-replies.md) for the existing Find a reply screen.
+- [STATUS.md](STATUS.md#2026-12-01--source-discovery-and-local-intake) records the source checks.
+
 ## 2026-12-01 — starter implementation for the sticker factory pilot
 
 - Added editor-approved themed packs, more specific matching for daily trend packs, and visible-motion checks for
