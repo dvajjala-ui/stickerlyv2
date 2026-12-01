@@ -4,10 +4,11 @@ Deep-dive research + planning so any AI/engineer can understand *why* the system
 broken, and the resolution path — not just a task list. Each file follows the same shape: **Problem → How it works
 today → What competitors/research say (with links) → Gaps → Resolution path (easiest first) → Open questions**.
 
-Written 7 Nov 2026. These are planning docs; they change no code.
+Research notes and implementation plans, started 7 Nov 2026.
 
 | File | Covers |
 | --- | --- |
+| [sticker-factory-plan.md](sticker-factory-plan.md) | December Discover audit and a pilot for themed packs, source motion, humor evaluation, trend selection, and Pinterest sourcing |
 | [architecture-and-patterns.md](architecture-and-patterns.md) | the whole system: stack, data flow, the patterns/logic/reasons per component (app, admin, worker, collector), and the top problems→solutions |
 | [watermark-handling.md](watermark-handling.md) | detecting & removing watermarks/handles on collected images (open-source tools, pipeline fit, rights caveat) |
 | [animated-stickers.md](animated-stickers.md) | real animated stickers vs the current synthetic "bounce"; WhatsApp animated-WebP limits; using GIF/video sources well |

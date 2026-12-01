@@ -2,6 +2,12 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-01 — sticker factory audit and pilot plan
+
+- Added a [pilot plan](research/sticker-factory-plan.md) for pack membership, genuine motion, editorial feedback,
+  fresh and nostalgic topics, and creator-sourced media found through Pinterest.
+- [STATUS.md](STATUS.md#2026-12-01--sticker-factory-audit) records the public catalog snapshot and local media tests.
+
 ## 2026-12-01 — Paper Reactions in the mobile app
 
 - Ported the [design exploration](flows/mobile-design-exploration.md#native-implementation) to the shared

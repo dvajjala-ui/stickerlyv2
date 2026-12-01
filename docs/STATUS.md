@@ -2,6 +2,25 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-01 — sticker factory audit
+
+- Read-only checks of the [configured storefront catalog](../site/index.html#L223) returned 71 general Discover
+  packs, 69 labeled `memes`. All 255 general stickers credited Pinterest and 243 were labeled `memes`.
+  The latest general sticker was published on November 14 at 08:43 IST. The counts use `rating=eq.general`
+  on `discover_packs` and `discover_stickers`.
+- The anonymous published sticker rows recorded all 78 general animated stickers as `motion`. Each shared a
+  source ID and normalized caption with a static result. After grouping by source ID, three captions appeared
+  on multiple sources, and the most repeated caption appeared on five. The [recipe planner](../backend/worker/stickerworker/pipeline/recipes.py)
+  and [renderer](../backend/worker/stickerworker/pipeline/create.py) distinguish the still-image effects from source clips.
+- Worker `python -m pytest -ra` passed 260 tests with FFmpeg available in a temporary test environment.
+  The [render tests](../backend/worker/tests/test_render.py) include MP4 and GIF conversion and check the output
+  against WhatsApp's WebP constraints.
+- An offline smoke check used [folder intake](../backend/worker/stickerworker/pipeline/intake.py) and the
+  [normal worker stages](../backend/worker/stickerworker/pipeline/runner.py) with FakeAI, `clip=true`, and
+  `motion=false`. With generated fixture sources, the MP4 produced 30 frames over 3 s at 131,488 bytes and the
+  GIF produced 13 frames over 1.3 s at 73,112 bytes. Both passed the [animated WebP validator](../backend/worker/stickerworker/imaging/validate.py).
+  Real clip playback and sending on the S24 Ultra are pending.
+
 ## 2026-12-01 — Paper Reactions native UI
 
 - The local Android debug APK built with `:androidApp:assembleDebug`. `:shared:jvmTest` and
