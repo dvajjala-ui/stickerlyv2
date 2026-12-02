@@ -2,6 +2,22 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-02 — Android APK verification
+
+- [Android CI for `1d04096`](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/46873602825) passed the shared JVM
+  suite, SQLDelight migration check and debug build. The local JVM report recorded 51 passing tests.
+- The signed debug APK is at `app/androidApp/build/outputs/apk/debug/androidApp-debug.apk`. Its signature verified,
+  and it installed and launched on the Android 15 emulator while retaining an imported sticker after upgrade.
+  The local release build also produced `app/androidApp/build/outputs/apk/release/androidApp-release-unsigned.apk`.
+- The emulator checks exercised image import, favorites, Find a reply, the Android photo picker, Settings, provider
+  validation of a six-sticker animated pack and decoding a keyboard sticker in StickerDock's test field. A separate
+  Discover-configured debug build downloaded and saved a live pack. The latest local debug APK uses the default
+  build configuration, with Discover credentials unset.
+- Debug lint reported one `AppCompatCustomView` error in the
+  [keyboard test field](../app/androidApp/src/main/kotlin/app/stickerdock/android/keyboard/KeyboardTestActivity.kt#L31)
+  and 54 warnings. The screenshot flow fell back to paste on the emulator without Google Play Services. Physical
+  OCR and WhatsApp verification are pending.
+
 ## 2026-12-02 — sticker captions, themed packs and clip review
 
 - [Create tests](../backend/worker/tests/test_create.py) cover caption history across runs, trend phrases supported

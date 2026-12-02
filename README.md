@@ -27,11 +27,37 @@ Clean rebuild of [StickerDock v1](../sticker). Start with [docs/PRODUCT.md](docs
 
 Operator snapshot anytime: `cd backend/worker && python -m stickerworker status` (queue, published content, today's AI spend).
 
-## Build the Android app (Windows, this PC)
+## Android APK download and updates
+
+The latest local test APK on this PC is `F:\dwarkesh\stickerlyv2\app\androidApp\build\outputs\apk\debug\androidApp-debug.apk`.
+Open that path in File Explorer to copy it to your phone, or install it over USB with the command below. It installs
+as `app.stickerdock.dev` and can update an existing debug install signed with the same key. See the
+[latest Android verification](docs/STATUS.md#2026-12-02--android-apk-verification) for the commit and test coverage.
+
+For a signed tester update to `app.stickerdock`, use [tools/release.ps1](tools/release.ps1) with the existing release
+signing key. The script writes `dist/StickerDock-<versionCode>.apk` under the repo root. The code is the commit count
+of the checkout used to build it. On this PC, restore the existing release signing files to
+`%USERPROFILE%\.stickerdock\` before building an update for an existing release install.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\release.ps1
+```
+
+Add `-Install` to install the signed APK on the connected phone.
+
+Public downloads belong under **Assets** on a [GitHub release](https://github.com/dvajjala-ui/stickerlyv2/releases).
+There is currently no published APK there. For an approved public update, attach the newly signed APK to the new
+release and share that release page.
+
+### Rebuild the local debug APK on Windows
+
+The build and release commands load [tools/dev-env.ps1](tools/dev-env.ps1). Update its JDK, Android SDK and Gradle
+paths for your PC. The December 2 check used the toolchain under `F:\dwarkesh\.stickerdock-toolchain`.
+
 ```powershell
 . .\tools\dev-env.ps1
 cd app
-.\gradlew.bat :shared:jvmTest :androidApp:assembleDebug
+.\gradlew.bat :shared:jvmTest :shared:verifySqlDelightMigration :androidApp:assembleDebug
 adb install -r androidApp\build\outputs\apk\debug\androidApp-debug.apk
 ```
 Discover is optional at build time: `-PdiscoverUrl=https://<project>.supabase.co -PdiscoverAnonKey=<anon key>`.
