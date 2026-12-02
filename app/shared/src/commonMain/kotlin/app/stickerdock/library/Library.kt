@@ -16,8 +16,23 @@ import app.stickerdock.db.ShelfPacks
 import app.stickerdock.db.Sticker
 import app.stickerdock.db.StickerDatabase
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+
+/**
+ * Review A25: every row write (an import adds one sticker at a time) invalidates each live query, and each
+ * invalidation re-ran the whole grid query. The first run is immediate; later invalidations arriving within
+ * [ms] collapse into one re-run, placed *before* the query executes so the database work is what shrinks.
+ */
+@OptIn(FlowPreview::class)
+internal fun <T : Any> Flow<app.cash.sqldelight.Query<T>>.settled(ms: Long = 150): Flow<app.cash.sqldelight.Query<T>> = flow {
+    var first = true
+    emitAll(debounce { if (first) { first = false; 0L } else ms })
+}
 
 /** Platform storage for sticker bytes, one file per sticker id. */
 interface StickerFiles {
@@ -206,14 +221,14 @@ class Library(
     fun stickers(filter: StickerFilter): List<StickerItem> = stickerQuery(filter).executeAsList().map { it.toItem() }
 
     fun stickersFlow(filter: StickerFilter): Flow<List<StickerItem>> =
-        stickerQuery(filter).asFlow().mapToList(Dispatchers.Default).map { rows -> rows.map { it.toItem() } }
+        stickerQuery(filter).asFlow().settled().mapToList(Dispatchers.Default).map { rows -> rows.map { it.toItem() } }
 
     fun recent(limit: Int = 24, includeAdult: Boolean = false): List<StickerItem> =
         q.recentStickers(false, if (includeAdult) 1L else 0L, limit.toLong(), ::Sticker).executeAsList().map { it.toItem() }
 
     fun recentFlow(limit: Int, includeAdult: Boolean = false): Flow<List<StickerItem>> =
         q.recentStickers(false, if (includeAdult) 1L else 0L, limit.toLong(), ::Sticker)
-            .asFlow().mapToList(Dispatchers.Default).map { rows -> rows.map { it.toItem() } }
+            .asFlow().settled().mapToList(Dispatchers.Default).map { rows -> rows.map { it.toItem() } }
 
     fun counts(): Map<StickerKind, Long> =
         q.countStickers().executeAsList().associate { StickerKind.valueOf(it.kind) to it.n }
@@ -354,16 +369,16 @@ class Library(
         q.packSummaries(vault, if (includeAdult) 1L else 0L).executeAsList().map { it.toInfo() }
 
     fun packsFlow(includeAdult: Boolean = false, vault: Boolean = false): Flow<List<PackInfo>> =
-        q.packSummaries(vault, if (includeAdult) 1L else 0L).asFlow().mapToList(Dispatchers.Default)
+        q.packSummaries(vault, if (includeAdult) 1L else 0L).asFlow().settled().mapToList(Dispatchers.Default)
             .map { rows -> rows.map { it.toInfo() } }
 
     fun packFlow(id: String): Flow<PackInfo?> =
-        q.packById(id).asFlow().mapToOneOrNull(Dispatchers.Default).map { it?.toInfo(countOf(it.id)) }
+        q.packById(id).asFlow().settled().mapToOneOrNull(Dispatchers.Default).map { it?.toInfo(countOf(it.id)) }
 
     fun packStickers(packId: String): List<StickerItem> = q.packStickers(packId).executeAsList().map { it.toItem() }
 
     fun packStickersFlow(packId: String): Flow<List<StickerItem>> =
-        q.packStickers(packId).asFlow().mapToList(Dispatchers.Default).map { rows -> rows.map { it.toItem() } }
+        q.packStickers(packId).asFlow().settled().mapToList(Dispatchers.Default).map { rows -> rows.map { it.toItem() } }
 
     fun packPreview(packId: String): List<StickerItem> = q.packPreview(packId).executeAsList().map { it.toItem() }
 
@@ -375,7 +390,7 @@ class Library(
 
     /** Every pack the user put on the shelf, including ones WhatsApp can't see until they hold 3–30 stickers again. */
     fun shelfFlow(): Flow<List<PackInfo>> =
-        q.shelfPacks().asFlow().mapToList(Dispatchers.Default).map { rows -> rows.map { it.toInfo() } }
+        q.shelfPacks().asFlow().settled().mapToList(Dispatchers.Default).map { rows -> rows.map { it.toInfo() } }
 
     fun isInPack(packId: String, stickerId: String) = q.isInPack(packId, stickerId).executeAsOne() > 0
 

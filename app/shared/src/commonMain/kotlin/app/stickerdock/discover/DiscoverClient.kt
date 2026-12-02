@@ -1,7 +1,9 @@
 package app.stickerdock.discover
 
+import app.stickerdock.core.AnimatedWebpFixer
 import app.stickerdock.core.Rating
 import app.stickerdock.core.StickerKind
+import app.stickerdock.core.Webp
 import app.stickerdock.core.StickerRules
 import app.stickerdock.library.AddResult
 import app.stickerdock.library.Library
@@ -127,12 +129,15 @@ class DiscoverClient private constructor(private val base: String, private val a
     suspend fun download(path: String): ByteArray {
         val response = client().get(imageUrl(path))
         check(response.status.isSuccess()) { "Download failed (${response.status.value})" }
-        return response.readRawBytes().also { require(it.size <= StickerRules.ANIMATED_MAX_BYTES) { "Sticker too large" } }
+        return response.readRawBytes().also { require(it.size <= MAX_DOWNLOAD_BYTES) { "Sticker too large" } }
     }
 
     private fun client() = http ?: error("Discover isn't configured in this build")
 
     companion object {
+        /** Above WhatsApp's 500 KB so an animation just over the limit can still be repaired (see DiscoverSaver.repairAnimated). */
+        const val MAX_DOWNLOAD_BYTES = 1_000_000
+
         /** Tests hand in a client on a mock engine. */
         internal fun withHttp(base: String, http: HttpClient) = DiscoverClient(base.trimEnd('/'), "test", http)
 
@@ -158,8 +163,22 @@ class DiscoverClient private constructor(private val base: String, private val a
 /** Saves Discover stickers and packs into the local library. */
 class DiscoverSaver(private val library: Library, private val client: DiscoverClient) {
 
+    companion object {
+        /**
+         * A genuine animated sticker can still miss one of WhatsApp's numbers (a 0 ms frame, over 10 s, a canvas under
+         * 512², a few KB over 500 KB). Repair it losslessly (no re-encode) instead of rejecting the save; anything
+         * the repair can't fix, or that is already valid, is returned unchanged.
+         */
+        fun repairAnimated(bytes: ByteArray): ByteArray {
+            val info = Webp.inspect(bytes) ?: return bytes
+            if (!info.animated || info.frames < 2) return bytes
+            if (StickerRules.problem(StickerKind.ANIMATED, info, bytes.size) == null) return bytes
+            return AnimatedWebpFixer.fix(bytes) ?: bytes
+        }
+    }
+
     suspend fun saveSticker(sticker: RemoteSticker): AddResult {
-        val bytes = client.download(sticker.filePath)
+        val bytes = client.download(sticker.filePath).let(::repairAnimated)
         // Database work stays off the main thread the UI calls this from (review A30).
         return withContext(Dispatchers.Default) {
             val result = library.addSticker(bytes, Origin.DISCOVER, originRef = sticker.id, label = sticker.caption.orEmpty(),
@@ -189,7 +208,7 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
                 .filter { it.id !in offered && it.adult == remote.adult && it.animated == remote.animated }
             val fetched = mutableListOf<String>()
             val ids = newOnes.mapNotNull { s ->
-                val bytes = runCatching { client.download(s.filePath) }.getOrNull() ?: return@mapNotNull null
+                val bytes = runCatching { client.download(s.filePath) }.getOrNull()?.let(::repairAnimated) ?: return@mapNotNull null
                 fetched += s.id
                 when (val r = library.addSticker(bytes, Origin.DISCOVER, originRef = s.id, label = s.caption.orEmpty(),
                     tags = s.tags.joinToString(" "), emojis = s.emojis.joinToString(","),
@@ -217,7 +236,7 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
         val fetched = mutableListOf<String>()
         val ids = remoteStickers.mapNotNull { s ->
             val bytes = try {
-                client.download(s.filePath)
+                repairAnimated(client.download(s.filePath))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

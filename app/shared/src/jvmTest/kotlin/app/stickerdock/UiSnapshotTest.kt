@@ -189,8 +189,8 @@ class UiSnapshotTest {
             waitUntil(timeoutMillis = 5_000) { onAllNodes(suggestion).fetchSemanticsNodes().isNotEmpty() }
             onAllNodes(hasText("Private calendar") or hasText("Adult calendar")).assertCountEquals(0)
             onAllNodes(suggestion).onFirst().performScrollTo().performClick()
-            action("Send").assertIsDisplayed()
-            assertTrue(host.sharedStickers.isEmpty())
+            // Zero friction: tapping a suggestion sends it straight away (no preview step in between).
+            assertEquals(1, host.sharedStickers.size)
         }
     }
 

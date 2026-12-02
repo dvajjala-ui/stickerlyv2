@@ -251,6 +251,6 @@ private fun ReplyStickerSuggestions(
                 TextButton(onBrowseTone) { Text("Browse by tone") }
             }
         }
-        else -> QuickStickerGrid(app, stickers, previewOnTap = true)
+        else -> QuickStickerGrid(app, stickers)
     }
 }

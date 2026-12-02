@@ -91,6 +91,8 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
     var openSticker by remember { mutableStateOf<RemoteSticker?>(null) }
     var openPack by remember { mutableStateOf<RemotePack?>(null) }
     var askAge by remember { mutableStateOf(false) }
+    // What the user was doing when the 18+ gate appeared; it runs once they confirm, so the gate costs no extra tap.
+    var afterAge by remember { mutableStateOf<(() -> Unit)?>(null) }
     var sending by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableStateOf(0) }
     var pulling by remember { mutableStateOf(false) }
@@ -166,9 +168,12 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
             // Send-first: tap = send, ★ = save, long-press = preview.
             StickerTile(client.imageUrl(sticker.filePath), sticker.caption ?: "Sticker", animated = sticker.animated,
                 blurred = sticker.adult && !adult, sendHint = true,
-                onSave = { if (sticker.adult && !adult) askAge = true else SendFirst.saveRemote(app, sticker, scope, snackbar) },
+                onSave = {
+                    if (sticker.adult && !adult) { afterAge = { SendFirst.saveRemote(app, sticker, scope, snackbar) }; askAge = true }
+                    else SendFirst.saveRemote(app, sticker, scope, snackbar)
+                },
                 onClick = {
-                    if (sticker.adult && !adult) askAge = true
+                    if (sticker.adult && !adult) { afterAge = { SendFirst.sendRemote(app, sticker, scope, snackbar) { sending = it } }; askAge = true }
                     else if (!sending) SendFirst.sendRemote(app, sticker, scope, snackbar) { sending = it }
                 },
                 onLongClick = { if (sticker.adult && !adult) askAge = true else openSticker = sticker })
@@ -223,7 +228,13 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
     openPack?.let { pack ->
         PackPreviewSheet(app, pack, onDismiss = { openPack = null }, onSaved = { localId -> openPack = null; onPackSaved(localId) }, scope = scope)
     }
-    if (askAge) AgeGateDialog(onConfirm = { app.setAdult(true); askAge = false; category = "adult" }, onDismiss = { askAge = false })
+    if (askAge) AgeGateDialog(
+        onConfirm = {
+            app.setAdult(true); askAge = false
+            val resume = afterAge; afterAge = null
+            if (resume != null) resume() else category = "adult"
+        },
+        onDismiss = { askAge = false; afterAge = null })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -236,6 +247,11 @@ internal fun PackPreviewSheet(app: AppModel, pack: RemotePack, onDismiss: () -> 
     var sending by remember { mutableStateOf(false) }
     val saveScope = rememberCoroutineScope()
     LaunchedEffect(pack.id) { items = runCatching { client.packStickers(pack.id) }.getOrDefault(emptyList()) }
+    // An 18+ pack never opens (its stickers would show unblurred) until the viewer has confirmed their age.
+    if (pack.adult && !app.adultEnabled) {
+        AgeGateDialog(onConfirm = { app.setAdult(true) }, onDismiss = onDismiss)
+        return
+    }
     fun save(addToWhatsApp: Boolean) {
         if (saving) return
         saving = true
