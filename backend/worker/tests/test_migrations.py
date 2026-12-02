@@ -80,6 +80,14 @@ def test_owner_2026_11_11_migration_publishes_all_safe_and_pauses_animated():
     assert "on conflict (key) do nothing" in sql.lower()
 
 
+def test_harvest_migration_seeds_the_worker_defaults_without_overwriting():
+    sql = (MIGRATIONS / "20261202000005_harvest_settings.sql").read_text(encoding="utf-8")
+    seed = re.search(r"\('harvest',\s*'(\{[^']*\})'\)", sql)
+    assert seed and json.loads(seed.group(1)) == DEFAULT_ROWS["harvest"]
+    assert "on conflict (key) do nothing" in sql.lower()
+    assert "pinterest" not in seed.group(1) and "reddit" not in seed.group(1)
+
+
 def test_pack_stickers_rpc_serves_only_the_packs_own_rating():
     sql = all_sql()
     starts = [m.start() for m in re.finditer(r"create (?:or replace )?function public\.discover_pack_stickers\b", sql)]

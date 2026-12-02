@@ -25,7 +25,12 @@ DEFAULT_ROWS: dict[str, Any] = {
     # Off until HandNavigate is pointed at this project (migration 20261202000002 seeds the same row).
     "collect": {"enabled": False, "daily_images": 100, "job_size": 25, "topics_per_job": 3,
                 "sources": ["pinterest", "reddit", "imgflip", "flickr"], "owner_topics": []},
+    # The worker's own collector (pipeline/harvest.py): permitted sources only, ranked before download.
+    "harvest": {"enabled": True, "daily_images": 30, "per_run": 6, "sources": ["imgflip", "openverse", "wikimedia"],
+                "topics": []},
 }
+
+HARVEST_SOURCES = ("imgflip", "openverse", "wikimedia")
 
 # Mirrors the migration seed; the database table is authoritative in production.
 DEFAULT_PROTECTED_PEOPLE: tuple[tuple[str, str], ...] = (
@@ -107,6 +112,17 @@ class Collect:
 
 
 @dataclass(frozen=True)
+class Harvest:
+    """The worker's own collector: up to `daily_images` per IST day, `per_run` per run, from `sources`
+    (imgflip, openverse, wikimedia). `topics` are the owner's searches, tried before the built-in themes."""
+    enabled: bool = True
+    daily_images: int = 30
+    per_run: int = 6
+    sources: tuple[str, ...] = ("imgflip", "openverse", "wikimedia")
+    topics: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Settings:
     publish: PublishPolicy
     budgets: Budgets
@@ -115,6 +131,7 @@ class Settings:
     recipes: Recipes = Recipes()
     pack_themes: tuple[PackTheme, ...] = ()
     collect: Collect = Collect()
+    harvest: Harvest = Harvest()
 
 
 def _int(value: Any, default: int, low: int = 0, high: int = 1_000_000) -> int:
@@ -165,6 +182,8 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
     recipes = raw_recipes if isinstance(raw_recipes, Mapping) else {}
     raw_collect = rows.get("collect")
     collect = raw_collect if isinstance(raw_collect, Mapping) else {}
+    raw_harvest = rows.get("harvest")
+    harvest = raw_harvest if isinstance(raw_harvest, Mapping) else {}
     defaults = DEFAULT_ROWS
     sites = policy.get("require_review_sites")
     celebrities = policy.get("celebrities")
@@ -206,6 +225,14 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             topics_per_job=_int(collect.get("topics_per_job"), defaults["collect"]["topics_per_job"], 1, 10),
             sources=_slugs(collect.get("sources"), tuple(defaults["collect"]["sources"]), 8),
             owner_topics=_topics(collect.get("owner_topics")),
+        ),
+        harvest=Harvest(
+            enabled=_bool(harvest.get("enabled"), defaults["harvest"]["enabled"]),
+            daily_images=_int(harvest.get("daily_images"), defaults["harvest"]["daily_images"], 0, 200),
+            per_run=_int(harvest.get("per_run"), defaults["harvest"]["per_run"], 1, 30),
+            sources=tuple(s for s in _slugs(harvest.get("sources"), tuple(defaults["harvest"]["sources"]), 8)
+                          if s in HARVEST_SOURCES),
+            topics=_topics(harvest.get("topics")),
         ),
     )
 

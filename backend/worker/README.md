@@ -51,7 +51,7 @@ uploads are written as previews under `--out/dry-run/`, and FakeAI is used, so n
 
 | Command | What it does |
 |---|---|
-| `run --stage all\|trends\|prescreen\|analyze\|create\|compose [--limit N] [--dry-run] [--local DIR] [--out DIR]` | Run stages (`all` runs them in that order; trends are fetched at most every 3 h). Each stage is recorded in `worker_runs`. |
+| `run --stage all\|trends\|plan\|harvest\|library\|prescreen\|analyze\|create\|compose [--limit N] [--dry-run] [--local DIR] [--out DIR]` | Run stages (`all` runs them in that order; trends are fetched at most every 3 h). Each stage is recorded in `worker_runs`. `--local` runs offline, so `harvest` skips. |
 | `intake DIR --site upload [--collector handnavigate] [--topic TEXT] [--dry-run]` | Push a folder into Supabase `source_images` (dedupe by sha256, takedown check). |
 | `source-search TOPIC [--provider all\|wikimedia\|openverse] [--media image\|video] [--limit N]` | Find candidates on Commons and Openverse using public APIs. |
 | `stage-commons TITLE --out DIR [--topic TEXT]` | Stage one selected Commons original and its provenance in a local inbox. |
@@ -87,6 +87,7 @@ Rows are JSON. `settings.py` defines the worker defaults when a setting is missi
 | `categories` | `{"enabled": [15 categories]}` | Allowed analysis categories, in order. |
 | `recipes` | `{"motion": false, "clip": false}` | Use `clip` to process GIF, animated WebP, MP4, and WebM. `motion` creates the older effects from still images. |
 | `pack_themes` | `[]` | Optional editorial lists of eligible stickers for themed series. |
+| `harvest` | `{"enabled": true, "daily_images": 30, "per_run": 6, "sources": ["imgflip", "openverse", "wikimedia"], "topics": []}` | The worker's own collector (see *Harvest*). `topics` are your searches, tried before the built-in themes. Only these three sources are accepted. |
 
 ### Try a themed pack offline
 
@@ -141,9 +142,18 @@ An approved list changes on the next compose run. An offline source clip stays i
 
 ## Stages
 
+0. **harvest** (network, no key): collects from sources we may use: Imgflip's most-captioned blank templates, and
+   CC0, PDM, CC BY and CC BY-SA images from Openverse and Wikimedia Commons. Thompson sampling over each (source, search)
+   arm's past yield picks where to look. Candidates are scored before download on popularity, relevance, licence
+   risk and shape fit, then spread across arms and capped per run and per day. Signals are stored in
+   `prescreen.harvest`. Pinterest and Reddit are excluded on purpose:
+   [sourcing and selection](../../docs/research/sourcing-and-selection.md).
 1. **prescreen** (free): decode (GIF first frame + frame count, video poster via ffmpeg), sharpness/contrast/aspect,
    64-bit pHash, near-duplicate (Hamming ≤ 8 vs recent sources/stickers), takedown fingerprints (sha256, pHash,
-   source_url → `taken_down`), optional OCR (eng+hin), `prescreen_score` 0–10.
+   source_url → `taken_down`), optional OCR (eng+hin), `prescreen_score` 0–10. A near-duplicate whose OCR words differ
+   clearly from every near match is the same template with a new joke, so it is kept (`prescreen.template_of`). The queue
+   order adds a text bonus and a signal bonus. The signal bonus combines the harvest score with the site and topic yield
+   over the last 30 days. Create subtracts both bonuses, so neither changes publish quality.
 2. **analyze** (budgeted vision): highest `prescreen_score` first. The `claim_sources` RPC orders by `collected_at`,
    so this stage claims by score with an optimistic conditional PATCH. Images are downscaled to 1024 px, EXIF stripped,
    and sent as JPEG base64. Output: kind, text, language, category, mood, tags (English + romanized Hindi), ≤3 emojis, nsfw, minors_likely,

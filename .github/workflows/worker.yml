@@ -9,7 +9,7 @@ on:
       stage:
         description: Stage to run
         type: choice
-        options: [all, trends, prescreen, analyze, create, compose]
+        options: [all, trends, plan, harvest, library, prescreen, analyze, create, compose]
         default: all
       limit:
         description: Max sources per queue stage (blank = defaults)

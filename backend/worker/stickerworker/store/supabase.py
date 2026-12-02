@@ -177,6 +177,17 @@ class SupabaseStore:
             found |= {r["sha256"] for r in self._select("source_images", {"select": "sha256", "sha256": _in(batch)})}
         return found
 
+    def source_outcomes(self, since: datetime) -> list[Row]:
+        return self._select_all("source_images", {"select": "site,topic_hint,status,collector,collected_at",
+                                                  "collected_at": f"gte.{iso(since)}", "order": "collected_at.desc"})
+
+    def existing_source_urls(self, urls: Sequence[str]) -> set[str]:
+        found: set[str] = set()
+        for batch in _batches([u for u in dict.fromkeys(urls) if u], 30):  # URLs are long: keep the query short
+            found |= {r["source_url"] for r in self._select("source_images", {"select": "source_url",
+                                                                              "source_url": _in(batch)})}
+        return found
+
     def fingerprints(self, limit: int) -> list[tuple[str, str]]:
         # PostgREST caps each response at max-rows (1000 by default), so page up to `limit` per table;
         # a single limit=5000 request silently saw only the newest 1000.

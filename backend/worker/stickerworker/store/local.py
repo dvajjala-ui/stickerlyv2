@@ -256,6 +256,20 @@ class LocalStore:
                                                     batch)}
         return found
 
+    def source_outcomes(self, since: datetime) -> list[Row]:
+        return self._select("source_images", "select site, topic_hint, status, collector, collected_at from "
+                            "source_images where collected_at >= ? order by collected_at desc", (iso(since),))
+
+    def existing_source_urls(self, urls: Sequence[str]) -> set[str]:
+        found: set[str] = set()
+        wanted = [u for u in dict.fromkeys(urls) if u]
+        for start in range(0, len(wanted), 400):
+            batch = wanted[start:start + 400]
+            marks = ",".join("?" * len(batch))
+            found |= {r[0] for r in self.db.execute(
+                f"select source_url from source_images where source_url in ({marks})", batch)}
+        return found
+
     def fingerprints(self, limit: int) -> list[tuple[str, str]]:
         sources = self.db.execute("select id, phash from source_images where phash is not null and status not in "
                                   "('rejected', 'failed') order by collected_at desc limit ?", (limit,)).fetchall()

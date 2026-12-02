@@ -1,19 +1,28 @@
 """Stage 1 (free, every `new` source): decode, quality metrics, pHash, duplicates, takedowns, OCR.
 
 new -> screened | rejected | taken_down | failed (or back to new for a retry).
+
+Ranking for the limited vision budget (never publish quality; create subtracts these bonuses):
+- text bonus: words on the image (captioned reactions and memes beat plain scenery);
+- signal bonus: the collector's pre-download score (popularity, relevance, licence risk, fit) plus how well this
+  source's site and topic have turned into stickers over the last 30 days (pipeline/selection.py).
+A near-duplicate picture with clearly different words on it is the same template with a new joke, so it is kept
+(prescreen.template_of) instead of rejected as a duplicate.
 """
 from __future__ import annotations
 
 import hashlib
 from collections import Counter
+from datetime import timedelta
 from typing import Any
 
 from ..imaging import clip, ocr
 from ..imaging.decode import VIDEO_MIMES, DecodeError, decode_image, sniff_mime
-from ..imaging.metrics import measure, phash_hex, prescreen_score
+from ..imaging.metrics import hamming, measure, phash_hex, prescreen_score
 from ..store.base import SOURCES_BUCKET, Row, StoreError
 from .context import Context
-from .fingerprints import nearest
+from .fingerprints import NEAR_DUPLICATE, nearest, valid_phash
+from .selection import OutcomeStats, text_overlap, yield_bonus
 
 LEASE_SECONDS = 600
 FINGERPRINT_WINDOW = 5000
@@ -25,6 +34,11 @@ MAX_ATTEMPTS = 3
 
 
 TEXT_BONUS_MAX = 2.0
+HARVEST_BONUS_MAX = 1.0
+SIGNAL_BONUS_MIN = -1.0
+SIGNAL_BONUS_MAX = 1.5
+NEW_CAPTION_OVERLAP = 0.4   # OCR word overlap below this on a near-identical picture = a new caption
+OUTCOME_WINDOW = timedelta(days=30)
 
 
 def text_bonus(text: str | None) -> float:
@@ -36,6 +50,42 @@ def text_bonus(text: str | None) -> float:
     if not words:
         return 0.0
     return round(min(TEXT_BONUS_MAX, 0.6 + 0.2 * len(words)), 2)
+
+
+def signal_bonus(row: Row, stats: OutcomeStats | None) -> float:
+    """-1..1.5 ranking points from the collector's own score and the site/topic's past yield."""
+    prescreen = row.get("prescreen")
+    harvest = prescreen.get("harvest") if isinstance(prescreen, dict) else None
+    score = harvest.get("score") if isinstance(harvest, dict) else None
+    bonus = HARVEST_BONUS_MAX * float(score) if isinstance(score, (int, float)) and 0 <= score <= 1 else 0.0
+    if stats is not None:
+        bonus += yield_bonus(stats, row.get("site"), row.get("topic_hint"))
+    return round(max(SIGNAL_BONUS_MIN, min(SIGNAL_BONUS_MAX, bonus)), 2)
+
+
+def near_matches(phash: str, known: list[tuple[str, str]], exclude: str) -> list[str]:
+    """Labels of every known fingerprint within the near-duplicate distance, closest first (at most 5)."""
+    found = sorted((hamming(phash, other), label) for label, other in known
+                   if label != exclude and valid_phash(other) and hamming(phash, other) <= NEAR_DUPLICATE)
+    return [label for _, label in found[:5]]
+
+
+def new_caption(ctx: Context, matches: list[str], text: str | None) -> bool:
+    """True when every near-identical picture is another source with clearly different words: the same template
+    carrying a new joke. A rendered sticker, an unreadable caption or a matching caption keeps it a duplicate."""
+    if not matches or not text or len(text.split()) < 2:
+        return False
+    for label in matches:
+        kind, _, other_id = label.partition(":")
+        if kind != "source":
+            return False
+        try:
+            other_text = str(ctx.store.source(other_id).get("ocr_text") or "")
+        except (StoreError, KeyError):
+            return False
+        if len(other_text.split()) < 2 or text_overlap(text, other_text) >= NEW_CAPTION_OVERLAP:
+            return False
+    return True
 
 
 def quality_problem(metrics: dict[str, float], score: float) -> str | None:
@@ -50,7 +100,8 @@ def quality_problem(metrics: dict[str, float], score: float) -> str | None:
     return None
 
 
-def screen(ctx: Context, row: Row, known: list[tuple[str, str]]) -> dict[str, Any]:
+def screen(ctx: Context, row: Row, known: list[tuple[str, str]],
+           stats: OutcomeStats | None = None) -> dict[str, Any]:
     takedown = ctx.takedowns.match(sha256=row["sha256"], url=row.get("source_url"))
     if takedown:
         return {"status": "taken_down", "last_error": takedown}
@@ -66,36 +117,55 @@ def screen(ctx: Context, row: Row, known: list[tuple[str, str]]) -> dict[str, An
     metrics = measure(image)
     score = prescreen_score(metrics)
     phash = phash_hex(image)
+    collected = row.get("prescreen") if isinstance(row.get("prescreen"), dict) else {}
+    carried = {"harvest": collected["harvest"]} if isinstance(collected.get("harvest"), dict) else {}
     fields.update(phash=phash, width=image.width, height=image.height, prescreen_score=score,
                   prescreen={**metrics, "sha256_ok": hashlib.sha256(data).hexdigest() == row["sha256"],
-                             "mime": mime})
+                             "mime": mime, **carried})
     takedown = ctx.takedowns.match(phash=phash)
     if takedown:
         return {**fields, "status": "taken_down", "last_error": takedown}
+    text: str | None = None
+    text_read = False
     duplicate = nearest(phash, known, exclude=f"source:{row['id']}")
     if duplicate:
-        return {**fields, "status": "rejected", "last_error": f"duplicate_of:{duplicate[0]}:{duplicate[1]}"}
+        text, text_read = ocr.read_text(image), True
+        if not new_caption(ctx, near_matches(phash, known, f"source:{row['id']}"), text):
+            return {**fields, "status": "rejected", "last_error": f"duplicate_of:{duplicate[0]}:{duplicate[1]}"}
+        fields["prescreen"]["template_of"] = duplicate[0]
     problem = quality_problem(metrics, score)
     if problem:
         return {**fields, "status": "rejected", "last_error": problem}
-    text = ocr.read_text(image)
+    if not text_read:
+        text = ocr.read_text(image)
     if text is not None:
         fields["ocr_text"] = text
     bonus = text_bonus(text)
-    if bonus:
-        # Ranking only: the quality gate above already ran on the raw score, so this never admits a bad image.
-        fields["prescreen_score"] = round(min(10.0, score + bonus), 2)
-        fields["prescreen"]["text_bonus"] = bonus
+    signal = signal_bonus(row, stats)
+    if bonus or signal:
+        # Ranking only: the quality gate above already ran on the raw score, so this never admits a bad image,
+        # and create subtracts both bonuses before scoring publish quality.
+        fields["prescreen_score"] = round(max(0.0, min(10.0, score + bonus + signal)), 2)
+        if bonus:
+            fields["prescreen"]["text_bonus"] = bonus
+        if signal:
+            fields["prescreen"]["signal_bonus"] = signal
     return {**fields, "status": "screened", "last_error": None}
 
 
 def run(ctx: Context, limit: int) -> dict[str, Any]:
     rows = ctx.store.claim_sources("new", "new", limit, LEASE_SECONDS)
     known = list(ctx.store.fingerprints(FINGERPRINT_WINDOW)) if rows else []
+    stats: OutcomeStats | None = None
+    if rows:
+        try:
+            stats = OutcomeStats.from_rows(ctx.store.source_outcomes(ctx.now() - OUTCOME_WINDOW))
+        except StoreError:
+            stats = None  # ranking still works without history
     counts: Counter[str] = Counter()
     for row in rows:
         try:
-            fields = screen(ctx, row, known)
+            fields = screen(ctx, row, known, stats)
         except DecodeError as error:
             fields = {"status": "rejected", "last_error": str(error)}
         except clip.ClipError as error:
