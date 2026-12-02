@@ -163,9 +163,11 @@ jobs:
           path: ${{ runner.temp }}/out/StickerDock-ios-unsigned.ipa
           retention-days: 7
 
+  # Publishes as soon as the APK is built, WITHOUT waiting for the slow iOS job, so Android downloads are never
+  # blocked for up to 90 minutes. The iOS .ipa is attached later by `attach-ios` when its build finishes.
   publish:
-    needs: [android, ios]
-    if: ${{ !cancelled() && needs.android.result == 'success' }}
+    needs: [android]
+    if: ${{ needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -179,16 +181,14 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Downloads whichever builds succeeded (the iOS artifact is missing when that job failed).
       - uses: actions/download-artifact@v4
         with:
-          pattern: release-*
-          merge-multiple: true
+          name: release-android
           path: dist
 
       - name: Checksums
         run: |
-          (cd dist && sha256sum *.apk *.ipa 2>/dev/null > SHA256SUMS.txt || true)
+          (cd dist && sha256sum *.apk 2>/dev/null > SHA256SUMS.txt || true)
           ls -la dist
 
       - name: Write release notes
@@ -209,11 +209,7 @@ jobs:
           else
             android="Preview build \`app.stickerdock.dev\`, version code $VERSION_CODE. Signing secrets aren't set yet; installs beside the release app."
           fi
-          if [ -f dist/StickerDock-ios-unsigned.ipa ]; then
-            ios="Unsigned \`.ipa\` built from this commit. Sideload it with AltStore or Sideloadly using your Apple ID (see docs/IOS.md)."
-          else
-            ios="The iPhone build failed for this commit. Any \`.ipa\` still attached comes from an earlier build; check the run log."
-          fi
+          ios="The iPhone \`.ipa\` is attached a few minutes after the Android build, once its longer macOS build finishes. Sideload it with AltStore or Sideloadly using your Apple ID (see docs/IOS.md)."
           {
             echo "Built from \`$short\` on $(date -u '+%d %b %Y %H:%M UTC') · [run log]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
             echo
@@ -242,3 +238,31 @@ jobs:
           else
             gh release create latest dist/* --verify-tag --title "$title" --notes-file "$RUNNER_TEMP/notes.md" --latest
           fi
+
+  # Attaches the iPhone .ipa to the same `latest` release once its macOS build finishes (minutes after the APK).
+  attach-ios:
+    needs: [ios, publish]
+    if: ${{ needs.ios.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-ios
+          path: dist
+      - name: Upload the .ipa and refresh checksums
+        run: |
+          ls -la dist
+          gh release upload latest dist/StickerDock-ios-unsigned.ipa --clobber
+          # Rebuild SHA256SUMS to include both files.
+          tmp=$(mktemp -d)
+          gh release download latest --dir "$tmp" --pattern '*.apk' || true
+          cp dist/StickerDock-ios-unsigned.ipa "$tmp/"
+          (cd "$tmp" && sha256sum *.apk *.ipa 2>/dev/null > SHA256SUMS.txt)
+          gh release upload latest "$tmp/SHA256SUMS.txt" --clobber
