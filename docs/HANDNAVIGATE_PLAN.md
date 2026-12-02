@@ -96,7 +96,7 @@ flowchart LR
 
 | Piece | Where | Status |
 | --- | --- | --- |
-| `collection_jobs` + claim/report RPCs (migration `20261105000004`) | `stickerdock-next`, branch `handnavigate-queue` | Built; PGlite tests 5/5 |
+| `collection_jobs` + claim/report RPCs (migration `20261202000002`) | `stickerdock-next`, branch `handnavigate-queue` | Built; PGlite tests 5/5 |
 | Intake function: `claim` / `report` actions + body validator | same branch | Built; validator tests 3/3; not deployed |
 | HandNavigate v2 sink `call()` → claim/report | `hand`, branch `stickerdock-v2-intake` (local) | Built; service tests 43/43, incl. a QueueBridge round trip |
 | Worker `plan` stage + `settings.collect` + store methods | `stickerdock-next`, branch `handnavigate-queue` | Drafted; **not tested yet** |
