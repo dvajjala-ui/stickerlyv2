@@ -1,58 +1,102 @@
-# StickerDock v2
+<div align="center">
 
-One sticker library for every WhatsApp on your phone — WhatsApp, Business, Dual Messenger and WhatsApp's second
-account — always in sync, plus fresh AI-made Hinglish reaction stickers every day.
+# StickerDock
 
-Clean rebuild of [StickerDock v1](../sticker). Start with [docs/PRODUCT.md](docs/PRODUCT.md),
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/CONTENT_POLICY.md](docs/CONTENT_POLICY.md) and
-[docs/STATUS.md](docs/STATUS.md) (what is verified). Owner to-dos: [docs/OWNER_REQUESTS.md](docs/OWNER_REQUESTS.md).
+**One sticker library for every WhatsApp on your phone, plus fresh Hinglish reaction stickers every day.**
 
-| Folder | What |
-| --- | --- |
-| `app/` | Kotlin Multiplatform app: `shared/` (library, WebP, Discover, Compose UI) + `androidApp/` (WhatsApp provider, keyboard, Dual Messenger companion, imports) |
-| `backend/supabase/` | Postgres schema, RLS, public Discover API, `intake` Edge Function |
-| `backend/worker/` | Python AI sticker factory (pre-screen → Groq understanding → policy → recipes → packs) |
-| `admin/` | React admin panel (sources, stickers, packs, reports/takedown, trends, settings) |
-| `site/` | Public Discover storefront (static page; reads published packs/stickers with the publishable key) |
+[![Release builds](https://github.com/dvajjala-ui/stickerlyv2/actions/workflows/release.yml/badge.svg)](https://github.com/dvajjala-ui/stickerlyv2/actions/workflows/release.yml)
+[![App](https://github.com/dvajjala-ui/stickerlyv2/actions/workflows/app.yml/badge.svg)](https://github.com/dvajjala-ui/stickerlyv2/actions/workflows/app.yml)
+[![Sticker worker](https://github.com/dvajjala-ui/stickerlyv2/actions/workflows/worker.yml/badge.svg)](https://github.com/dvajjala-ui/stickerlyv2/actions/workflows/worker.yml)
+[![Admin web](https://github.com/dvajjala-ui/stickerlyv2/actions/workflows/admin.yml/badge.svg)](https://github.com/dvajjala-ui/stickerlyv2/actions/workflows/admin.yml)
+[![Supabase schema](https://github.com/dvajjala-ui/stickerlyv2/actions/workflows/schema.yml/badge.svg)](https://github.com/dvajjala-ui/stickerlyv2/actions/workflows/schema.yml)
 
-**Start here (new AI/engineer):** [docs/AI_HANDOFF.md](docs/AI_HANDOFF.md) (lineage, repos, how to run, what's done, pending).
-**Product/UX plan:** [docs/UX_RESEARCH_AND_GAPS.md](docs/UX_RESEARCH_AND_GAPS.md) (competitor research, flow gaps, send-first fix).
-**Research library:** [docs/research/](docs/research/) (architecture & patterns, watermark handling, animated stickers, deduplication).
-**Going live & operating:** [docs/GO_LIVE_STATUS.md](docs/GO_LIVE_STATUS.md) (what's live, owner actions),
-[docs/DEPLOY.md](docs/DEPLOY.md) (Vercel for site + admin), [docs/ORACLE_VM.md](docs/ORACLE_VM.md) (the collector VM).
-**Product & planning:** [docs/PRODUCT_REVIEW.md](docs/PRODUCT_REVIEW.md) (user-centric review + roadmap),
-[docs/CONTENT_STRATEGY.md](docs/CONTENT_STRATEGY.md) (topics, voice, safety),
-[docs/V1_FEATURE_PARITY.md](docs/V1_FEATURE_PARITY.md) (v1→v2 audit),
-[docs/HANDNAVIGATE_PLAN.md](docs/HANDNAVIGATE_PLAN.md) (collection integration).
+</div>
 
-Operator snapshot anytime: `cd backend/worker && python -m stickerworker status` (queue, published content, today's AI spend).
+## ⬇️ Download the latest
 
-## Android APK download and updates
+Every push to `main` rebuilds the apps and replaces the files on the
+[**`latest` release**](https://github.com/dvajjala-ui/stickerlyv2/releases/tag/latest). These links never change, so
+bookmark them. They always give you the newest build.
 
-The latest local test APK on this PC is `F:\dwarkesh\stickerlyv2\app\androidApp\build\outputs\apk\debug\androidApp-debug.apk`.
-Open that path in File Explorer to copy it to your phone, or install it over USB with the command below. It installs
-as `app.stickerdock.dev` and can update an existing debug install signed with the same key. See the
-[latest Android verification](docs/STATUS.md#2026-12-02--android-apk-verification) for the commit and test coverage.
+| | Link | Notes |
+| --- | --- | --- |
+| 🤖 **Android** | [**StickerDock-android.apk**](https://github.com/dvajjala-ui/stickerlyv2/releases/download/latest/StickerDock-android.apk) | Open the link on the phone and allow "install unknown apps" once. Installs over the previous build. |
+| 🍎 **iPhone** | [**StickerDock-ios-unsigned.ipa**](https://github.com/dvajjala-ui/stickerlyv2/releases/download/latest/StickerDock-ios-unsigned.ipa) | Unsigned. Install it with [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) using your Apple ID. See [docs/IOS.md](docs/IOS.md#install-the-latest-build-on-an-iphone). |
+| 🌐 **Website** | [**dvajjala-ui.github.io/stickerlyv2**](https://dvajjala-ui.github.io/stickerlyv2/) | Public Discover storefront. It redeploys automatically when `site/` changes. |
+| 🛠️ **Admin panel** | [**…/stickerlyv2/admin/**](https://dvajjala-ui.github.io/stickerlyv2/admin/) | Sources, stickers, packs, reports and takedowns, trends and settings. |
+| 📝 **What changed** | [**Release notes**](https://github.com/dvajjala-ui/stickerlyv2/releases/tag/latest) | The commit, build time, the changes since the previous build, and `SHA256SUMS.txt`. |
 
-For a signed tester update to `app.stickerdock`, use [tools/release.ps1](tools/release.ps1) with the existing release
-signing key. The script writes `dist/StickerDock-<versionCode>.apk` under the repo root. The code is the commit count
-of the checkout used to build it. On this PC, restore the existing release signing files to
-`%USERPROFILE%\.stickerdock\` before building an update for an existing release install.
+> **Signed or preview?** Until the one-time signing step below is done, the APK is a *preview* build
+> (`app.stickerdock.dev`) that installs beside the release app. After it, every build is the signed
+> `app.stickerdock` app and updates the one already on the phone. Pushes that change only `docs/` don't rebuild.
+
+<details>
+<summary><b>One-time owner setup: signed Android builds from CI</b></summary>
+
+Run this once on the PC that holds the release key (`%USERPROFILE%\.stickerdock\`). It stores the key as GitHub
+Actions secrets, either through `gh` or by copying each value to the clipboard for the GitHub secrets page:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\release.ps1
+powershell -ExecutionPolicy Bypass -File .\tools\ci-signing.ps1
 ```
 
-Add `-Install` to install the signed APK on the connected phone.
+Then push anything to `main` (or run **Actions → Release builds → Run workflow**).
+</details>
 
-Public downloads belong under **Assets** on a [GitHub release](https://github.com/dvajjala-ui/stickerlyv2/releases).
-There is currently no published APK there. For an approved public update, attach the newly signed APK to the new
-release and share that release page.
+## What it does
 
-### Rebuild the local debug APK on Windows
+| | |
+| --- | --- |
+| **WhatsApp everywhere** | One library that reaches WhatsApp, WhatsApp Business, Samsung Dual Messenger and WhatsApp's second account, and stays in sync. Tap a sticker to send it, star it to save it, and use the keyboard right inside a chat. |
+| **AI sticker factory** | A worker collects images from permitted sources, understands them with Groq vision models, writes Hinglish captions, cuts out and recaptions images, checks quality and safety, then publishes single stickers and themed packs to Discover. |
 
-The build and release commands load [tools/dev-env.ps1](tools/dev-env.ps1). Update its JDK, Android SDK and Gradle
-paths for your PC. The December 2 check used the toolchain under `F:\dwarkesh\.stickerdock-toolchain`.
+## How the sticker factory chooses content
+
+```mermaid
+flowchart LR
+  subgraph Collect
+    T[trends<br/>Google Trends India, PIB, owner topics] --> P[plan<br/>jobs for the HandNavigate collector]
+    H[harvest<br/>Imgflip templates · Openverse · Wikimedia Commons]
+    L[library<br/>HandNavigate imports]
+  end
+  H --> S
+  L --> S
+  S[prescreen<br/>quality · pHash dedup · takedowns · OCR · ranking] --> A[analyze<br/>Groq vision, best first]
+  A --> C[create<br/>captions · recaption · cutout · policy · quality gate]
+  C --> K[compose<br/>themed packs 8–12]
+  K --> D[(Discover)] --> APP[App and site] --> W[Every WhatsApp]
+```
+
+- **Only sources we may use.** `harvest` collects Imgflip's most-captioned blank templates, which our recaption
+  recipe turns into new jokes. It also collects CC0, public-domain and CC BY(-SA) images from Openverse and
+  Wikimedia Commons, with the creator and licence kept for credit. Pinterest scraping and the Reddit API are
+  deliberately excluded. [Why](docs/research/sourcing-and-selection.md).
+- **Ranked before download.** Each candidate is scored on popularity at the source, how relevant its title and tags
+  are to the search, licence risk, and whether its shape suits a 512×512 sticker. Picks are spread across searches.
+- **Learns what works.** Each (source, search) pair keeps a record of how many of its images became stickers, and
+  Thompson sampling gives the productive ones more of the daily budget while new ones still get tried. The same
+  record nudges the vision queue, so the 60 vision calls a day go to the most promising images.
+- **No wasted duplicates, no lost jokes.** Near-identical pictures are dropped. The same template with a different
+  caption on it is kept as a new joke.
+- **Safety first.** Protected people, adult content, child safety and takedowns are enforced in code. See the
+  [content policy](docs/CONTENT_POLICY.md).
+
+## Repository map
+
+| Folder | What lives there |
+| --- | --- |
+| [`app/`](app) | Kotlin Multiplatform app. `shared/` holds the library, WebP handling, Discover and the Compose UI. `androidApp/` has the WhatsApp provider, keyboard, Dual Messenger companion and imports. `iosApp/` is the SwiftUI shell. |
+| [`backend/worker/`](backend/worker) | Python sticker factory: trends, plan, harvest, library, prescreen, analyze, create, compose. [README](backend/worker/README.md) |
+| [`backend/supabase/`](backend/supabase) | Postgres schema and RLS migrations, the public Discover API, and the `intake` Edge Function. |
+| [`admin/`](admin) | React admin panel. [README](admin/README.md) |
+| [`site/`](site) | Public Discover storefront (static, reads published packs with the publishable key). |
+| [`tools/`](tools) | Dev environment, release signing, Dual Messenger setup, device checks. |
+| [`.github/workflows/`](.github/workflows) | CI for every part, the 30-minute worker cron, Pages deploy and the rolling release. |
+
+## Build and run
+
+<details>
+<summary><b>Android app (Windows)</b></summary>
 
 ```powershell
 . .\tools\dev-env.ps1
@@ -60,14 +104,53 @@ cd app
 .\gradlew.bat :shared:jvmTest :shared:verifySqlDelightMigration :androidApp:assembleDebug
 adb install -r androidApp\build\outputs\apk\debug\androidApp-debug.apk
 ```
-Discover is optional at build time: `-PdiscoverUrl=https://<project>.supabase.co -PdiscoverAnonKey=<anon key>`.
 
-## Dual Messenger (one-time, from a PC with adb)
+Discover is optional at build time: `-PdiscoverUrl=https://<project>.supabase.co -PdiscoverAnonKey=<publishable key>`.
+For a signed local build that updates an existing release install, run `tools\release.ps1` (add `-Install` to
+install it on the connected phone).
+</details>
+
+<details>
+<summary><b>Sticker worker</b></summary>
+
+```powershell
+cd backend\worker
+python -m venv .venv; .\.venv\Scripts\pip install -e ".[dev]"
+.\.venv\Scripts\python -m pytest
+.\.venv\Scripts\python -m stickerworker status                         # live queue, content and AI spend
+.\.venv\Scripts\python -m stickerworker run --stage harvest --dry-run  # what harvest would collect now
+```
+
+Stages, settings and commands are documented in [backend/worker/README.md](backend/worker/README.md).
+</details>
+
+<details>
+<summary><b>Dual Messenger (one time, from a PC with adb)</b></summary>
+
 ```
 adb shell pm list users                      # find the DUAL_APP user id (95 on Samsung)
 adb shell pm install-existing --user 95 app.stickerdock
 adb shell pm grant app.stickerdock android.permission.INTERACT_ACROSS_USERS
 adb shell pm grant --user 95 app.stickerdock android.permission.INTERACT_ACROSS_USERS
 ```
-(`app.stickerdock.dev` for debug builds.) The copy in Dual Messenger has no library of its own; it serves that
-profile's WhatsApp from the main library.
+
+Use `app.stickerdock.dev` for preview and debug builds. The Dual Messenger copy has no library of its own; it
+serves that profile's WhatsApp from the main library.
+</details>
+
+## Docs
+
+| Start here | Plans | Operating |
+| --- | --- | --- |
+| [AI handoff](docs/AI_HANDOFF.md) | [Product](docs/PRODUCT.md) and [review](docs/PRODUCT_REVIEW.md) | [Status: what's verified](docs/STATUS.md) |
+| [Architecture](docs/ARCHITECTURE.md) | [Content strategy](docs/CONTENT_STRATEGY.md) | [Go-live status](docs/GO_LIVE_STATUS.md) |
+| [Content policy](docs/CONTENT_POLICY.md) | [Sourcing and selection research](docs/research/sourcing-and-selection.md) | [Owner to-dos](docs/OWNER_REQUESTS.md) |
+| [Work queue](docs/WORK_QUEUE.md) | [Sticker factory plan](docs/research/sticker-factory-plan.md) | [Deploy](docs/DEPLOY.md) · [iOS](docs/IOS.md) · [Oracle VM](docs/ORACLE_VM.md) |
+| [Worklog](docs/WORKLOG.md) | [UX research](docs/UX_RESEARCH_AND_GAPS.md) | [Operations](docs/OPERATIONS_AND_RELIABILITY.md) |
+
+The full index is [docs/INDEX.md](docs/INDEX.md).
+
+---
+
+<sub>StickerDock v2 is a clean rebuild of v1. Never commit keys; only the public Supabase URL and publishable key are
+baked into builds. Hard rules for contributors and AI agents are in [AGENTS.md](AGENTS.md).</sub>

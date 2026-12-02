@@ -1,0 +1,244 @@
+name: Release builds
+
+# Every push to main builds the Android APK and the iPhone app and publishes them on one rolling GitHub release
+# tagged `latest`, so the README's download links always point at the newest build:
+#   https://github.com/<owner>/<repo>/releases/download/latest/StickerDock-android.apk
+#   https://github.com/<owner>/<repo>/releases/download/latest/StickerDock-ios-unsigned.ipa
+#
+# Android signing (one-time, owner): add these repository secrets with tools/ci-signing.ps1. They hold the same key
+# tools/release.ps1 uses, so CI builds install over the owner's existing app.stickerdock install.
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+# Without them CI publishes a preview build (app.stickerdock.dev) signed with a debug key kept in the Actions cache,
+# so preview builds still update each other while that cache entry lives (it expires after 7 days without a push).
+#
+# iPhone: the .ipa is unsigned (no Apple account yet). Sideload it with AltStore or Sideloadly, which sign it with
+# your own Apple ID; see docs/IOS.md. An iOS failure never blocks the Android release.
+#
+# Only public values are baked into the apps: the Supabase project URL and its publishable (anon) key.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-latest
+  cancel-in-progress: true
+
+env:
+  DISCOVER_URL: ${{ vars.SUPABASE_URL || 'https://kyvowdxtwazxhsdjajpm.supabase.co' }}
+  DISCOVER_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_hibpCfAaAFRgMc24KVWiCg_hpm8Zw1b' }}
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      version_code: ${{ steps.version.outputs.code }}
+      flavor: ${{ steps.build.outputs.flavor }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # versionCode = commit count, same as tools/release.ps1
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # Preview builds need the same debug key every run, or each one would need an uninstall first.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: stickerdock-debug-keystore-v1
+
+      - id: version
+        run: echo "code=$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
+
+      - id: build
+        name: Build APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          chmod +x gradlew   # committed from Windows without the executable bit
+          mkdir -p "$RUNNER_TEMP/out"
+          args=("-PversionCode=$VERSION_CODE" "-PdiscoverUrl=$DISCOVER_URL" "-PdiscoverAnonKey=$DISCOVER_KEY" --console=plain)
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            # The Gradle signing config only switches on when ANDROID_KEYSTORE_FILE is set, so export it here only.
+            export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+            export ANDROID_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD"
+            export ANDROID_KEY_ALIAS="${KEY_ALIAS:-stickerdock}"
+            export ANDROID_KEY_PASSWORD="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+            ./gradlew :androidApp:assembleRelease "${args[@]}"
+            cp androidApp/build/outputs/apk/release/androidApp-release.apk "$RUNNER_TEMP/out/StickerDock-android.apk"
+            rm -f "$RUNNER_TEMP/release.jks"
+            echo "flavor=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Preview APK::Android signing secrets are not set, so this is a preview build (app.stickerdock.dev). Run tools/ci-signing.ps1 once to publish signed release builds."
+            ./gradlew :androidApp:assembleDebug "${args[@]}"
+            cp androidApp/build/outputs/apk/debug/androidApp-debug.apk "$RUNNER_TEMP/out/StickerDock-android.apk"
+            echo "flavor=preview" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-android
+          path: ${{ runner.temp }}/out/StickerDock-android.apk
+          retention-days: 7
+
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 90
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # Kotlin 2.4 targets the Xcode 26 SDKs; macos-15 defaults to Xcode 16.4.
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Toolchain
+        run: |
+          chmod +x gradlew
+          # Kotlin/Native links the Compose framework inside the Gradle daemon; give it more than the 2 GB dev default.
+          mkdir -p ~/.gradle
+          echo 'org.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8' >> ~/.gradle/gradle.properties
+          brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: app/iosApp
+        run: xcodegen generate
+
+      - name: Build app (device, unsigned)
+        working-directory: app/iosApp
+        run: |
+          xcodebuild build \
+            -project StickerDock.xcodeproj \
+            -scheme StickerDock \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)" \
+            STICKERDOCK_DISCOVER_URL="$DISCOVER_URL" \
+            STICKERDOCK_DISCOVER_KEY="$DISCOVER_KEY"
+
+      - name: Package .ipa
+        run: |
+          app="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/StickerDock.app"
+          test -d "$app"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" "$RUNNER_TEMP/out"
+          cp -R "$app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$RUNNER_TEMP/out/StickerDock-ios-unsigned.ipa" Payload)
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-ios
+          path: ${{ runner.temp }}/out/StickerDock-ios-unsigned.ipa
+          retention-days: 7
+
+  publish:
+    needs: [android, ios]
+    if: ${{ !cancelled() && needs.android.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # move the `latest` tag and update its release
+      actions: read     # download this run's artifacts
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Downloads whichever builds succeeded (the iOS artifact is missing when that job failed).
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+
+      - name: Checksums
+        run: |
+          (cd dist && sha256sum *.apk *.ipa 2>/dev/null > SHA256SUMS.txt || true)
+          ls -la dist
+
+      - name: Write release notes
+        env:
+          VERSION_CODE: ${{ needs.android.outputs.version_code }}
+          FLAVOR: ${{ needs.android.outputs.flavor }}
+          SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        run: |
+          short=$(git rev-parse --short HEAD)
+          previous=$(git rev-parse -q --verify 'refs/tags/latest^{commit}' || true)
+          if [ -n "$previous" ] && git merge-base --is-ancestor "$previous" HEAD; then
+            changes=$(git log --no-merges --pretty='- %s (`%h`)' "$previous"..HEAD | head -40)
+          else
+            changes=$(git log --no-merges --pretty='- %s (`%h`)' -15)
+          fi
+          if [ "$FLAVOR" = release ]; then
+            android="Signed release build \`app.stickerdock\`, version code $VERSION_CODE. Installs over earlier StickerDock release builds."
+          else
+            android="Preview build \`app.stickerdock.dev\`, version code $VERSION_CODE. Signing secrets aren't set yet; installs beside the release app."
+          fi
+          if [ -f dist/StickerDock-ios-unsigned.ipa ]; then
+            ios="Unsigned \`.ipa\` built from this commit. Sideload it with AltStore or Sideloadly using your Apple ID (see docs/IOS.md)."
+          else
+            ios="The iPhone build failed for this commit. Any \`.ipa\` still attached comes from an earlier build; check the run log."
+          fi
+          {
+            echo "Built from \`$short\` on $(date -u '+%d %b %Y %H:%M UTC') · [run log]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+            echo
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| **Android** | $android |"
+            echo "| **iPhone** | $ios |"
+            echo "| **Website** | [$SITE]($SITE) · admin at [${SITE}admin/](${SITE}admin/) |"
+            echo
+            echo "### What changed"
+            echo
+            echo "$changes"
+            echo
+            echo "Checksums are in \`SHA256SUMS.txt\`."
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+          echo "title=Latest build · $short · $(date -u '+%d %b %Y')" >> "$GITHUB_ENV"
+
+      - name: Publish to the rolling `latest` release
+        run: |
+          git tag -f latest "$GITHUB_SHA"
+          git push -f origin refs/tags/latest
+          if gh release view latest > /dev/null 2>&1; then
+            gh release edit latest --title "$title" --notes-file "$RUNNER_TEMP/notes.md" --prerelease=false --latest
+            gh release upload latest dist/* --clobber
+          else
+            gh release create latest dist/* --verify-tag --title "$title" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          fi
