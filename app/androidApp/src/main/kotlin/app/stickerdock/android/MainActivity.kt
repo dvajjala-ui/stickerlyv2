@@ -10,6 +10,7 @@ import androidx.core.content.IntentCompat
 import app.stickerdock.android.dual.CompanionScreen
 import app.stickerdock.android.dual.Dual
 import app.stickerdock.android.imports.ImportWorker
+import app.stickerdock.core.DeepLinkInbox
 import app.stickerdock.discover.DiscoverClient
 import app.stickerdock.ui.StickerDockRoot
 
@@ -23,6 +24,7 @@ class MainActivity : ComponentActivity() {
         host = AndroidHost(this, graph)
         if (savedInstanceState == null) {
             handleShare(intent)
+            DeepLinkInbox.post(intent?.dataString)
             // Pick up stickers whose words haven't been read yet (older imports, or a pass that was cut short).
             app.stickerdock.android.tags.AutoTagWorker.enqueue(this)
         }
@@ -41,6 +43,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        DeepLinkInbox.post(intent.dataString)
         handleShare(intent)
     }
 
@@ -50,7 +53,7 @@ class MainActivity : ComponentActivity() {
         val uris: List<Uri> = when (intent.action) {
             Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
             Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
-            Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+            Intent.ACTION_VIEW -> listOfNotNull(intent.data?.takeIf { it.scheme == "content" || it.scheme == "file" })
             else -> emptyList()
         }
         if (uris.isEmpty()) return

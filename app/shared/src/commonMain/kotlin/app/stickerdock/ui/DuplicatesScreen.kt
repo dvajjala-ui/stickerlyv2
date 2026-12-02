@@ -96,10 +96,10 @@ fun DuplicatesScreen(app: AppModel, onBack: () -> Unit) {
             list.isEmpty() -> Box(Modifier.padding(inner).fillMaxSize(), contentAlignment = Alignment.Center) {
                 EmptyState("No duplicates", "Every sticker here is unique. Imports skip near-identical copies automatically.")
             }
-            else -> LazyColumn(Modifier.padding(inner).fillMaxSize(), contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            else -> LazyColumn(Modifier.padding(inner).fillMaxSize(), contentPadding = PaddingValues(Spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         Text("${list.size} group(s) · ${list.sumOf { it.others.size }} extra copies",
                             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("Merging keeps the highlighted sticker — tap another to keep that one instead. It takes the " +
@@ -111,20 +111,18 @@ fun DuplicatesScreen(app: AppModel, onBack: () -> Unit) {
                 itemsIndexed(list, key = { _, g -> g.keeper.id }) { _, group ->
                     val members = listOf(group.keeper) + group.others
                     val keep = keepers[group.keeper.id] ?: group.keeper.id
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(members, key = { it.id }) { item ->
-                                    StickerTile(app.model(item), item.title, Modifier.size(84.dp), selected = item.id == keep,
-                                        favorite = item.favorite, animated = item.kind == StickerKind.ANIMATED,
-                                        onClick = { keepers = keepers + (group.keeper.id to item.id) })
-                                }
+                    PaperCard(spacing = Spacing.sm) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            items(members, key = { it.id }) { item ->
+                                StickerTile(app.model(item), item.title, Modifier.size(84.dp), selected = item.id == keep,
+                                    favorite = item.favorite, animated = item.kind == StickerKind.ANIMATED,
+                                    onClick = { keepers = keepers + (group.keeper.id to item.id) })
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("${members.size} copies of “${members.first { it.id == keep }.title}”",
-                                    Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-                                TextButton({ merge(listOf(group)) }, enabled = !working) { Text("Merge") }
-                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${members.size} copies of “${members.first { it.id == keep }.title}”",
+                                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                            TextButton({ merge(listOf(group)) }, enabled = !working) { Text("Merge") }
                         }
                     }
                 }

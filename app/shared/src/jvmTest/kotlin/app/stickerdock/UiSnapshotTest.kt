@@ -65,6 +65,7 @@ import java.util.Properties
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
@@ -155,6 +156,13 @@ class UiSnapshotTest {
             if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-04-settings-320dp")
             action("Reduce motion").performScrollTo().performClick()
             assertTrue(host.prefs.getBoolean(AppModel.KEY_REDUCE_MOTION))
+            assertFalse(host.prefs.getBoolean("notify_digest"))   // notifications start Off
+            action("Weekly digest").performScrollTo().performClick()
+            assertTrue(host.prefs.getBoolean("notify_digest"))
+            onAllNodes(hasText("What's new") and hasClickAction()).onFirst().performScrollTo().performClick()
+            onAllNodes(hasText("Recent updates")).onFirst().assertIsDisplayed()
+            assertTrue(host.prefs.getString("whats_new_seen") != null)
+            back()
             action("Private vault").performScrollTo().performClick()
             tap("Open vault")
             onAllNodes(hasText("Private vault")).onFirst().assertIsDisplayed()

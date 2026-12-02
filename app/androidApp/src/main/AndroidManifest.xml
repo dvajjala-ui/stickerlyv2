@@ -66,6 +66,13 @@
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/x-wastickers" />
             </intent-filter>
+            <!-- Share links: stickerdock://pack/<id> opens that pack. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="stickerdock" android:host="pack" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

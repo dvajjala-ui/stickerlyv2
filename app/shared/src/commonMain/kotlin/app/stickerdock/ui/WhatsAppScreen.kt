@@ -61,7 +61,7 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
     val snackbar = LocalSnackbar.current
     val scope = rememberCoroutineScope()
 
-    LazyColumn(modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(modifier, contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("WhatsApp", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -72,56 +72,50 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
         }
         item {
             // The keyboard is the hero: one enable, then every sticker sends from inside any chat.
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("StickerDock keyboard", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("Send any sticker from your whole library — in every WhatsApp account, Business, Dual Messenger and other apps. " +
-                        "No packs to add, and it always shows your latest edits.", style = MaterialTheme.typography.bodyMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (!state.keyboardEnabled) Button(host::openKeyboardSettings) { Text("Turn on") }
-                        else OutlinedButton(host::pickKeyboard) { Text(if (state.keyboardSelected) "In use ✓" else "Switch to it") }
-                        TextButton(host::openKeyboardTest) { Text("Try it") }
-                    }
+            PaperCard(featured = true, spacing = Spacing.sm) {
+                Text("StickerDock keyboard", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Send any sticker from your whole library — in every WhatsApp account, Business, Dual Messenger and other apps. " +
+                    "No packs to add, and it always shows your latest edits.", style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    if (!state.keyboardEnabled) Button(host::openKeyboardSettings) { Text("Turn on") }
+                    else OutlinedButton(host::pickKeyboard) { Text(if (state.keyboardSelected) "In use ✓" else "Switch to it") }
+                    TextButton(host::openKeyboardTest) { Text("Try it") }
                 }
             }
         }
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("On this phone", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    if (state.targets.isEmpty() && !state.loading) Text("No WhatsApp or WhatsApp Business found.")
-                    state.targets.forEach { target ->
-                        val count = state.added.values.count { target.id in it }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(target.label, fontWeight = FontWeight.SemiBold)
-                                Text(if (target.ready) "$count pack(s) added" else target.setupHint ?: "Setup needed",
-                                    style = MaterialTheme.typography.bodySmall)
-                            }
-                            if (target.ready) Badge("Ready", MaterialTheme.sd.successSoft, MaterialTheme.sd.onSuccessSoft)
-                            else Badge("Setup", MaterialTheme.sd.warningSoft, MaterialTheme.sd.onWarningSoft)
+            PaperCard(spacing = Spacing.md) {
+                Text("On this phone", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (state.targets.isEmpty() && !state.loading) Text("No WhatsApp or WhatsApp Business found.")
+                state.targets.forEach { target ->
+                    val count = state.added.values.count { target.id in it }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(target.label, fontWeight = FontWeight.SemiBold)
+                            Text(if (target.ready) "$count pack(s) added" else target.setupHint ?: "Setup needed",
+                                style = MaterialTheme.typography.bodySmall)
                         }
+                        if (target.ready) Badge("Ready", MaterialTheme.sd.successSoft, MaterialTheme.sd.onSuccessSoft)
+                        else Badge("Setup", MaterialTheme.sd.warningSoft, MaterialTheme.sd.onWarningSoft)
                     }
                 }
             }
         }
         val dual = state.dual
         if (!state.companionMode && dual.cloneUserId != null) item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Dual Messenger", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    if (dual.companionInstalled && dual.crossUserAccess) {
-                        Text("Connected. Use “WhatsApp · Dual Messenger” on any pack to add it to your second WhatsApp.")
-                    } else {
-                        Text("Your second WhatsApp runs in a separate Android profile (user ${dual.cloneUserId}), which normal apps can't reach. " +
-                            "A one-time setup from a PC installs StickerDock inside it, linked to this library:")
-                        val commands = remember(dual.cloneUserId) { setupCommands(host.appId, dual.cloneUserId) }
-                        Text(commands, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton({ clipboard.setText(AnnotatedString(commands)); host.showMessage("Commands copied") }) { Text("Copy commands") }
-                        }
-                        Text("Until then, the StickerDock keyboard works in Dual Messenger once enabled there.", style = MaterialTheme.typography.bodySmall)
+            PaperCard(spacing = Spacing.sm) {
+                Text("Dual Messenger", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (dual.companionInstalled && dual.crossUserAccess) {
+                    Text("Connected. Use “WhatsApp · Dual Messenger” on any pack to add it to your second WhatsApp.")
+                } else {
+                    Text("Your second WhatsApp runs in a separate Android profile (user ${dual.cloneUserId}), which normal apps can't reach. " +
+                        "A one-time setup from a PC installs StickerDock inside it, linked to this library:")
+                    val commands = remember(dual.cloneUserId) { setupCommands(host.appId, dual.cloneUserId) }
+                    Text(commands, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        OutlinedButton({ clipboard.setText(AnnotatedString(commands)); host.showMessage("Commands copied") }) { Text("Copy commands") }
                     }
+                    Text("Until then, the StickerDock keyboard works in Dual Messenger once enabled there.", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -130,16 +124,16 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
         val offered = shelf.count { it.whatsAppReady }
         val limit = host.shelfGuideline
         if (shelf.isNotEmpty()) item {
-            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("Offered to WhatsApp", Modifier.weight(1f))
                 if (limit != null) Text("$offered of $limit", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
                     color = if (offered > limit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (limit != null && offered > limit) Card(Modifier.fillMaxWidth().padding(top = 8.dp),
+            if (limit != null && offered > limit) Card(Modifier.fillMaxWidth().padding(top = Spacing.sm),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                 Text("WhatsApp's guidelines allow $limit packs per app, so packs past the ${limit}th may not show up there. " +
                     "Remove packs you rarely use, or send them with the StickerDock keyboard — it has no pack limit.",
-                    Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium,
+                    Modifier.padding(Spacing.md), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onErrorContainer)
             }
         }
@@ -157,7 +151,7 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val ready = packs.filter { it.whatsAppReady && !it.onShelf }
-        if (ready.isNotEmpty()) item { SectionTitle("Ready to add", Modifier.padding(top = 4.dp)) }
+        if (ready.isNotEmpty()) item { SectionTitle("Ready to add", Modifier.padding(top = Spacing.xs)) }
         items(ready, key = { it.id }) { pack -> PackTargetsRow(app, pack, state, onOpenPack, onRemove = null) }
         item {
             TextButton(onOpenSettings) { Text("Diagnostics and settings") }
@@ -171,11 +165,11 @@ private fun PackTargetsRow(app: AppModel, pack: PackInfo, state: WhatsAppState, 
     val addedTo = state.added[pack.id].orEmpty()
     val cover = remember(pack.trayStickerId, pack.dataVersion) { pack.trayStickerId?.let(app.library::sticker) }
     Card(onClick = { onOpenPack(pack.id) }, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 12.dp, top = 10.dp, bottom = 6.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = Spacing.md, top = Spacing.md, bottom = Spacing.sm, end = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                 if (cover != null) AsyncImage(app.model(cover), null, Modifier.fillMaxSize().padding(3.dp), contentScale = ContentScale.Fit)
             }
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Column(Modifier.weight(1f).padding(start = Spacing.md)) {
                 Text(pack.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(when {
                     pack.count == 0 -> "Empty — add stickers to offer it"
@@ -185,11 +179,11 @@ private fun PackTargetsRow(app: AppModel, pack: PackInfo, state: WhatsAppState, 
                         (if (pack.rating == Rating.ADULT) " · 18+" else "") + (if (pack.vault) " · vault" else "")
                 }, style = MaterialTheme.typography.bodySmall,
                     color = if (pack.count > StickerRules.MAX_PACK) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                if (pack.count in 1..StickerRules.MAX_PACK) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (pack.count in 1..StickerRules.MAX_PACK) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     state.targets.filter { it.ready }.forEach { t ->
                         val shortName = when (t.kind) { TargetKind.WHATSAPP -> "WhatsApp"; TargetKind.BUSINESS -> "Business"; TargetKind.CLONE -> "Dual" }
                         if (t.id in addedTo) Badge("$shortName ✓", MaterialTheme.sd.successSoft, MaterialTheme.sd.onSuccessSoft)
-                        else TextButton({ app.host.addToWhatsApp(pack.id, t.id) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                        else TextButton({ app.host.addToWhatsApp(pack.id, t.id) }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
                             Text("+ $shortName")
                         }
                     }

@@ -133,7 +133,7 @@ fun StickerTile(
             if (onSave != null) TileAction(if (saveActive) "Saved" else "Save",
                 if (saveActive) Icons.Filled.Star else Icons.Outlined.Star, active = saveActive, onClick = onSave)
         }
-        if (selected) Box(Modifier.align(Alignment.TopStart).padding(5.dp).size(20.dp).clip(CircleShape)
+        if (selected) Box(Modifier.align(Alignment.TopStart).padding(Spacing.xs).size(20.dp).clip(CircleShape)
             .background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
             Text("✓", color = MaterialTheme.colorScheme.onPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
@@ -160,7 +160,7 @@ private fun TileAction(label: String, icon: ImageVector, accent: Boolean = false
 
 @Composable
 fun Badge(text: String, color: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f), textColor: Color = MaterialTheme.colorScheme.surface) {
-    Text(text, Modifier.clip(RoundedCornerShape(6.dp)).background(color).padding(horizontal = 5.dp, vertical = 1.dp),
+    Text(text, Modifier.clip(RoundedCornerShape(6.dp)).background(color).padding(horizontal = Spacing.xs, vertical = 1.dp),
         color = textColor, fontSize = 9.sp, fontWeight = FontWeight.Bold)
 }
 
@@ -204,9 +204,9 @@ fun PackCard(
 @Composable
 fun ImportBanner(progress: ImportProgress, onCancel: () -> Unit, onDismiss: () -> Unit,
                  onResume: () -> Unit = {}, onFinish: () -> Unit = onDismiss) {
-    Card(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = 6.dp),
+    Card(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        Column(Modifier.padding(Spacing.lg - 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(Spacing.lg - 2.dp), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (progress.running) "Importing stickers…" else progress.label, Modifier.weight(1f),
                     style = MaterialTheme.typography.titleSmall, maxLines = 2)
@@ -270,4 +270,35 @@ fun InlineError(text: String, onRetry: (() -> Unit)? = null) {
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm), style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/**
+ * The shared paper card: a rounded, padded container on the warm paper surface. [featured] uses the soft-coral
+ * container for the one card that leads a screen. Pass [onClick] to make the whole card tappable. Content is laid out
+ * in a Column spaced by [spacing], so screens stop hand-rolling `Card { Column(Modifier.padding(…)) }`.
+ */
+@Composable
+fun PaperCard(
+    modifier: Modifier = Modifier,
+    featured: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    spacing: androidx.compose.ui.unit.Dp = Spacing.sm,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    val colors = CardDefaults.cardColors(
+        containerColor = if (featured) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = if (featured) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+    )
+    val body: @Composable () -> Unit = { Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(spacing), content = content) }
+    if (onClick != null) Card(onClick = onClick, modifier = modifier.fillMaxWidth(), colors = colors) { body() }
+    else Card(modifier = modifier.fillMaxWidth(), colors = colors) { body() }
+}
+
+/** A section header: serif title with an optional plain sentence beneath. Used above cards and groups. */
+@Composable
+fun SectionHeader(title: String, modifier: Modifier = Modifier, subtitle: String? = null) {
+    Column(modifier.fillMaxWidth().padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

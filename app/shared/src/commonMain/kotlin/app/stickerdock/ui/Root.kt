@@ -21,6 +21,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,12 +38,19 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import app.stickerdock.core.DeepLink
+import app.stickerdock.core.DeepLinkInbox
+import app.stickerdock.core.Rating
 import app.stickerdock.discover.DiscoverClient
+import app.stickerdock.discover.RemotePack
 import app.stickerdock.discover.DiscoverSaver
 import app.stickerdock.host.HostActions
 import app.stickerdock.library.Library
 import app.stickerdock.library.StickerItem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -52,6 +61,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class PackRoute(val id: String)
 @Serializable object SettingsRoute
 @Serializable object DuplicatesRoute
+@Serializable object WhatsNewRoute
 
 /** UI-wide state and services. */
 class AppModel(val host: HostActions, val library: Library, val discover: DiscoverClient) {
@@ -112,6 +122,26 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
             tab = target
             nav.navigate(HomeRoute) { popUpTo<WelcomeRoute> { inclusive = true } }
         }
+        // Share links (stickerdock://pack/<id>, or the storefront's ?pack=<id>) arrive through DeepLinkInbox.
+        val link by DeepLinkInbox.pending.collectAsState()
+        var linkedPack by remember { mutableStateOf<RemotePack?>(null) }
+        val showHome: (HomeTab) -> Unit = { target ->
+            tab = target
+            if (!nav.popBackStack<HomeRoute>(inclusive = false)) enter(target)
+        }
+        LaunchedEffect(link) {
+            val pack = link as? DeepLink.Pack ?: return@LaunchedEffect
+            DeepLinkInbox.consume(pack)
+            val fallback = if (discover.configured) HomeTab.DISCOVER else HomeTab.LIBRARY
+            val local = library.packByRemote(pack.id)?.takeIf { it.rating != Rating.ADULT || app.adultEnabled }
+            if (local != null) { openPack(local.id); return@LaunchedEffect }
+            val remote = if (!discover.configured) null else withContext(Dispatchers.Default) {
+                try { discover.pack(pack.id) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
+            }
+            showHome(fallback)
+            if (remote == null) scope.notify(snackbar, "That pack isn't available right now. Here's Discover.")
+            else linkedPack = remote
+        }
         CompositionLocalProvider(LocalSnackbar provides snackbar, LocalReduceMotion provides app.reduceMotion) {
             NavHost(nav, startDestination = startDestination) {
                 composable<WelcomeRoute> {
@@ -170,12 +200,17 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
                 }
                 composable<SettingsRoute> {
                     SettingsScreen(app, onBack = goBack, onOpenDuplicates = { nav.navigate(DuplicatesRoute) },
-                        onOpenWhatsApp = openWhatsApp, onOpenVault = {
+                        onOpenWhatsApp = openWhatsApp, onOpenWhatsNew = { nav.navigate(WhatsNewRoute) }, onOpenVault = {
                             tab = HomeTab.LIBRARY
                             nav.popBackStack<HomeRoute>(inclusive = false)
                         })
                 }
                 composable<DuplicatesRoute> { DuplicatesScreen(app, onBack = goBack) }
+                composable<WhatsNewRoute> { WhatsNewScreen(app, onBack = goBack) }
+            }
+            linkedPack?.let { pack ->
+                PackPreviewSheet(app, pack, onDismiss = { linkedPack = null }, scope = scope,
+                    onSaved = { localId -> linkedPack = null; scope.notify(snackbar, "Pack saved"); openPack(localId) })
             }
         }
     }

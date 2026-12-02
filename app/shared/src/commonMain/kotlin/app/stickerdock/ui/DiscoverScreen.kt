@@ -122,14 +122,14 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
     LaunchedEffect(pager, nearEnd, feed.items.size) { if (nearEnd) pager.loadMore() }
 
     PullToRefreshBox(pulling, onRefresh = { pulling = true; refreshKey++ }, modifier = modifier.fillMaxSize()) {
-    LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.fillMaxSize(), state = grid, contentPadding = PaddingValues(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.fillMaxSize(), state = grid, contentPadding = PaddingValues(Spacing.md),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Text("Discover", style = MaterialTheme.typography.headlineLarge)
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = MaterialTheme.shapes.large,
                     leadingIcon = { Icon(Icons.Filled.Search, null) }, placeholder = { Text("Search reactions, moods, moments…") })
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     items(CATEGORIES) { (key, label) ->
                         FilterChip(category == key, {
                             if (key == "adult" && !adult) askAge = true else category = key
@@ -147,10 +147,10 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
         if (packs.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 SectionTitle("Packs", Modifier.padding(start = 0.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     items(packs, key = { it.id }) { pack ->
                         Card(onClick = { openPack = pack }, modifier = Modifier.size(width = 150.dp, height = 190.dp)) {
-                            Column(Modifier.padding(10.dp)) {
+                            Column(Modifier.padding(Spacing.md)) {
                                 StickerTile(pack.coverPath?.let(client::imageUrl) ?: "", pack.title, Modifier.fillMaxWidth(),
                                     animated = pack.animated, blurred = pack.adult && !adult, onClick = { openPack = pack })
                                 Text(pack.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -159,7 +159,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
                         }
                     }
                 }
-                SectionTitle("Stickers", Modifier.padding(start = 0.dp, top = 8.dp))
+                SectionTitle("Stickers", Modifier.padding(start = 0.dp, top = Spacing.sm))
             }
         }
         items(feed.items, key = { it.id }) { sticker ->
@@ -177,7 +177,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
                 onLongClick = { if (sticker.adult && !adult) askAge = true else openSticker = sticker })
         }
         if (feed.items.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "feed-footer") {
-            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().padding(vertical = Spacing.md), contentAlignment = Alignment.Center) {
                 when {
                     feed.error != null -> TextButton({ scope.launch { pager.retry() } }) { Text("Couldn't load more · Retry") }
                     feed.loading -> CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
@@ -193,7 +193,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
         ModalBottomSheet(onDismissRequest = { openSticker = null }) {
             var menu by remember { mutableStateOf(false) }
             var report by remember { mutableStateOf(false) }
-            Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(horizontal = Spacing.xl).padding(bottom = Spacing.xxl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     StickerTile(client.imageUrl(sticker.filePath), sticker.caption ?: "", Modifier.size(220.dp), animated = sticker.animated, onClick = {})
                 }
@@ -206,7 +206,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
                     openSticker = null
                     SendFirst.sendRemote(app, sticker, scope, snackbar) { sending = it }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Send") }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton({ SendFirst.saveRemote(app, sticker, scope, snackbar) }) { Text("Save") }
                     Box {
                         IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
@@ -271,13 +271,13 @@ internal fun PackPreviewSheet(app: AppModel, pack: RemotePack, onDismiss: () -> 
         }
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(horizontal = Spacing.xl).padding(bottom = Spacing.xxl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Text(pack.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             pack.description?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             Button(enabled = !saving, onClick = { save(false) }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (saving) "Saving…" else "Save pack")
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(enabled = !saving, onClick = { save(true) }, modifier = Modifier.weight(1f)) {
                     Text("Add to WhatsApp")
                 }
@@ -286,7 +286,7 @@ internal fun PackPreviewSheet(app: AppModel, pack: RemotePack, onDismiss: () -> 
             Text("Saved packs follow updates. Tap a sticker to share it on its own.",
                 style = MaterialTheme.typography.bodySmall)
             LazyVerticalGrid(GridCells.Adaptive(76.dp), Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 items(items, key = { it.id }) { s ->
                     StickerTile(client.imageUrl(s.filePath), s.caption ?: "", animated = s.animated, sendHint = true,
                         onSave = { SendFirst.saveRemote(app, s, scope, snackbar) },

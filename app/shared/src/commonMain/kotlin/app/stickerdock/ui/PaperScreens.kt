@@ -60,7 +60,7 @@ internal val ScreenWidth = 620.dp
 internal fun PaperAppBar(title: String, onBack: (() -> Unit)? = null, onSettings: (() -> Unit)? = null) {
     TopAppBar(
         title = {
-            Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                 if (title == "StickerDock") {
                     Image(painterResource(Res.drawable.paper_reactions), null, Modifier.size(32.dp), contentScale = ContentScale.Fit)
                 }
@@ -82,8 +82,8 @@ internal fun PaperWelcome(onExplore: () -> Unit, onImport: () -> Unit) {
     Scaffold(topBar = { PaperAppBar("StickerDock") }) { insets ->
         Box(Modifier.padding(insets).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(
-                Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.xl),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
                 PaperArtwork(Modifier.fillMaxWidth().height(188.dp))
                 Text("The right reaction.", style = MaterialTheme.typography.headlineLarge)
@@ -109,7 +109,7 @@ private fun PaperArtwork(modifier: Modifier) {
             }
         }
         Image(painterResource(Res.drawable.paper_reactions), null,
-            Modifier.widthIn(max = 254.dp).fillMaxSize().padding(8.dp), contentScale = ContentScale.Fit)
+            Modifier.widthIn(max = 254.dp).fillMaxSize().padding(Spacing.sm), contentScale = ContentScale.Fit)
     }
 }
 
@@ -131,8 +131,8 @@ internal fun PaperPackSaved(
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.xl),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
                 Box(Modifier.fillMaxWidth().height(146.dp), contentAlignment = Alignment.Center) {
                     Image(
@@ -149,7 +149,7 @@ internal fun PaperPackSaved(
                         Modifier.align(Alignment.BottomCenter).widthIn(min = 126.dp)
                             .graphicsLayer { rotationZ = -4f }
                             .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomEnd = 12.dp, bottomStart = 12.dp))
-                            .background(MaterialTheme.sd.sleeve).padding(horizontal = 13.dp, vertical = 8.dp),
+                            .background(MaterialTheme.sd.sleeve).padding(horizontal = Spacing.md, vertical = Spacing.sm),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text("My stickers", color = MaterialTheme.sd.onSleeve, style = MaterialTheme.typography.titleMedium)

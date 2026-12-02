@@ -102,8 +102,8 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
             )
         },
     ) { inner ->
-        LazyVerticalGrid(GridCells.Adaptive(76.dp), Modifier.padding(inner).fillMaxSize(), contentPadding = PaddingValues(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyVerticalGrid(GridCells.Adaptive(76.dp), Modifier.padding(inner).fillMaxSize(), contentPadding = PaddingValues(Spacing.md),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             if (!current.vault) item(span = { GridItemSpan(maxLineSpan) }) {
                 val othersOffered = offered.count { it.whatsAppReady && it.id != current.id }
                 WhatsAppAddCard(app, current.id, current.count, current.whatsAppReady, whatsApp.targets, whatsApp.added[current.id].orEmpty(),
@@ -154,44 +154,42 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
 private fun WhatsAppAddCard(app: AppModel, packId: String, count: Int, ready: Boolean, targets: List<WhatsAppTarget>,
                             added: Set<String>, keyboardReady: Boolean, overLimit: Int?) {
     val host = app.host
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Use in WhatsApp", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            when {
-                count == 0 -> Text("Add stickers to this pack first — then one tap puts it in WhatsApp.")
-                count > StickerRules.MAX_PACK -> Text("WhatsApp fits 30 stickers in a pack. Remove ${count - StickerRules.MAX_PACK}, or send them with the StickerDock keyboard.")
-                targets.isEmpty() -> Text("No WhatsApp found on this phone.")
-                else -> targets.forEach { target ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(target.label, fontWeight = FontWeight.SemiBold)
-                            if (!target.ready) Text(target.setupHint ?: "Setup needed", style = MaterialTheme.typography.bodySmall)
-                            else if (target.id in added) Text("Added · updates automatically", style = MaterialTheme.typography.bodySmall)
-                        }
-                        when {
-                            !target.ready -> OutlinedButton({ host.showMessage(target.setupHint ?: "Setup needed") }) { Text("Set up") }
-                            target.id in added -> OutlinedButton({ host.addToWhatsApp(packId, target.id) }) { Text("Added ✓") }
-                            else -> Button({ host.addToWhatsApp(packId, target.id) }) { Text("Add") }
-                        }
+    PaperCard(featured = true, spacing = Spacing.sm) {
+        Text("Use in WhatsApp", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        when {
+            count == 0 -> Text("Add stickers to this pack first — then one tap puts it in WhatsApp.")
+            count > StickerRules.MAX_PACK -> Text("WhatsApp fits 30 stickers in a pack. Remove ${count - StickerRules.MAX_PACK}, or send them with the StickerDock keyboard.")
+            targets.isEmpty() -> Text("No WhatsApp found on this phone.")
+            else -> targets.forEach { target ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(target.label, fontWeight = FontWeight.SemiBold)
+                        if (!target.ready) Text(target.setupHint ?: "Setup needed", style = MaterialTheme.typography.bodySmall)
+                        else if (target.id in added) Text("Added · updates automatically", style = MaterialTheme.typography.bodySmall)
+                    }
+                    when {
+                        !target.ready -> OutlinedButton({ host.showMessage(target.setupHint ?: "Setup needed") }) { Text("Set up") }
+                        target.id in added -> OutlinedButton({ host.addToWhatsApp(packId, target.id) }) { Text("Added ✓") }
+                        else -> Button({ host.addToWhatsApp(packId, target.id) }) { Text("Add") }
                     }
                 }
             }
-            if (!ready && count in 1 until StickerRules.MIN_PACK) Text(
-                "Tap Add — we'll top the pack up with your recent stickers so WhatsApp accepts it.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (ready && overLimit != null) Text(
-                "You already offer $overLimit packs to WhatsApp, the most its guidelines allow per app. This one may not " +
-                    "show up — remove one you rarely use in the WhatsApp tab first.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            val missing = targets.count { it.ready && it.id !in added }
-            if (ready && missing > 1) Button({ host.addToAllWhatsApps(packId) }, Modifier.fillMaxWidth()) {
-                Text("Add to all $missing WhatsApps")
-            }
-            if (targets.any { it.kind == TargetKind.WHATSAPP }) Text(
-                "Two accounts inside one WhatsApp? Switch account in WhatsApp, then tap Add again." +
-                    if (!keyboardReady) " Or turn on the StickerDock keyboard to send any sticker in any account." else "",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (!ready && count in 1 until StickerRules.MIN_PACK) Text(
+            "Tap Add — we'll top the pack up with your recent stickers so WhatsApp accepts it.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (ready && overLimit != null) Text(
+            "You already offer $overLimit packs to WhatsApp, the most its guidelines allow per app. This one may not " +
+                "show up — remove one you rarely use in the WhatsApp tab first.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        val missing = targets.count { it.ready && it.id !in added }
+        if (ready && missing > 1) Button({ host.addToAllWhatsApps(packId) }, Modifier.fillMaxWidth()) {
+            Text("Add to all $missing WhatsApps")
+        }
+        if (targets.any { it.kind == TargetKind.WHATSAPP }) Text(
+            "Two accounts inside one WhatsApp? Switch account in WhatsApp, then tap Add again." +
+                if (!keyboardReady) " Or turn on the StickerDock keyboard to send any sticker in any account." else "",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -208,8 +206,8 @@ private fun StickerPicker(app: AppModel, packId: String, kind: StickerKind, vaul
         text = {
             Column {
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Search") })
-                LazyVerticalGrid(GridCells.Adaptive(72.dp), Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(max = 420.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LazyVerticalGrid(GridCells.Adaptive(72.dp), Modifier.fillMaxWidth().padding(top = Spacing.sm).heightIn(max = 420.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     // The pack's own list, not one database query per tile on the UI thread (review A29).
                     items(items.filterNot { it.id in inPack }, key = { it.id }) { item ->
                         StickerTile(app.model(item), item.title, selected = item.id in chosen,
