@@ -2,6 +2,26 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-03 — downloads in the README, stronger sourcing, review fixes
+
+- **Rolling release.** Every push to `main` builds the APK and an unsigned iPhone `.ipa` and publishes them on the
+  `latest` release. The README links never change.
+  - Signed APKs need the one-time [tools/ci-signing.ps1](../tools/ci-signing.ps1); until then the APK is a preview
+    build (`app.stickerdock.dev`).
+- **`harvest` stage.** The worker now collects for itself from Imgflip templates, Openverse and Commons.
+  - Thompson sampling learns which searches turn into stickers, candidates are ranked before download, and picks are
+    spread across searches.
+  - Prescreen adds a yield-aware signal bonus to the vision queue and keeps templates that carry new captions.
+  - [Research and design](research/sourcing-and-selection.md). It also flags that Pinterest scraping conflicts with
+    Pinterest's developer rules (owner decision) and that Reddit's API is closed to new apps.
+- **Review fixes.** Pending worker work committed (P9, P12–P14), admin rows W4–W8, D2, D3, F1–F6 and N*, and app rows
+  A2–A32. See the [review](REVIEW_2026-11-07.md).
+- **Migrations.** Local migrations renamed to `20261202000003/4` so they sort after the applied ones (both are
+  idempotent). New `20261202000005_harvest_settings.sql`.
+- **Next:**
+  - Watch the first release run and the admin and schema CI.
+  - Owner: run `ci-signing.ps1`, apply the new migrations, and decide on Pinterest.
+
 ## 2026-12-02 — caption choice, pack curation and clip review
 
 - Caption generation uses the picture’s specific expression and a likely chat message. The worker filters recent

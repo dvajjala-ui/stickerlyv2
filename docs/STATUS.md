@@ -2,6 +2,33 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-03 — harvest collector, selection ranking and review fixes
+
+- **Worker:** `python -m pytest` passed 293 tests on this PC.
+  - The [harvest tests](../backend/worker/tests/test_harvest.py) cover these collector behaviours:
+    - credited, licence-filtered collection from Imgflip and Openverse
+    - skipping known URLs and takedowns
+    - the daily cap, offline, disabled and dry-run modes
+    - Thompson-sampling order
+    - the yield bonus
+    - dropping searches that name children or protected people
+  - The same tests cover the prescreen side:
+    - a template with a new caption is kept
+    - a true duplicate is still rejected
+    - the signal bonus never changes publish quality
+- **Live, read-only harvest check** against the real APIs:
+  - Imgflip returned 100 templates, 96 usable.
+  - Openverse returned 20 CC photos for "surprised cat".
+  - Commons returned 18 for "masala chai".
+  - A dry run planned 6 sources across 4 searches. No downloads or writes.
+- **App:** `:shared:jvmTest :shared:verifySqlDelightMigration :androidApp:assembleDebug` passed, with 59 JVM tests,
+  for the review fixes A2–A32 ([review](REVIEW_2026-11-07.md)). No phone check yet.
+- **Pending checks:**
+  - Admin lint, tests and build, plus the PGlite schema test for `20261202000005_harvest_settings.sql` (no Node on
+    this PC; CI runs them on push).
+  - The new [release workflow](../.github/workflows/release.yml), including the iOS device build, runs for the first
+    time on push.
+
 ## 2026-12-02 — Android APK verification
 
 - [Android CI for `1d04096`](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/46873602825) passed the shared JVM
