@@ -176,7 +176,7 @@ test('pack stickers never leak a different rating (W2 guard)', async () => {
 test('collectors claim queued jobs one at a time and report progress', async () => {
   const db = await project()
   const queue = async (topics, sources, limit) => (await db.query(
-    'insert into public.collection_jobs (topics, sources, image_limit) values ($1, $2, $3) returning id', [topics, sources, limit])).rows[0].id
+    'insert into public.collection_queue (topics, sources, image_limit) values ($1, $2, $3) returning id', [topics, sources, limit])).rows[0].id
   const cats = await queue(['funny cat reaction'], ['pinterest', 'reddit'], 25)
   const office = await queue(['office meme'], ['flickr'], 25)
   const me = '11111111-1111-4111-8111-111111111111'
@@ -198,7 +198,7 @@ test('collectors claim queued jobs one at a time and report progress', async () 
 
   // A collector that went quiet for 15 minutes loses its job to the next one.
   assert.equal((await claim(other, ['flickr']))[0].id, office)
-  await db.query(`update public.collection_jobs set reported_at = now() - interval '20 minutes' where id = $1`, [office])
+  await db.query(`update public.collection_queue set reported_at = now() - interval '20 minutes' where id = $1`, [office])
   const taken = await claim(me, ['flickr'])
   assert.equal(taken[0].id, office)
   assert.equal(taken[0].worker_id, me)
@@ -206,10 +206,10 @@ test('collectors claim queued jobs one at a time and report progress', async () 
 
   // Cancelled jobs are skipped; the phones' key can't touch the queue.
   const cancelled = await queue(['skip me'], ['reddit'], 5)
-  await db.query('update public.collection_jobs set cancel_requested = true where id = $1', [cancelled])
+  await db.query('update public.collection_queue set cancel_requested = true where id = $1', [cancelled])
   assert.deepEqual(await claim(me, ['reddit']), [])
   await assert.rejects(asAnon(db, 'select * from public.claim_collection_job($1, $2)', [me, ['reddit']]), /permission denied/)
-  assert.deepEqual(await asAnon(db, 'select id from public.collection_jobs'), [])
+  assert.deepEqual(await asAnon(db, 'select id from public.collection_queue'), [])
   const settings = await db.query(`select value from public.settings where key = 'collect'`)
   assert.equal(settings.rows[0].value.enabled, false)
   const harvest = await db.query(`select value from public.settings where key = 'harvest'`)

@@ -61,9 +61,9 @@ The owner tested the live app and flagged major flow friction. Full research + c
 
 ## Owner-only (I can't do these)
 0. **Dec 3:** run `tools\ci-signing.ps1` once, so README downloads are signed `app.stickerdock` builds. Apply the
-   migrations `20261202000001` to `20261202000005` (`python -m stickerworker migrate`). Decide whether HandNavigate keeps
-   scraping Pinterest: its developer rules forbid automated collection
-   ([research](research/sourcing-and-selection.md)). The worker's `harvest` stage now gives a permitted alternative.
+   migrations `20261202000001` to `20261202000005`. Done 3 Dec: all seven pending migrations were applied to the live
+   project. Pinterest: the owner chose on 3 Dec to keep collecting it
+   ([research](research/sourcing-and-selection.md)).
 1. **Apply the 2026-11-11 migrations** to the live project (`python -m stickerworker migrate` with the DB
    password, or paste both files into the Supabase SQL editor): publish-all-safe + paused animated recipes +
    the pack rating guard. Until then the live DB keeps the old gate/settings.

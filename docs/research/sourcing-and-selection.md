@@ -25,11 +25,11 @@ It also carried the highest rights risk (below).
 | **KLIPY** | Free test key ([docs](https://klipy.com/docs)) | *Unverified*: no storage or modification terms found. Ask before ingesting. | Possible trend signal |
 | **Know Your Meme** | No API. Terms allow personal use only ([ToS](https://knowyourmeme.com/terms-of-service)) | No | Checking meme names and origins by hand |
 
-**Owner decision needed: Pinterest.** The HandNavigate collector still scrapes Pinterest. Pinterest's own developer
-rules forbid exactly that kind of collection, storage and remixing. Credit plus takedown reduces the harm but does not
-make the use permitted. The worker side can stop importing it at any time, either by switching the topics off in
-HandNavigate or by adding `pinterest` to `publish_policy.require_review_sites` so every Pinterest sticker waits for
-review. That choice is the owner's.
+**Owner decision (3 Dec 2026): keep Pinterest.** The HandNavigate collector keeps collecting from Pinterest, and the
+worker keeps importing it. The owner accepts the risk that Pinterest's developer rules forbid that kind of collection,
+storage and remixing. Source credit and the takedown flow stay mandatory. To change course later, switch the topics
+off in HandNavigate, or add `pinterest` to `publish_policy.require_review_sites` so every Pinterest sticker waits for
+review.
 
 ## What the worker does now (`harvest` + prescreen)
 

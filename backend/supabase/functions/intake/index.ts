@@ -72,7 +72,7 @@ async function existingId(sb: SupabaseClient, sha256: string): Promise<string | 
 
 interface JobRow { id: string; topics: string[]; sources: string[]; image_limit: number; status: string; cancel_requested: boolean }
 
-/** collection_jobs through the service-role RPCs (see migration 20261202000002). */
+/** collection_queue through the service-role RPCs (see migration 20261202000002). */
 async function handleQueue(sb: SupabaseClient, q: QueueAction): Promise<Response> {
   if (q.action === 'claim') {
     const { data, error } = await sb.rpc('claim_collection_job', { p_worker: q.worker, p_sources: q.sources.length ? q.sources : null });

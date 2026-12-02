@@ -1,6 +1,6 @@
 """Daily collection plan for HandNavigate, the owner's image collector.
 
-Queues `collection_jobs` up to settings.collect.daily_images per IST day. Topics come in this order: the owner's
+Queues `collection_queue` up to settings.collect.daily_images per IST day. Topics come in this order: the owner's
 topics, then fresh trends (as meme searches), then evergreen sticker searches. HandNavigate claims the jobs through
 the intake function (outbound polling from the owner's PC), downloads with its own browsers and posts the images
 back as `source_images`, which prescreen/analyze/create then turn into stickers.

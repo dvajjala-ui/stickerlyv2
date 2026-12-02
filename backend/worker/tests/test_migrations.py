@@ -136,3 +136,10 @@ def test_local_store_upgrades_an_older_database_without_losing_data(tmp_path):
         with pytest.raises(StoreError):
             store.insert_sticker({"recipe": "caption", "kind": "static", "file_path": "x.webp", "sha256": "cc",
                                   "bytes": 100, **bad})
+
+
+def test_no_migration_creates_tables_handnavigate_already_owns():
+    # The shared Supabase project already has HandNavigate's collection_jobs, collected_images and collection_topics
+    # (different shapes). A `create table` for any of them fails the whole migration run on the live project.
+    for name in ("collection_jobs", "collected_images", "collection_topics"):
+        assert not re.search(rf"create table (?:if not exists )?public\.{name}\b", all_sql()), name

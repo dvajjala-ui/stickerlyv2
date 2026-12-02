@@ -62,7 +62,7 @@ create table if not exists collected_images (id text primary key, source text no
   sha256 text not null unique, mime_type text not null, rights_status text not null default 'reference_only',
   collected_at text not null);
 create table if not exists collection_topics (key text primary key, enabled integer not null default 1);
-create table if not exists collection_jobs (id text primary key, plan_date text not null, topics text not null,
+create table if not exists collection_queue (id text primary key, plan_date text not null, topics text not null,
   sources text not null, image_limit integer not null, status text not null default 'QUEUED',
   created_by text not null default 'worker', note text, cancel_requested integer not null default 0,
   created_at text not null);
@@ -82,7 +82,7 @@ JSON_COLUMNS: dict[str, frozenset[str]] = {
     "source_images": frozenset({"prescreen", "analysis", "mood", "tags", "emojis"}),
     "stickers": frozenset({"tags", "emojis", "credit", "quality_reasons", "quality_signals"}),
     "trends": frozenset({"keywords", "source_urls"}),
-    "collection_jobs": frozenset({"topics", "sources"}),
+    "collection_queue": frozenset({"topics", "sources"}),
     "worker_runs": frozenset({"summary"}),
 }
 BOOL_COLUMNS: dict[str, frozenset[str]] = {
@@ -488,18 +488,18 @@ class LocalStore:
 
     # ------------------------------------------------------------ collection queue
     def planned_collection_images(self, plan_date: str) -> int:
-        row = self.db.execute("select coalesce(sum(image_limit), 0) from collection_jobs where plan_date = ? and "
+        row = self.db.execute("select coalesce(sum(image_limit), 0) from collection_queue where plan_date = ? and "
                               "status != 'CANCELLED' and cancel_requested = 0", (plan_date,)).fetchone()
         return int(row[0])
 
     def recent_collection_topics(self, since: datetime) -> list[str]:
-        rows = self._select("collection_jobs", "select topics from collection_jobs where created_at >= ?", (iso(since),))
+        rows = self._select("collection_queue", "select topics from collection_queue where created_at >= ?", (iso(since),))
         return [topic for row in rows for topic in row["topics"]]
 
     def insert_collection_jobs(self, rows: Sequence[Row]) -> int:
         with self.db:
             for row in rows:
-                self._insert("collection_jobs", {"id": str(uuid.uuid4()), "created_at": self._stamp(), **row})
+                self._insert("collection_queue", {"id": str(uuid.uuid4()), "created_at": self._stamp(), **row})
         return len(rows)
 
     # ------------------------------------------------------------ ledger
