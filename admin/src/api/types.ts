@@ -91,6 +91,8 @@ export type SourceSort = 'collected' | 'score' | 'analyzed'
 export interface SourceFilter {
   status?: SourceStatus
   site?: string
+  /** harvest | handnavigate | admin (the `collector` column). */
+  collector?: string
   kind?: string
   category?: string
   nsfw?: Nsfw | 'unknown'
@@ -101,6 +103,9 @@ export interface SourceFilter {
   q?: string
   sort?: SourceSort
 }
+
+/** What a collected source became; the input of the per-site yield table. */
+export type SourceOutcome = Pick<SourceImage, 'site' | 'collector' | 'status' | 'topic_hint' | 'collected_at'>
 
 export type UploadOutcome =
   | { status: 'created'; id: Uuid; path: string }
@@ -364,6 +369,29 @@ export interface QualityGate {
   judge_band: number
 }
 
+/** settings.harvest (the worker's own collector: Imgflip, Openverse, Wikimedia Commons). */
+export interface HarvestSetting {
+  enabled: boolean
+  /** Images per IST day, 0–200. */
+  daily_images: number
+  /** Images per worker run, 1–30. */
+  per_run: number
+  /** Provider slugs: imgflip | openverse | wikimedia. */
+  sources: string[]
+  /** The owner's own searches, tried before the built-in themes. */
+  topics: string[]
+}
+
+/** settings.collect (the daily plan that queues HandNavigate jobs). */
+export interface CollectSetting {
+  enabled: boolean
+  daily_images: number
+  job_size: number
+  topics_per_job: number
+  sources: string[]
+  owner_topics: string[]
+}
+
 export interface SettingValues {
   publish_policy: PublishPolicy
   budgets: Budgets
@@ -371,6 +399,8 @@ export interface SettingValues {
   quality_gate: QualityGate
   pack_themes: PackTheme[]
   recipes: RecipesSetting
+  harvest: HarvestSetting
+  collect: CollectSetting
 }
 export type SettingKey = keyof SettingValues
 
@@ -391,6 +421,9 @@ export const DEFAULT_SETTINGS: SettingValues = {
   quality_gate: { enabled: true, min_score: 60, vision_judge: false, judge_band: 20 },
   pack_themes: [],
   recipes: { clip: false, motion: false },
+  // Mirrors the migrations: harvest runs by default, the HandNavigate plan stays off until pointed at this project.
+  harvest: { enabled: true, daily_images: 30, per_run: 6, sources: ['imgflip', 'openverse', 'wikimedia'], topics: [] },
+  collect: { enabled: false, daily_images: 100, job_size: 25, topics_per_job: 3, sources: ['pinterest', 'reddit', 'imgflip', 'flickr'], owner_topics: [] },
 }
 
 export interface ProtectedPerson {

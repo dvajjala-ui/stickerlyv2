@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import { supabasePacks } from './packs'
 import { supabaseSources } from './sources'
+import { supabaseStickers } from './stickers'
 import { supabaseTakedowns } from './takedowns'
 
 interface Call {
@@ -81,5 +82,56 @@ describe('packs.setStatus (Supabase)', () => {
     expect(calls[1].url.searchParams.get('id')).toBe(`eq.${ID(9)}`)
     expect(calls[1].body).toMatchObject({ status: 'published' })
     expect(row).toMatchObject({ id: ID(9), status: 'published' })
+  })
+})
+
+describe('bulk catalogue writes (Supabase)', () => {
+  it('stickers.deleteMany deletes only rows that are not taken down and returns the ids that went', async () => {
+    const { sb, calls } = fakeClient(() => json(200, [{ id: ID(1) }, { id: ID(3) }]))
+    const gone = await supabaseStickers(sb).deleteMany([ID(1), ID(2), ID(3)])
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0].method).toBe('DELETE')
+    expect(calls[0].url.pathname).toBe('/rest/v1/stickers')
+    expect(calls[0].url.searchParams.get('id')).toBe(`in.(${[ID(1), ID(2), ID(3)].join(',')})`)
+    expect(calls[0].url.searchParams.get('status')).toBe('neq.taken_down')
+    expect(calls[0].url.searchParams.get('select')).toBe('id')
+    expect(gone).toEqual([ID(1), ID(3)])
+  })
+
+  it('packs.deleteMany has the same guard', async () => {
+    const { sb, calls } = fakeClient(() => json(200, [{ id: ID(5) }]))
+    expect(await supabasePacks(sb).deleteMany([ID(5), ID(6)])).toEqual([ID(5)])
+    expect(calls[0].method).toBe('DELETE')
+    expect(calls[0].url.pathname).toBe('/rest/v1/packs')
+    expect(calls[0].url.searchParams.get('status')).toBe('neq.taken_down')
+  })
+
+  it('packs.setStatusMany archives in one guarded PATCH', async () => {
+    const { sb, calls } = fakeClient(() => json(200, [{ id: ID(5) }, { id: ID(6) }]))
+    expect(await supabasePacks(sb).setStatusMany([ID(5), ID(6), ID(7)], 'archived')).toEqual([ID(5), ID(6)])
+    expect(calls).toHaveLength(1)
+    expect(calls[0].method).toBe('PATCH')
+    expect(calls[0].url.searchParams.get('id')).toBe(`in.(${[ID(5), ID(6), ID(7)].join(',')})`)
+    expect(calls[0].url.searchParams.get('status')).toBe('neq.taken_down')
+    expect(calls[0].body).toEqual({ status: 'archived' })
+  })
+
+  it('packs.setStatusMany stamps published_at only on packs that were never published', async () => {
+    const { sb, calls } = fakeClient((c) => json(200, c.url.searchParams.get('published_at') === 'is.null' ? [{ id: ID(5) }] : [{ id: ID(6) }]))
+    expect(await supabasePacks(sb).setStatusMany([ID(5), ID(6)], 'published')).toEqual([ID(5), ID(6)])
+    expect(calls).toHaveLength(2)
+    expect(calls[0].url.searchParams.get('published_at')).toBe('is.null')
+    expect(calls[0].body).toMatchObject({ status: 'published', published_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) })
+    expect(calls[1].url.searchParams.get('published_at')).toBe('not.is.null')
+    expect(calls[1].body).toEqual({ status: 'published' })
+  })
+
+  it('an empty id list makes no request', async () => {
+    const { sb, calls } = fakeClient(() => json(200, []))
+    expect(await supabaseStickers(sb).deleteMany([])).toEqual([])
+    expect(await supabasePacks(sb).setStatusMany([], 'draft')).toEqual([])
+    expect(await supabasePacks(sb).deleteMany([])).toEqual([])
+    expect(calls).toHaveLength(0)
   })
 })

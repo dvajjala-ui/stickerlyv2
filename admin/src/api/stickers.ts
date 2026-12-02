@@ -3,7 +3,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { sha256Hex } from '../lib/sha256'
 import { isPrivateClip } from '../lib/stickerRules'
-import { delay, demoError, demoUuid, type DemoDb } from './demo/db'
+import { delay, demoError, demoUuid, touchPackCounts, type DemoDb } from './demo/db'
 import { STICKER_SELECT, demoStickerRow, refreshPackCounts, refreshPackCountsDemo } from './shared'
 import {
   HELD_DECISION_STATUS,
@@ -39,6 +39,12 @@ export interface StickersApi {
    * callers report real counts. Pack counts/versions follow from migration 000002's stickers_status_recount.
    */
   setStatus(ids: Uuid[], status: StickerSettableStatus): Promise<Uuid[]>
+  /**
+   * Permanently deletes stickers (they leave every pack that holds them; the packs recount). Taken-down rows are
+   * kept as a moderation record and never deleted. Returns the ids that were deleted, so callers report real counts.
+   * Storage files are left in place.
+   */
+  deleteMany(ids: Uuid[]): Promise<Uuid[]>
   /**
    * Approve (publish) or reject held stickers. Only rows that are still `held` change, so a sticker
    * changed elsewhere in the meantime is reported, never overwritten. Request failures are reported
@@ -138,6 +144,12 @@ export function supabaseStickers(sb: SupabaseClient): StickersApi {
       // No pack_items re-touch: the stickers_status_recount trigger already recounts and bumps each pack.
       const res = await sb.from('stickers').update({ status }).in('id', ids).neq('status', 'taken_down').select('id')
       return ((unwrap(res, 'Update stickers') ?? []) as { id: Uuid }[]).map((r) => r.id)
+    },
+
+    async deleteMany(ids) {
+      if (!ids.length) return []
+      const res = await sb.from('stickers').delete().in('id', ids).neq('status', 'taken_down').select('id')
+      return ((unwrap(res, 'Delete stickers') ?? []) as { id: Uuid }[]).map((r) => r.id)
     },
 
     async reviewHeld(ids, decision) {
@@ -280,6 +292,17 @@ export function demoStickers(db: DemoDb): StickersApi {
       }
       refreshPackCountsDemo(db, changed) // mirrors stickers_status_recount
       return changed
+    },
+
+    async deleteMany(ids) {
+      await delay(db)
+      const gone = db.stickers.filter((s) => ids.includes(s.id) && s.status !== 'taken_down').map((s) => s.id)
+      const packIds = new Set(db.packItems.filter((i) => gone.includes(i.sticker_id)).map((i) => i.pack_id))
+      db.stickers = db.stickers.filter((s) => !gone.includes(s.id))
+      db.packItems = db.packItems.filter((i) => !gone.includes(i.sticker_id))
+      for (const p of db.packs) if (p.cover_sticker_id && gone.includes(p.cover_sticker_id)) p.cover_sticker_id = null // on delete set null
+      for (const id of packIds) touchPackCounts(db, id) // mirrors the pack_items trigger
+      return gone
     },
 
     async reviewHeld(ids, decision) {

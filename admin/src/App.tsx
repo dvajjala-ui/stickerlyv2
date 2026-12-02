@@ -6,6 +6,7 @@ import { Brand, Layout } from './components/Layout'
 import { Empty, Spinner } from './components/ui'
 import { toError } from './lib/useAsync'
 import { NotAuthorised } from './pages/NotAuthorised'
+import { Collect } from './pages/Collect'
 import { Overview } from './pages/Overview'
 import { PackEditor } from './pages/PackEditor'
 import { Packs } from './pages/Packs'
@@ -62,6 +63,7 @@ export default function App() {
       <Route element={<Layout user={user} />}>
         <Route index element={<Overview />} />
         <Route path="sources" element={<Sources />} />
+        <Route path="collect" element={<Collect />} />
         <Route path="stickers" element={<Stickers />} />
         <Route path="packs" element={<Packs />} />
         <Route path="packs/:id" element={<PackEditor />} />

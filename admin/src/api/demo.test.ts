@@ -367,3 +367,66 @@ describe('trends, settings, auth (demo)', () => {
     expect((await api.protectedPeople.list()).some((p) => p.name === 'Test Person')).toBe(false)
   })
 })
+
+describe('bulk catalogue actions (demo)', () => {
+  it('deleteMany removes stickers from packs, recounts them and keeps taken-down rows', async () => {
+    const pack = db.packs.find((p) => db.packItems.some((i) => i.pack_id === p.id))!
+    const inPack = db.packItems.filter((i) => i.pack_id === pack.id).map((i) => i.sticker_id)
+    for (const s of db.stickers) if (inPack.includes(s.id)) s.status = 'draft' // deletable, whatever the fixtures chose
+    const down = db.stickers.find((s) => !inPack.includes(s.id))!
+    down.status = 'taken_down'
+    const before = db.stickers.length
+
+    const gone = await api.stickers.deleteMany([...inPack, down.id])
+
+    expect(gone.sort()).toEqual([...inPack].sort())
+    expect(db.stickers).toHaveLength(before - inPack.length)
+    expect(db.stickers.some((s) => s.id === down.id)).toBe(true) // a takedown record is never deleted
+    expect(db.packItems.some((i) => i.pack_id === pack.id)).toBe(false)
+    expect(pack.sticker_count).toBe(0)
+  })
+
+  it('packs: setStatusMany archives, skips taken-down packs and stamps published_at once', async () => {
+    const [a, b, c] = db.packs.filter((p) => p.status !== 'taken_down')
+    await api.takedowns.takeDown('pack', c.id, 'test')
+    const changed = await api.packs.setStatusMany([a.id, b.id, c.id], 'archived')
+    expect(changed.sort()).toEqual([a.id, b.id].sort())
+    expect(a.status).toBe('archived')
+    expect(c.status).toBe('taken_down')
+
+    await api.packs.setStatusMany([a.id], 'published')
+    const firstPublished = a.published_at
+    expect(firstPublished).not.toBeNull()
+    await api.packs.setStatusMany([a.id], 'draft')
+    await api.packs.setStatusMany([a.id], 'published')
+    expect(a.published_at).toBe(firstPublished)
+  })
+
+  it('packs: deleteMany removes the pack and its items but not its stickers', async () => {
+    const pack = db.packs.find((p) => db.packItems.some((i) => i.pack_id === p.id))!
+    const stickerIds = db.packItems.filter((i) => i.pack_id === pack.id).map((i) => i.sticker_id)
+    const stickers = db.stickers.length
+    expect(await api.packs.deleteMany([pack.id])).toEqual([pack.id])
+    expect(db.packs.some((p) => p.id === pack.id)).toBe(false)
+    expect(db.packItems.some((i) => i.pack_id === pack.id)).toBe(false)
+    expect(db.stickers).toHaveLength(stickers)
+    expect(db.stickers.filter((s) => stickerIds.includes(s.id))).toHaveLength(stickerIds.length)
+  })
+
+  it('sources: recentOutcomes returns the newest rows and the collector filter works', async () => {
+    const outcomes = await api.sources.recentOutcomes(5)
+    expect(outcomes).toHaveLength(5)
+    expect(outcomes[0].collected_at >= outcomes[4].collected_at).toBe(true)
+    const hand = await api.sources.list({ collector: 'handnavigate' }, PAGE)
+    expect(hand.total).toBeGreaterThan(0)
+    expect(hand.rows.every((r) => r.collector === 'handnavigate')).toBe(true)
+  })
+
+  it('settings: harvest and collect default from the migrations and round-trip', async () => {
+    const s = await api.settings.load()
+    expect(s.harvest).toMatchObject({ enabled: true, daily_images: 30, per_run: 6 })
+    expect(s.collect.enabled).toBe(false)
+    await api.settings.save('harvest', { ...s.harvest, topics: ['owl reactions'] }, s.updated_at.harvest)
+    expect((await api.settings.load()).harvest.topics).toEqual(['owl reactions'])
+  })
+})

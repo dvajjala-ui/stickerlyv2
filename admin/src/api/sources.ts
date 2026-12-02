@@ -12,6 +12,7 @@ import {
   type PageReq,
   type SourceFilter,
   type SourceImage,
+  type SourceOutcome,
   type SourceStatus,
   type SourceSummary,
   type TriState,
@@ -35,6 +36,8 @@ export interface SourcesApi {
   apply(ids: Uuid[], action: SourceAction): Promise<Uuid[]>
   upload(file: PreparedUpload): Promise<UploadOutcome>
   sites(): Promise<string[]>
+  /** Site, collector, status and topic of the newest sources (at most 1000), for the per-site yield table. */
+  recentOutcomes(limit: number): Promise<SourceOutcome[]>
   countSince(column: 'collected_at' | 'analyzed_at', since: Iso): Promise<number>
   countByStatus(): Promise<Record<SourceStatus, number>>
 }
@@ -75,6 +78,7 @@ export function supabaseSources(sb: SupabaseClient): SourcesApi {
       let q = sb.from('source_images').select(SOURCE_LIST_COLUMNS.join(','), { count: 'exact' })
       if (f.status) q = q.eq('status', f.status)
       if (f.site) q = q.eq('site', f.site)
+      if (f.collector) q = q.eq('collector', f.collector)
       if (f.kind) q = q.eq('kind', f.kind)
       if (f.category) q = q.eq('category', f.category)
       if (f.nsfw) q = f.nsfw === 'unknown' ? q.is('nsfw', null) : q.eq('nsfw', f.nsfw)
@@ -160,6 +164,15 @@ export function supabaseSources(sb: SupabaseClient): SourcesApi {
       return [...new Set([...KNOWN_SITES, ...rows.map((r) => r.site)])].sort()
     },
 
+    async recentOutcomes(limit) {
+      const res = await sb
+        .from('source_images')
+        .select('site,collector,status,topic_hint,collected_at')
+        .order('collected_at', { ascending: false })
+        .limit(Math.min(limit, 1000))
+      return unwrap(res, 'Load source outcomes') as unknown as SourceOutcome[]
+    },
+
     async countSince(column, since) {
       const res = await sb.from('source_images').select('id', { count: 'exact', head: true }).gte(column, since)
       return unwrapCount(res, 'Count sources')
@@ -206,6 +219,7 @@ export function demoSources(db: DemoDb): SourcesApi {
         (s) =>
           (!f.status || s.status === f.status) &&
           (!f.site || s.site === f.site) &&
+          (!f.collector || s.collector === f.collector) &&
           (!f.kind || s.kind === f.kind) &&
           (!f.category || s.category === f.category) &&
           (!f.nsfw || (f.nsfw === 'unknown' ? s.nsfw === null : s.nsfw === f.nsfw)) &&
@@ -315,6 +329,14 @@ export function demoSources(db: DemoDb): SourcesApi {
 
     async sites() {
       return [...new Set([...KNOWN_SITES, ...db.sources.map((s) => s.site)])].sort()
+    },
+
+    async recentOutcomes(limit) {
+      await delay(db)
+      return [...db.sources]
+        .sort((a, b) => b.collected_at.localeCompare(a.collected_at))
+        .slice(0, Math.min(limit, 1000))
+        .map(({ site, collector, status, topic_hint, collected_at }) => ({ site, collector, status, topic_hint, collected_at }))
     },
 
     async countSince(column, since) {
