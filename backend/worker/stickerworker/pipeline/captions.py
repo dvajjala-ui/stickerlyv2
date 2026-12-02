@@ -15,7 +15,8 @@ from ..textutil import caption_key, has_devanagari, tokens
 from .context import Context
 
 ADULT_CATEGORIES = frozenset({"adult", "dark", "relationship"})
-SEXUAL_OK_STYLES = ("double_meaning", "flirty", "savage", "dark")
+# Full 18+ humour lane for drawn/cartoon art (not real people): double meaning, spicy, flirty, savage, dark.
+SEXUAL_OK_STYLES = vocab.ADULT_STYLES
 AVOID_LIMIT = 20
 
 

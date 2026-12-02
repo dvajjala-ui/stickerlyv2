@@ -201,11 +201,18 @@ An approved list changes on the next compose run. An offline source clip stays i
    `judge_band`) go to Groq vision, one strict-JSON call (`{score 0-10, issues[]}`) per sticker. That score is
    blended 50/50 with the local score. When `vision_per_day` is spent, or the provider fails, the judge stops for
    the rest of the run and the local score decides.
-4. **compose** builds series by category, kind and rating. Series publish at 8 stickers and open another volume at 12.
-   Automatic packs count distinct sources, files and captions. Daily drops publish at 6 and cap at 12. A daily candidate needs an assigned trend ID or a specific title or phrase
-   in its own caption, description or tags. Only published stickers qualify. The highest-quality member becomes the
-   cover, with a 96×96 tray at `stickers/trays/<pack_id>.png`. The small text model can name category series, with a
-   deterministic Hinglish fallback. Editor-authored themes supply their own titles.
+4. **compose** builds series grouped by **theme / reaction intent** (`grouping.py`), not just category, so a pack is a
+   coherent set ("Office Ke Dukh", "Chai Pe Charcha", "Cricket Josh") instead of an interchangeable "Meme Mania". The
+   group key is a deterministic, offline keyword/intent bucket over a sticker's tags + caption + category + description
+   (+ the source mood when joined); it falls back to the category when nothing matches, so old pack ids/series stay
+   backward-compatible, and `grouping.embedding_group()` is the seam where CLIP can later refine the buckets. Within a
+   pack the composer prefers the stronger render of a shared scene/source and rotates distinct reaction intents
+   (`intent_signature`) so near-duplicate reactions do not stack. Series publish at 8 stickers and open another volume at
+   12, kind and rating never mix. Automatic packs count distinct sources, files and captions. Daily drops publish at 6
+   and cap at 12. A daily candidate needs an assigned trend ID or a specific title or phrase in its own caption,
+   description or tags. Only published stickers qualify. The highest-quality member becomes the cover, with a 96×96 tray
+   at `stickers/trays/<pack_id>.png`. The small text model names a series from its **actual members** (their captions),
+   with a deterministic Hinglish/theme fallback. Editor-authored themes supply their own titles.
 5. **trends**: Google Trends IN (`trending/rss?geo=IN`) and PIB RSS. Only titles, keywords and links are kept, never
    article text or images. Tragedies and protected people are skipped. Fetched trends older than 48 h are deactivated;
    owner topics (`source=owner`) are left to the owner.
@@ -216,6 +223,10 @@ Hard rejects: explicit nudity/sex, explicit or slur text, hate, graphic violence
 fuzzy + court-order aliases such as "jhakaas", "bhidu", "big b"), a real person with suggestive imagery or a
 sexual caption, and minors with any nsfw, any adult/dark/relationship category, or any adult text.
 Adult rating applies only to adult category, suggestive cartoon art or an 18+ humour caption, never with minors.
+The 18+ humour lane (`vocab.ADULT_STYLES`) is adult *humour* only — double meaning, spicy, flirty, savage, dark — on
+clothed art, suggestive never explicit; the suggestive styles (flirty/spicy/double_meaning) never ride on a real person
+or anything where minors may appear, while savage/dark may sit on a real person (never a court-protected one). Explicit
+words, slurs, real-person sexual jokes and minor-adjacent adult text stay hard-blocked by the policy and the safety judge.
 Publish policy: published unless `auto_publish` is off, quality < `min_quality`, the site is in
 `require_review_sites`, `celebrities` is `review`, or a caption could not be judged. Any of those makes a `draft`.
 After the policy, the quality gate holds technically weak stickers (`held`). It judges how a sticker looks, not taste.

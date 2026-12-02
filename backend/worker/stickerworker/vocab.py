@@ -11,10 +11,14 @@ RATINGS = ("general", "adult")
 
 CAPTION_STYLES = (
     "reaction", "sarcastic", "savage", "wholesome", "desi", "filmy", "office",
-    "flirty", "double_meaning", "dark", "trend",
+    "flirty", "double_meaning", "spicy", "dark", "trend",
 )
-# Caption styles that are sexual or suggestive by nature (never on real people or minors).
-SEXUAL_STYLES = frozenset({"flirty", "double_meaning"})
+# The 18+ humour lane = adult *humour* only (clothed art, age-gated), never explicit.
+# `flirty`/`double_meaning`/`spicy` are suggestive by nature, so they are blocked on photos of real
+# people and on anything where minors may appear. `savage`/`dark` are crude but not sexual, so they
+# may ride on a real person (still never explicit, never a court-protected person).
+ADULT_STYLES = ("double_meaning", "spicy", "flirty", "savage", "dark")
+SEXUAL_STYLES = frozenset({"flirty", "double_meaning", "spicy"})
 # Adult styles that are allowed on photos of real people (not sexual).
 NON_SEXUAL_ADULT_STYLES = ("savage", "dark")
 
@@ -34,4 +38,5 @@ QUALITY_PURPOSE = "quality_judge"
 
 # Collection topics whose content defaults to the adult lane (18+). A source whose topic_hint matches keeps its
 # sticker out of the general lane (policy.decide adult_floor). Keys and their " "-spaced topic_hint forms.
-ADULT_TOPIC_HINTS = frozenset({"adult humor", "adult humour", "dirty jokes", "dark memes"})
+ADULT_TOPIC_HINTS = frozenset({"adult humor", "adult humour", "dirty jokes", "dark memes", "spicy memes",
+                               "double meaning"})

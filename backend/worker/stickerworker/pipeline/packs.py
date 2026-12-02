@@ -1,7 +1,11 @@
 """Stage 4 (`compose`): build packs from published stickers.
 
-- Series packs per (category, kind, rating) are add-ready sets: they publish at >= 8 stickers and
-  grow to 12, then volume+1 opens (owner decision 2026-11-11: packs of 8-12, not random singles).
+- Series packs are add-ready sets grouped by THEME / reaction intent (grouping.group_key), not just
+  category, so a pack is a coherent set ("Office Ke Dukh", "Chai Pe Charcha") instead of an
+  interchangeable "Meme Mania". They publish at >= 8 stickers and grow to 12, then volume+1 opens
+  (owner decision 2026-11-11: packs of 8-12, not random singles). Within a pack the composer prefers
+  the stronger render of a shared scene/source and spreads distinct reaction intents (intent_signature).
+  Names come from the actual members, not the whole category.
 - An editor can curate a theme by selecting published sticker IDs. Each theme has a static and an
   animated pack at most, and controls new general series in its category.
 - Daily drops: an active trend with >= 6 matching stickers gets a `daily` pack (also capped at 12). A daily
@@ -13,12 +17,13 @@
 """
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
 from ..ai.base import AIError, PackName, PackNameRequest
+from ..grouping import BUCKET_TITLES, group_key, intent_signature
 from ..imaging.decode import decode_image
 from ..imaging.encode import EncodeError, encode_tray
 from ..lexicon import lexical_flags
@@ -121,16 +126,56 @@ def sticker_keys(sticker: Row) -> set[tuple[str, str]]:
     ) if value}
 
 
-def _samples(stickers: list[Row], key: tuple[str, str, str]) -> list[str]:
+def member_samples(members: list[Row]) -> list[str]:
+    """Real captions (or top tags) of the stickers that go INTO a pack, for naming from members."""
     samples: list[str] = []
-    for sticker in stickers:
-        if (sticker["category"], sticker["kind"], sticker["rating"]) == key:
-            text = sticker.get("caption") or " ".join((sticker.get("tags") or [])[:4])
-            if text and text not in samples:
-                samples.append(text)
-            if len(samples) == 10:
-                break
+    for sticker in members:
+        text = sticker.get("caption") or " ".join((sticker.get("tags") or [])[:4])
+        if text and text not in samples:
+            samples.append(text)
+        if len(samples) == 10:
+            break
     return samples
+
+
+def series_name(ctx: Context, bucket: str, kind: str, rating: str, members: list[Row]) -> PackName:
+    """Name a series pack from its ACTUAL members and its theme, not the whole category."""
+    category = Counter(str(s["category"]) for s in members).most_common(1)[0][0] if members else bucket
+    title, description = BUCKET_TITLES.get(bucket, ("", ""))
+    fallback = PackName(title, description) if title else fallback_pack_name(category, kind, rating)
+    if kind == "animated":
+        fallback = PackName(f"{fallback.title} (Moving)"[:60], fallback.description)
+    if rating == "adult":
+        fallback = PackName(f"18+ {fallback.title}"[:60], fallback.description)
+    if ctx.ai is None or ctx.ai.remaining("text") <= 0:
+        return fallback
+    try:
+        name = ctx.ai.name_pack(PackNameRequest(bucket, kind, rating, tuple(member_samples(members)[:10]), ""))
+    except AIError as error:
+        ctx.log(f"compose: series title fallback ({error})")
+        return fallback
+    if not safe_name(name, rating, ctx.protected):
+        return fallback
+    title = name.title if rating != "adult" or name.title.startswith("18+") else f"18+ {name.title}"
+    return PackName(title, name.description or fallback.description)
+
+
+def diversify(members: list[Row]) -> list[Row]:
+    """Rotate members so distinct reaction intents come first; within a signature keep the given order.
+
+    Members arrive strongest-render-first, so this fills a pack with the best of each intent before
+    repeating one, which limits near-duplicate reactions without dropping any distinct caption.
+    """
+    by_signature: dict[str, list[Row]] = defaultdict(list)
+    for sticker in members:
+        by_signature[intent_signature(sticker)].append(sticker)
+    queues = list(by_signature.values())
+    ordered: list[Row] = []
+    while any(queues):
+        for queue in queues:
+            if queue:
+                ordered.append(queue.pop(0))
+    return ordered
 
 
 def prune(ctx: Context, packs: list[PackState], info: dict[str, Row]) -> int:
@@ -145,30 +190,42 @@ def prune(ctx: Context, packs: list[PackState], info: dict[str, Row]) -> int:
 
 
 def grow_series(ctx: Context, packs: list[PackState], stickers: list[Row], info: dict[str, Row]) -> int:
+    """Fill theme/reaction series packs. Key = (theme bucket, kind, rating), named from members.
+
+    Stickers are grouped by `grouping.group_key` (not raw category), the strongest render of a shared
+    scene/source wins, and distinct reaction intents are spread across the pack before repeating.
+    """
     in_series = {sid for p in packs if p.row["pack_type"] == "series" for sid in p.items}
     seen_by_pack = {p.id: {key for sid in p.items for key in sticker_keys(info.get(sid, {}))}
                     for p in packs if p.row["pack_type"] == "series" and not p.frozen}
-    added = 0
+    order = {s["id"]: i for i, s in enumerate(stickers)}
+    groups: dict[tuple[str, str, str], list[Row]] = defaultdict(list)
     for sticker in stickers:
-        if sticker["id"] in in_series:
-            continue
-        key = (sticker["category"], sticker["kind"], sticker["rating"])
-        same = [p for p in packs if p.row["pack_type"] == "series" and p.key == key]
-        live = [p for p in same if not p.frozen]
-        current = max(live, key=lambda p: p.row["volume"]) if live else None
-        if current is None or len(current.items) >= CAPACITY:
-            volume = max((p.row["volume"] for p in same), default=0) + 1
-            current = create_pack(ctx, packs, pack_type="series", series=key[0], kind=key[1], rating=key[2],
-                                  category=key[0], volume=volume, samples=_samples(stickers, key))
-            seen_by_pack[current.id] = set()
-        identities = sticker_keys(sticker)
-        if seen_by_pack[current.id] & identities:
-            continue
-        seen_by_pack[current.id].update(identities)
-        current.items.append(sticker["id"])
-        current.added.append(sticker["id"])
-        in_series.add(sticker["id"])
-        added += 1
+        if sticker["id"] not in in_series:
+            groups[(group_key(sticker), sticker["kind"], sticker["rating"])].append(sticker)
+    added = 0
+    for key in sorted(groups):
+        bucket, kind, rating = key
+        # Strongest render of a shared scene first (quality desc, then oldest), then rotate distinct intents.
+        members = diversify(sorted(groups[key], key=lambda s: (-(s.get("quality") or 0), order[s["id"]])))
+        for sticker in members:
+            same = [p for p in packs if p.row["pack_type"] == "series" and p.key == key]
+            live = [p for p in same if not p.frozen]
+            current = max(live, key=lambda p: p.row["volume"]) if live else None
+            if current is None or len(current.items) >= CAPACITY:
+                volume = max((p.row["volume"] for p in same), default=0) + 1
+                current = create_pack(ctx, packs, pack_type="series", series=bucket, kind=kind, rating=rating,
+                                      category=Counter(str(s["category"]) for s in members).most_common(1)[0][0],
+                                      volume=volume, name=series_name(ctx, bucket, kind, rating, members))
+                seen_by_pack[current.id] = set()
+            identities = sticker_keys(sticker)
+            if seen_by_pack[current.id] & identities:
+                continue  # a weaker render of a scene/caption already in this pack
+            seen_by_pack[current.id].update(identities)
+            current.items.append(sticker["id"])
+            current.added.append(sticker["id"])
+            in_series.add(sticker["id"])
+            added += 1
     return added
 
 

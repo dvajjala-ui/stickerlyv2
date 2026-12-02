@@ -3,7 +3,8 @@
 Hard rules (never adjustable): no sexually explicit material, no hate/slurs, no
 graphic violence, no protected people (court orders), never sexualise a real
 person, and anything showing a minor is never adult and never carries adult text.
-Adult lane = adult *humour* (double meaning, flirty, savage, dark) on clothed art.
+Adult lane = adult *humour* (double meaning, spicy, flirty, savage, dark) on clothed art,
+suggestive never explicit; flirty/spicy/double-meaning never ride on a real person or a minor.
 Collected memes may be published as found (with credit) when quality allows;
 everything else becomes a draft for admin review.
 """

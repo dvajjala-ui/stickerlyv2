@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from .ai.base import PackName
+from .grouping import BUCKET_TITLES
 
 CATEGORY_TITLES = {
     "reactions": "Reaction Dhamaka",
@@ -26,6 +27,8 @@ def fallback_pack_name(category: str, kind: str, rating: str, trend: str = "") -
     if trend:
         base = f"Trending: {trend}"[:40]
         description = f"Aaj ke trend '{trend}' par fresh stickers"[:120]
+    elif category in BUCKET_TITLES:  # a theme/reaction bucket from grouping.py
+        base, description = BUCKET_TITLES[category]
     else:
         base = CATEGORY_TITLES.get(category, category.replace("_", " ").title() or "Sticker Mix")
         description = f"Fresh {category.replace('_', ' ')} stickers, updated as new ones arrive"[:120]

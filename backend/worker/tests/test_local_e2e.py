@@ -192,12 +192,15 @@ def test_quality_gate_holds_a_weak_sticker_and_publishes_good_ones(tmp_path):
         assert sticker["status"] == "held" and sticker["quality_score"] < 60 and not sticker["published_at"]
         assert "blurry" in sticker["quality_reasons"] and sticker["review_note"].startswith("quality_gate:")
     assert store.source(weak[0]["source_id"])["status"] == "used"
-    # With only four accepted source scenes, each format stays draft until it has eight distinct stickers.
+    # With only four accepted source scenes, every theme pack stays draft until it has eight distinct stickers.
+    # Packs are now grouped by theme/reaction (grouping.py), so a format may span more than one draft pack.
     assert not pack_members(store) & {s["id"] for s in weak}
-    animated = next(p for p in store.packs() if p["kind"] == "animated")
-    assert animated["status"] == "draft" and animated["sticker_count"] == 4
-    static = next(p for p in store.packs() if p["kind"] == "static")
-    assert static["status"] == "draft" and static["sticker_count"] == 4
+    series = [p for p in store.packs() if p["pack_type"] == "series"]
+    assert series and all(p["status"] == "draft" for p in series)
+    packed_by_kind: dict[str, int] = {}
+    for pack in series:
+        packed_by_kind[pack["kind"]] = packed_by_kind.get(pack["kind"], 0) + pack["sticker_count"]
+    assert packed_by_kind == {"static": 4, "animated": 4}
     # report.json and the gallery say why
     report = json.loads((out / "report.json").read_text(encoding="utf-8"))
     held = [s for s in report["stickers"] if s["status"] == "held"]
@@ -210,8 +213,9 @@ def test_quality_gate_holds_a_weak_sticker_and_publishes_good_ones(tmp_path):
     store.update_sticker(motion["id"], {"status": "published"})
     assert main(["run", "--stage", "compose", "--local", str(inbox), "--out", str(out)]) == 0
     assert motion["id"] in pack_members(store)
-    animated = next(p for p in store.packs() if p["kind"] == "animated")
-    assert animated["status"] == "draft" and animated["sticker_count"] == 5
+    animated = [p for p in store.packs() if p["kind"] == "animated"]
+    assert animated and all(p["status"] == "draft" for p in animated)
+    assert sum(p["sticker_count"] for p in animated) == 5  # the approved motion sticker joins its theme pack
 
 
 def test_optional_vision_judge_runs_offline_with_fake_ai(tmp_path):
