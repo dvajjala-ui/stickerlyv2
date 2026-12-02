@@ -18,13 +18,14 @@ WEBP = encode_static(compose.direct(photo(seed=9), Crop()).image)
 
 
 def add_sticker(store, *, category="office", kind="static", rating="general", quality=7, status="published",
-                tags=("office", "boss"), caption="Kya scene hai", trend_id=None, source_id=None, recipe="caption"):
+                tags=("office", "boss"), caption=None, trend_id=None, source_id=None, recipe="caption"):
     n = next(_counter)
     sticker_id = f"00000000-0000-4000-8000-{n:012d}"
     store.upload("stickers", f"{sticker_id}.webp", WEBP, "image/webp")
     return store.insert_sticker({
         "id": sticker_id, "source_id": source_id, "recipe": recipe, "kind": kind, "rating": rating, "category": category,
-        "caption": caption, "tags": list(tags), "emojis": [], "file_path": f"{sticker_id}.webp",
+        "caption": f"Reply {n}" if caption is None else caption, "tags": list(tags), "emojis": [],
+        "file_path": f"{sticker_id}.webp",
         "sha256": hashlib.sha256(sticker_id.encode()).hexdigest(), "bytes": len(WEBP), "quality": quality,
         "status": status, "trend_id": trend_id})
 
@@ -125,8 +126,9 @@ def test_daily_trend_pack_needs_six_specific_matches(ctx, store):
     store.upsert_trends([{"title": "World Cup Final", "keywords": ["world cup", "cricket", "final"],
                           "source": "owner", "score": 5.0, "category": "trending"}])
     unrelated = add_sticker(store, tags=("cricket", "final"), caption="School cricket final")
-    for _ in range(5):
-        add_sticker(store, tags=("World Cup!", "cricket", "final"), caption="Kya shot hai")
+    for n in range(5):
+        add_sticker(store, tags=("World Cup!", "cricket", "final"), caption=f"Reaction {n}")
+    add_sticker(store, tags=("World Cup!",), caption="REACTION 0!")
     packs.run(ctx)
     assert not [p for p in store.packs() if p["pack_type"] == "daily"]
     (trend,) = store.rows("trends")
@@ -136,6 +138,22 @@ def test_daily_trend_pack_needs_six_specific_matches(ctx, store):
     assert daily["sticker_count"] == 6 and daily["status"] == "published"
     assert daily["title"].startswith("Trending: World Cup Final")
     assert all(item["sticker_id"] != unrelated["id"] for item in store.pack_items([daily["id"]]))
+
+
+def test_automatic_series_counts_distinct_sources_and_captions(ctx, store):
+    original = add_sticker(store, source_id="one-source", caption="Arey waah!")
+    add_sticker(store, source_id="one-source", caption="Different caption, same image")
+    add_sticker(store, caption="AREY waah.")
+    for n in range(6):
+        add_sticker(store, caption=f"Unique {n}")
+    packs.run(ctx)
+    (draft,) = store.packs()
+    assert draft["status"] == "draft" and draft["sticker_count"] == 7
+    add_sticker(store, caption="One more")
+    packs.run(ctx)
+    (published,) = store.packs()
+    assert published["id"] == draft["id"] and published["status"] == "published"
+    assert any(i["sticker_id"] == original["id"] for i in store.pack_items([draft["id"]]))
 
 
 def test_theme_uses_only_approved_distinct_members_and_separates_formats(ctx, store):
@@ -164,6 +182,13 @@ def test_theme_uses_only_approved_distinct_members_and_separates_formats(ctx, st
         assert [item["sticker_id"] for item in store.pack_items([curated[kind]["id"]])] == expected
     assert store.sticker(unapproved["id"])["status"] == "published"
     assert all(item["sticker_id"] != unapproved["id"] for item in store.pack_items([p["id"] for p in store.packs()]))
+    assert packs.run(ctx)["packs_updated"] == 0
+    unchanged_version = next(p for p in store.packs() if p["kind"] == "static")["version"]
+    theme["sticker_ids"] = [*reversed(static_ids), *animated_ids]
+    ctx.settings = parse_settings({"pack_themes": [theme]})
+    packs.run(ctx)
+    assert [item["sticker_id"] for item in store.pack_items([curated["static"]["id"]])] == list(reversed(static_ids))
+    assert next(p for p in store.packs() if p["kind"] == "static")["version"] > unchanged_version
     assert packs.run(ctx)["packs_updated"] == 0
 
 

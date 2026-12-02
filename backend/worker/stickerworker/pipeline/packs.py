@@ -24,9 +24,10 @@ from ..naming import fallback_pack_name, volume_title
 from ..policy import mentions_protected
 from ..settings import PackTheme
 from ..store.base import STICKERS_BUCKET, Row, StoreError
-from ..textutil import slugify, tokens
+from ..textutil import caption_key, slugify
 from ..timeutil import iso
 from .context import Context
+from .trends import matches_trend, trend_phrases
 
 CAPACITY = 12
 SERIES_MIN = 8
@@ -34,8 +35,6 @@ DAILY_MIN = 6
 MANAGED_TYPES = ("series", "daily")
 FROZEN_STATUSES = ("taken_down", "archived")
 THEME_PREFIX = "theme:"
-_STOP = {"the", "and", "for", "with", "new", "news", "today", "india", "indian", "live", "update", "updates",
-         "latest", "from", "will", "after", "about", "what", "this", "that", "hai", "kya", "aur", "bhi", "over"}
 
 
 @dataclass
@@ -45,6 +44,7 @@ class PackState:
     added: list[str] = field(default_factory=list)
     next_position: int = 0
     metadata: dict[str, str] = field(default_factory=dict)
+    positions: dict[str, int] = field(default_factory=dict)
 
     @property
     def id(self) -> str:
@@ -66,6 +66,7 @@ def load_packs(ctx: Context) -> list[PackState]:
         if item["pack_id"] in states:
             state = states[item["pack_id"]]
             state.items.append(item["sticker_id"])
+            state.positions[item["sticker_id"]] = int(item["position"])
             state.next_position = max(state.next_position, int(item["position"]) + 1)
     return list(states.values())
 
@@ -109,9 +110,23 @@ def create_pack(ctx: Context, packs: list[PackState], *, pack_type: str, series:
     return state
 
 
-def _samples(stickers: list[Row], category: str) -> list[str]:
-    texts = [s.get("caption") or " ".join((s.get("tags") or [])[:4]) for s in stickers if s.get("category") == category]
-    return [t for t in texts if t][:10]
+def sticker_keys(sticker: Row) -> set[tuple[str, str]]:
+    return {(field, value) for field, value in (
+        ("source", sticker.get("source_id")), ("file", sticker.get("sha256")),
+        ("caption", caption_key(sticker.get("caption") or "")),
+    ) if value}
+
+
+def _samples(stickers: list[Row], key: tuple[str, str, str]) -> list[str]:
+    samples: list[str] = []
+    for sticker in stickers:
+        if (sticker["category"], sticker["kind"], sticker["rating"]) == key:
+            text = sticker.get("caption") or " ".join((sticker.get("tags") or [])[:4])
+            if text and text not in samples:
+                samples.append(text)
+            if len(samples) == 10:
+                break
+    return samples
 
 
 def prune(ctx: Context, packs: list[PackState], info: dict[str, Row]) -> int:
@@ -125,8 +140,10 @@ def prune(ctx: Context, packs: list[PackState], info: dict[str, Row]) -> int:
     return removed
 
 
-def grow_series(ctx: Context, packs: list[PackState], stickers: list[Row]) -> int:
+def grow_series(ctx: Context, packs: list[PackState], stickers: list[Row], info: dict[str, Row]) -> int:
     in_series = {sid for p in packs if p.row["pack_type"] == "series" for sid in p.items}
+    seen_by_pack = {p.id: {key for sid in p.items for key in sticker_keys(info.get(sid, {}))}
+                    for p in packs if p.row["pack_type"] == "series" and not p.frozen}
     added = 0
     for sticker in stickers:
         if sticker["id"] in in_series:
@@ -138,7 +155,12 @@ def grow_series(ctx: Context, packs: list[PackState], stickers: list[Row]) -> in
         if current is None or len(current.items) >= CAPACITY:
             volume = max((p.row["volume"] for p in same), default=0) + 1
             current = create_pack(ctx, packs, pack_type="series", series=key[0], kind=key[1], rating=key[2],
-                                  category=key[0], volume=volume, samples=_samples(stickers, key[0]))
+                                  category=key[0], volume=volume, samples=_samples(stickers, key))
+            seen_by_pack[current.id] = set()
+        identities = sticker_keys(sticker)
+        if seen_by_pack[current.id] & identities:
+            continue
+        seen_by_pack[current.id].update(identities)
         current.items.append(sticker["id"])
         current.added.append(sticker["id"])
         in_series.add(sticker["id"])
@@ -155,10 +177,7 @@ def theme_members(theme: PackTheme, kind: str, info: dict[str, Row]) -> list[str
                 or sticker.get("category") != theme.category or sticker.get("kind") != kind
                 or sticker.get("recipe") == "motion"):
             continue
-        identities = {(field, value) for field, value in (
-            ("source", sticker.get("source_id")), ("file", sticker.get("sha256")),
-            ("caption", " ".join(tokens(sticker.get("caption") or ""))),
-        ) if value}
+        identities = sticker_keys(sticker)
         if seen & identities:
             continue
         members.append(sid)
@@ -168,8 +187,8 @@ def theme_members(theme: PackTheme, kind: str, info: dict[str, Row]) -> list[str
     return members
 
 
-def compose_themes(ctx: Context, packs: list[PackState], info: dict[str, Row]) -> tuple[int, int]:
-    added, removed = 0, 0
+def compose_themes(ctx: Context, packs: list[PackState], info: dict[str, Row]) -> tuple[int, int, int]:
+    added, removed, position_updates = 0, 0, 0
     by_key = {p.key: p for p in packs if p.row["pack_type"] == "series" and p.row["volume"] == 1}
     for theme in ctx.settings.pack_themes:
         if not safe_name(PackName(theme.title, theme.description), "general", ctx.protected):
@@ -188,47 +207,26 @@ def compose_themes(ctx: Context, packs: list[PackState], info: dict[str, Row]) -
                 pack = create_pack(ctx, packs, pack_type="series", series=series, kind=kind, rating="general",
                                    category=theme.category, volume=1, name=PackName(title, theme.description))
             pack.metadata = {"title": title, "description": theme.description, "category": theme.category}
-            # Preserve the positions of retained members so an unchanged selection leaves saved pack versions alone.
             stale = [sid for sid in pack.items if sid not in desired]
+            writes = [{"pack_id": pack.id, "sticker_id": sid, "position": i} for i, sid in enumerate(desired)
+                      if pack.positions.get(sid) != i]
+            if writes:
+                ctx.store.add_pack_items(writes, update_positions=True)
+                position_updates += sum(item["sticker_id"] in pack.items for item in writes)
             if stale:
                 ctx.store.remove_pack_items(pack.id, stale)
-                pack.items = [sid for sid in pack.items if sid in desired]
                 removed += len(stale)
-            additions = [sid for sid in desired if sid not in pack.items]
-            pack.items.extend(additions)
-            pack.added.extend(additions)
-            added += len(additions)
-    return added, removed
+            added += sum(sid not in pack.items for sid in desired)
+            pack.items = desired
+    return added, removed, position_updates
 
 
-def trend_phrases(trend: Row) -> list[str]:
-    phrases = []
-    for label in [trend.get("title") or "", *(trend.get("keywords") or [])]:
-        words = tokens(label)
-        if len({word for word in words if len(word) >= 3 and word not in _STOP}) >= 2:
-            phrases.append(" ".join(words))
-    return phrases
-
-
-def matches_trend(sticker: Row, trend_id: str, phrases: list[str]) -> bool:
-    if sticker.get("trend_id"):
-        return sticker["trend_id"] == trend_id
-    if not phrases:
-        return False
-    fields = [sticker.get("caption") or "", sticker.get("description") or "", *(sticker.get("tags") or [])]
-    for field in fields:
-        text = " " + " ".join(tokens(field)) + " "
-        if any(f" {phrase} " in text for phrase in phrases):
-            return True
-    return False
-
-
-def daily_drops(ctx: Context, packs: list[PackState], stickers: list[Row]) -> int:
+def daily_drops(ctx: Context, packs: list[PackState], stickers: list[Row], info: dict[str, Row]) -> int:
     added = 0
     for trend in ctx.store.active_trends(ctx.now() - timedelta(hours=48)):
         if mentions_protected(trend.get("title") or "", ctx.protected):
             continue  # never title a pack after a protected person
-        phrases = trend_phrases(trend)
+        phrases = trend_phrases(trend["title"], trend.get("keywords") or [])
         groups: dict[tuple[str, str], list[Row]] = defaultdict(list)
         for sticker in stickers:
             if matches_trend(sticker, trend["id"], phrases):
@@ -236,19 +234,28 @@ def daily_drops(ctx: Context, packs: list[PackState], stickers: list[Row]) -> in
         for (kind, rating), group in groups.items():
             series = f"trend-{trend['id']}"
             pack = next((p for p in packs if p.row["pack_type"] == "daily" and p.key == (series, kind, rating)), None)
+            if pack is not None and pack.frozen:
+                continue
+            members = pack.items if pack is not None else []
+            seen = {key for sid in members for key in sticker_keys(info.get(sid, {}))}
+            selected: list[Row] = []
+            for sticker in sorted(group, key=lambda s: -(s.get("quality") or 0)):
+                if len(members) + len(selected) >= CAPACITY:
+                    break
+                identities = sticker_keys(sticker)
+                if sticker["id"] not in members and not (identities & seen):
+                    selected.append(sticker)
+                    seen.update(identities)
             if pack is None:
-                if len(group) < DAILY_MIN:
+                if len(selected) < DAILY_MIN:
                     continue
                 pack = create_pack(ctx, packs, pack_type="daily", series=series, kind=kind, rating=rating,
                                    category=trend.get("category") or "trending", volume=1,
-                                   samples=[s.get("caption") or "" for s in group], trend=trend["title"])
-            if pack.frozen:
-                continue
-            for sticker in sorted(group, key=lambda s: -(s.get("quality") or 0)):
-                if sticker["id"] not in pack.items and len(pack.items) < CAPACITY:
-                    pack.items.append(sticker["id"])
-                    pack.added.append(sticker["id"])
-                    added += 1
+                                   samples=[s.get("caption") or "" for s in selected], trend=trend["title"])
+            ids = [s["id"] for s in selected]
+            pack.items.extend(ids)
+            pack.added.extend(ids)
+            added += len(ids)
     return added
 
 
@@ -299,18 +306,19 @@ def run(ctx: Context, limit: int = 0) -> dict[str, Any]:
     info = {s["id"]: s for s in stickers if s["id"] not in lookup_ids}
     if lookup_ids:
         info.update({s["id"]: s for s in ctx.store.stickers_by_id(sorted(lookup_ids))})
+    stickers = [{**s, **info[s["id"]]} for s in stickers if info.get(s["id"], {}).get("status") == "published"]
     pruned = prune(ctx, packs, info)
-    themed_added, themed_removed = compose_themes(ctx, packs, info)
+    themed_added, themed_removed, themed_reordered = compose_themes(ctx, packs, info)
     pruned += themed_removed
     curated = {theme.category for theme in ctx.settings.pack_themes}
     legacy_stickers = [s for s in stickers if s["rating"] != "general" or s["category"] not in curated]
-    series_added = grow_series(ctx, packs, legacy_stickers)
-    daily_added = daily_drops(ctx, packs, stickers)
+    series_added = grow_series(ctx, packs, legacy_stickers, info)
+    daily_added = daily_drops(ctx, packs, stickers, info)
     for pack in packs:
         if pack.added:
             ctx.store.add_pack_items([{"pack_id": pack.id, "sticker_id": sid, "position": pack.next_position + i}
                                       for i, sid in enumerate(pack.added)])
-    changed = pruned or series_added or daily_added or themed_added
+    changed = pruned or series_added or daily_added or themed_added or themed_reordered
     counts = finalize(ctx, packs, info, refresh=bool(changed) and ctx.store.kind != "dry-run")
     return {"pruned": pruned, "series_added": series_added, "daily_added": daily_added, "themed_added": themed_added,
             "packs_created": len(packs) - before, **counts}

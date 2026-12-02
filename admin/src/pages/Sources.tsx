@@ -12,6 +12,7 @@ import { fmtBytes, fmtDateTime, fmtDuration, safeHref, timeAgo } from '../lib/fo
 import { prepareUpload } from '../lib/media'
 import { useSelection, useUrlState } from '../lib/params'
 import { categoryOptions, useReference } from '../lib/reference'
+import { isPrivateClip } from '../lib/stickerRules'
 import { useToast } from '../lib/toast'
 import { toError, useAsync } from '../lib/useAsync'
 
@@ -280,7 +281,8 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
             <div className="mini-grid">
               {data.stickers.map((st) => (
                 <Link key={st.id} to={`/stickers?status=${st.status}&id=${st.id}`} className="mini" title={st.caption ?? ''}>
-                  <StickerImage src={api.stickers.publicUrl(st.file_path)} alt={st.caption ?? 'sticker'} />
+                  {isPrivateClip(st.file_path) ? <Pill tone="info">Private clip</Pill>
+                    : <StickerImage src={api.stickers.publicUrl(st.file_path)} alt={st.caption ?? 'sticker'} />}
                   <StatusPill status={st.status} />
                 </Link>
               ))}

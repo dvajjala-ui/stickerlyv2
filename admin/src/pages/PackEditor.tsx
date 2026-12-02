@@ -9,7 +9,7 @@ import { Empty, ErrorNote, Field, IssueList, Pill, Segmented, Spinner, StatusPil
 import { fmtDateTime } from '../lib/format'
 import { PACK_MAX, PACK_MIN, checkPack, hasErrors } from '../lib/packRules'
 import { categoryOptions, useReference } from '../lib/reference'
-import { errorsOf, stickerIssues } from '../lib/stickerRules'
+import { errorsOf, isPrivateClip, stickerIssues } from '../lib/stickerRules'
 import { useToast } from '../lib/toast'
 import { toError, useAsync } from '../lib/useAsync'
 import { StickerBadges, WaBadge } from './Stickers'
@@ -390,7 +390,7 @@ function AddStickers({ kind, rating, exclude, onAdd, full }: { kind: StickerKind
       ),
     [q, kind, rating, withDrafts, exclude.join(',')],
   )
-  const rows = (results.data?.rows ?? []).filter((s) => s.status === 'published' || s.status === 'draft')
+  const rows = (results.data?.rows ?? []).filter((s) => s.status === 'published' || (s.status === 'draft' && !isPrivateClip(s.file_path)))
   return (
     <div className="add-stickers">
       <div className="row-between">

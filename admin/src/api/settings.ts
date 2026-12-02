@@ -2,22 +2,40 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { clone, delay, type DemoDb } from './demo/db'
-import { DEFAULT_SETTINGS, type Iso, type SettingKey, type SettingValues, type SettingsBundle } from './types'
+import { DEFAULT_SETTINGS, type Iso, type PackTheme, type SettingKey, type SettingValues, type SettingsBundle } from './types'
 import { unwrap } from './util'
 
 export interface SettingsApi {
   load(): Promise<SettingsBundle>
-  save<K extends SettingKey>(key: K, value: SettingValues[K]): Promise<Iso>
+  save<K extends SettingKey>(key: K, value: SettingValues[K], expectedUpdatedAt?: Iso | null): Promise<Iso>
+}
+
+const staleSetting = () => new Error('This setting changed elsewhere. Copy your changes before refreshing Settings.')
+
+function nextRevision(previous?: Iso | null): Iso {
+  return new Date(Math.max(Date.now(), previous ? Date.parse(previous) + 1 : 0)).toISOString()
+}
+
+function isPackTheme(value: unknown): value is PackTheme {
+  if (!value || typeof value !== 'object') return false
+  const theme = value as Partial<PackTheme>
+  return typeof theme.id === 'string' && typeof theme.category === 'string' && typeof theme.title === 'string'
+    && (theme.description === undefined || typeof theme.description === 'string') && Array.isArray(theme.sticker_ids)
+    && theme.sticker_ids.every((id) => typeof id === 'string')
 }
 
 /** Merges stored values over the migration defaults so a missing field never crashes the UI. */
 export function mergeSettings(rows: { key: string; value: unknown; updated_at: Iso }[]): SettingsBundle {
   const out: SettingsBundle = { ...clone(DEFAULT_SETTINGS), updated_at: {} }
   for (const r of rows) {
-    if (!(r.key in DEFAULT_SETTINGS) || !r.value || typeof r.value !== 'object') continue
+    if (!Object.hasOwn(DEFAULT_SETTINGS, r.key) || !r.value || typeof r.value !== 'object') continue
     const key = r.key as SettingKey
-    Object.assign(out[key], r.value)
     out.updated_at[key] = r.updated_at
+    if (key === 'pack_themes') {
+      if (Array.isArray(r.value)) out.pack_themes = r.value.filter(isPackTheme).map((t) => ({ ...t, description: t.description ?? '' }))
+    } else {
+      Object.assign(out[key], r.value)
+    }
   }
   return out
 }
@@ -28,9 +46,22 @@ export function supabaseSettings(sb: SupabaseClient): SettingsApi {
       const res = await sb.from('settings').select('key,value,updated_at')
       return mergeSettings(unwrap(res, 'Load settings') as { key: string; value: unknown; updated_at: Iso }[])
     },
-    async save(key, value) {
-      const updated_at = new Date().toISOString()
-      const res = await sb.from('settings').upsert({ key, value, updated_at }, { onConflict: 'key' })
+    async save(key, value, expectedUpdatedAt) {
+      const updated_at = nextRevision(expectedUpdatedAt)
+      const table = sb.from('settings')
+      const row = { key, value, updated_at }
+      if (expectedUpdatedAt === null) {
+        const res = await table.insert(row)
+        if (res.error?.code === '23505') throw staleSetting()
+        unwrap(res, 'Save settings')
+        return updated_at
+      }
+      if (expectedUpdatedAt !== undefined) {
+        const res = await table.update({ value, updated_at }).eq('key', key).eq('updated_at', expectedUpdatedAt).select('key').maybeSingle()
+        if (!unwrap(res, 'Save settings')) throw staleSetting()
+        return updated_at
+      }
+      const res = await table.upsert(row, { onConflict: 'key' })
       unwrap(res, 'Save settings')
       return updated_at
     },
@@ -43,10 +74,11 @@ export function demoSettings(db: DemoDb): SettingsApi {
       await delay(db)
       return mergeSettings(Object.entries(db.settings).map(([key, v]) => ({ key, value: v.value, updated_at: v.updated_at })))
     },
-    async save(key, value) {
+    async save(key, value, expectedUpdatedAt) {
       await delay(db)
-      const updated_at = new Date().toISOString()
       const slots = db.settings as Record<SettingKey, { value: unknown; updated_at: string }>
+      if (expectedUpdatedAt !== undefined && (slots[key]?.updated_at ?? null) !== expectedUpdatedAt) throw staleSetting()
+      const updated_at = nextRevision(expectedUpdatedAt)
       slots[key] = { value: clone(value), updated_at }
       return updated_at
     },

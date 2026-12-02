@@ -17,7 +17,7 @@ from typing import Any
 from .. import vocab
 from ..settings import DEFAULT_PROTECTED_PEOPLE, DEFAULT_ROWS
 from ..timeutil import iso, ist_day, parse_iso, utcnow
-from .base import Row, StoreError
+from .base import CLIP_REVIEW_PREFIX, Row, StoreError
 
 SCHEMA = """
 create table if not exists settings (key text primary key, value text not null);
@@ -282,7 +282,8 @@ class LocalStore:
         """The stickers table checks of the SQL migrations."""
         score = row.get("quality_score")
         if ("status" in row and row["status"] not in vocab.STICKER_STATUSES) or \
-                (score is not None and not 0 <= score <= 100):
+                (score is not None and not 0 <= score <= 100) or \
+                (row.get("status") == "published" and row.get("file_path", "").startswith(CLIP_REVIEW_PREFIX)):
             raise StoreError("sticker violates table checks")
 
     def insert_sticker(self, row: Row) -> Row:
@@ -309,9 +310,10 @@ class LocalStore:
 
     def update_sticker(self, sticker_id: str, fields: Row) -> None:
         """Admin emulation, e.g. approving a held sticker: update_sticker(id, {"status": "published"})."""
-        self._check_sticker(fields)
+        current = self.sticker(sticker_id)
+        self._check_sticker({**current, **fields})
         stamp = self._stamp()
-        if fields.get("status") == "published" and not self.sticker(sticker_id).get("published_at"):
+        if fields.get("status") == "published" and not current.get("published_at"):
             fields = {**fields, "published_at": stamp}
         self._update("stickers", "id", sticker_id, {**fields, "updated_at": stamp})
         for pack_id in [r[0] for r in self.db.execute("select pack_id from pack_items where sticker_id = ?",
@@ -320,6 +322,11 @@ class LocalStore:
 
     def count_stickers_since(self, since: datetime) -> int:
         return self.db.execute("select count(*) from stickers where created_at >= ?", (iso(since),)).fetchone()[0]
+
+    def recent_captions(self, since: datetime, limit: int) -> list[Row]:
+        return self._select("stickers", "select caption, category, source_id from stickers where rating = 'general' "
+                            "and status in ('published','draft') and recipe in ('caption','cutout') and caption is not null "
+                            "and created_at >= ? order by created_at desc, id desc limit ?", (iso(since), limit))
 
     def sticker_counts(self) -> dict[str, int]:
         rows = self.db.execute("select status, count(*) as n from stickers group by status")
@@ -378,12 +385,17 @@ class LocalStore:
                 "s.id = i.sticker_id where i.pack_id = ? and s.status = 'published'), version = version + ? "
                 "where id = ?", (pack_id, changed_rows, pack_id))
 
-    def add_pack_items(self, rows: Sequence[Row]) -> None:
+    def add_pack_items(self, rows: Sequence[Row], *, update_positions: bool = False) -> None:
         touched: dict[str, int] = {}
         stamp = self._stamp()
         for row in rows:
             if self._insert("pack_items", {"added_at": stamp, **row}, ignore=True):
                 touched[row["pack_id"]] = touched.get(row["pack_id"], 0) + 1
+            elif update_positions:
+                with self.db:
+                    changed = self.db.execute("update pack_items set position = :position where pack_id = :pack_id "
+                                              "and sticker_id = :sticker_id and position != :position", row).rowcount
+                touched[row["pack_id"]] = touched.get(row["pack_id"], 0) + changed
         for pack_id, count in touched.items():
             self._refresh_pack(pack_id, count)
 

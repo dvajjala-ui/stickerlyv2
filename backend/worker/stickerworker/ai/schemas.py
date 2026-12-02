@@ -40,6 +40,7 @@ def analysis_schema(categories: Sequence[str]) -> dict[str, Any]:
         "tags": _array(STRING),
         "emojis": _array(STRING),
         "description": STRING,
+        "reply_context": STRING,
         "nsfw": _enum(vocab.NSFW_LEVELS),
         "minors_likely": BOOLEAN,
         "real_person": BOOLEAN,

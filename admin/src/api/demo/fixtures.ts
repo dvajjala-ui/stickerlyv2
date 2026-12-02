@@ -255,6 +255,8 @@ export function seedDemoDb(opts: SeedOptions = {}): DemoDb {
     budgets: { value: structuredClone(DEFAULT_SETTINGS.budgets), updated_at: iso(when(72)) },
     categories: { value: structuredClone(DEFAULT_SETTINGS.categories), updated_at: iso(when(72)) },
     quality_gate: { value: structuredClone(DEFAULT_SETTINGS.quality_gate), updated_at: iso(when(30)) },
+    pack_themes: { value: [], updated_at: iso(when(30)) },
+    recipes: { value: structuredClone(DEFAULT_SETTINGS.recipes), updated_at: iso(when(30)) },
   }
   db.protectedPeople = [
     ['Amitabh Bachchan', 'Delhi HC 2022 order'], ['Anil Kapoor', 'Delhi HC 2023 order (incl. GIFs, jhakaas)'],

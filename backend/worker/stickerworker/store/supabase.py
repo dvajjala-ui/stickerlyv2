@@ -214,6 +214,13 @@ class SupabaseStore:
     def count_stickers_since(self, since: datetime) -> int:
         return self._count("stickers", {"created_at": f"gte.{iso(since)}"})
 
+    def recent_captions(self, since: datetime, limit: int) -> list[Row]:
+        return self._select("stickers", {
+            "select": "caption,category,source_id", "rating": "eq.general", "status": "in.(published,draft)",
+            "recipe": "in.(caption,cutout)", "caption": "not.is.null", "created_at": f"gte.{iso(since)}",
+            "order": "created_at.desc,id.desc", "limit": str(limit),
+        })
+
     def sticker_counts(self) -> dict[str, int]:
         return {s: self._count("stickers", {"status": f"eq.{s}"})
                 for s in ("published", "held", "draft", "rejected", "taken_down")}
@@ -257,10 +264,10 @@ class SupabaseStore:
     def update_pack(self, pack_id: str, fields: Row) -> None:
         self._update("packs", {"id": f"eq.{pack_id}"}, fields)
 
-    def add_pack_items(self, rows: Sequence[Row]) -> None:
+    def add_pack_items(self, rows: Sequence[Row], *, update_positions: bool = False) -> None:
         if rows:
             self._insert("pack_items", rows, returning=False, on_conflict="pack_id,sticker_id",
-                         ignore_duplicates=True)
+                         ignore_duplicates=not update_positions, merge=update_positions)
 
     def remove_pack_items(self, pack_id: str, sticker_ids: Sequence[str]) -> None:
         for batch in _batches(list(sticker_ids), 50):

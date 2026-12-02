@@ -9,6 +9,10 @@ import { checkEmojis } from './emoji'
 export const WA_STATIC_MAX_BYTES = 100 * 1024
 export const WA_ANIMATED_MAX_BYTES = 500 * 1024
 
+export function isPrivateClip(path: string | undefined): boolean {
+  return path?.startsWith('clip-review/') ?? false
+}
+
 export interface StickerLike {
   id: string
   kind: StickerKind
@@ -16,6 +20,7 @@ export interface StickerLike {
   status: StickerStatus
   bytes: number
   emojis: string[]
+  file_path?: string
   caption?: string | null
   description?: string | null
   tags?: string[]
@@ -75,6 +80,7 @@ export function stickerIssues(s: StickerLike, ctx: { protectedNames: readonly st
   const warning = (code: string, message: string) => out.push({ level: 'warning', code, message, stickerIds: [s.id] })
 
   if (s.status === 'taken_down') error('taken_down', 'Taken down; its fingerprint stays blocked')
+  if (isPrivateClip(s.file_path)) error('clip_review', 'Open the private clip and review the complete animation before publishing')
   if (s.source?.nsfw === 'explicit') error('explicit', 'Source is flagged sexually explicit; never publishable')
   if (s.rating === 'adult' && s.source?.minors === true) error('minor_adult', 'Shows a child; can never be 18+')
   const who = protectedMatch(s, ctx.protectedNames)

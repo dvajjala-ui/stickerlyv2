@@ -189,6 +189,7 @@ export interface StickerFilter {
   category?: string
   rating?: Rating
   kind?: StickerKind
+  excludeRecipe?: Recipe
   q?: string
   excludeIds?: Uuid[]
   sort?: StickerSort
@@ -337,6 +338,19 @@ export interface CategoriesSetting {
   enabled: string[]
 }
 
+export interface PackTheme {
+  id: string
+  category: string
+  title: string
+  description: string
+  sticker_ids: Uuid[]
+}
+
+export interface RecipesSetting {
+  clip: boolean
+  motion: boolean
+}
+
 /** settings.quality_gate (worker stage 3). Scores and the band are whole numbers 0–100. */
 export interface QualityGate {
   /** false: scores are still recorded, nothing is held. */
@@ -354,6 +368,8 @@ export interface SettingValues {
   budgets: Budgets
   categories: CategoriesSetting
   quality_gate: QualityGate
+  pack_themes: PackTheme[]
+  recipes: RecipesSetting
 }
 export type SettingKey = keyof SettingValues
 
@@ -372,6 +388,8 @@ export const DEFAULT_SETTINGS: SettingValues = {
     ],
   },
   quality_gate: { enabled: true, min_score: 60, vision_judge: false, judge_band: 20 },
+  pack_themes: [],
+  recipes: { clip: false, motion: false },
 }
 
 export interface ProtectedPerson {

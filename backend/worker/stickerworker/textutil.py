@@ -87,6 +87,12 @@ def tidy_caption(text: str) -> str:
     return " ".join(cleaned.split())
 
 
+def caption_key(value: str) -> str:
+    """Normalize a caption for comparisons without changing what is rendered."""
+    text = clean_text(tidy_caption(value), 500).casefold()
+    return " ".join(tokens(text)) or text
+
+
 def clean_tag(value: Any) -> str:
     tag = clean_text(value, 40).lower().lstrip("#")
     tag = strip_emoji(tag)

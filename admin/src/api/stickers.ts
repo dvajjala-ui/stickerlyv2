@@ -1,7 +1,9 @@
 // stickers (+ the public `stickers` storage bucket).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { delay, demoError, type DemoDb } from './demo/db'
+import { sha256Hex } from '../lib/sha256'
+import { isPrivateClip } from '../lib/stickerRules'
+import { delay, demoError, demoUuid, type DemoDb } from './demo/db'
 import { STICKER_SELECT, demoStickerRow, refreshPackCounts, refreshPackCountsDemo } from './shared'
 import {
   HELD_DECISION_STATUS,
@@ -31,6 +33,7 @@ export interface StickersApi {
   byIds(ids: Uuid[]): Promise<StickerRow[]>
   bySource(sourceId: Uuid): Promise<StickerRow[]>
   update(id: Uuid, patch: StickerPatch): Promise<StickerRow>
+  approveClip(sticker: Pick<StickerRow, 'id' | 'status' | 'file_path' | 'sha256' | 'updated_at' | 'review_note'>): Promise<void>
   /** Bulk status change; rows that are taken_down are never changed. */
   setStatus(ids: Uuid[], status: StickerSettableStatus): Promise<void>
   /**
@@ -44,6 +47,15 @@ export interface StickersApi {
 }
 
 const MAX_IN = 200
+const clipChanged = () => new Error('This clip changed elsewhere. Reopen and review the latest draft.')
+
+function checkClipDraft(sticker: Parameters<StickersApi['approveClip']>[0]) {
+  if (sticker.status !== 'draft' || !isPrivateClip(sticker.file_path)) throw clipChanged()
+}
+
+function clipReviewed(note: string | null): string {
+  return [...(note?.split(',').filter((reason) => reason && reason !== 'clip_review_required') ?? []), 'clip_reviewed'].join(',')
+}
 /** Ids per held-review request: keeps the URL short and a failure's blast radius small. */
 export const HELD_REVIEW_BATCH = 50
 
@@ -57,6 +69,7 @@ export function supabaseStickers(sb: SupabaseClient): StickersApi {
       if (f.category) q = q.eq('category', f.category)
       if (f.rating) q = q.eq('rating', f.rating)
       if (f.kind) q = q.eq('kind', f.kind)
+      if (f.excludeRecipe) q = q.neq('recipe', f.excludeRecipe)
       if (f.excludeIds?.length) q = q.not('id', 'in', `(${f.excludeIds.slice(0, MAX_IN).join(',')})`)
       for (const term of searchTerms(f.q)) q = q.ilike('search_text', `%${term}%`)
       if (f.sort === 'published') q = q.order('published_at', { ascending: false, nullsFirst: false })
@@ -95,6 +108,27 @@ export function supabaseStickers(sb: SupabaseClient): StickersApi {
       return row
     },
 
+    async approveClip(sticker) {
+      checkClipDraft(sticker)
+      const { id, file_path, sha256, updated_at } = sticker
+      const blob = unwrap(await sb.storage.from('sources').download(file_path), 'Read reviewed clip')
+      if (!blob || (await sha256Hex(blob)) !== sha256) throw new Error('Clip failed its integrity check. Reload the draft.')
+      const publishedPath = `reviewed-clip/${crypto.randomUUID()}.webp`
+      const publicBucket = sb.storage.from('stickers')
+      unwrap(await publicBucket.upload(publishedPath, blob, { contentType: 'image/webp', cacheControl: '3600', upsert: false }), 'Upload reviewed clip')
+      try {
+        const update = await sb.from('stickers').update({ file_path: publishedPath, status: 'published', review_note: clipReviewed(sticker.review_note) })
+          .eq('id', id).eq('status', 'draft').eq('file_path', file_path).eq('updated_at', updated_at).select('id').maybeSingle()
+        if (!unwrap(update, 'Publish reviewed clip')) throw clipChanged()
+      } catch (error) {
+        // If the response was lost after the update succeeded, keep the live copy.
+        const current = unwrap(await sb.from('stickers').select('file_path').eq('id', id).maybeSingle(), 'Check clip publication') as Pick<Sticker, 'file_path'> | null
+        if (current?.file_path === publishedPath) return
+        unwrap(await publicBucket.remove([publishedPath]), 'Clean up unreferenced clip')
+        throw error
+      }
+    },
+
     async setStatus(ids, status) {
       if (!ids.length) return
       const res = await sb.from('stickers').update({ status }).in('id', ids).neq('status', 'taken_down')
@@ -122,6 +156,7 @@ export function supabaseStickers(sb: SupabaseClient): StickersApi {
     },
 
     publicUrl(filePath) {
+      if (isPrivateClip(filePath)) return ''
       return sb.storage.from('stickers').getPublicUrl(filePath).data.publicUrl
     },
 
@@ -175,6 +210,7 @@ export function demoStickers(db: DemoDb): StickersApi {
             (!f.category || s.category === f.category) &&
             (!f.rating || s.rating === f.rating) &&
             (!f.kind || s.kind === f.kind) &&
+            s.recipe !== f.excludeRecipe &&
             !f.excludeIds?.includes(s.id) &&
             (!terms.length || matchesTerms(stickerSearchText(s), terms)),
         ),
@@ -211,8 +247,26 @@ export function demoStickers(db: DemoDb): StickersApi {
       return demoStickerRow(db, s)
     },
 
+    async approveClip(sticker) {
+      checkClipDraft(sticker)
+      await delay(db)
+      const current = db.stickers.find((s) => s.id === sticker.id)
+      if (!current || current.status !== 'draft' || current.file_path !== sticker.file_path || current.updated_at !== sticker.updated_at) throw clipChanged()
+      const art = db.objects.get(`sources/${sticker.file_path}`)
+      if (!art) throw demoError('Read reviewed clip: file not found', '404')
+      const path = `reviewed-clip/${demoUuid()}.webp`
+      db.objects.set(`stickers/${path}`, art)
+      current.file_path = path
+      current.review_note = clipReviewed(current.review_note)
+      applyStatus(current, 'published', new Date().toISOString())
+      refreshPackCountsDemo(db, [current.id])
+    },
+
     async setStatus(ids, status) {
       await delay(db)
+      if (status === 'published' && db.stickers.some((s) => s.status !== 'taken_down' && ids.includes(s.id) && isPrivateClip(s.file_path))) {
+        throw demoError('Update stickers: private clips must be reviewed', '23514')
+      }
       const at = new Date().toISOString()
       for (const s of db.stickers) {
         if (!ids.includes(s.id) || s.status === 'taken_down') continue
@@ -239,6 +293,7 @@ export function demoStickers(db: DemoDb): StickersApi {
     },
 
     publicUrl(filePath) {
+      if (isPrivateClip(filePath)) return ''
       return db.objects.get(`stickers/${filePath}`) ?? ''
     },
 

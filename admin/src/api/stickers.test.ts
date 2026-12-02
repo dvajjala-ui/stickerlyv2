@@ -2,6 +2,7 @@
 // `fetch` is replaced by an in-memory fake: no network, no keys.
 import { createClient } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
+import { sha256Hex } from '../lib/sha256'
 import { HELD_REVIEW_BATCH, supabaseStickers } from './stickers'
 
 interface Call {
@@ -129,5 +130,69 @@ describe('held list request shape (Supabase)', () => {
     const { api, calls } = fakeSupabase(() => json(200, [], { 'content-range': '*/0' }))
     await api.list({ status: 'held', sort: 'created' }, { offset: 0, limit: 60 })
     expect(calls[0].url.searchParams.get('order')).toBe('created_at.desc')
+  })
+})
+
+describe('approveClip (Supabase)', () => {
+  async function fixture() {
+    const [id] = ids(1)
+    const bytes = new Uint8Array([82, 73, 70, 70])
+    const sticker = { id, status: 'draft' as const, file_path: `clip-review/${id}.webp`,
+      sha256: await sha256Hex(bytes), updated_at: '2026-12-02T10:00:00Z', review_note: 'quality:low,clip_review_required' }
+    return { sticker, bytes }
+  }
+
+  it('copies the private bytes and guards publication with the reviewed revision', async () => {
+    const { sticker, bytes } = await fixture()
+    const { api, calls } = fakeSupabase((c) => {
+      if (c.method === 'GET' && c.url.pathname.includes('/sources/')) return new Response(bytes)
+      if (c.method === 'POST') return json(200, { Key: c.url.pathname })
+      return json(200, [{ id: sticker.id }])
+    })
+    await api.approveClip(sticker)
+    expect(calls.map((c) => c.method)).toEqual(['GET', 'POST', 'PATCH'])
+    expect(calls[0].url.pathname).toContain(`/sources/${sticker.file_path}`)
+    expect(calls[1].url.pathname).toMatch(/\/stickers\/reviewed-clip\/[a-f0-9-]+\.webp$/)
+    expect(calls[2].url.searchParams.get('status')).toBe('eq.draft')
+    expect(calls[2].url.searchParams.get('file_path')).toBe(`eq.${sticker.file_path}`)
+    expect(calls[2].url.searchParams.get('updated_at')).toBe(`eq.${sticker.updated_at}`)
+    expect(calls[2].body).toEqual({ status: 'published', file_path: calls[1].url.pathname.split('/stickers/')[1], review_note: 'quality:low,clip_reviewed' })
+  })
+
+  it('leaves a concurrent edit untouched and removes the unreferenced copy', async () => {
+    const { sticker, bytes } = await fixture()
+    const { api, calls } = fakeSupabase((c) => {
+      if (c.url.pathname.includes('/sources/')) return new Response(bytes)
+      if (c.method === 'GET') return json(200, [{ file_path: sticker.file_path }])
+      if (c.method === 'POST') return json(200, { Key: c.url.pathname })
+      return json(200, [])
+    })
+    await expect(api.approveClip(sticker)).rejects.toThrow('changed elsewhere')
+    expect(calls.map((c) => c.method)).toEqual(['GET', 'POST', 'PATCH', 'GET', 'DELETE'])
+    const copy = calls[1].url.pathname.split('/stickers/')[1]
+    expect(calls[4].body).toEqual({ prefixes: [copy] })
+  })
+
+  it('rejects mismatched private bytes before uploading', async () => {
+    const { sticker } = await fixture()
+    const { api, calls } = fakeSupabase(() => new Response('different bytes'))
+    await expect(api.approveClip(sticker)).rejects.toThrow('integrity check')
+    expect(calls.map((c) => c.method)).toEqual(['GET'])
+  })
+
+  it('keeps the published copy when the database committed before the response was lost', async () => {
+    const { sticker, bytes } = await fixture()
+    let publishedPath: string | undefined
+    const { api, calls } = fakeSupabase((c) => {
+      if (c.url.pathname.includes('/sources/')) return new Response(bytes)
+      if (c.method === 'POST') return json(200, { Key: c.url.pathname })
+      if (c.method === 'PATCH') {
+        publishedPath = (c.body as { file_path: string }).file_path
+        throw new TypeError('Failed to fetch')
+      }
+      return json(200, [{ file_path: publishedPath }])
+    })
+    await api.approveClip(sticker)
+    expect(calls.map((c) => c.method)).toEqual(['GET', 'POST', 'PATCH', 'GET'])
   })
 })

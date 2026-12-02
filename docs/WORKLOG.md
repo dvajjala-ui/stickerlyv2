@@ -2,6 +2,15 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-02 — caption choice, pack curation and clip review
+
+- Caption generation uses the picture’s specific expression and a likely chat message. The worker filters recent
+  repeats, keeps a reply per final rating, and permits a wordless output. Trend matches require source evidence.
+- Admin editors can choose and order eligible stickers for a theme. Compose writes distinct static and animated
+  lineups. The animated source recipe is opt-in and retains its whole-clip review step before Discover publication.
+- See [STATUS.md](STATUS.md#2026-12-02--sticker-captions-themed-packs-and-clip-review) for verified checks and pending
+  live acceptance. The [admin workflow](../admin/README.md#themed-packs-and-animated-clips) documents both controls.
+
 ## 2026-12-01 — source options and screenshot reply design
 
 - Added Commons and Openverse candidate search and local staging for a selected Commons original. The

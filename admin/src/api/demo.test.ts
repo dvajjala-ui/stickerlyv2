@@ -300,6 +300,17 @@ describe('reports (demo)', () => {
 })
 
 describe('trends, settings, auth (demo)', () => {
+  it('preserves theme order and refuses to overwrite a newer edit', async () => {
+    const first = await api.settings.load()
+    const ids = db.stickers.slice(0, 2).map((s) => s.id)
+    const theme = { id: 'cute-kids', category: 'baby', title: 'Cute Kids', description: '', sticker_ids: ids }
+    const version = await api.settings.save('pack_themes', [theme], first.updated_at.pack_themes)
+    await expect(api.settings.save('pack_themes', [], first.updated_at.pack_themes)).rejects.toThrow('changed elsewhere')
+    expect((await api.settings.load()).pack_themes).toEqual([theme])
+    await api.settings.save('pack_themes', [{ ...theme, sticker_ids: [...ids].reverse() }], version)
+    expect((await api.settings.load()).pack_themes[0].sticker_ids).toEqual([...ids].reverse())
+  })
+
   it('adds owner topics once per day', async () => {
     const day = istDate(NOW)
     const t = await api.trends.addOwnerTopic({ day, title: 'Chai pe charcha', summary: '', keywords: ['Chai', 'chai', ' '], category: 'hinglish', score: 100 })

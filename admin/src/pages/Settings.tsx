@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { DEFAULT_SETTINGS, type Budgets, type CategoriesSetting, type Iso, type ProtectedPerson, type PublishPolicy, type QualityGate, type SettingKey, type SettingValues, type SettingsBundle } from '../api/types'
 import { ChipsInput } from '../components/ChipsInput'
 import { Icon } from '../components/Icon'
+import { PackThemesEditor } from '../components/PackThemesEditor'
 import { ErrorNote, Field, Segmented, Spinner, Toggle } from '../components/ui'
 import { fmtDateTime } from '../lib/format'
 import { judgeRange, qualityGateError } from '../lib/quality'
@@ -21,7 +22,8 @@ function useSection<K extends SettingKey>(key: K, initial: SettingValues[K], upd
   const save = async () => {
     setBusy(true)
     try {
-      const when = await api.settings.save(key, value)
+      const version = key === 'pack_themes' || key === 'recipes' ? at ?? null : undefined
+      const when = await api.settings.save(key, value, version)
       setSaved(value)
       setAt(when)
       invalidateReference()
@@ -219,6 +221,30 @@ function CategoriesCard({ s }: { s: SettingsBundle }) {
   )
 }
 
+function PackThemesCard({ s }: { s: SettingsBundle }) {
+  const sec = useSection('pack_themes', s.pack_themes, s.updated_at.pack_themes)
+  return (
+    <Card title="Themed packs"
+      sub="Choose the published stickers that fit each theme. The worker builds separate static and animated packs once each has eight eligible stickers. It takes up to twelve in the order shown."
+      at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset}
+      invalid={sec.value.some((theme) => !theme.title.trim()) ? 'Give every theme a title' : null}>
+      <PackThemesEditor themes={sec.value} categories={s.categories.enabled} onChange={sec.setValue} disabled={sec.busy} />
+    </Card>
+  )
+}
+
+function AnimatedClipsCard({ s }: { s: SettingsBundle }) {
+  const sec = useSection('recipes', s.recipes, s.updated_at.recipes)
+  return (
+    <Card title="Animated clips"
+      sub={<>Render eligible GIFs and videos as short animated stickers. Review them in <Link to="/stickers?status=draft&kind=animated">Stickers → Animated drafts</Link> before publishing.</>}
+      at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset}>
+      <Toggle checked={sec.value.clip === true} disabled={sec.busy} label="Process animated sources"
+        onChange={(clip) => sec.setValue({ ...sec.value, clip })} />
+    </Card>
+  )
+}
+
 function ProtectedCard({ initial }: { initial: ProtectedPerson[] }) {
   const toast = useToast()
   const [people, setPeople] = useState(initial)
@@ -318,6 +344,8 @@ export function Settings() {
           <QualityGateCard s={loaded.data[0]} />
           <BudgetsCard s={loaded.data[0]} />
           <CategoriesCard s={loaded.data[0]} />
+          <AnimatedClipsCard s={loaded.data[0]} />
+          <PackThemesCard s={loaded.data[0]} />
           <ProtectedCard initial={loaded.data[1]} />
         </div>
       )}

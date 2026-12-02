@@ -122,6 +122,9 @@ the still-image effects. Under `auto_publish`, a theme pack publishes at eight a
 General stickers in a themed category can appear as singles. Categories outside the configured themes still use
 the usual series. Use an empty `sticker_ids` list to withdraw a theme's membership.
 
+For a connected catalog use **Settings → Themed packs** in the [admin](../../admin/README.md#themed-packs-and-animated-clips).
+An approved list changes on the next compose run. An offline source clip stays in the local review gallery as a draft.
+
 ## Budgets and the Groq client
 
 * `settings.budgets.vision_per_day` counts **images** per IST day. Usage = sources analyzed today + vision calls that
@@ -145,11 +148,13 @@ the usual series. Use an empty `sticker_ids` list to withdraw a theme's membersh
    so this stage claims by score with an optimistic conditional PATCH. Images are downscaled to 1024 px, EXIF stripped,
    and sent as JPEG base64. Output: kind, text, language, category, mood, tags (English + romanized Hindi), ≤3 emojis, nsfw, minors_likely,
    real_person, public_figure, violence_or_gore (`none|mild|graphic`), hate_or_slur, sticker_score, best_recipe, crop,
-   caption ideas. Safety fields are mandatory; malformed answers are retried, never guessed.
+   caption ideas and a proposed incoming chat line for the reaction. Safety fields are mandatory.
 3. **create**: `policy.screen_source`, then recipes:
    * *direct*: a meme with text, cropped to subject + text (crops that would cut text are ignored, flat borders trimmed). No overlay.
-   * *caption*: the text model writes captions (strict JSON: text, language, style, rating, emojis, trend) from the analysis and active trends.
-     They pass the local rules, then the safety judge. Text is white with a black outline ≥ 6 px, auto-wrapped and auto-sized,
+   * *caption*: the text model ranks short replies that fit the visible reaction and proposed chat line. It only sees trends
+     with a specific phrase already present in the source description, text or tags. The worker filters recent repeated
+     general captions by category and keeps the first eligible caption per final rating after the safety judge. The writer
+     can leave a reaction wordless. Text is white with a black outline ≥ 6 px, auto-wrapped and auto-sized,
      in Anton or Noto Sans Devanagari. It goes below wide pictures, or top/bottom on whichever band covers less of the subject.
      A picture that already has text is never captioned.
    * *cutout* (extra): rembg subject + 8 px white outline + caption.
@@ -158,9 +163,10 @@ the usual series. Use an empty `sticker_ids` list to withdraw a theme's membersh
      again in the encoded WebP. `quality_signals.motion_origin` records `source_clip` or `still_effect` on animated outputs.
    Every output is checked by `imaging/validate.py`: 512×512 WebP, static ≤ 100 KB, animated ≤ 500 KB, frames ≥ 8 ms,
    ≤ 10 s, complete first frame. Then `policy.decide` sets status/rating. The quality gate (below) may turn
-   `published` into `held`. The file is uploaded to `stickers/<id>.webp`. Its row carries sha256, the source pHash (so
+   `published` into `held`. Source clips use `sources/clip-review/<id>.webp` and stay drafts until the admin reviews
+   every part of the animation. Other outputs use `stickers/<id>.webp`. Each row carries sha256, the source pHash (so
    takedowns block re-ingest of the picture), the visible-area `render_phash`, tags, emojis, credit
-   `{site,url,author}`, quality, `quality_score`/`quality_reasons`/`quality_signals` and `ai_generated`.
+   `{site,url,author,license}` when available, quality, `quality_score`/`quality_reasons`/`quality_signals` and `ai_generated`.
    `ai_generated` is false only for as-found direct/clip stickers.
 
    **Quality gate** (`imaging/quality.py` scores, `pipeline/gate.py` decides; local, no AI). The gate scores the
@@ -179,14 +185,14 @@ the usual series. Use an empty `sticker_ids` list to withdraw a theme's membersh
 
    Hard reasons cap the score at 35, so no judge can lift them over `min_score`. Flat-colour subjects get no blur
    verdict. A sticker the policy would publish but that scores below `quality_gate.min_score` (60) becomes `held`.
-   Its `review_note` reads like `quality_gate:55<60:blurry`. Held stickers are never public (RLS and `discover_*`
-   expose `published` only) and never packed. An admin approves one by setting `status = 'published'`, and the
+   Its `review_note` reads like `quality_gate:55<60:blurry`. Discover excludes held stickers and the worker skips them
+   when composing packs. An admin approves one by setting `status = 'published'`, and the
    next `compose` packs it. With `quality_gate.vision_judge` on, borderline stickers (no hard reason, score within
    `judge_band`) go to Groq vision, one strict-JSON call (`{score 0-10, issues[]}`) per sticker. That score is
    blended 50/50 with the local score. When `vision_per_day` is spent, or the provider fails, the judge stops for
    the rest of the run and the local score decides.
 4. **compose** builds series by category, kind and rating. Series publish at 8 stickers and open another volume at 12.
-   Daily drops publish at 6 and cap at 12. A daily candidate needs an assigned trend ID or a specific title or phrase
+   Automatic packs count distinct sources, files and captions. Daily drops publish at 6 and cap at 12. A daily candidate needs an assigned trend ID or a specific title or phrase
    in its own caption, description or tags. Only published stickers qualify. The highest-quality member becomes the
    cover, with a 96×96 tray at `stickers/trays/<pack_id>.png`. The small text model can name category series, with a
    deterministic Hinglish fallback. Editor-authored themes supply their own titles.

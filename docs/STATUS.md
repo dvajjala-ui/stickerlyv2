@@ -2,6 +2,22 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-02 — sticker captions, themed packs and clip review
+
+- [Create tests](../backend/worker/tests/test_create.py) cover caption history across runs, trend phrases supported
+  by the source and genuine source animation written to private review storage. The
+  [recipe tests](../backend/worker/tests/test_recipes.py) cover leaving a wordless reaction and choosing a caption
+  per rating. [Pack tests](../backend/worker/tests/test_packs.py) exercise distinct members, editor order,
+  static and animated separation and refill or withdrawal after takedowns.
+- The local admin demo saved a theme after choosing and reordering published stickers. The
+  [admin tests](../admin/src/api/stickers.test.ts) cover reviewed-clip promotion, byte integrity and stale edits.
+  The [PGlite migration test](../backend/supabase/test/migrations.test.mjs) exercises private draft visibility,
+  admin-only promotion and protection for referenced copies.
+- The admin production build and lint passed. The admin suite passed 111 tests, and the PGlite suite passed six tests.
+- The [worker suite](../backend/worker/tests) passed 271 tests with FFmpeg on `PATH`, including the regression for
+  duplicate captions that resolve to the same 18+ rating.
+- Live caption preference, approval against a deployed Supabase instance and physical WhatsApp playback are pending.
+
 ## 2026-12-01 — source discovery and local intake
 
 - A live `source-search "red panda" --limit 8` returned eight image candidates from Commons and eight from Openverse.
