@@ -144,7 +144,7 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
         text = { Text("The pack disappears from WhatsApp. Its stickers stay in your library.") },
         confirmButton = { TextButton({ confirmDelete = false; library.deletePack(packId); onBack() }) { Text("Delete pack") } },
         dismissButton = { TextButton({ confirmDelete = false }) { Text("Cancel") } })
-    if (picking) StickerPicker(app, packId, current.kind, current.vault, onDone = { added ->
+    if (picking) StickerPicker(app, packId, current.kind, current.vault, stickers.mapTo(HashSet()) { it.id }, onDone = { added ->
         picking = false
         if (added > 0) scope.notify(snackbar, "Added $added sticker(s)")
     })
@@ -196,7 +196,7 @@ private fun WhatsAppAddCard(app: AppModel, packId: String, count: Int, ready: Bo
 }
 
 @Composable
-private fun StickerPicker(app: AppModel, packId: String, kind: StickerKind, vault: Boolean, onDone: (Int) -> Unit) {
+private fun StickerPicker(app: AppModel, packId: String, kind: StickerKind, vault: Boolean, inPack: Set<String>, onDone: (Int) -> Unit) {
     val library = app.library
     var query by remember { mutableStateOf("") }
     var chosen by remember { mutableStateOf(emptySet<String>()) }
@@ -210,7 +210,8 @@ private fun StickerPicker(app: AppModel, packId: String, kind: StickerKind, vaul
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Search") })
                 LazyVerticalGrid(GridCells.Adaptive(72.dp), Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(max = 420.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(items.filterNot { library.isInPack(packId, it.id) }, key = { it.id }) { item ->
+                    // The pack's own list, not one database query per tile on the UI thread (review A29).
+                    items(items.filterNot { it.id in inPack }, key = { it.id }) { item ->
                         StickerTile(app.model(item), item.title, selected = item.id in chosen,
                             onClick = { chosen = chosen.toggle(item.id) })
                     }

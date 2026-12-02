@@ -61,6 +61,13 @@ CREATE TABLE pack_item (
 
 CREATE INDEX pack_item_sticker ON pack_item(sticker_id);
 
+-- Discover sticker ids a followed pack has already offered; updates only bring new ids (removed/deleted stay away).
+CREATE TABLE remote_offer (
+    pack_id TEXT NOT NULL REFERENCES pack(id) ON DELETE CASCADE,
+    remote_sticker_id TEXT NOT NULL,
+    PRIMARY KEY (pack_id, remote_sticker_id)
+);
+
 -- Resumable imports (folder scans survive process death).
 CREATE TABLE import_session (
     id TEXT NOT NULL PRIMARY KEY,
@@ -100,6 +107,12 @@ SELECT * FROM sticker WHERE sha256 = ?;
 
 undeleteSticker:
 UPDATE sticker SET deleted_at = NULL, updated_at = :now WHERE id = :id;
+
+liveStickerIdBySha:
+SELECT id FROM sticker WHERE sha256 = ? AND deleted_at IS NULL;
+
+removeStickerFromPacks:
+DELETE FROM pack_item WHERE sticker_id = ?;
 
 browseStickers:
 SELECT * FROM sticker
@@ -152,6 +165,7 @@ WHERE deleted_at IS NULL
   AND vault = :vault
   AND (:includeAdult = 1 OR rating = 'GENERAL')
   AND (:kind IS NULL OR kind = :kind)
+  AND (:favoriteOnly = 0 OR favorite = 1)
   AND (label LIKE :pattern ESCAPE '\' OR tags LIKE :pattern ESCAPE '\' OR emojis LIKE :pattern ESCAPE '\'
        OR auto_tags LIKE :pattern ESCAPE '\' OR auto_caption LIKE :pattern ESCAPE '\' OR origin_ref LIKE :pattern ESCAPE '\'
        OR id IN (SELECT pi.sticker_id FROM pack_item pi JOIN pack p ON p.id = pi.pack_id WHERE p.name LIKE :pattern ESCAPE '\'))
@@ -289,6 +303,17 @@ LIMIT 4;
 isInPack:
 SELECT COUNT(*) FROM pack_item WHERE pack_id = ? AND sticker_id = ?;
 
+isLiveInPack:
+SELECT COUNT(*) FROM pack_item pi JOIN sticker s ON s.id = pi.sticker_id
+WHERE pi.pack_id = ? AND pi.sticker_id = ? AND s.deleted_at IS NULL;
+
+-- ---------- followed Discover packs ----------
+remoteOffered:
+SELECT remote_sticker_id FROM remote_offer WHERE pack_id = ?;
+
+insertRemoteOffer:
+INSERT OR IGNORE INTO remote_offer(pack_id, remote_sticker_id) VALUES (?, ?);
+
 -- ---------- imports ----------
 insertImportSession:
 INSERT INTO import_session(id, source, mode, state, created_at, updated_at, message) VALUES (?, ?, ?, 'RUNNING', ?, ?, NULL);
@@ -307,6 +332,9 @@ INSERT OR REPLACE INTO import_item(session_id, source_key, outcome, sticker_id, 
 
 importItemKeys:
 SELECT source_key FROM import_item WHERE session_id = ?;
+
+importItemExists:
+SELECT COUNT(*) FROM import_item WHERE session_id = ? AND source_key = ?;
 
 importTotals:
 SELECT outcome, COUNT(*) AS n FROM import_item WHERE session_id = ? GROUP BY outcome;

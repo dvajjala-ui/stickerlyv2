@@ -19,8 +19,15 @@ class CompanionImporter(private val context: Context) {
         val resolver = context.contentResolver
         val session = resolver.call(Uri.parse(hub), "begin_import", "dual:$tree", null)?.getString("session")
             ?: error("Main library not reachable — open StickerDock in your main profile and check the setup")
+        // A cut-short import resumes the same session; files the main library already has aren't sent again (review A22).
+        val done = runCatching {
+            resolver.query(Uri.parse("$hub/imported/${Uri.encode(session)}"), null, null, null, null)?.use { c ->
+                buildSet { while (c.moveToNext()) add(c.getString(0)) }
+            }
+        }.getOrNull().orEmpty()
         var sent = 0; var skipped = 0
         for (file in DocumentTree.images(context, tree)) {
+            if (file.docId in done) continue
             // Binder transactions are capped near 1 MB; WhatsApp stickers are ≤500 KB.
             if (file.size > 900_000) { skipped++; continue }
             val bytes = runCatching { resolver.openInputStream(file.uri)?.use { readBounded(it, 900_000) } }.getOrNull()

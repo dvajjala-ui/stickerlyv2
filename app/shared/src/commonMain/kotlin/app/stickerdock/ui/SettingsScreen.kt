@@ -53,6 +53,7 @@ fun SettingsScreen(
     val host = app.host
     var askAge by remember { mutableStateOf(false) }
     var askVault by remember { mutableStateOf(false) }
+    var askVaultBackup by remember { mutableStateOf(false) }
     var diagnostics by remember { mutableStateOf<String?>(null) }
     val clipboard = LocalClipboardManager.current
     Scaffold(topBar = { PaperAppBar("Settings", onBack = onBack) }) { inner ->
@@ -67,6 +68,10 @@ fun SettingsScreen(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         TextButton(host::exportBackup) { Text("Export backup", color = MaterialTheme.colorScheme.onPrimaryContainer) }
                         TextButton(host::importArchives) { Text("Restore backup", color = MaterialTheme.colorScheme.onPrimaryContainer) }
+                        // Opt-in only, and only offered while the vault is open (review A4).
+                        if (host.canExportVault && app.vaultOpen) TextButton({ askVaultBackup = true }) {
+                            Text("Export with private vault", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
                     }
                 }
                 SettingsPanel("Privacy") {
@@ -113,6 +118,13 @@ fun SettingsScreen(
         text = { Text("Vault stickers can be explicit — they're yours, stay on this phone, and are never shared or synced.") },
         confirmButton = { TextButton({ app.vaultOpen = true; askVault = false; onOpenVault() }) { Text("Open vault") } },
         dismissButton = { TextButton({ askVault = false }) { Text("Cancel") } })
+    if (askVaultBackup) AlertDialog({ askVaultBackup = false }, title = { Text("Include the private vault?") },
+        text = {
+            Text("This backup will also hold your vault stickers, so you can move them to a new phone. Anyone who " +
+                "gets the file can open them. Keep it somewhere private.")
+        },
+        confirmButton = { TextButton({ askVaultBackup = false; host.exportBackupWithVault() }) { Text("Export with vault") } },
+        dismissButton = { TextButton({ askVaultBackup = false }) { Text("Cancel") } })
     diagnostics?.let { text ->
         AlertDialog({ diagnostics = null }, title = { Text("Diagnostics") },
             text = { Text(text, Modifier.verticalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) },

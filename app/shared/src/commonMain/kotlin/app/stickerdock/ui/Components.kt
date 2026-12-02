@@ -163,14 +163,23 @@ fun PackCard(
 }
 
 @Composable
-fun ImportBanner(progress: ImportProgress, onCancel: () -> Unit, onDismiss: () -> Unit) {
+fun ImportBanner(progress: ImportProgress, onCancel: () -> Unit, onDismiss: () -> Unit,
+                 onResume: () -> Unit = {}, onFinish: () -> Unit = onDismiss) {
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (progress.running) "Importing stickers…" else progress.label, Modifier.weight(1f),
                     fontWeight = FontWeight.SemiBold, maxLines = 2)
-                if (progress.running) TextButton(onCancel) { Text("Pause") } else TextButton(onDismiss) { Text("OK") }
+                when {
+                    progress.running -> TextButton(onCancel) { Text("Pause") }
+                    // A paused import keeps its stickers unpacked until it is resumed or finished (review A19).
+                    progress.paused -> {
+                        TextButton(onFinish) { Text("Finish") }
+                        TextButton(onResume) { Text("Resume") }
+                    }
+                    else -> TextButton(onDismiss) { Text("OK") }
+                }
             }
             if (progress.running) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())

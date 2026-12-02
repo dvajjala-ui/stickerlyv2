@@ -29,6 +29,11 @@ class EventLog(context: Context) {
         }
     }
 
+    /** Logcat only, for hot paths (provider file reads, keyboard queries) where rewriting the stored log costs too much. */
+    fun trace(kind: String, message: String) {
+        Log.i(TAG, "[$kind] $message")
+    }
+
     fun lines(): List<String> = synchronized(lock) {
         val array = runCatching { JSONArray(prefs.getString(KEY, "[]")) }.getOrDefault(JSONArray())
         List(array.length()) { array.getString(it) }

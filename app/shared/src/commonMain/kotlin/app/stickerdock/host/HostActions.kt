@@ -45,6 +45,8 @@ data class ImportProgress(
     val rejected: Int,
     val running: Boolean,
     val message: String? = null,
+    /** Stopped part-way: [HostActions.resumeImport] continues it, [HostActions.finishImport] packs what arrived. */
+    val paused: Boolean = false,
 )
 
 /** Simple persisted preferences (age gate, vault, view options). */
@@ -90,12 +92,20 @@ interface HostActions {
     /** Opens the video/GIF → animated sticker creator. */
     fun createFromVideo()
     fun cancelImport()
+    /** Continues a paused import where it stopped. */
+    fun resumeImport() {}
+    /** Ends a paused import without the rest of the folder; what arrived is packed. */
+    fun finishImport() {}
     fun sharePack(packId: String)
     /** Sends sticker files to another app (Telegram, Instagram, a WhatsApp chat…) through the system share sheet. */
     fun shareStickers(stickerIds: List<String>) = showMessage("Sharing single stickers isn't available here yet")
     /** Send-first: shares one sticker's bytes (a fresh Discover download) with the sticker MIME, no pack needed. */
     fun shareStickerBytes(bytes: ByteArray) = showMessage("Sending isn't available here yet")
     fun exportBackup()
+    /** Whether [exportBackupWithVault] exists here. */
+    val canExportVault: Boolean get() = false
+    /** A backup that also holds the private vault; only on the user's explicit choice, never by default. */
+    fun exportBackupWithVault() = showMessage("Backing up the private vault isn't available here")
     fun openKeyboardSettings()
     fun pickKeyboard()
     fun openKeyboardTest()

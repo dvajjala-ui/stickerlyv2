@@ -18,6 +18,11 @@ class MaintenanceWorker(context: Context, params: WorkerParameters) : CoroutineW
     override suspend fun doWork(): Result {
         val graph = AppGraph.get(applicationContext)
         val purged = graph.library.purgeDeleted(System.currentTimeMillis() - TimeUnit.DAYS.toMillis(7))
+        // Tray icons of deleted packs ("<packId>-<version>.png") are otherwise left behind for good (review nit).
+        val packIds = (graph.library.packs(includeAdult = true) + graph.library.packs(includeAdult = true, vault = true)).map { it.id }.toSet()
+        java.io.File(applicationContext.filesDir, "trays").listFiles()
+            ?.filter { it.name.endsWith(".png") && it.name.substringBeforeLast('-') !in packIds }
+            ?.forEach { it.delete() }
         val client = DiscoverClient.create(BuildConfig.DISCOVER_URL, BuildConfig.DISCOVER_ANON_KEY)
         val updated = if (client.configured) runCatching { DiscoverSaver(graph.library, client).refreshFollowed() }.getOrDefault(0) else 0
         if (purged > 0 || updated > 0) graph.events.record("maintenance", "purged $purged deleted stickers, updated $updated followed packs")

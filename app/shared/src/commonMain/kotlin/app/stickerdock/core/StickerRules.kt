@@ -39,6 +39,9 @@ object StickerRules {
         size > maxBytes(kind) -> "Too large: ${size / 1000} KB (limit ${maxBytes(kind) / 1000} KB)"
         kind == StickerKind.STATIC && info.animated -> "Animated sticker in a static pack"
         kind == StickerKind.ANIMATED && !info.animated -> "Static sticker in an animated pack"
+        // WhatsApp rejects a whole animated pack over one single-frame "animation" (review A8); importers turn
+        // those into static stickers instead.
+        kind == StickerKind.ANIMATED && info.frames < 2 -> "An animated sticker needs at least 2 frames"
         kind == StickerKind.ANIMATED && info.minFrameMs < MIN_FRAME_MS -> "Frames must last at least 8 ms"
         kind == StickerKind.ANIMATED && info.durationMs > MAX_ANIMATION_MS -> "Animation must be 10 seconds or shorter"
         else -> null

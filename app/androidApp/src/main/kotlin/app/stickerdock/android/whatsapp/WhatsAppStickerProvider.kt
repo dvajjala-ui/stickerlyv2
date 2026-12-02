@@ -61,7 +61,7 @@ class WhatsAppStickerProvider : ContentProvider() {
     }
 
     override fun openAssetFile(uri: Uri, mode: String): AssetFileDescriptor {
-        log(uri)
+        log(uri, persist = false)
         if (mode != "r") throw FileNotFoundException("Read only")
         if (matcher.match(uri) != ASSET) throw FileNotFoundException("Unknown asset $uri")
         val segments = uri.pathSegments
@@ -89,10 +89,14 @@ class WhatsAppStickerProvider : ContentProvider() {
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) =
         throw UnsupportedOperationException()
 
-    /** Evidence for device checks: which app read which path, and when. */
-    private fun log(uri: Uri) {
+    /**
+     * Evidence for device checks: which app read which path, and when. File reads (up to 31 per pack load) go to
+     * logcat only; rewriting the stored log for each of them slowed WhatsApp's reads (review A28).
+     */
+    private fun log(uri: Uri, persist: Boolean = true) {
         val caller = runCatching { callingPackage }.getOrNull() ?: "?"
-        AppGraph.get(requireNotNull(context)).events.record("provider", "$caller ${uri.path}")
+        val events = AppGraph.get(requireNotNull(context)).events
+        if (persist) events.record("provider", "$caller ${uri.path}") else events.trace("provider", "$caller ${uri.path}")
     }
 
     companion object {

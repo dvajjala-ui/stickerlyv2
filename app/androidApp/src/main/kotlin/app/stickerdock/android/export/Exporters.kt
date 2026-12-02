@@ -45,7 +45,7 @@ object Exporters {
         return out
     }
 
-    /** Whole library except the vault unless [includeVault]. */
+    /** Whole library except the vault unless [includeVault] (an explicit, off-by-default choice in Settings). */
     fun libraryBackup(context: Context, target: Uri, includeVault: Boolean = false): Int {
         val graph = AppGraph.get(context)
         val lib = graph.library
@@ -70,9 +70,11 @@ object Exporters {
                     lib.stickers(app.stickerdock.library.StickerFilter(includeAdult = true, vault = vault, limit = 1_000_000)).forEach(::addSticker)
                     lib.packs(includeAdult = true, vault = vault).forEach { pack ->
                         val members = lib.packStickers(pack.id)
+                        // tray_sha: sticker ids differ on another phone, so the cover is found again by content.
                         packs.put(JSONObject().put("id", pack.id).put("name", pack.name).put("kind", pack.kind.name)
                             .put("rating", pack.rating.name).put("vault", pack.vault).put("on_shelf", pack.onShelf)
-                            .put("tray", pack.trayStickerId).put("stickers", JSONArray(members.map { it.sha256 })))
+                            .put("tray", pack.trayStickerId).put("tray_sha", members.firstOrNull { it.id == pack.trayStickerId }?.sha256)
+                            .put("stickers", JSONArray(members.map { it.sha256 })))
                         members.forEach(::addSticker)
                     }
                 }

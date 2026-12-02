@@ -129,9 +129,20 @@ class Library(
 ) {
     private val q get() = db.libraryQueries
 
+    companion object {
+        /** [addSticker] reason when `undelete = false` meets a sticker the user deleted. */
+        const val DELETED_BY_USER = "You deleted this sticker"
+    }
+
     // ---------------- stickers ----------------
 
-    /** Adds already-normalized WebP bytes (platform codecs normalize before calling). */
+    /**
+     * Adds already-normalized WebP bytes (platform codecs normalize before calling). Only byte-identical stickers
+     * count as duplicates: [dhash] is stored for the duplicate finder, where the user reviews lookalikes (the same
+     * picture with another caption is a different sticker), instead of silently dropping them (review A5).
+     * A soft-deleted copy comes back as a library sticker but not into its old packs (review A6); with
+     * [undelete] false it stays deleted and the add is rejected.
+     */
     fun addSticker(
         bytes: ByteArray,
         origin: Origin,
@@ -142,17 +153,21 @@ class Library(
         rating: Rating = Rating.GENERAL,
         vault: Boolean = false,
         dhash: Long? = null,
+        undelete: Boolean = true,
     ): AddResult {
         val info = Webp.inspect(bytes) ?: return AddResult.Rejected("Not a WebP sticker")
         val kind = if (info.animated) StickerKind.ANIMATED else StickerKind.STATIC
         StickerRules.problem(kind, info, bytes.size)?.let { return AddResult.Rejected(it) }
         val sha = Sha256.hex(bytes)
-        if (dhash != null) nearDuplicate(kind, Fingerprint(dhash, info.frames, info.durationMs))?.let { return AddResult.Duplicate(it) }
         q.stickerBySha(sha).executeAsOneOrNull()?.let { existing ->
             if (existing.deleted_at != null) {
-                q.undeleteSticker(now(), existing.id)
-                packsOf(existing.id).forEach { q.bumpPack(now(), it) }
-                notify(packsOf(existing.id))
+                if (!undelete) return AddResult.Rejected(DELETED_BY_USER)
+                q.transaction {
+                    // Its old pack places were only kept for Undo; reviving them would refill (or overfill) packs.
+                    q.removeStickerFromPacks(existing.id)
+                    q.undeleteSticker(now(), existing.id)
+                    if (existing.dhash == null && dhash != null) q.setStickerHash(dhash, existing.id)
+                }
                 return AddResult.Added(existing.id, restored = true)
             }
             return AddResult.Duplicate(existing.id)
@@ -170,7 +185,6 @@ class Library(
             files.delete(id)
             throw e
         }
-        if (dhash != null) hashes(kind)?.let { setHashes(kind, it + (id to Fingerprint(dhash, info.frames, info.durationMs))) }
         return AddResult.Added(id)
     }
 
@@ -184,26 +198,10 @@ class Library(
         }
     }
 
-    // Near-duplicate index per kind, loaded on first use; copy-on-write so readers on other threads see a full list.
-    @kotlin.concurrent.Volatile private var staticHashes: List<Pair<String, Fingerprint>>? = null
-    @kotlin.concurrent.Volatile private var animatedHashes: List<Pair<String, Fingerprint>>? = null
-
-    private fun hashes(kind: StickerKind) = if (kind == StickerKind.ANIMATED) animatedHashes else staticHashes
-    private fun setHashes(kind: StickerKind, list: List<Pair<String, Fingerprint>>) {
-        if (kind == StickerKind.ANIMATED) animatedHashes = list else staticHashes = list
-    }
-
-    private fun nearDuplicate(kind: StickerKind, print: Fingerprint): String? {
-        val list = hashes(kind) ?: q.stickerHashes(kind.name).executeAsList()
-            .map { row -> row.id to Fingerprint(row.dhash, row.frame_count.toInt(), row.duration_ms.toInt()) } // query keeps hashed rows only
-            .also { setHashes(kind, it) }
-        return list.asSequence()
-            .filter { (_, other) -> print.matches(other, kind == StickerKind.ANIMATED) }
-            .map { it.first }
-            .firstOrNull { id -> q.stickerById(id).executeAsOneOrNull()?.let { it.deleted_at == null } == true }
-    }
-
     fun sticker(id: String): StickerItem? = q.stickerById(id).executeAsOneOrNull()?.toItem()
+
+    /** The live sticker with exactly these bytes (SHA-256 hex), so importers can skip decoding known files (review A32). */
+    fun liveStickerIdBySha(sha256: String): String? = q.liveStickerIdBySha(sha256).executeAsOneOrNull()
 
     fun stickers(filter: StickerFilter): List<StickerItem> = stickerQuery(filter).executeAsList().map { it.toItem() }
 
@@ -291,7 +289,7 @@ class Library(
 
     fun markUsed(id: String) { q.markUsed(now(), id) }
 
-    /** Soft delete; returns affected pack ids. Call [undoDelete] to restore. */
+    /** Soft delete; returns affected pack ids. A pack whose cover was deleted gets a new one (review A9). Call [undoDelete] to restore. */
     fun deleteStickers(ids: Collection<String>): Set<String> {
         val affected = mutableSetOf<String>()
         q.transaction {
@@ -299,7 +297,11 @@ class Library(
                 q.softDeleteSticker(now(), id)
                 affected += packsOf(id)
             }
-            affected.forEach { q.bumpPack(now(), it) }
+            affected.forEach { packId ->
+                val tray = q.packById(packId).executeAsOneOrNull()?.tray_sticker_id
+                if (tray != null && tray in ids) q.setPackTray(q.packPreview(packId).executeAsList().firstOrNull()?.id, now(), packId)
+                q.bumpPack(now(), packId)
+            }
         }
         notify(affected)
         return affected
@@ -335,7 +337,7 @@ class Library(
         followUpdates: Boolean = false,
         publisher: String = "StickerDock",
     ): String {
-        val clean = name.trim().replace(Regex("\\s+"), " ").take(StickerRules.MAX_NAME).ifBlank { "My stickers" }
+        val clean = cleanPackName(name)
         val id = newId()
         require(StickerRules.validIdentifier(id))
         val t = now()
@@ -376,6 +378,40 @@ class Library(
         q.shelfPacks().asFlow().mapToList(Dispatchers.Default).map { rows -> rows.map { it.toInfo() } }
 
     fun isInPack(packId: String, stickerId: String) = q.isInPack(packId, stickerId).executeAsOne() > 0
+
+    /** The pack's cover: its chosen tray sticker while that is a live member, else its first live sticker (review A9). */
+    fun coverId(packId: String): String? {
+        val tray = q.packById(packId).executeAsOneOrNull()?.tray_sticker_id
+        if (tray != null && q.isLiveInPack(packId, tray).executeAsOne() > 0) return tray
+        return q.packPreview(packId).executeAsList().firstOrNull()?.id
+    }
+
+    data class RestoredPack(val packId: String, val created: Boolean)
+
+    /**
+     * Restores one pack from a backup without duplicating it (review A10): the pack with the backup's [sourceId] (same
+     * phone) gets any missing stickers back; a pack with the same name, kind and vault that already holds all of
+     * [stickerIds] is reused as is; otherwise a new pack is made, with [trayId] as its cover when it is a member.
+     */
+    fun restorePack(sourceId: String?, name: String, kind: StickerKind, rating: Rating, vault: Boolean,
+                    stickerIds: List<String>, trayId: String?): RestoredPack {
+        val ids = stickerIds.distinct()
+        sourceId?.takeIf { it.isNotBlank() }?.let { q.packById(it).executeAsOneOrNull() }
+            ?.takeIf { it.kind == kind.name && it.vault == vault }
+            ?.let { same ->
+                addToPack(same.id, ids.filterNot { isInPack(same.id, it) })
+                return RestoredPack(same.id, created = false)
+            }
+        val clean = cleanPackName(name)
+        packs(includeAdult = true, vault = vault)
+            .filter { it.name == clean && it.kind == kind }
+            .firstOrNull { pack -> q.packStickers(pack.id).executeAsList().map { it.id }.toSet().containsAll(ids) }
+            ?.let { return RestoredPack(it.id, created = false) }
+        val packId = createPack(clean, kind, rating, vault, origin = "IMPORT")
+        val added = addToPack(packId, ids).added
+        if (trayId != null && trayId in added && trayId != added.firstOrNull()) setTray(packId, trayId)
+        return RestoredPack(packId, created = true)
+    }
 
     /**
      * The rolling pack one-tap Save lands in, and the tray we offer to WhatsApp. A new volume starts at 30;
@@ -537,6 +573,16 @@ class Library(
 
     fun remoteVersion(packId: String): Long? = q.packById(packId).executeAsOneOrNull()?.remote_version
 
+    /**
+     * Discover sticker ids a followed pack has already offered. Updates only bring ids not in here, so stickers the
+     * user removed from the pack or deleted don't come back with the next version (review A7).
+     */
+    fun remoteOffered(packId: String): Set<String> = q.remoteOffered(packId).executeAsList().toSet()
+
+    fun recordRemoteOffered(packId: String, remoteStickerIds: Collection<String>) {
+        q.transaction { remoteStickerIds.forEach { q.insertRemoteOffer(packId, it) } }
+    }
+
     /** Deletes the pack only; its stickers stay in the library. */
     fun deletePack(packId: String) {
         q.deletePack(packId)
@@ -573,7 +619,6 @@ class Library(
 
     fun setHash(id: String, dhash: Long) {
         q.setStickerHash(dhash, id)
-        staticHashes = null; animatedHashes = null // reload the near-duplicate index with the new hash
     }
 
     /**
@@ -684,7 +729,18 @@ class Library(
     fun activeImports(): List<ImportSession> =
         q.activeImportSessions().executeAsList().map { ImportSession(it.id, it.source, it.mode, it.state, it.message) }
 
+    /** The unfinished session for [source] (paused or cut short) if there is one, else a new session. */
+    fun startOrResumeImport(source: String, mode: String): String {
+        val open = q.activeImportSessions().executeAsList().firstOrNull { it.source == source && it.mode == mode }
+            ?: return startImport(source, mode)
+        setImportState(open.id, "RUNNING")
+        return open.id
+    }
+
     fun importedKeys(sessionId: String): MutableSet<String> = q.importItemKeys(sessionId).executeAsList().toMutableSet()
+
+    /** One indexed lookup instead of loading every key of the session per file (review A31). */
+    fun isImported(sessionId: String, key: String): Boolean = q.importItemExists(sessionId, key).executeAsOne() > 0
 
     fun recordImport(sessionId: String, key: String, result: AddResult, group: String?, bytes: Int) {
         val (outcome, stickerId, reason) = when (result) {
@@ -720,9 +776,11 @@ class Library(
     fun <T> transaction(block: () -> T): T = q.transactionWithResult { block() }
 
     private fun stickerQuery(f: StickerFilter) = Tags.searchPattern(f.query)?.let { pattern ->
-        q.searchStickers(f.vault, if (f.includeAdult) 1L else 0L, f.kind?.name, pattern, f.limit.toLong())
+        q.searchStickers(f.vault, if (f.includeAdult) 1L else 0L, f.kind?.name, if (f.favoritesOnly) 1L else 0L, pattern, f.limit.toLong())
     } ?: q.browseStickers(f.kind?.name, if (f.favoritesOnly) 1L else 0L, if (f.includeAdult) 1L else 0L, f.vault,
         f.sort.name, f.limit.toLong(), 0L)
+
+    private fun cleanPackName(name: String) = name.trim().replace(Regex("\\s+"), " ").take(StickerRules.MAX_NAME).ifBlank { "My stickers" }
 
     private fun countOf(packId: String) = q.countItems(packId).executeAsOne().toInt()
 

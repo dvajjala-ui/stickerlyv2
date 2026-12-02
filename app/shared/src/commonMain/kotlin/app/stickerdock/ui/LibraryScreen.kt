@@ -192,7 +192,8 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
             }
             progress?.takeUnless { app.vaultOpen }?.let { p ->
                 val key = "${p.label}-${p.added}-${p.running}"
-                if (p.running || dismissedImport != key) ImportBanner(p, onCancel = host::cancelImport, onDismiss = { dismissedImport = key })
+                if (p.running || p.paused || dismissedImport != key) ImportBanner(p, onCancel = host::cancelImport,
+                    onDismiss = { dismissedImport = key }, onResume = host::resumeImport, onFinish = host::finishImport)
             }
             when {
                 app.vaultOpen && mode == LibraryMode.STICKERS && stickers.isEmpty() && query.isBlank() && kindFilter == KindFilter.ALL ->
@@ -401,7 +402,8 @@ fun AddToPackDialog(app: AppModel, stickerIds: List<String>, onDone: (String?) -
     val library = app.library
     val stickers = remember(stickerIds) { stickerIds.mapNotNull(library::sticker) }
     val kinds = stickers.map { it.kind }.toSet()
-    val packs = remember { library.packs(includeAdult = true, vault = app.vaultOpen).filter { it.kind in kinds } }
+    // 18+ packs only show with the 18+ setting on (the vault has its own gate) (review A16).
+    val packs = remember { library.packs(includeAdult = app.adultEnabled || app.vaultOpen, vault = app.vaultOpen).filter { it.kind in kinds } }
     var newName by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = { onDone(null) },

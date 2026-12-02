@@ -161,7 +161,11 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
                     }
                 }
                 composable<PackRoute> { entry ->
-                    PackScreen(app, entry.toRoute<PackRoute>().id, onBack = goBack)
+                    // Deleting a pack both pops and makes the pack vanish (which pops again); only pop while this pack
+                    // is still on top, or Home is popped too and the screen goes blank (review A18).
+                    PackScreen(app, entry.toRoute<PackRoute>().id, onBack = {
+                        if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack()
+                    })
                 }
                 composable<SettingsRoute> {
                     SettingsScreen(app, onBack = goBack, onOpenDuplicates = { nav.navigate(DuplicatesRoute) },

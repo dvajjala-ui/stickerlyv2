@@ -22,6 +22,8 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -131,6 +133,9 @@ class DiscoverClient private constructor(private val base: String, private val a
     private fun client() = http ?: error("Discover isn't configured in this build")
 
     companion object {
+        /** Tests hand in a client on a mock engine. */
+        internal fun withHttp(base: String, http: HttpClient) = DiscoverClient(base.trimEnd('/'), "test", http)
+
         fun create(url: String, anonKey: String): DiscoverClient {
             val base = url.trim().trimEnd('/')
             // https only, except a loopback dev server reached through `adb reverse` (debug builds allow it).
@@ -155,18 +160,23 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
 
     suspend fun saveSticker(sticker: RemoteSticker): AddResult {
         val bytes = client.download(sticker.filePath)
-        val result = library.addSticker(bytes, Origin.DISCOVER, originRef = sticker.id, label = sticker.caption.orEmpty(),
-            tags = (sticker.tags + listOfNotNull(sticker.category)).joinToString(" "), emojis = sticker.emojis.joinToString(","),
-            rating = if (sticker.adult) Rating.ADULT else Rating.GENERAL)
-        val id = (result as? AddResult.Added)?.id ?: (result as? AddResult.Duplicate)?.id ?: return result
-        library.addToPack(library.savedPack(if (sticker.animated) StickerKind.ANIMATED else StickerKind.STATIC,
-            if (sticker.adult) Rating.ADULT else Rating.GENERAL), listOf(id))
-        return result
+        // Database work stays off the main thread the UI calls this from (review A30).
+        return withContext(Dispatchers.Default) {
+            val result = library.addSticker(bytes, Origin.DISCOVER, originRef = sticker.id, label = sticker.caption.orEmpty(),
+                tags = (sticker.tags + listOfNotNull(sticker.category)).joinToString(" "), emojis = sticker.emojis.joinToString(","),
+                rating = if (sticker.adult) Rating.ADULT else Rating.GENERAL)
+            val id = (result as? AddResult.Added)?.id ?: (result as? AddResult.Duplicate)?.id ?: return@withContext result
+            library.addToPack(library.savedPack(if (sticker.animated) StickerKind.ANIMATED else StickerKind.STATIC,
+                if (sticker.adult) Rating.ADULT else Rating.GENERAL), listOf(id))
+            result
+        }
     }
 
     /**
      * Pulls new stickers into followed packs whose published version moved on. Each change bumps the local
-     * pack version, so WhatsApp reloads it without the user doing anything. Returns packs updated.
+     * pack version, so WhatsApp reloads it without the user doing anything. Only stickers the pack never offered
+     * before arrive, and a sticker the user deleted stays deleted, so the user's edits hold (review A7).
+     * Returns packs updated.
      */
     suspend fun refreshFollowed(): Int {
         var updated = 0
@@ -174,11 +184,16 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
         for (local in followed) {
             val remote = runCatching { client.pack(requireNotNull(local.remoteId)) }.getOrNull() ?: continue
             if (remote.version <= (library.remoteVersion(local.id) ?: 0L)) continue
-            val ids = client.packStickers(remote.id).mapNotNull { s ->
+            val offered = library.remoteOffered(local.id)
+            val newOnes = client.packStickers(remote.id)
+                .filter { it.id !in offered && it.adult == remote.adult && it.animated == remote.animated }
+            val fetched = mutableListOf<String>()
+            val ids = newOnes.mapNotNull { s ->
                 val bytes = runCatching { client.download(s.filePath) }.getOrNull() ?: return@mapNotNull null
+                fetched += s.id
                 when (val r = library.addSticker(bytes, Origin.DISCOVER, originRef = s.id, label = s.caption.orEmpty(),
                     tags = s.tags.joinToString(" "), emojis = s.emojis.joinToString(","),
-                    rating = if (s.adult) Rating.ADULT else Rating.GENERAL)) {
+                    rating = if (s.adult) Rating.ADULT else Rating.GENERAL, undelete = false)) {
                     is AddResult.Added -> r.id
                     is AddResult.Duplicate -> r.id
                     is AddResult.Rejected -> null
@@ -186,7 +201,9 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
             }
             val fresh = ids.filterNot { library.isInPack(local.id, it) }
             if (fresh.isNotEmpty()) library.addToPack(local.id, fresh)
-            library.setRemoteVersion(local.id, remote.version)
+            library.recordRemoteOffered(local.id, fetched)
+            // A failed download is tried again next time instead of being skipped for good.
+            if (fetched.size == newOnes.size) library.setRemoteVersion(local.id, remote.version)
             updated++
         }
         return updated
@@ -197,6 +214,7 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
         val kind = if (pack.animated) StickerKind.ANIMATED else StickerKind.STATIC
         val rating = if (pack.adult) Rating.ADULT else Rating.GENERAL
         val remoteStickers = client.packStickers(pack.id).filter { it.adult == pack.adult && it.animated == pack.animated }
+        val fetched = mutableListOf<String>()
         val ids = remoteStickers.mapNotNull { s ->
             val bytes = try {
                 client.download(s.filePath)
@@ -205,6 +223,7 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
             } catch (_: Exception) {
                 return@mapNotNull null
             }
+            fetched += s.id
             val id = when (val r = library.addSticker(bytes, Origin.DISCOVER, originRef = s.id, label = s.caption.orEmpty(),
                 tags = s.tags.joinToString(" "), emojis = s.emojis.joinToString(","), rating = rating)) {
                 is AddResult.Added -> r.id
@@ -218,6 +237,7 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
         val packId = library.packByRemote(pack.id)?.id ?: library.createPack(pack.title, kind, rating,
             origin = "DISCOVER", remoteId = pack.id, followUpdates = true)
         library.addToPack(packId, ids)
+        library.recordRemoteOffered(packId, fetched)
         val saved = library.packStickers(packId).map { it.id }.toSet()
         check(saved.isNotEmpty()) { "No stickers could be saved from this pack" }
         if (ids.size == remoteStickers.size && ids.all { it in saved } && pack.version > (library.remoteVersion(packId) ?: 0L)) {

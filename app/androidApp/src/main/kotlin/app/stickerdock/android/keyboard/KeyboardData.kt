@@ -92,13 +92,14 @@ class CompanionKeyboardData(private val context: Context) : KeyboardData {
             tab.key == KeyboardData.FOR_YOU -> KeyboardData.contextQuery(typedContext)
             else -> ""
         }
+        // Favourites are filtered by the main library (not among the newest 200), and 18+ follows the main app's
+        // setting there (review A11/A12).
         val uri = Uri.parse("$base/library").buildUpon().appendQueryParameter("q", q).appendQueryParameter("limit", "200")
-            .appendQueryParameter("adult", if (KeyboardData.adultEnabled(context)) "1" else "0").build()
+            .appendQueryParameter("fav", if (tab.key == KeyboardData.FAVORITES) "1" else "0").build()
         return runCatching {
             context.contentResolver.query(uri, null, null, null, null)?.use { c ->
                 buildList {
                     while (c.moveToNext()) {
-                        if (tab.key == KeyboardData.FAVORITES && c.getInt(5) != 1) continue
                         val id = c.getString(0)
                         add(KeyboardSticker(id, c.getString(1) == StickerKind.ANIMATED.name,
                             c.getString(2).ifBlank { Tags.split(c.getString(3)).firstOrNull() ?: "Sticker" }, Uri.parse("$base/file/$id")))

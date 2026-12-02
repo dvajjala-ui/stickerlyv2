@@ -133,26 +133,126 @@ class LibraryTest {
         assertEquals("WhatsApp Stickers 2", infos[1].name)
     }
 
-    @Test fun nearDuplicatesAreCaughtByPerceptualHash() {
+    @Test fun lookalikesAreKeptForReviewNotDropped() {
+        // Review A5: the same picture with another caption hashes almost the same; it must not be silently rejected.
         val gradient = IntArray(72) { i -> val v = (i % 9) * 28; (0xff shl 24) or (v shl 16) or (v shl 8) or v }
         val hash = app.stickerdock.core.Dhash.of(gradient)
-        val first = (lib.addSticker(TestWebp.vp8(salt = 1), Origin.IMPORT, dhash = hash) as AddResult.Added).id
-        // Different bytes (re-encoded), same picture: one flipped bit.
-        assertEquals(AddResult.Duplicate(first), lib.addSticker(TestWebp.vp8(salt = 2), Origin.IMPORT, dhash = hash xor 1L))
-        // A clearly different picture is accepted.
-        assertIs<AddResult.Added>(lib.addSticker(TestWebp.vp8(salt = 3), Origin.IMPORT, dhash = hash.inv()))
-        // Once the original is deleted, its lookalike may come back.
-        lib.deleteStickers(listOf(first))
-        assertIs<AddResult.Added>(lib.addSticker(TestWebp.vp8(salt = 4), Origin.IMPORT, dhash = hash))
+        val first = (lib.addSticker(TestWebp.vp8(salt = 1), Origin.CREATE, label = "Monday", dhash = hash) as AddResult.Added).id
+        val second = lib.addSticker(TestWebp.vp8(salt = 2), Origin.CREATE, label = "Friday", dhash = hash xor 1L)
+        assertIs<AddResult.Added>(second)
+        // Byte-identical copies are still duplicates.
+        assertEquals(AddResult.Duplicate(first), lib.addSticker(TestWebp.vp8(salt = 1), Origin.IMPORT, dhash = hash))
+        // The duplicate finder offers the lookalikes, and the user decides.
+        val group = lib.findDuplicates().single()
+        assertEquals(setOf(first, second.id), (listOf(group.keeper) + group.others).map { it.id }.toSet())
+        // A lookalike of a vault sticker lands in the library instead of being hidden as a "duplicate".
+        val vaulted = (lib.addSticker(TestWebp.vp8(salt = 5), Origin.IMPORT, vault = true, dhash = 77L) as AddResult.Added).id
+        val visible = lib.addSticker(TestWebp.vp8(salt = 6), Origin.IMPORT, dhash = 77L)
+        assertIs<AddResult.Added>(visible)
+        assertTrue(lib.stickers(StickerFilter()).any { it.id == visible.id })
+        assertTrue(lib.stickers(StickerFilter()).none { it.id == vaulted })
     }
 
-    @Test fun animationsSharingAFirstFrameAreNotMerged() {
+    @Test fun animationsSharingAFirstFrameAreNotOfferedAsDuplicates() {
         val hash = 0x0f0f_0f0f_0f0f_0f0fL
-        assertIs<AddResult.Added>(lib.addSticker(TestWebp.animated(frames = 3, frameMs = 100), Origin.IMPORT, dhash = hash))
+        val a = (lib.addSticker(TestWebp.animated(frames = 3, frameMs = 100), Origin.IMPORT, dhash = hash) as AddResult.Added).id
         // Same first frame, different animation (frame count) → a different sticker.
-        assertIs<AddResult.Added>(lib.addSticker(TestWebp.animated(frames = 6, frameMs = 100), Origin.IMPORT, dhash = hash))
-        // Same first frame, same frames and timing, different bytes → near-duplicate.
-        assertIs<AddResult.Duplicate>(lib.addSticker(TestWebp.animated(frames = 3, frameMs = 100, extraBytes = 80), Origin.IMPORT, dhash = hash))
+        val b = (lib.addSticker(TestWebp.animated(frames = 6, frameMs = 100), Origin.IMPORT, dhash = hash) as AddResult.Added).id
+        // Same first frame, same frames and timing, different bytes → kept, and offered as a near-duplicate.
+        val c = (lib.addSticker(TestWebp.animated(frames = 3, frameMs = 100, extraBytes = 80), Origin.IMPORT, dhash = hash) as AddResult.Added).id
+        val group = lib.findDuplicates().single()
+        assertEquals(setOf(a, c), (listOf(group.keeper) + group.others).map { it.id }.toSet())
+        assertTrue(b !in (listOf(group.keeper) + group.others).map { it.id })
+    }
+
+    @Test fun reimportingADeletedStickerDoesNotReviveItsPackPlaces() {
+        // Review A6: a full pack must not grow past 30 (and drop out of WhatsApp) because a deleted sticker came back.
+        val pack = lib.createPack("Full", StickerKind.STATIC)
+        val ids = (1..30).map { addStatic(it) }
+        lib.addToPack(pack, ids)
+        lib.deleteStickers(listOf(ids[0]))
+        lib.addToPack(pack, listOf(addStatic(31)))
+        assertEquals(30, lib.pack(pack)!!.count)
+        val again = lib.addSticker(TestWebp.vp8(salt = 1), Origin.IMPORT)
+        assertEquals(AddResult.Added(ids[0], restored = true), again)
+        assertEquals(30, lib.pack(pack)!!.count, "the restored sticker is back in the library, not in its old pack")
+        assertFalse(lib.isInPack(pack, ids[0]))
+        assertTrue(lib.stickers(StickerFilter(limit = 100)).any { it.id == ids[0] })
+    }
+
+    @Test fun deletedCoverIsReplacedAndNeverServed() {
+        // Review A9.
+        val pack = lib.createPack("Cover", StickerKind.STATIC)
+        val ids = (1..4).map { addStatic(it) }
+        lib.addToPack(pack, ids)
+        lib.setTray(pack, ids[2])
+        lib.deleteStickers(listOf(ids[2]))
+        assertEquals(ids[0], lib.pack(pack)!!.trayStickerId)
+        assertEquals(ids[0], lib.coverId(pack))
+        lib.deleteStickers(listOf(ids[0], ids[1]))
+        assertEquals(ids[3], lib.coverId(pack))
+        lib.deleteStickers(listOf(ids[3]))
+        assertNull(lib.coverId(pack))
+    }
+
+    @Test fun restoringABackupReusesPacksInsteadOfDuplicating() {
+        // Review A10.
+        val ids = (1..4).map { addStatic(it) }
+        val first = lib.restorePack("gone-on-this-phone", "Office", StickerKind.STATIC, Rating.GENERAL, false, ids.take(3), ids[1])
+        assertTrue(first.created)
+        assertEquals(ids[1], lib.pack(first.packId)!!.trayStickerId, "the saved cover comes back")
+        // Restoring the same backup again (other phone: different pack id) finds the pack by name and stickers.
+        val again = lib.restorePack("another-id", "Office", StickerKind.STATIC, Rating.GENERAL, false, ids.take(3), null)
+        assertEquals(Library.RestoredPack(first.packId, created = false), again)
+        // Same phone: the pack id matches, and a sticker removed since comes back.
+        lib.removeFromPack(first.packId, listOf(ids[0]))
+        val samePhone = lib.restorePack(first.packId, "Renamed meanwhile", StickerKind.STATIC, Rating.GENERAL, false, ids.take(3), null)
+        assertEquals(first.packId, samePhone.packId)
+        assertFalse(samePhone.created)
+        assertEquals(3, lib.pack(first.packId)!!.count)
+        // Another selection under the same name is a different pack.
+        assertTrue(lib.restorePack(null, "Office", StickerKind.STATIC, Rating.GENERAL, false, listOf(ids[3]), null).created)
+        assertEquals(2, lib.packs().size)
+    }
+
+    @Test fun searchHonoursTheFavouritesFilter() {
+        // Review A14.
+        val fav = addStatic(1, label = "chai break"); val plain = addStatic(2, label = "chai time")
+        lib.setFavorite(fav, true)
+        assertEquals(setOf(fav, plain), lib.stickers(StickerFilter(query = "chai")).map { it.id }.toSet())
+        assertEquals(listOf(fav), lib.stickers(StickerFilter(query = "chai", favoritesOnly = true)).map { it.id })
+    }
+
+    @Test fun followedPacksRememberOfferedStickersAndDeletedStayDeleted() {
+        // Review A7: the bookkeeping DiscoverSaver.refreshFollowed relies on.
+        val pack = lib.createPack("Followed", StickerKind.STATIC, origin = "DISCOVER", remoteId = "remote-pack", followUpdates = true)
+        assertTrue(lib.remoteOffered(pack).isEmpty())
+        lib.recordRemoteOffered(pack, listOf("r1", "r2"))
+        lib.recordRemoteOffered(pack, listOf("r2", "r3"))
+        assertEquals(setOf("r1", "r2", "r3"), lib.remoteOffered(pack))
+        val id = (lib.addSticker(TestWebp.vp8(salt = 1), Origin.DISCOVER, originRef = "r1") as AddResult.Added).id
+        lib.deleteStickers(listOf(id))
+        assertEquals(AddResult.Rejected(Library.DELETED_BY_USER),
+            lib.addSticker(TestWebp.vp8(salt = 1), Origin.DISCOVER, originRef = "r1", undelete = false))
+        assertTrue(lib.stickers(StickerFilter()).isEmpty())
+        lib.deletePack(pack)
+        assertTrue(lib.remoteOffered(pack).isEmpty(), "offers go with their pack")
+    }
+
+    @Test fun importJournalLooksUpKeysAndResumesOpenSessions() {
+        // Review A22/A31/A32.
+        val session = lib.startOrResumeImport("dual:tree", "COMPANION")
+        val id = addStatic(1)
+        lib.recordImport(session, "doc-1", AddResult.Added(id), "Pack", 100)
+        assertTrue(lib.isImported(session, "doc-1"))
+        assertFalse(lib.isImported(session, "doc-2"))
+        assertEquals(session, lib.startOrResumeImport("dual:tree", "COMPANION"), "an unfinished session resumes")
+        lib.setImportState(session, "DONE")
+        assertTrue(lib.startOrResumeImport("dual:tree", "COMPANION") != session, "a finished one doesn't")
+        val sha = app.stickerdock.core.Sha256.hex(TestWebp.vp8(salt = 1))
+        assertEquals(id, lib.liveStickerIdBySha(sha))
+        lib.deleteStickers(listOf(id))
+        assertNull(lib.liveStickerIdBySha(sha))
     }
 
     @Test fun importPackingMergesTinyOriginalPacks() {

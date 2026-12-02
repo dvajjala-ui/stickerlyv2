@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import app.stickerdock.android.AppGraph
+import app.stickerdock.android.keyboard.KeyboardData
 import app.stickerdock.android.media.Normalized
 import app.stickerdock.android.media.StickerNormalizer
 import app.stickerdock.android.whatsapp.LocalStickerSource
@@ -25,7 +26,8 @@ import java.io.FileNotFoundException
  *
  *   shelf                        packs on the WhatsApp shelf (3–30 stickers)
  *   pack/<id>/stickers           stickers of a shelf pack
- *   library?q=&limit=&adult=     stickers for the companion keyboard
+ *   library?q=&limit=&fav=       stickers for the companion keyboard (18+ follows the main app's setting)
+ *   imported/<session>           source keys a companion import already sent (resume)
  *   pending (query/delete)       "add pack X in the clone's WhatsApp" requests
  *   status (insert)              companion reports an add result
  *   sticker/<pack>/<id>, file/<id>, tray/<pack>   files
@@ -40,6 +42,7 @@ class SyncProvider : ContentProvider() {
             addURI(auth, "shelf", SHELF)
             addURI(auth, "pack/*/stickers", PACK_STICKERS)
             addURI(auth, "library", LIBRARY)
+            addURI(auth, "imported/*", IMPORTED)
             addURI(auth, "pending", PENDING)
             addURI(auth, "pending/*", PENDING_ONE)
             addURI(auth, "status", STATUS)
@@ -54,7 +57,8 @@ class SyncProvider : ContentProvider() {
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
                        selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
         if (Dual.isCompanion(requireNotNull(context))) throw IllegalStateException("Companion copies don't serve sync")
-        graph.events.record("sync", "${callingPackage ?: "?"} ${uri.path}")
+        // The companion keyboard queries on every keystroke: logcat only, not the persisted log (review A28).
+        graph.events.trace("sync", "${callingPackage ?: "?"} ${uri.path}")
         val library = graph.library
         val cursor = when (matcher.match(uri)) {
             SHELF -> MatrixCursor(arrayOf("id", "name", "publisher", "animated", "data_version", "count")).apply {
@@ -68,20 +72,27 @@ class SyncProvider : ContentProvider() {
                 if (pack != null) {
                     val limit = if (pack.kind == StickerKind.ANIMATED) StickerRules.ANIMATED_ACCESSIBILITY_MAX else StickerRules.STATIC_ACCESSIBILITY_MAX
                     library.packStickers(packId).forEach {
-                        addRow(arrayOf<Any>(it.id, it.whatsAppEmojis.joinToString(","), it.label.ifBlank { it.tags }.take(limit)))
+                        // Same accessibility text as the main WhatsApp provider, never raw file names (review A13).
+                        addRow(arrayOf<Any>(it.id, it.whatsAppEmojis.joinToString(","), it.description.take(limit)))
                     }
                 }
             }
             LIBRARY -> MatrixCursor(arrayOf("id", "kind", "label", "tags", "emojis", "favorite")).apply {
+                // The 18+ setting lives in the main app (a companion has no settings screen), and favourites are
+                // filtered here, not among the newest rows the companion received (review A11/A12).
                 val filter = StickerFilter(
                     query = uri.getQueryParameter("q").orEmpty(),
-                    includeAdult = uri.getQueryParameter("adult") == "1",
+                    favoritesOnly = uri.getQueryParameter("fav") == "1",
+                    includeAdult = KeyboardData.adultEnabled(requireNotNull(context)),
                     limit = uri.getQueryParameter("limit")?.toIntOrNull()?.coerceIn(1, 400) ?: 120,
                 )
                 library.stickers(filter).forEach {
                     // Names only: WhatsApp file names ("STK-…-WA0008") would show up in the companion's keyboard.
                     addRow(arrayOf<Any>(it.id, it.kind.name, app.stickerdock.core.AutoTags.displayName(it.label).ifBlank { it.autoCaption }, it.tags, it.emojis, if (it.favorite) 1 else 0))
                 }
+            }
+            IMPORTED -> MatrixCursor(arrayOf("key")).apply {
+                library.importedKeys(uri.pathSegments[1]).forEach { addRow(arrayOf<Any>(it)) }
             }
             PENDING -> MatrixCursor(arrayOf("id", "pack_id", "pack_name", "package")).apply {
                 Dual.pending(requireNotNull(context)).forEach { addRow(arrayOf<Any>(it.id, it.packId, it.packName, it.whatsAppPackage)) }
@@ -127,7 +138,7 @@ class SyncProvider : ContentProvider() {
                 val bytes = requireNotNull(values.getAsByteArray("bytes")) { "bytes required" }
                 val group = values.getAsString("folder") ?: "Dual Messenger"
                 val library = graph.library
-                if (key in library.importedKeys(session)) return Uri.withAppendedPath(uri, "skipped")
+                if (library.isImported(session, key)) return Uri.withAppendedPath(uri, "skipped")
                 when (val n = StickerNormalizer.normalize(bytes)) {
                     is Normalized.Fail -> library.recordRejected(session, key, n.reason, bytes.size)
                     is Normalized.Ok -> {
@@ -143,15 +154,21 @@ class SyncProvider : ContentProvider() {
         }
     }
 
-    /** begin_import → session id; finish_import(session) → packs built per original pack name. */
+    /**
+     * begin_import → session id (an unfinished session for the same folder is resumed); finish_import(session) →
+     * packs built per original pack name. call() isn't covered by the provider's android:permission, so the
+     * signature permission is checked here (review nit).
+     */
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+        val ctx = requireNotNull(context)
+        ctx.enforceCallingOrSelfPermission("${ctx.packageName}.permission.SYNC", "StickerDock sync")
         if (method == "whoami") return Bundle().apply {
             putInt("user", Dual.myUserId()); putBoolean("companion", Dual.isCompanion(requireNotNull(context)))
         }
         if (Dual.isCompanion(requireNotNull(context))) return null
         val library = graph.library
         return when (method) {
-            "begin_import" -> Bundle().apply { putString("session", library.startImport(arg ?: "dual", "COMPANION")) }
+            "begin_import" -> Bundle().apply { putString("session", library.startOrResumeImport(arg ?: "dual", "COMPANION")) }
             "finish_import" -> {
                 val session = requireNotNull(arg)
                 val packs = library.packImported(library.importedGroups(session), "From Dual Messenger").size
@@ -185,6 +202,6 @@ class SyncProvider : ContentProvider() {
     private companion object {
         const val SHELF = 1; const val PACK_STICKERS = 2; const val LIBRARY = 3; const val PENDING = 4
         const val PENDING_ONE = 5; const val STATUS = 6; const val STICKER = 7; const val FILE = 8; const val TRAY = 9
-        const val INCOMING = 10
+        const val INCOMING = 10; const val IMPORTED = 11
     }
 }

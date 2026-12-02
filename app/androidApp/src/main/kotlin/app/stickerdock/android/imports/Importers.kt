@@ -10,6 +10,8 @@ import app.stickerdock.android.AppGraph
 import app.stickerdock.android.media.Normalized
 import app.stickerdock.android.media.StickerNormalizer
 import app.stickerdock.core.Rating
+import app.stickerdock.core.Sha256
+import app.stickerdock.core.StickerKind
 import app.stickerdock.library.AddResult
 import app.stickerdock.library.Origin
 import org.json.JSONObject
@@ -78,7 +80,11 @@ class FolderImporter(private val context: Context) {
             if (bytes == null) {
                 library.recordRejected(sessionId, entry.docId, "Unreadable", 0); rejected++; continue
             }
-            when (val n = StickerNormalizer.normalize(bytes)) {
+            // Byte-identical copies (most of a re-import) are found by hash before any decoding (review A32).
+            val known = library.liveStickerIdBySha(Sha256.hex(bytes))
+            if (known != null) {
+                library.recordImport(sessionId, entry.docId, AddResult.Duplicate(known), null, bytes.size); dup++
+            } else when (val n = StickerNormalizer.normalize(bytes)) {
                 is Normalized.Fail -> { library.recordRejected(sessionId, entry.docId, n.reason, bytes.size); rejected++ }
                 is Normalized.Ok -> {
                     val group = n.exif?.packName.orEmpty()
@@ -99,6 +105,13 @@ class FolderImporter(private val context: Context) {
         library.setImportState(sessionId, "DONE", "$added added")
         tick(ImportTick(added + dup + rejected, added, dup, rejected, null))
         return ImportSummary(packs, added, dup, rejected)
+    }
+
+    /** Ends a paused import without scanning the rest: packs what arrived so far (review A19). */
+    fun finish(tree: Uri, sessionId: String): Int {
+        val packs = buildPacks(sessionId, runCatching { DocumentTree.rootName(tree) }.getOrDefault("Phone stickers"))
+        graph.library.setImportState(sessionId, "DONE", "stopped early")
+        return packs
     }
 
     private fun buildPacks(sessionId: String, rootName: String): Int {
@@ -124,72 +137,101 @@ class ArchiveImporter(private val context: Context) {
 
     fun import(uri: Uri): ImportSummary {
         val name = displayName(uri) ?: "Imported"
-        val items = mutableListOf<Item>()
+        // Pass 1 reads only the small text files, so a library backup of any size never has to fit in memory (review A3).
         var manifest: JSONObject? = null
         var title: String? = null
-        var total = 0L
-        context.contentResolver.openInputStream(uri).use { raw ->
-            requireNotNull(raw) { "Can't open $name" }
-            ZipInputStream(raw).use { zip ->
-                var count = 0
-                while (true) {
-                    val entry = zip.nextEntry ?: break
-                    require(++count <= MAX_ENTRIES) { "Archive has too many files" }
-                    val path = entry.name.replace('\\', '/')
-                    if (entry.isDirectory || path.startsWith("__MACOSX/") || path.substringAfterLast('/').startsWith(".")) continue
-                    require(!path.startsWith("/") && ".." !in path.split('/')) { "Unsafe path in archive" }
-                    val bytes = readBounded(zip, MAX_ENTRY) ?: error("$path is larger than 5 MB")
-                    total += bytes.size
-                    require(total <= MAX_TOTAL) { "Archive is larger than 300 MB" }
-                    when {
-                        path.equals("manifest.json", true) -> manifest = runCatching { JSONObject(bytes.decodeToString()) }.getOrNull()
-                        path.equals("title.txt", true) -> title = bytes.decodeToString().trim().take(60)
-                        extensionOf(path) in IMAGE_EXTENSIONS -> items += Item(path, bytes)
-                    }
-                }
+        eachEntry(uri, name) { path, zip ->
+            when {
+                path.equals("manifest.json", true) ->
+                    manifest = runCatching { JSONObject(requireNotNull(readBounded(zip, MAX_MANIFEST)).decodeToString()) }.getOrNull()
+                path.equals("title.txt", true) -> title = readBounded(zip, 4_096)?.decodeToString()?.trim()?.take(60)
             }
         }
         val schema = manifest?.optString("schema").orEmpty()
+        if (schema == "stickerdock.library.v2") return importLibraryV2(uri, name, requireNotNull(manifest))
+        // Pack shares and loose archives are small: read their images into memory, within the caps.
+        val items = mutableListOf<Item>()
+        var total = 0L
+        var count = 0
+        eachEntry(uri, name) { path, zip ->
+            require(++count <= MAX_ENTRIES) { "Archive has too many files" }
+            if (extensionOf(path) !in IMAGE_EXTENSIONS) return@eachEntry
+            val bytes = readBounded(zip, MAX_ENTRY) ?: error("$path is larger than 5 MB")
+            total += bytes.size
+            require(total <= MAX_TOTAL) { "Archive is larger than 300 MB" }
+            items += Item(path, bytes)
+        }
         val packsMeta = manifest?.optJSONArray("packs")
         return when {
-            schema == "stickerdock.library.v2" -> importLibraryV2(items, requireNotNull(manifest))
             schema == "stickerdock.pack.v2" -> importPackV2(items, requireNotNull(manifest))
             packsMeta != null -> importV1(items, packsMeta)
             else -> importLoose(items, title ?: name.substringBeforeLast('.'))
         }
     }
 
-    private fun importLibraryV2(items: List<Item>, manifest: JSONObject): ImportSummary {
+    /** Streams the archive's entries (safe paths only); [block] may read the current entry from the stream. */
+    private fun eachEntry(uri: Uri, name: String, block: (path: String, zip: ZipInputStream) -> Unit) {
+        context.contentResolver.openInputStream(uri).use { raw ->
+            requireNotNull(raw) { "Can't open $name" }
+            ZipInputStream(raw.buffered()).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    val path = entry.name.replace('\\', '/')
+                    if (entry.isDirectory || path.startsWith("__MACOSX/") || path.substringAfterLast('/').startsWith(".")) continue
+                    require(!path.startsWith("/") && ".." !in path.split('/')) { "Unsafe path in archive" }
+                    block(path, zip)
+                }
+            }
+        }
+    }
+
+    /**
+     * Restores a full backup one sticker at a time (no entry or size cap; each file ≤5 MB). Packs that already exist
+     * (same id, or same name with all the backup's stickers) are reused instead of duplicated and re-offered to
+     * WhatsApp; new packs get their saved cover back (review A3, A10).
+     */
+    private fun importLibraryV2(uri: Uri, name: String, manifest: JSONObject): ImportSummary {
         val library = graph.library
-        val bytesBySha = items.associate { it.path.removePrefix("stickers/").removeSuffix(".webp") to it.bytes }
-        val idBySha = mutableMapOf<String, String>()
-        var added = 0; var dup = 0; var rejected = 0
+        val meta = HashMap<String, JSONObject>()
         val stickers = manifest.optJSONArray("stickers") ?: org.json.JSONArray()
         for (i in 0 until stickers.length()) {
-            val s = stickers.getJSONObject(i)
-            val sha = s.optString("sha256")
-            val bytes = bytesBySha[sha] ?: run { rejected++; null } ?: continue
+            val s = stickers.optJSONObject(i) ?: continue
+            s.optString("sha256").takeIf { it.isNotEmpty() }?.let { meta[it] = s }
+        }
+        val idBySha = HashMap<String, String>()
+        var added = 0; var dup = 0
+        eachEntry(uri, name) { path, zip ->
+            if (!path.startsWith("stickers/") || !path.endsWith(".webp")) return@eachEntry
+            val sha = path.removePrefix("stickers/").removeSuffix(".webp")
+            val s = meta[sha] ?: return@eachEntry
+            if (sha in idBySha) return@eachEntry
+            val bytes = readBounded(zip, MAX_ENTRY) ?: return@eachEntry
             val rating = runCatching { Rating.valueOf(s.optString("rating", "GENERAL")) }.getOrDefault(Rating.GENERAL)
             when (val r = library.addSticker(bytes, Origin.RESTORE, originRef = "Backup", label = s.optString("label"),
                 tags = s.optString("tags"), emojis = s.optString("emojis"), rating = rating, vault = s.optBoolean("vault"))) {
                 is AddResult.Added -> { idBySha[sha] = r.id; added++; if (s.optBoolean("favorite")) library.setFavorite(r.id, true) }
                 is AddResult.Duplicate -> { idBySha[sha] = r.id; dup++ }
-                is AddResult.Rejected -> rejected++
+                is AddResult.Rejected -> Unit
             }
         }
+        val rejected = meta.size - idBySha.size // missing from the archive or not a valid sticker
         var created = 0
         val packs = manifest.optJSONArray("packs") ?: org.json.JSONArray()
         for (i in 0 until packs.length()) {
-            val p = packs.getJSONObject(i)
+            val p = packs.optJSONObject(i) ?: continue
             val members = p.optJSONArray("stickers") ?: continue
-            val ids = List(members.length()) { members.getString(it) }.mapNotNull(idBySha::get)
+            val ids = List(members.length()) { members.optString(it) }.mapNotNull(idBySha::get)
             if (ids.isEmpty()) continue
-            val kind = runCatching { app.stickerdock.core.StickerKind.valueOf(p.optString("kind")) }.getOrDefault(app.stickerdock.core.StickerKind.STATIC)
+            val kind = runCatching { StickerKind.valueOf(p.optString("kind")) }.getOrDefault(StickerKind.STATIC)
             val rating = runCatching { Rating.valueOf(p.optString("rating", "GENERAL")) }.getOrDefault(Rating.GENERAL)
-            val packId = library.createPack(p.optString("name", "Restored"), kind, rating, p.optBoolean("vault"), origin = "IMPORT")
-            library.addToPack(packId, ids)
-            if (p.optBoolean("on_shelf")) library.setShelf(packId, true)
-            created++
+            // Older backups saved the cover's id, which only means something on the phone that made the backup.
+            val tray = p.optString("tray_sha").takeIf { it.isNotEmpty() }?.let(idBySha::get) ?: p.optString("tray").takeIf { it in ids }
+            val restored = library.restorePack(p.optString("id"), p.optString("name", "Restored"), kind, rating,
+                p.optBoolean("vault"), ids, tray)
+            if (restored.created) {
+                created++
+                if (p.optBoolean("on_shelf")) library.setShelf(restored.packId, true)
+            }
         }
         return ImportSummary(created, added, dup, rejected)
     }
@@ -286,6 +328,7 @@ class ArchiveImporter(private val context: Context) {
         const val MAX_ENTRIES = 5_000
         const val MAX_ENTRY = 5_000_000
         const val MAX_TOTAL = 300_000_000L
+        const val MAX_MANIFEST = 50_000_000
     }
 }
 
