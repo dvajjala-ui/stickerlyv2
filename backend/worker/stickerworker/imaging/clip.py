@@ -8,11 +8,13 @@ from __future__ import annotations
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Iterable
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageSequence
 
-from .decode import EXTENSIONS, VIDEO_MIMES, open_image
+from .decode import EXTENSIONS, VIDEO_MIMES, flatten, open_image
 from .layout import CANVAS, INNER, MARGIN, blank, contain_size, is_cutout, photo_card
 from .metrics import frame_stats
 from .validate import first_frame_complete
@@ -20,6 +22,9 @@ from .validate import first_frame_complete
 MAX_CLIP_MS = 3000
 FPS = 10
 MAX_DECODED_FRAMES = 400
+MOTION_SAMPLE_SIZE = (64, 64)
+MOTION_PIXEL_DELTA = 20
+MOTION_MIN_PIXELS = 20
 
 
 class ClipError(ValueError):
@@ -92,6 +97,21 @@ def poster(data: bytes, mime: str) -> Image.Image:
 def clip_frames(data: bytes, mime: str) -> list[Image.Image]:
     raw = video_frames(data, mime) if mime in VIDEO_MIMES else resample(image_frames(data))
     return complete_start(raw)
+
+
+def has_visible_motion(frames: Iterable[Image.Image]) -> bool:
+    """Require a visible change at sticker preview size and ignore small codec artifacts."""
+    start: np.ndarray | None = None
+    for frame in frames:
+        thumbnail = flatten(frame, (128, 128, 128)).resize(MOTION_SAMPLE_SIZE, Image.Resampling.BOX)
+        pixels = np.asarray(thumbnail, dtype=np.int16)
+        if start is None:
+            start = pixels
+            continue
+        delta = np.abs(pixels - start).max(axis=2)
+        if np.count_nonzero(delta >= MOTION_PIXEL_DELTA) >= MOTION_MIN_PIXELS:
+            return True
+    return False
 
 
 def complete_start(frames: list[Image.Image]) -> list[Image.Image]:

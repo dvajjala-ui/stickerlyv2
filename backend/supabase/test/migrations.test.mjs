@@ -36,6 +36,8 @@ create table storage.buckets (id text primary key, name text not null, public bo
 create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets(id),
   name text, owner uuid);
 alter table storage.objects enable row level security;
+grant usage on schema storage to authenticated;
+grant select, insert, delete on storage.objects to authenticated;
 `
 
 async function project() {
@@ -85,6 +87,35 @@ test('every migration applies in order to a fresh project', async () => {
   assert.deepEqual(buckets.rows, [{ id: 'sources', public: false }, { id: 'stickers', public: true }])
   const gate = await db.query(`select value from public.settings where key = 'quality_gate'`)
   assert.equal(gate.rows[0].value.min_score, 60)
+})
+
+test('private clip drafts cannot publish directly and only admins can promote copies', async () => {
+  const db = await project()
+  const admin = '00000000-0000-4000-8000-000000000053'
+  const stranger = '00000000-0000-4000-8000-000000000054'
+  const privatePath = `clip-review/${admin}.webp`
+  const livePath = `reviewed-clip/${admin}.webp`
+  const id = await addSticker(db, 'draft', { kind: 'animated', file_path: privatePath })
+  assert.deepEqual(await asAnon(db, 'select id from public.discover_stickers where id = $1', [id]), [])
+  await assert.rejects(db.query("update public.stickers set status = 'published' where id = $1", [id]), error => error.code === '23514')
+  await db.query("insert into auth.users (id,email) values ($1,'admin@example.test')", [admin])
+  await db.query("insert into public.admins (user_id,email) values ($1,'admin@example.test')", [admin])
+  const store = (path) => db.query("insert into storage.objects (bucket_id,name) values ('stickers',$1)", [path])
+  await db.exec('set role authenticated')
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [stranger])
+  await assert.rejects(store(livePath), error => error.code === '42501')
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [admin])
+  await assert.rejects(store(privatePath), error => error.code === '42501')
+  await store(livePath)
+  await db.query("update public.stickers set status = 'published', file_path = $1 where id = $2", [livePath, id])
+  const deleted = await db.query('delete from storage.objects where name = $1 returning name', [livePath])
+  assert.deepEqual(deleted.rows, [])
+  const orphan = `reviewed-clip/${stranger}.webp`
+  await store(orphan)
+  assert.deepEqual((await db.query('delete from storage.objects where name = $1 returning name', [orphan])).rows, [{ name: orphan }])
+  await db.exec('reset role')
+  assert.deepEqual(await asAnon(db, 'select file_path from public.discover_stickers where id = $1', [id]), [{ file_path: livePath }])
+  await db.close()
 })
 
 test('the anonymous key sees published stickers only (views, search, table)', async () => {

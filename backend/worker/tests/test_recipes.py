@@ -55,11 +55,11 @@ def test_unusable_pictures_get_no_recipe(fields, reason):
     assert plan.recipes == () and plan.reason == reason
 
 
-def test_choose_prefers_romanised_general_then_one_adult():
+def test_choose_keeps_the_first_ranked_caption_per_rating():
     captions = [Caption("हद है यार", "hi"), Caption("Bas kar pagle"), Caption("Raat ko baat", rating="adult"),
                 Caption("Second adult", rating="adult")]
-    assert [c.text for c in choose(captions)] == ["Bas kar pagle", "Raat ko baat"]
-    assert [c.text for c in choose(captions[:2])] == ["Bas kar pagle", "हद है यार"]
+    assert [c.text for c in choose(captions)] == ["हद है यार", "Raat ko baat"]
+    assert [c.text for c in choose(captions[:2])] == ["हद है यार"]
 
 
 class SpyAI:
@@ -112,3 +112,11 @@ def test_without_ai_falls_back_to_caption_ideas(ctx):
     found = get_captions(ctx, make_analysis(caption_ideas=("Sach mein?", "Arre waah")), [])
     assert found.origin == "ideas" and found.captions[0].text == "Sach mein?"
     assert found.judged is False  # nobody judged them: they become drafts
+
+
+def test_writer_can_choose_to_keep_a_reaction_caption_free(ctx, monkeypatch):
+    spy = SpyAI()
+    ctx.ai = spy
+    monkeypatch.setattr(spy, "write_captions", lambda request: [])
+    found = get_captions(ctx, make_analysis(caption_ideas=("Sach mein?",)), [])
+    assert found.origin == "ai" and found.captions == ()

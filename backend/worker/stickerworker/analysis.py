@@ -73,6 +73,7 @@ class Analysis:
     best_recipe: str = "caption"
     crop: Crop = Crop()
     caption_ideas: tuple[str, ...] = ()
+    reply_context: str = ""
 
     def to_json(self) -> dict[str, Any]:
         data = asdict(self)
@@ -173,6 +174,7 @@ def normalize_analysis(item: Any, categories: Sequence[str]) -> Analysis:
         best_recipe=best,
         crop=Crop.parse(item.get("crop")),
         caption_ideas=tuple(i for i in ideas if i),
+        reply_context=clean_text(item.get("reply_context"), 120) if isinstance(item.get("reply_context"), str) else "",
     )
 
 

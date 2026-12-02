@@ -97,7 +97,10 @@ class GroqAI:
         raw = result.content.get("captions")
         if not isinstance(raw, list):
             raise AIInvalid("captions_missing")
-        return [c for c in (normalize_caption(item) for item in raw[:8]) if c is not None]
+        captions = [c for c in (normalize_caption(item) for item in raw[:8]) if c is not None]
+        if raw and not captions:
+            raise AIInvalid("captions_invalid")
+        return captions
 
     def judge_captions(self, analysis: Analysis, captions: Sequence[Caption]) -> list[bool]:
         if not captions:

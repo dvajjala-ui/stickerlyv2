@@ -5,17 +5,20 @@ import argparse
 import json
 import os
 import sys
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from .ai import AI, Budget, FakeAI, make_groq
 from .config import Env
+from .pipeline import source_search
 from .pipeline.context import Context
 from .pipeline.intake import intake_folder
 from .pipeline.report import write_local_report
 from .pipeline.runner import STAGES, run_stages
 from .settings import parse_settings
 from .store import DryRunStore, LocalStore, Store, StoreError, SupabaseStore
+from .textutil import clean_text
 from .timeutil import ist_day_start, utcnow
 
 
@@ -64,6 +67,15 @@ def build_parser() -> argparse.ArgumentParser:
     intake.add_argument("--collector", default="handnavigate")
     intake.add_argument("--topic", help="topic hint for every file (else sidecar topic_hint or file name)")
     intake.add_argument("--dry-run", action="store_true")
+    search = sub.add_parser("source-search", help="find public media candidates for editorial review")
+    search.add_argument("topic")
+    search.add_argument("--media", choices=("image", "video"), default="image")
+    search.add_argument("--provider", choices=("all", "wikimedia", "openverse"), default="all")
+    search.add_argument("--limit", type=int, default=8, help="results to request per provider (1–10)")
+    stage = sub.add_parser("stage-commons", help="stage a selected Wikimedia Commons original in a local folder")
+    stage.add_argument("title", help="exact Commons File: title from source-search")
+    stage.add_argument("--out", type=Path, required=True, help="local inbox directory")
+    stage.add_argument("--topic", default="", help="optional editorial topic hint")
     pending = sub.add_parser("pending", help="print queue counts (for CI gating)")
     pending.add_argument("--github-output", action="store_true", help="also write work=/media= to $GITHUB_OUTPUT")
     sub.add_parser("status", help="print a live pipeline snapshot (queue, published content, today's AI spend)")
@@ -173,6 +185,32 @@ def cmd_pending(args: argparse.Namespace, env: Env) -> int:
     return 0
 
 
+def cmd_source_search(args: argparse.Namespace) -> int:
+    topic = clean_text(args.topic, 120)
+    if not topic or not 1 <= args.limit <= 10:
+        raise source_search.SourceSearchError("supply a topic and a limit between 1 and 10")
+    providers = []
+    if args.provider in ("all", "wikimedia"):
+        providers.append("wikimedia")
+    if args.provider in ("all", "openverse") and args.media == "image":
+        providers.append("openverse")
+    if not providers:
+        raise source_search.SourceSearchError("select Wikimedia for video file searches")
+    sources: dict[str, Any] = {}
+    with source_search.client() as http:
+        for provider in providers:
+            try:
+                if provider == "wikimedia":
+                    found = source_search.search_commons(http, topic, args.media, args.limit)
+                else:
+                    found = source_search.search_openverse(http, topic, args.limit)
+                sources[provider] = {"candidates": [asdict(candidate) for candidate in found]}
+            except source_search.SourceSearchError as error:
+                sources[provider] = {"error": str(error)}
+    _print({"topic": topic, "media": args.media, "sources": sources})
+    return 0 if any("candidates" in outcome for outcome in sources.values()) else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     _utf8_stdout()
     args = build_parser().parse_args(argv)
@@ -184,6 +222,13 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_run(args, env)
         if args.command == "intake":
             return cmd_intake(args, env)
+        if args.command == "source-search":
+            return cmd_source_search(args)
+        if args.command == "stage-commons":
+            with source_search.client() as http:
+                candidate, path = source_search.stage_commons(http, args.title, args.out, args.topic)
+            _print({"source": asdict(candidate), "local_file": str(path)})
+            return 0
         if args.command == "migrate":
             from .migrate import apply
             done = apply(dry_run=args.dry_run)

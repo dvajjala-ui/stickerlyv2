@@ -180,9 +180,9 @@ def screen_caption(analysis: Analysis, caption: Caption, protected: Sequence[str
 
 
 # ------------------------------------------------------------------ rating + status
-def rate(analysis: Analysis, caption: Caption | None) -> str:
+def rate(analysis: Analysis, caption: Caption | None, *, adult_floor: bool = False) -> str:
     """`adult` only for adult humour/categories; minors never get adult (they are rejected upstream)."""
-    adult = (analysis.category == "adult" or analysis.nsfw == "suggestive"
+    adult = (adult_floor or analysis.category == "adult" or analysis.nsfw == "suggestive"
              or bool(lexical_flags(analysis.text) & ADULT_SIGNALS)
              or (caption is not None and is_adult_caption(caption)))
     return "adult" if adult and not involves_minor(analysis) else "general"
@@ -203,9 +203,7 @@ def decide(analysis: Analysis, caption: Caption | None, *, protected: Sequence[s
         verdict = screen_caption(analysis, caption, protected, policy)
         if not verdict.allowed:
             return Decision("rejected", "general", verdict.reasons)
-    rating = rate(analysis, caption)
-    if adult_floor and rating == "general" and not involves_minor(analysis):
-        rating = "adult"
+    rating = rate(analysis, caption, adult_floor=adult_floor)
     if rating == "adult" and involves_minor(analysis):  # belt and braces; screen_* already reject
         return Decision("rejected", "general", ("minor_unsafe",))
     if rating == "adult" and not policy.adult_lane:

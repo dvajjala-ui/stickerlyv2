@@ -14,7 +14,7 @@ import { fmtBytes, fmtDateTime, plural, safeHref, timeAgo } from '../lib/format'
 import { useSelection, useUrlState } from '../lib/params'
 import { heldReviewReport, type ReviewNotice } from '../lib/quality'
 import { categoryOptions, useReference } from '../lib/reference'
-import { errorsOf, ratingBreaksPacks, stickerIssues, waBadge, type StickerLike } from '../lib/stickerRules'
+import { errorsOf, isPrivateClip, ratingBreaksPacks, stickerIssues, waBadge, type StickerLike } from '../lib/stickerRules'
 import { useToast } from '../lib/toast'
 import { toError, useAsync } from '../lib/useAsync'
 
@@ -89,6 +89,9 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
   const [draft, setDraft] = useState<StickerPatch | null>(null)
   const [busy, setBusy] = useState(false)
   const [reason, setReason] = useState<string>('copyright')
+  const [loadedClip, setLoadedClip] = useState<string | null>(null)
+  const [reviewedClip, setReviewedClip] = useState<string | null>(null)
+  const [failedClip, setFailedClip] = useState<string | null>(null)
   const { data, error, loading, reload } = useAsync(async () => {
     const [s, packs] = await Promise.all([api.stickers.get(id), api.packs.forSticker(id)])
     setDraft(null)
@@ -96,11 +99,22 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
   }, [id])
 
   const s = data?.s
+  const privateClip = isPrivateClip(s?.file_path)
+  const clipRevision = s && privateClip && s.status === 'draft' ? `${s.file_path}:${s.updated_at}` : null
+  const preview = useAsync(async () => {
+    if (!s || !clipRevision) return null
+    const urls = await api.sources.signedUrls([s.file_path])
+    const url = urls[s.file_path]
+    if (!url) throw new Error('The private clip file is unavailable')
+    return { revision: clipRevision, url }
+  }, [clipRevision])
+  const previewUrl = preview.data?.revision === clipRevision && !preview.error ? preview.data?.url : undefined
   const form = s ? { caption: s.caption, tags: s.tags, emojis: s.emojis, category: s.category, rating: s.rating, ai_generated: s.ai_generated, review_note: s.review_note, ...draft } : null
   const dirty = !!draft && Object.keys(draft).length > 0
   const edit = (patch: StickerPatch) => setDraft((d) => ({ ...d, ...patch }))
   const merged: StickerLike | null = s && form ? { ...s, ...form, emojis: form.emojis ?? s.emojis, rating: form.rating ?? s.rating } : null
   const issues = merged ? stickerIssues(merged, { protectedNames: ref.protectedNames }) : []
+  const clipErrors = errorsOf(issues).filter((issue) => issue.code !== 'clip_review')
   const emojiCheck = checkEmojis(form?.emojis ?? [])
 
   const run = async (what: string, fn: () => Promise<unknown>) => {
@@ -171,7 +185,14 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
                 </button>
               </>
             )}
-            {s.status !== 'published' && s.status !== 'held' && (
+            {clipRevision && (
+              <button className="btn btn-volt"
+                disabled={busy || dirty || !ref.ready || clipErrors.length > 0 || !previewUrl || loadedClip !== clipRevision || reviewedClip !== clipRevision}
+                onClick={() => void run('Reviewed clip published', () => api.stickers.approveClip(s))}>
+                Publish reviewed clip
+              </button>
+            )}
+            {!privateClip && s.status !== 'published' && s.status !== 'held' && (
               <button className="btn btn-volt" disabled={busy || !ref.ready || errorsOf(issues).length > 0} onClick={() => void publish()} title={!ref.ready ? 'Loading publish rules…' : errorsOf(issues)[0]?.message}>
                 Publish
               </button>
@@ -201,7 +222,15 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
       {s && form && (
         <div className="detail">
           <div className="sticker-hero">
-            <StickerImage src={api.stickers.publicUrl(s.file_path)} alt={s.caption ?? 'sticker'} size={220} />
+            {privateClip ? (
+              <div className="checker media-box" style={{ width: 220, height: 220 }}>
+                {clipRevision && previewUrl && failedClip !== clipRevision
+                  ? <img key={clipRevision} src={previewUrl} alt={s.caption ?? 'Private animated clip'}
+                      onLoad={() => setLoadedClip(clipRevision)}
+                      onError={() => { setLoadedClip(null); setReviewedClip(null); setFailedClip(clipRevision) }} />
+                  : <span className="media-missing">Private clip</span>}
+              </div>
+            ) : <StickerImage key={s.file_path} src={api.stickers.publicUrl(s.file_path)} alt={s.caption ?? 'sticker'} size={220} />}
             <div className="stack-sm">
               <div className="pill-row">
                 <StickerBadges s={s} />
@@ -232,6 +261,16 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
           </div>
 
           {s.status === 'held' && <HeldNote s={s} minScore={ref.minScore} />}
+          {clipRevision && <>
+            {preview.error && <ErrorNote error={preview.error} onRetry={preview.reload} />}
+            {failedClip === clipRevision && <ErrorNote error={new Error('The animated preview did not load')}
+              onRetry={() => { setFailedClip(null); preview.reload() }} />}
+            {dirty && <p className="muted small">Save your edits before reviewing and publishing this clip.</p>}
+            <Toggle checked={reviewedClip === clipRevision}
+              disabled={busy || dirty || preview.loading || !previewUrl || loadedClip !== clipRevision}
+              onChange={(checked) => setReviewedClip(checked ? clipRevision : null)}
+              label="I watched the complete animation and checked it against the content policy" />
+          </>}
           <IssueList issues={issues} empty={s.status === 'published' ? 'Live on Discover' : 'Ready to publish'} />
           {s.status === 'taken_down' && <div className="note note-danger">Taken down{s.review_note ? `: ${s.review_note}` : ''}. Editing is disabled.</div>}
 
@@ -519,7 +558,8 @@ export function Stickers() {
           return (
             <article key={r.id} className={`tile ${selected ? 'is-selected' : ''}`}>
               <div className="tile-media">
-                <StickerImage src={api.stickers.publicUrl(r.file_path)} alt={r.caption ?? 'sticker'} />
+                {isPrivateClip(r.file_path) ? <span className="media-missing">Private clip</span>
+                  : <StickerImage src={api.stickers.publicUrl(r.file_path)} alt={r.caption ?? 'sticker'} />}
               </div>
               <button
                 className="tile-check"

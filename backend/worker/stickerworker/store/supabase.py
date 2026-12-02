@@ -214,6 +214,13 @@ class SupabaseStore:
     def count_stickers_since(self, since: datetime) -> int:
         return self._count("stickers", {"created_at": f"gte.{iso(since)}"})
 
+    def recent_captions(self, since: datetime, limit: int) -> list[Row]:
+        return self._select("stickers", {
+            "select": "caption,category,source_id", "rating": "eq.general", "status": "in.(published,draft)",
+            "recipe": "in.(caption,cutout)", "caption": "not.is.null", "created_at": f"gte.{iso(since)}",
+            "order": "created_at.desc,id.desc", "limit": str(limit),
+        })
+
     def sticker_counts(self) -> dict[str, int]:
         return {s: self._count("stickers", {"status": f"eq.{s}"})
                 for s in ("published", "held", "draft", "rejected", "taken_down")}
@@ -221,13 +228,14 @@ class SupabaseStore:
     def published_stickers(self, limit: int = 5000) -> list[Row]:
         return self._select_all("stickers", {
             "select": "id,kind,rating,category,quality,caption,tags,description,trend_id,file_path,"
-                      "published_at,created_at,status",
+                      "published_at,created_at,status,source_id,sha256,recipe",
             "status": "eq.published", "order": "published_at.desc,id.desc"}, cap=limit)
 
     def stickers_by_id(self, ids: Sequence[str]) -> list[Row]:
         rows: list[Row] = []
         for batch in _batches(list(ids), 50):
-            rows += self._select("stickers", {"select": "id,status,quality,kind,rating,category,file_path",
+            rows += self._select("stickers", {"select": "id,status,quality,kind,rating,category,file_path,"
+                                                        "source_id,sha256,caption,recipe",
                                               "id": _in(batch)})
         return rows
 
@@ -256,10 +264,10 @@ class SupabaseStore:
     def update_pack(self, pack_id: str, fields: Row) -> None:
         self._update("packs", {"id": f"eq.{pack_id}"}, fields)
 
-    def add_pack_items(self, rows: Sequence[Row]) -> None:
+    def add_pack_items(self, rows: Sequence[Row], *, update_positions: bool = False) -> None:
         if rows:
             self._insert("pack_items", rows, returning=False, on_conflict="pack_id,sticker_id",
-                         ignore_duplicates=True)
+                         ignore_duplicates=not update_positions, merge=update_positions)
 
     def remove_pack_items(self, pack_id: str, sticker_ids: Sequence[str]) -> None:
         for batch in _batches(list(sticker_ids), 50):

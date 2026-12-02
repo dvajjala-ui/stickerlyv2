@@ -2,6 +2,76 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-02 — Android APK verification
+
+- [Android CI for `1d04096`](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/46873602825) passed the shared JVM
+  suite, SQLDelight migration check and debug build. The local JVM report recorded 51 passing tests.
+- The signed debug APK is at `app/androidApp/build/outputs/apk/debug/androidApp-debug.apk`. Its signature verified,
+  and it installed and launched on the Android 15 emulator while retaining an imported sticker after upgrade.
+  The local release build also produced `app/androidApp/build/outputs/apk/release/androidApp-release-unsigned.apk`.
+- The emulator checks exercised image import, favorites, Find a reply, the Android photo picker, Settings, provider
+  validation of a six-sticker animated pack and decoding a keyboard sticker in StickerDock's test field. A separate
+  Discover-configured debug build downloaded and saved a live pack. The latest local debug APK uses the default
+  build configuration, with Discover credentials unset.
+- Debug lint reported one `AppCompatCustomView` error in the
+  [keyboard test field](../app/androidApp/src/main/kotlin/app/stickerdock/android/keyboard/KeyboardTestActivity.kt#L31)
+  and 54 warnings. The screenshot flow fell back to paste on the emulator without Google Play Services. Physical
+  OCR and WhatsApp verification are pending.
+
+## 2026-12-02 — sticker captions, themed packs and clip review
+
+- [Create tests](../backend/worker/tests/test_create.py) cover caption history across runs, trend phrases supported
+  by the source and genuine source animation written to private review storage. The
+  [recipe tests](../backend/worker/tests/test_recipes.py) cover leaving a wordless reaction and choosing a caption
+  per rating. [Pack tests](../backend/worker/tests/test_packs.py) exercise distinct members, editor order,
+  static and animated separation and refill or withdrawal after takedowns.
+- The local admin demo saved a theme after choosing and reordering published stickers. The
+  [admin tests](../admin/src/api/stickers.test.ts) cover reviewed-clip promotion, byte integrity and stale edits.
+  The [PGlite migration test](../backend/supabase/test/migrations.test.mjs) exercises private draft visibility,
+  admin-only promotion and protection for referenced copies.
+- The admin production build and lint passed. The admin suite passed 111 tests, and the PGlite suite passed six tests.
+- The [worker suite](../backend/worker/tests) passed 271 tests with FFmpeg on `PATH`, including the regression for
+  duplicate captions that resolve to the same 18+ rating.
+- Live caption preference, approval against a deployed Supabase instance and physical WhatsApp playback are pending.
+
+## 2026-12-02 — transcript-informed reply flow
+
+- The Android debug build, shared JVM suite, and SQLDelight migration check passed.
+- The [reply tests](../app/shared/src/jvmTest/kotlin/app/stickerdock/ReplyMatchTest.kt) exercise English, Hinglish,
+  Hindi, and unknown phrases. The [Compose checks](../app/shared/src/jvmTest/kotlin/app/stickerdock/UiSnapshotTest.kt)
+  cover the sample, Clear message, Home’s image-import shortcut and recently added stickers at 320 dp. A simulated
+  OCR result checks confirmation, a send preview, and exclusion of vault and 18+ stickers with the adult setting enabled.
+- Android photo-picker and OCR accuracy on a physical phone, and iOS device checks, are pending.
+
+## 2026-12-01 — source discovery and local intake
+
+- A live `source-search "red panda" --limit 8` returned eight image candidates from Commons and eight from Openverse.
+  Openverse linked to Flickr photo pages. A separate `--media video` search returned four Commons WebM candidates.
+  The [source search tests](../backend/worker/tests/test_source_search.py) also cover license filtering and partial
+  provider failure.
+- `stage-commons` staged one [CC0 photo](https://commons.wikimedia.org/wiki/File%3ARed_Panda_%2824986761703%29.jpg)
+  and one [CC BY-SA WebM](https://commons.wikimedia.org/wiki/File%3A%D0%9C%D0%B0%D0%BB%D0%B0%D1%8F_%D0%BF%D0%B0%D0%BD%D0%B4%D0%B0_Red_panda.webm)
+  in a temporary inbox. Local intake inserted both with creator, source page and license. [Worker commands](../backend/worker/README.md#find-and-stage-source-material)
+- A local run with FakeAI rendered the Commons WebM as a 30-frame, three-second animated WebP at 328,218 bytes.
+  It passed the [WebP validator](../backend/worker/stickerworker/imaging/validate.py) and kept the creator and file page in credit.
+- The [intake tests](../backend/worker/tests/test_prescreen.py) cover blocking a different rendition when its source
+  page matches a takedown.
+- Worker `python -m pytest -ra` passed 267 tests with FFmpeg available in a temporary test environment. [Worker tests](../backend/worker/tests)
+
+## 2026-12-01 — sticker factory pilot
+
+- Worker `python -m pytest -ra` passed 263 tests with FFmpeg available in a temporary test environment. The
+  [render tests](../backend/worker/tests/test_render.py) exercised the MP4 conversion path.
+- The [pack tests](../backend/worker/tests/test_packs.py) verify editor-approved membership, category and rating
+  checks, separate formats, duplicate filtering, the 8–12 size range, and takedown handling. A specific trend phrase
+  or assigned trend ID qualifies for a daily pack. Generic keyword overlap leaves the candidate out.
+- The [create-stage test](../backend/worker/tests/test_create.py) verifies that a moving GIF becomes a valid animated
+  WebP with `motion_origin=source_clip`. A near-static GIF leaves no sticker in the catalog.
+- An offline [worker run](../backend/worker/stickerworker/pipeline/runner.py) used FakeAI with six generated GIF fixtures,
+  one MP4 and one WebM. It made eight validated animated stickers and composed **Cute Kids Animated** after the
+  IDs were approved. Removing one made the same pack a seven-sticker draft. This was a local fixture catalog.
+- Full-clip editorial review and add, play and send on the Galaxy S24 Ultra are pending.
+
 ## 2026-12-01 — sticker factory audit
 
 - Read-only checks of the [configured storefront catalog](../site/index.html#L223) returned 71 general Discover

@@ -98,7 +98,8 @@ def intake_folder(store: Store, folder: Path, *, site: str = "upload", collector
             continue
         seen.add(sha)
         meta = sidecar(path)
-        if takedowns.match(sha256=sha, url=meta.get("source_url")):
+        if (takedowns.match(sha256=sha, url=meta.get("source_url"))
+                or takedowns.match(url=meta.get("page_url"))):
             counts["skipped_takedown"] += 1
             continue
         data = path.read_bytes()

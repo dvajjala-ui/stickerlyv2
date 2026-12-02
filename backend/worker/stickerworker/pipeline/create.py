@@ -1,41 +1,44 @@
 """Stage 3: analysed sources -> validated WhatsApp stickers -> `stickers` rows; source -> used.
 
 Every output passes the WhatsApp validator, a takedown fingerprint check, the policy
-decision and the quality gate (pipeline/gate.py) before it is uploaded to
-`stickers/<id>.webp`. Below the gate's threshold a sticker that would publish is `held`.
+decision and the quality gate (pipeline/gate.py). Source clips stay in private
+storage as drafts until someone reviews the complete animation.
 """
 from __future__ import annotations
 
 import hashlib
 import uuid
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
-from PIL import Image
+from PIL import Image, ImageSequence
 
 from .. import vocab
 from ..ai.base import TrendBrief
 from ..analysis import Analysis, Caption, InvalidAnalysis, analysis_from_row
 from ..imaging import clip, compose, cutout, motion
-from ..imaging.decode import DecodeError, decode_image, sniff_mime
+from ..imaging.decode import DecodeError, decode_image, open_image, sniff_mime
 from ..imaging.encode import EncodeError, encode_animated, encode_static
 from ..imaging.validate import InvalidSticker, require_valid
 from ..policy import decide, screen_source
-from ..store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row
+from ..store.base import CLIP_REVIEW_PREFIX, SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
 from ..textutil import unique
 from .analyze import hints, is_animated_source
-from .captions import CaptionSet, get_captions
+from .captions import CaptionHistory, CaptionSet, get_captions
 from .context import Context
 from .gate import QualityGate
 from .recipes import Plan, plan_recipes
+from .trends import matches_trend, trend_phrases
 
 LEASE_SECONDS = 900
 MAX_ATTEMPTS = 3
-CLIP_FRAME_MS = 100
 STICKER_CACHE_SECONDS = 31_536_000
 CREATED = ("published", "draft", "held")
+CAPTION_LOOKBACK = timedelta(days=2)
+CAPTION_HISTORY_LIMIT = 250
 
 
 @dataclass
@@ -61,15 +64,25 @@ def quality_of(analysis: Analysis, row: Row) -> int:
 
 
 def credit(row: Row) -> dict[str, str] | None:
-    data = {"site": row.get("site"), "url": row.get("page_url") or row.get("source_url"), "author": row.get("author")}
+    data = {"site": row.get("site"), "url": row.get("page_url") or row.get("source_url"), "author": row.get("author"),
+            "license": row.get("license")}
     cleaned = {k: str(v) for k, v in data.items() if v}
     return cleaned or None
+
+
+def adult_topic(row: Row) -> bool:
+    return str(row.get("topic_hint") or "").strip().lower() in vocab.ADULT_TOPIC_HINTS
 
 
 def trend_briefs(ctx: Context) -> list[TrendBrief]:
     rows = ctx.store.active_trends(ctx.now() - timedelta(hours=48))
     rows.sort(key=lambda r: (r.get("source") != "owner", -(r.get("score") or 0)))
     return [TrendBrief(r["id"], r["title"], tuple(r.get("keywords") or ())) for r in rows[:8]]
+
+
+def source_trends(analysis: Analysis, trends: Sequence[TrendBrief]) -> list[TrendBrief]:
+    evidence = {"caption": analysis.text, "description": analysis.description, "tags": analysis.tags}
+    return [t for t in trends if matches_trend(evidence, t.id, trend_phrases(t.title, t.keywords))]
 
 
 def _motion(base: Draft, composed: compose.Composed, seed: str) -> Draft:
@@ -83,9 +96,15 @@ def _motion(base: Draft, composed: compose.Composed, seed: str) -> Draft:
                  base.judged, base.text, composed.caption_box)
 
 
-def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: list[TrendBrief]) -> list[Draft]:
+def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequence[TrendBrief],
+          avoid: Sequence[str], *, adult_floor: bool) -> list[Draft]:
     frames = clip.clip_frames(data, mime)
-    found = CaptionSet((), True, "none") if analysis.has_text else get_captions(ctx, analysis, trends)
+    if len(frames) < 2:
+        raise clip.ClipError("clip_too_short")
+    if not clip.has_visible_motion(frames):
+        raise clip.ClipError("clip_no_visible_motion")
+    found = (CaptionSet((), True, "none") if analysis.has_text
+             else get_captions(ctx, analysis, trends, avoid, adult_floor=adult_floor))
     caption = found.captions[0] if found.captions else None
     made = compose.clip_composed(frames, caption.text if caption else None)
     if made is None:  # caption could not fit: keep the clip without it
@@ -93,19 +112,22 @@ def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: list
         made = compose.clip_composed(frames, None) or compose.ComposedClip([])
     if len(made.frames) < 2:
         raise clip.ClipError("clip_too_short")
-    animated = encode_animated(made.frames, [CLIP_FRAME_MS] * len(made.frames))
+    animated = encode_animated(made.frames, [1000 // clip.FPS] * len(made.frames))
+    with open_image(animated) as output:
+        if not clip.has_visible_motion(ImageSequence.Iterator(output)):
+            raise clip.ClipError("clip_motion_lost_in_render")
     return [Draft("caption" if caption else "direct", "animated", animated, caption, ai_generated=caption is not None,
                   judged=found.judged, text="" if caption else analysis.text, caption_box=made.caption_box)]
 
 
 def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Image.Image,
-             trends: list[TrendBrief]) -> list[tuple[Draft, compose.Composed]]:
+             trends: Sequence[TrendBrief], avoid: Sequence[str]) -> list[tuple[Draft, compose.Composed]]:
     base = plan.recipes[0]
     if base == "direct":
         composed = compose.direct(image, analysis.crop, analysis.has_text)
         return [(Draft("direct", "static", encode_static(composed.image), ai_generated=False, text=analysis.text),
                  composed)]
-    found = get_captions(ctx, analysis, trends)
+    found = get_captions(ctx, analysis, trends, avoid, adult_floor=adult_topic(row))
     subject = None
     if base == "cutout":
         try:
@@ -129,19 +151,19 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
 
 
 def render(ctx: Context, row: Row, analysis: Analysis, plan: Plan, data: bytes,
-           trends: list[TrendBrief]) -> list[Draft]:
+           trends: Sequence[TrendBrief], avoid: Sequence[str] = ()) -> list[Draft]:
     mime = sniff_mime(data) or row.get("mime", "")
     if "clip" in plan.recipes:
-        return _clip(ctx, analysis, data, mime, trends)
-    statics = _statics(ctx, row, analysis, plan, decode_image(data).image, trends)
+        return _clip(ctx, analysis, data, mime, trends, avoid, adult_floor=adult_topic(row))
+    statics = _statics(ctx, row, analysis, plan, decode_image(data).image, trends, avoid)
     drafts = [draft for draft, _ in statics]
     if "motion" in plan.recipes:
         drafts.append(_motion(*statics[0], seed=row["id"]))
     return drafts
 
 
-def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, trends: list[TrendBrief],
-                  gate: QualityGate) -> str:
+def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, trends: Sequence[TrendBrief],
+                  gate: QualityGate, history: CaptionHistory | None = None) -> str:
     """Validate, decide, score, upload and insert one sticker. Returns its status or 'rejected:<why>'."""
     try:
         require_valid(draft.data, draft.kind)
@@ -151,9 +173,8 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
     if ctx.takedowns.match(sha256=sha):
         return "rejected:takedown"
     quality = quality_of(analysis, row)
-    adult_floor = str(row.get("topic_hint") or "").strip().lower() in vocab.ADULT_TOPIC_HINTS
     decision = decide(analysis, draft.caption, protected=ctx.protected, policy=ctx.settings.publish,
-                      quality=quality, site=str(row.get("site") or ""), judged=draft.judged, adult_floor=adult_floor)
+                      quality=quality, site=str(row.get("site") or ""), judged=draft.judged, adult_floor=adult_topic(row))
     if decision.rejected:
         return "rejected:" + ",".join(decision.reasons)
     caption_text = draft.caption.text if draft.caption else (draft.text[:200] or None)
@@ -161,12 +182,22 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
                         caption=caption_text or "", hints=hints(row), wants_publish=decision.status == "published")
     status = gate.status(decision.status, report)
     review = [*decision.reasons, *([gate.note(report)] if status == "held" else [])]
+    signals = report.signals
+    source_clip = draft.kind == "animated" and draft.recipe != "motion"
+    if draft.kind == "animated":
+        signals = {**signals, "motion_origin": "source_clip" if source_clip else "still_effect"}
     sticker_id = str(uuid.uuid4())
     path = f"{sticker_id}.webp"
+    bucket, cache_seconds = STICKERS_BUCKET, STICKER_CACHE_SECONDS
+    if source_clip:
+        status = "draft"
+        review.append("clip_review_required")
+        path = CLIP_REVIEW_PREFIX + path
+        bucket, cache_seconds = SOURCES_BUCKET, 0
     trend_id = next((t.id for t in trends if draft.caption and draft.caption.trend
                      and t.title.casefold() == draft.caption.trend.casefold()), None)
     language = draft.caption.language if draft.caption else (analysis.language if analysis.has_text else None)
-    ctx.store.upload(STICKERS_BUCKET, path, draft.data, "image/webp", cache_seconds=STICKER_CACHE_SECONDS)
+    ctx.store.upload(bucket, path, draft.data, "image/webp", cache_seconds=cache_seconds)
     ctx.store.insert_sticker({
         "id": sticker_id, "source_id": row["id"], "recipe": draft.recipe, "kind": draft.kind,
         "rating": decision.rating, "category": analysis.category, "caption": caption_text, "language": language,
@@ -175,15 +206,18 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
         "description": analysis.description or None, "file_path": path, "sha256": sha, "phash": row.get("phash"),
         "bytes": len(draft.data), "ai_generated": draft.ai_generated, "credit": credit(row), "quality": quality,
         "trend_id": trend_id, "status": status, "review_note": ",".join(review) or None,
-        "quality_score": report.score, "quality_reasons": list(report.reasons), "quality_signals": report.signals,
+        "quality_score": report.score, "quality_reasons": list(report.reasons), "quality_signals": signals,
         "render_phash": report.render_phash,
     })
     gate.remember(sticker_id, report, row["id"], status)
+    if (history is not None and draft.caption is not None and draft.recipe in ("caption", "cutout")
+            and status in ("published", "draft") and decision.rating == "general"):
+        history.remember(analysis.category, row["id"], draft.caption.text)
     return status
 
 
 def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int,
-            gate: QualityGate | None = None) -> tuple[dict[str, Any], Counter[str]]:
+            gate: QualityGate | None = None, history: CaptionHistory | None = None) -> tuple[dict[str, Any], Counter[str]]:
     """Returns the source update and per-sticker outcome counts."""
     gate = gate or QualityGate(ctx)
     done: dict[str, Any] = {"locked_until": None}
@@ -203,10 +237,12 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int,
     if not plan.recipes:
         return {**done, "status": "rejected", "last_error": plan.reason}, Counter(rejected=1)
     data = ctx.store.download(SOURCES_BUCKET, row["storage_path"])
-    drafts = render(ctx, row, analysis, plan, data, trends)
+    compatible_trends = source_trends(analysis, trends)
+    avoid = history.avoid_for(analysis.category, row["id"]) if history is not None else ()
+    drafts = render(ctx, row, analysis, plan, data, compatible_trends, avoid)
     outcomes: Counter[str] = Counter()
     for draft in drafts[:room]:
-        result = publish_draft(ctx, row, analysis, draft, trends, gate)
+        result = publish_draft(ctx, row, analysis, draft, compatible_trends, gate, history)
         outcomes[result.split(":", 1)[0]] += 1
         if result.startswith("rejected:"):
             outcomes[f"why:{result.split(':', 2)[1]}"] += 1
@@ -238,6 +274,12 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
             ctx.store.update_source(row["id"], {"locked_until": None,
                                                 "attempts": max(0, int(row.get("attempts", 1)) - 1)})
         raise
+    try:
+        recent = ctx.store.recent_captions(ctx.now() - CAPTION_LOOKBACK, CAPTION_HISTORY_LIMIT)
+    except StoreError as error:
+        ctx.log(f"create: using in-run caption history ({error})")
+        recent = []
+    history = CaptionHistory(recent)
     for row in rows:
         if room <= 0:
             ctx.store.update_source(row["id"], {"locked_until": None,
@@ -245,7 +287,7 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
             totals["deferred"] += 1
             continue
         try:
-            fields, outcomes = process(ctx, row, trends, room, gate)
+            fields, outcomes = process(ctx, row, trends, room, gate, history)
         except (DecodeError, clip.ClipError, EncodeError) as error:
             fields, outcomes = {"locked_until": None, "status": "failed", "last_error": f"render:{error}"}, Counter()
         except Exception as error:  # noqa: BLE001 - keep the queue moving; retry later

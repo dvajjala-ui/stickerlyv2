@@ -18,6 +18,7 @@ from typing import Any
 import httpx
 
 from ..policy import mentions_protected
+from ..store.base import Row
 from ..textutil import clean_text, tokens, unique
 from ..timeutil import ist_day
 from .context import Context
@@ -45,6 +46,29 @@ CATEGORY_WORDS = {
 }
 _STOP = {"the", "and", "for", "with", "from", "after", "about", "this", "that", "will", "has", "have", "are", "was",
          "new", "news", "today", "live", "update", "updates", "latest", "india", "indian", "says", "said", "over"}
+_PHRASE_STOP = _STOP | {"hai", "kya", "aur", "bhi"}
+
+
+def trend_phrases(title: str, keywords: tuple[str, ...] | list[str]) -> list[str]:
+    phrases = []
+    for label in [title, *keywords]:
+        words = tokens(label)
+        if len({word for word in words if len(word) >= 3 and word not in _PHRASE_STOP}) >= 2:
+            phrases.append(" ".join(words))
+    return phrases
+
+
+def matches_trend(sticker: Row, trend_id: str, phrases: list[str]) -> bool:
+    if sticker.get("trend_id"):
+        return sticker["trend_id"] == trend_id
+    if not phrases:
+        return False
+    fields = [sticker.get("caption") or "", sticker.get("description") or "", *(sticker.get("tags") or [])]
+    for field in fields:
+        text = " " + " ".join(tokens(field)) + " "
+        if any(f" {phrase} " in text for phrase in phrases):
+            return True
+    return False
 
 
 @dataclass(frozen=True)

@@ -2,6 +2,40 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-02 — caption choice, pack curation and clip review
+
+- Caption generation uses the picture’s specific expression and a likely chat message. The worker filters recent
+  repeats, keeps a reply per final rating, and permits a wordless output. Trend matches require source evidence.
+- Admin editors can choose and order eligible stickers for a theme. Compose writes distinct static and animated
+  lineups. The animated source recipe is opt-in and retains its whole-clip review step before Discover publication.
+- See [STATUS.md](STATUS.md#2026-12-02--sticker-captions-themed-packs-and-clip-review) for verified checks and pending
+  live acceptance. The [admin workflow](../admin/README.md#themed-packs-and-animated-clips) documents both controls.
+
+## 2026-12-02 — App Breakdown ideas in Find a reply
+
+- Turned the [21 transcript reviews](research/app-breakdowns/stickerdock-applications.md) into UI decisions,
+  product experiments, and two Android beta demo hooks.
+- Added a synthetic example, editable pasted text, Android screenshot line selection, and local sticker
+  suggestions with preview and optional reply copy. The tone row uses original paper vector art with a brief
+  lift and tilt. [Reply flow](flows/screenshot-replies.md#app-implementation)
+- Home offers a direct image import for an empty library and shows the latest additions before the user has any
+  favourites or recents. Empty Home searches can open Discover when configured.
+- Android photo-picker and OCR acceptance on a physical phone is the next check.
+
+## 2026-12-01 — source options and screenshot reply design
+
+- Added Commons and Openverse candidate search and local staging for a selected Commons original. The
+  [content strategy](CONTENT_STRATEGY.md#source-options-for-the-pilot) records which sources fit the pilot.
+- Reviewed Qingsheng and wrote a [screenshot reply flow](flows/screenshot-replies.md) for the existing Find a reply screen.
+- [STATUS.md](STATUS.md#2026-12-01--source-discovery-and-local-intake) records the source checks.
+
+## 2026-12-01 — starter implementation for the sticker factory pilot
+
+- Added editor-approved themed packs, more specific matching for daily trend packs, and visible-motion checks for
+  clips. The [worker README](../backend/worker/README.md#try-a-themed-pack-offline) describes the local setup.
+- [STATUS.md](STATUS.md#2026-12-01--sticker-factory-pilot) records the pack and clip checks. The caption preference
+  study and public clip review workflow are the next parts of the pilot plan.
+
 ## 2026-12-01 — sticker factory audit and pilot plan
 
 - Added a [pilot plan](research/sticker-factory-plan.md) for pack membership, genuine motion, editorial feedback,

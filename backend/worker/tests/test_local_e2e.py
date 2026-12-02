@@ -38,7 +38,9 @@ def test_every_output_is_a_valid_whatsapp_sticker(run_dir):
     _, out, report = run_dir
     store = LocalStore(out)
     stickers = store.rows("stickers")
-    assert len(stickers) >= 12
+    assert len(stickers) >= 6
+    captioned = [s for s in stickers if s["recipe"] in {"caption", "cutout"}]
+    assert len({(s["source_id"], s["rating"]) for s in captioned}) == len(captioned)
     for sticker in stickers:
         check = inspect_sticker(store.download("stickers", sticker["file_path"]))
         assert check.ok, (sticker["recipe"], check.problems)
@@ -174,12 +176,12 @@ def test_quality_gate_holds_a_weak_sticker_and_publishes_good_ones(tmp_path):
         assert sticker["status"] == "held" and sticker["quality_score"] < 60 and not sticker["published_at"]
         assert "blurry" in sticker["quality_reasons"] and sticker["review_note"].startswith("quality_gate:")
     assert store.source(weak[0]["source_id"])["status"] == "used"
-    # Held stickers are never packed. The static set reaches 8 and publishes; the animated one (4+held)
-    # stays a draft until it reaches the series minimum of 8.
+    # With only four accepted source scenes, each format stays draft until it has eight distinct stickers.
     assert not pack_members(store) & {s["id"] for s in weak}
     animated = next(p for p in store.packs() if p["kind"] == "animated")
     assert animated["status"] == "draft" and animated["sticker_count"] == 4
-    assert next(p for p in store.packs() if p["kind"] == "static")["status"] == "published"
+    static = next(p for p in store.packs() if p["kind"] == "static")
+    assert static["status"] == "draft" and static["sticker_count"] == 4
     # report.json and the gallery say why
     report = json.loads((out / "report.json").read_text(encoding="utf-8"))
     held = [s for s in report["stickers"] if s["status"] == "held"]

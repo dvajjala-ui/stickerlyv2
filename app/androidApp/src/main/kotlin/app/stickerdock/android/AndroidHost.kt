@@ -10,6 +10,7 @@ import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
@@ -20,6 +21,7 @@ import app.stickerdock.android.export.Exporters
 import app.stickerdock.android.imports.ImportWorker
 import app.stickerdock.android.keyboard.KeyboardTestActivity
 import app.stickerdock.android.keyboard.StickerMime
+import app.stickerdock.android.tags.ScreenshotText
 import app.stickerdock.android.whatsapp.WhatsAppDirectory
 import app.stickerdock.android.whatsapp.WhatsAppValidator
 import app.stickerdock.core.StickerRules
@@ -27,9 +29,11 @@ import app.stickerdock.host.DualState
 import app.stickerdock.host.HostActions
 import app.stickerdock.host.ImportProgress
 import app.stickerdock.host.Prefs
+import app.stickerdock.host.ReplyScreenshot
 import app.stickerdock.host.TargetKind
 import app.stickerdock.host.WhatsAppState
 import app.stickerdock.ui.SendFirst
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -116,6 +120,35 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
 
     override fun createFromPhoto() = photoLauncher.launch(
         androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+
+    override val canReadReplyScreenshot: Boolean = true
+    private var pendingScreenshot: CompletableDeferred<Uri?>? = null
+    private val screenshotLauncher = activity.registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val selection = pendingScreenshot
+        pendingScreenshot = null
+        selection?.complete(uri)
+    }
+
+    override suspend fun readReplyScreenshot(): ReplyScreenshot? {
+        if (pendingScreenshot != null) return null
+        val selection = CompletableDeferred<Uri?>()
+        pendingScreenshot = selection
+        try {
+            screenshotLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        } catch (_: IllegalStateException) {
+            pendingScreenshot = null
+            return ReplyScreenshot.Unreadable
+        } catch (_: android.content.ActivityNotFoundException) {
+            pendingScreenshot = null
+            return ReplyScreenshot.Unreadable
+        }
+        val uri = try {
+            selection.await()
+        } finally {
+            selection.cancel()
+        } ?: return null
+        return withContext(Dispatchers.IO) { ScreenshotText.read(activity.contentResolver, uri) }
+    }
 
     private val videoLauncher = activity.registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) app.stickerdock.android.create.CreateVideoStickerActivity.start(activity, uri)

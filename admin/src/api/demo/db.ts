@@ -70,6 +70,8 @@ export function emptyDemoDb(latencyMs = 0): DemoDb {
       },
       categories: { value: { enabled: ['reactions', 'funny'] }, updated_at: at },
       quality_gate: { value: { enabled: true, min_score: 60, vision_judge: false, judge_band: 20 }, updated_at: at },
+      pack_themes: { value: [], updated_at: at },
+      recipes: { value: { clip: false, motion: false }, updated_at: at },
     },
     protectedPeople: [],
     aiCalls: [],

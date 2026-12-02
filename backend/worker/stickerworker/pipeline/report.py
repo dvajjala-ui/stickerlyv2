@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from ..settings import parse_settings
+from ..store.base import CLIP_REVIEW_PREFIX, SOURCES_BUCKET, STICKERS_BUCKET
 from ..store.local import LocalStore
 
 STICKER_FIELDS = ("id", "recipe", "kind", "rating", "category", "status", "caption", "quality", "quality_score",
@@ -41,8 +42,10 @@ def write_local_report(store: LocalStore, out: Path) -> dict[str, Any]:
         score = sticker.get("quality_score")
         reasons = ", ".join(sticker.get("quality_reasons") or [])
         quality = "" if score is None else html.escape(f"quality {score}/100" + (f": {reasons}" if reasons else ""))
-        return (f'<figure class="{html.escape(sticker["status"])}"><img src="storage/stickers/'
-                f'{html.escape(sticker["file_path"])}" loading="lazy" alt="">'
+        path = sticker["file_path"]
+        bucket = SOURCES_BUCKET if path.startswith(CLIP_REVIEW_PREFIX) else STICKERS_BUCKET
+        return (f'<figure class="{html.escape(sticker["status"])}"><img src="storage/{bucket}/'
+                f'{html.escape(path)}" loading="lazy" alt="">'
                 f"<figcaption>{label}<br><b>{quality}</b><br>{caption}</figcaption></figure>")
 
     sections = []

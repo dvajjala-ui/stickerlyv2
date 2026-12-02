@@ -56,7 +56,16 @@ interface Prefs {
 }
 
 /** Platform services the shared UI calls; Android implements them in `AndroidHost`. */
+sealed interface ReplyScreenshot {
+    data class Lines(val values: List<String>) : ReplyScreenshot
+    data object Unreadable : ReplyScreenshot
+    data object ModelUnavailable : ReplyScreenshot
+}
+
 interface HostActions {
+    val canReadReplyScreenshot: Boolean get() = false
+    /** Returns null when the picker is cancelled. The image is never imported into the library. */
+    suspend fun readReplyScreenshot(): ReplyScreenshot? = null
     val whatsApp: StateFlow<WhatsAppState>
     val importProgress: StateFlow<ImportProgress?>
     val prefs: Prefs

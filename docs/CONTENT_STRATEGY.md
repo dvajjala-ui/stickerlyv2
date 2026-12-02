@@ -27,15 +27,24 @@ skipped — it never breaks a run.
 Add a topic by adding a row (new migration in `hand/windows-agent/migrations`), then earning it on the VM. Keys are
 lowercase; the worker turns `topic_key` into a `topic_hint` by replacing `_` with spaces, which seeds the AI's context.
 
-## Sources, in order of preference
-1. **Reddit top-of-month** — best for fresh, genuinely funny, community-voted memes and reaction GIFs.
-2. **Pinterest search/boards** — wide coverage, good for Bollywood/old-movie/Hinglish; many are 236 px previews, so
-   the collector already prefers the largest `srcset` rendition and (for GIFs) the animated original.
-3. **Owner uploads** — the admin **Sources** page: drop files from this PC straight into the DB. These skip
-   collection and go into the same prescreen → analyze → create flow.
+## Source options for the pilot
 
-Not used: scraping locked/private endpoints, rehosting a third party's full catalog, or any paid source without
-approval. A download is not a licence; `rights_status` travels with each image and Discover carries a takedown flow.
+The [December catalog audit](STATUS.md#2026-12-01--sticker-factory-audit) found Pinterest credits across the general
+catalog. The HandNavigate notes also list Reddit, Flickr, Openverse, and Imgflip. Use multiple sources to bring in
+distinct material for each brief, starting with the following routes. [HandNavigate plan](HANDNAVIGATE_PLAN.md)
+
+| Source | What it adds | Pilot route |
+| --- | --- | --- |
+| **Wikimedia Commons** | Animal reactions, historical material, illustrations, and original WebM clips. | Search by theme. Stage selected JPEG, PNG, GIF, WebP, MP4 or WebM files with the creator, file page and stated license. Check attribution and any share-alike obligations on the file page. [Commons reuse guidance](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia) |
+| **Openverse** | Image discovery across sources such as Flickr and Commons. | Search for candidates and verify the license on the original page. Bring cleared files into the existing inbox with their sidecars. [Openverse license guidance](https://openverse.org/about/) |
+| **Owner and creator uploads** | Original Hinglish, office, festival and family reactions with genuine motion. | Use the existing Admin upload or local intake. Record the creator and the scope of permission. This is the best first source for a themed reaction shoot. [Worker intake](../backend/worker/README.md#how-handnavigate-posts-images) |
+| **Reddit and Pinterest** | Conversation cues, recent jokes, and older meme formats. | Use selected posts and Pins for editorial ideas and trace the original author. Public sticker use depends on the rights of the specific asset and the platform's permitted use. [Reddit Data API terms](https://redditinc.com/policies/data-api-terms) · [Pinterest developer guidelines](https://policy.pinterest.com/en/developer-guidelines) |
+| **Imgflip and GIPHY** | Familiar meme templates and motion references. | Consider creator-owned or independently cleared originals for the sticker pilot. Imgflip's catalog includes user submissions, and GIPHY's API integration rules restrict storing the media. [Imgflip API](https://imgflip.com/api) · [GIPHY rules](https://developers.giphy.com/docs/#best-practices) |
+
+The [worker source commands](../backend/worker/README.md#find-and-stage-source-material) take one editorial query at
+a time. Review how many results from each source become usable, on-theme replies before choosing a collection mix.
+Start with Commons or creator uploads for motion and Openverse for still-art discovery. Keep source-page URLs, creator
+credits and license details in the intake record so takedown or attribution can follow the asset.
 
 ## What makes a good sticker (the generator's job)
 - **Reaction-first.** The best stickers are a face/pose + 1–4 word punchline people actually send in chat: *kya baat

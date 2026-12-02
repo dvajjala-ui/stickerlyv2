@@ -109,3 +109,14 @@ def test_intake_dedupes_by_sha_and_blocks_takedowns(store, tmp_path):
     assert store.download("sources", row["storage_path"]) == data
     again = intake_folder(store, folder)
     assert again["skipped_duplicate"] == 2 and "inserted" not in again
+
+
+def test_intake_blocks_a_source_page_takedown_with_different_media_url(store, tmp_path):
+    page = "https://example.org/creator/original"
+    (tmp_path / "image.jpg").write_bytes(encode(photo(seed=19), "JPEG"))
+    (tmp_path / "image.jpg.json").write_text(
+        f'{{"page_url":"{page}","source_url":"https://example.org/another-rendition.jpg"}}', encoding="utf-8",
+    )
+    store.add_takedown(reason="creator request", source_url=page)
+    assert intake_folder(store, tmp_path) == {"files": 1, "skipped_takedown": 1}
+    assert store.rows("source_images") == []

@@ -37,7 +37,8 @@ reload. Demo sign-in: `owner@stickerdock.demo` is an admin; any other address sh
    to the browser.
 2. Apply `backend/supabase/migrations` to the project (schema, RLS, buckets `sources` (private) and `stickers` (public)).
    The panel selects the quality gate columns, so `20261105000003_quality_gate.sql` must be applied before this
-   version is deployed; without it every sticker query fails.
+   version is deployed; without it every sticker query fails. Apply `20261202000001_clip_review.sql` before enabling
+   animated sources so clip reviewers can publish through the admin.
 3. Authentication → URL configuration: set **Site URL** to the deployed admin URL and add redirect URLs for
    `http://localhost:5173/**` and `https://<admin-domain>/**`. The magic link returns to the page origin.
 4. Authentication → Email templates → Magic link: optionally add `{{ .Token }}` so the email also carries a
@@ -91,6 +92,18 @@ Afterwards add the deployed URL to Supabase's redirect URLs (step 3 above). The 
 | Reports | open queue oldest first, grouped per target with preview, reason, age; **Take down** is one click (`take_down` RPC: removes it everywhere, records fingerprints, closes the reports) or Dismiss |
 | Trends | topics per IST day; enable/disable; add owner topics (`source = 'owner'`) |
 | Settings | `publish_policy`, `quality_gate` (on/off, minimum score 0–100, vision judge with its budget warning, judge band 0–100 with the score range it covers; whole numbers only), `budgets`, enabled `categories`, `protected_people` |
+
+### Themed packs and animated clips
+
+- **Settings → Themed packs** lets an editor name a theme, pick its category and select published general stickers in
+  that category. Search and select independently for each format. The worker counts distinct sources, captions and files
+  and uses the first twelve eligible stickers in the selected order. With auto-publish on, each format goes live at eight.
+  Saving an empty selection withdraws that theme's membership on the next compose run.
+- **Settings → Animated clips** enables processing for genuine GIF, animated WebP, MP4 and WebM sources. The worker keeps
+  the output private. In **Stickers → Animated drafts**, open the preview and watch the whole animation before confirming
+  the content-policy check. **Publish reviewed clip** checks that the bytes match the reviewed draft and makes the approved
+  copy available to Discover. The original stays private. Edit and save any metadata before confirming the review.
+  Use **Re-analyze** in Sources to pick up older clips that were rejected while animated sources were paused.
 
 ### Rules the panel enforces
 
