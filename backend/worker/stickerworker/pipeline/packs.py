@@ -4,7 +4,9 @@
   grow to 12, then volume+1 opens (owner decision 2026-11-11: packs of 8-12, not random singles).
 - An editor can curate a theme by selecting published sticker IDs. Each theme has a static and an
   animated pack at most, and controls new general series in its category.
-- Daily drops: an active trend with >= 6 matching stickers gets a `daily` pack (also capped at 12).
+- Daily drops: an active trend with >= 6 matching stickers gets a `daily` pack (also capped at 12). A daily
+  draft only publishes while its trend is still active, and not when most of its stickers already sit in another
+  published daily pack (old drafts from loose trend matching once flooded Discover with look-alike packs).
 - kind and rating are part of every pack key, so static/animated and general/adult
   never mix. Non-published stickers are pruned from managed packs (and re-added
   if they are published again).
@@ -32,6 +34,8 @@ from .trends import matches_trend, trend_phrases
 CAPACITY = 12
 SERIES_MIN = 8
 DAILY_MIN = 6
+DAILY_MAX_OVERLAP = 0.5  # share of a daily pack's stickers already in other published daily packs
+TREND_WINDOW = timedelta(hours=48)
 MANAGED_TYPES = ("series", "daily")
 FROZEN_STATUSES = ("taken_down", "archived")
 THEME_PREFIX = "theme:"
@@ -221,9 +225,10 @@ def compose_themes(ctx: Context, packs: list[PackState], info: dict[str, Row]) -
     return added, removed, position_updates
 
 
-def daily_drops(ctx: Context, packs: list[PackState], stickers: list[Row], info: dict[str, Row]) -> int:
+def daily_drops(ctx: Context, packs: list[PackState], stickers: list[Row], info: dict[str, Row],
+                trends: list[Row]) -> int:
     added = 0
-    for trend in ctx.store.active_trends(ctx.now() - timedelta(hours=48)):
+    for trend in trends:
         if mentions_protected(trend.get("title") or "", ctx.protected):
             continue  # never title a pack after a protected person
         phrases = trend_phrases(trend["title"], trend.get("keywords") or [])
@@ -267,9 +272,21 @@ def upload_tray(ctx: Context, pack_id: str, cover: Row) -> None:
         ctx.log(f"compose: tray for {pack_id} skipped ({error})")
 
 
-def finalize(ctx: Context, packs: list[PackState], info: dict[str, Row], refresh: bool) -> dict[str, int]:
+def daily_may_publish(row: Row, published: list[str], active_trends: set[str], daily_members: set[str]) -> bool:
+    series = str(row.get("series") or "")
+    if not series.startswith("trend-") or series.removeprefix("trend-") not in active_trends:
+        return False  # the moment has passed: a stale daily drop stays a draft
+    overlap = sum(1 for sid in published if sid in daily_members)
+    return overlap <= DAILY_MAX_OVERLAP * len(published)
+
+
+def finalize(ctx: Context, packs: list[PackState], info: dict[str, Row], refresh: bool,
+             active_trends: set[str] | None = None) -> dict[str, int]:
     fresh = {r["id"]: r for r in ctx.store.packs()} if refresh else {}
-    counts = {"packs_updated": 0, "packs_published": 0}
+    counts = {"packs_updated": 0, "packs_published": 0, "daily_held": 0}
+    daily_members = {sid for pack in packs for sid in pack.items
+                     if pack.row.get("pack_type") == "daily"
+                     and fresh.get(pack.id, pack.row).get("status") == "published"}
     for pack in packs:
         row = fresh.get(pack.id, pack.row)
         if row.get("status") in FROZEN_STATUSES:
@@ -281,7 +298,14 @@ def finalize(ctx: Context, packs: list[PackState], info: dict[str, Row], refresh
         if cover != row.get("cover_sticker_id"):
             fields["cover_sticker_id"] = cover
         minimum = SERIES_MIN if row.get("pack_type") == "series" else DAILY_MIN
-        if row.get("status") == "draft" and ctx.settings.publish.auto_publish and len(published) >= minimum:
+        ready = row.get("status") == "draft" and ctx.settings.publish.auto_publish and len(published) >= minimum
+        if ready and row.get("pack_type") == "daily" and not daily_may_publish(
+                row, published, active_trends or set(), daily_members):
+            ready = False
+            counts["daily_held"] += 1
+        if ready:
+            if row.get("pack_type") == "daily":
+                daily_members.update(published)
             fields["status"] = "published"
             fields["published_at"] = row.get("published_at") or iso(ctx.now())
             counts["packs_published"] += 1
@@ -313,12 +337,14 @@ def run(ctx: Context, limit: int = 0) -> dict[str, Any]:
     curated = {theme.category for theme in ctx.settings.pack_themes}
     legacy_stickers = [s for s in stickers if s["rating"] != "general" or s["category"] not in curated]
     series_added = grow_series(ctx, packs, legacy_stickers, info)
-    daily_added = daily_drops(ctx, packs, stickers, info)
+    trends = ctx.store.active_trends(ctx.now() - TREND_WINDOW)
+    daily_added = daily_drops(ctx, packs, stickers, info, trends)
     for pack in packs:
         if pack.added:
             ctx.store.add_pack_items([{"pack_id": pack.id, "sticker_id": sid, "position": pack.next_position + i}
                                       for i, sid in enumerate(pack.added)])
     changed = pruned or series_added or daily_added or themed_added or themed_reordered
-    counts = finalize(ctx, packs, info, refresh=bool(changed) and ctx.store.kind != "dry-run")
+    counts = finalize(ctx, packs, info, refresh=bool(changed) and ctx.store.kind != "dry-run",
+                      active_trends={str(t["id"]) for t in trends})
     return {"pruned": pruned, "series_added": series_added, "daily_added": daily_added, "themed_added": themed_added,
             "packs_created": len(packs) - before, **counts}

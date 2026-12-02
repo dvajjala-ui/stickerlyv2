@@ -215,3 +215,37 @@ def test_theme_refills_and_demotes_the_same_pack_after_takedowns(ctx, store, mon
     (demoted,) = store.packs()
     assert (demoted["id"], demoted["status"], demoted["sticker_count"]) == (pack["id"], "draft", 7)
     assert packs.run(ctx)["packs_updated"] == 0
+
+
+def test_stale_or_lookalike_daily_drafts_never_publish(ctx, store):
+    # Old daily drafts (from loose trend matching) once republished all at once and flooded Discover.
+    store.upsert_trends([{"title": "World Cup Final", "keywords": ["world cup"], "source": "owner", "score": 5.0,
+                          "category": "trending"},
+                         {"title": "World Cup Parade", "keywords": ["world cup"], "source": "owner", "score": 4.0,
+                          "category": "trending"}])
+    final, parade = sorted(store.rows("trends"), key=lambda t: t["title"])
+    members = [add_sticker(store, caption=f"Cup {n}", trend_id=final["id"]) for n in range(6)]
+    packs.run(ctx)
+    (first,) = [p for p in store.packs() if p["pack_type"] == "daily"]
+    assert first["status"] == "published"
+
+    # A second trend whose pack would reuse the same stickers stays a draft.
+    for sticker in members:
+        store.db.execute("update stickers set trend_id = ? where id = ?", (parade["id"], sticker["id"]))
+    store.db.commit()
+    store.db.execute("insert into packs (id, slug, title, kind, rating, category, pack_type, series, status, "
+                     "created_at, updated_at) values ('lookalike', 'lookalike', 'Parade', 'static', 'general', "
+                     "'trending', 'daily', ?, 'draft', ?, ?)", (f"trend-{parade['id']}", "2026-12-01", "2026-12-01"))
+    for i, sticker in enumerate(members):
+        store.db.execute("insert into pack_items values ('lookalike', ?, ?, '2026-12-01')", (sticker["id"], i))
+    store.db.commit()
+    summary = packs.run(ctx)
+    assert summary["daily_held"] >= 1
+    assert {p["id"]: p["status"] for p in store.packs()}["lookalike"] == "draft"
+
+    # A daily draft whose trend is no longer active stays a draft.
+    store.db.execute("update packs set status = 'draft' where id = ?", (first["id"],))
+    store.db.execute("update trends set active = 0")
+    store.db.commit()
+    packs.run(ctx)
+    assert {p["id"]: p["status"] for p in store.packs()}[first["id"]] == "draft"
