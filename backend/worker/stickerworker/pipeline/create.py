@@ -21,7 +21,7 @@ from ..ai.base import TrendBrief
 from ..analysis import Analysis, Caption, InvalidAnalysis, analysis_from_row
 from ..imaging import clip, compose, cutout, motion
 from ..imaging.decode import DecodeError, decode_image, open_image, sniff_mime
-from ..imaging.encode import EncodeError, encode_animated, encode_static
+from ..imaging.encode import ANIMATED_MAX, EncodeError, encode_animated, encode_static
 from ..imaging.validate import InvalidSticker, require_valid
 from ..policy import decide, screen_source
 from ..store.base import CLIP_REVIEW_PREFIX, SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
@@ -113,7 +113,11 @@ def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequ
         made = compose.clip_composed(frames, None) or compose.ComposedClip([])
     if len(made.frames) < 2:
         raise clip.ClipError("clip_too_short")
-    animated = encode_animated(made.frames, [1000 // clip.FPS] * len(made.frames))
+    durations = [1000 // clip.FPS] * len(made.frames)
+    try:  # aim for < 500 KB; a dense real clip may fall back to the 1 MB ceiling the app now accepts
+        animated = encode_animated(made.frames, durations)
+    except EncodeError:
+        animated = encode_animated(made.frames, durations, limit=ANIMATED_MAX)
     with open_image(animated) as output:
         if not clip.has_visible_motion(ImageSequence.Iterator(output)):
             raise clip.ClipError("clip_motion_lost_in_render")

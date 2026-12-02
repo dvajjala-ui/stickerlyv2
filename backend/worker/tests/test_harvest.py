@@ -7,7 +7,7 @@ import random
 
 import httpx
 import pytest
-from samples import encode, photo
+from samples import encode, gif, photo
 
 from stickerworker.imaging.metrics import phash_hex
 from stickerworker.pipeline import harvest, prescreen
@@ -83,7 +83,11 @@ def web():
 
 
 def configure(ctx, **overrides):
-    ctx.settings = dataclasses.replace(ctx.settings, harvest=dataclasses.replace(Harvest(), **overrides))
+    # The permitted-lane tests predate the video + take-risk lanes, so default those off here; the lanes have
+    # their own tests below that enable them explicitly.
+    base = {"video": False, "risk_sources": ()}
+    base.update(overrides)
+    ctx.settings = dataclasses.replace(ctx.settings, harvest=dataclasses.replace(Harvest(), **base))
     return ctx
 
 
@@ -262,3 +266,126 @@ def test_prescreen_uses_past_yield_when_there_is_history(ctx, store, monkeypatch
     good_row, bad_row = store.source(good["id"]), store.source(bad["id"])
     assert good_row["prescreen"].get("signal_bonus", 0) > 0
     assert bad_row["prescreen"].get("signal_bonus", 0) < 0
+
+
+# --------------------------------------------------------------------- video + take-risk lanes
+
+WEBM_BYTES = b"\x1a\x45\xdf\xa3" + b"\x00" * 64  # valid WebM magic; probe() does not decode video
+
+
+def commons_video_pages(query: str) -> list[dict]:
+    topic = query.replace(" filetype:video", "").strip() or "clip"
+
+    def page(idx, suffix, size, duration):
+        stem = f"{topic} {suffix}"
+        slug = stem.replace(" ", "_")
+        return {"pageid": 1000 + idx, "index": idx, "title": f"File:{stem}.webm",
+                "imageinfo": [{"url": f"https://upload.wikimedia.org/wikipedia/commons/a/aa/{slug}.webm",
+                               "descriptionurl": f"https://commons.wikimedia.org/wiki/File:{slug}.webm",
+                               "size": size, "mime": "video/webm", "width": 320, "height": 240, "duration": duration,
+                               "extmetadata": {"LicenseShortName": {"value": "CC BY-SA 4.0"},
+                                               "Artist": {"value": "A Wikipedian"},
+                                               "LicenseUrl": {"value": "https://creativecommons.org/licenses/by-sa/4.0/"}}}]}
+    return [page(1, "reaction", 500_000, 9.0),      # kept: short and light
+            page(2, "longclip", 500_000, 40.0),     # dropped: too long
+            page(3, "bigclip", 9_000_000, 8.0)]     # dropped: too large
+
+
+def imgur_rows(query: str) -> list[dict]:
+    base = query.replace(" ", "-")
+    return [
+        {"hash": f"{base}gif1", "ext": ".gif", "animated": True, "nsfw": False, "is_album": False,
+         "points": 9000, "title": f"{query} reaction gif", "width": 480, "height": 480, "account_url": "gifuser"},
+        {"hash": f"{base}img1", "ext": ".jpg", "animated": False, "nsfw": False, "is_album": False,
+         "points": 5000, "title": f"A {query} moment", "width": 700, "height": 600, "account_url": "someuser"},
+        {"hash": f"{base}nsfwx", "ext": ".jpg", "animated": False, "nsfw": True, "is_album": False,
+         "points": 10, "title": "nope", "width": 500, "height": 500},
+        {"hash": f"{base}albumx", "ext": ".jpg", "animated": False, "nsfw": False, "is_album": True,
+         "points": 3000, "title": "album", "width": 500, "height": 500},
+    ]
+
+
+class ClipRiskProvider:
+    """Fake Commons WebM search, Imgur public search, a blocked Reddit, and the media hosts."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+        self.seed = 500
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.calls.append(str(request.url))
+        host = request.url.host
+        if host == "commons.wikimedia.org":
+            gsrsearch = request.url.params.get("gsrsearch", "")
+            video = "filetype:video" in gsrsearch
+            return httpx.Response(200, json={"query": {"pages": commons_video_pages(gsrsearch) if video else []}})
+        if host == "imgur.com":
+            return httpx.Response(200, json={"data": imgur_rows(request.url.params.get("q", ""))})
+        if host == "www.reddit.com":
+            return httpx.Response(403, text="blocked")  # Reddit blocks anonymous reads from most hosts now
+        if host == "upload.wikimedia.org":
+            return httpx.Response(200, content=WEBM_BYTES, headers={"content-type": "video/webm"})
+        if host == "i.imgur.com":
+            if request.url.path.endswith(".gif"):
+                return httpx.Response(200, content=gif(), headers={"content-type": "image/gif"})
+            self.seed += 1
+            return httpx.Response(200, content=encode(photo(700, 600, seed=self.seed), "JPEG"))
+        return httpx.Response(404)
+
+
+@pytest.fixture
+def clip_web():
+    provider = ClipRiskProvider()
+    return provider, httpx.Client(transport=httpx.MockTransport(provider))
+
+
+def test_commons_webm_video_arm_stages_only_short_credited_clips(ctx, store, clip_web):
+    _, http = clip_web
+    configure(ctx, sources=("wikimedia",), topics=("surprised cat",), video=True, per_run=4)
+    harvest.run(ctx, http=http, rng=random.Random(5))
+    rows = [r for r in store.rows("source_images") if r["site"] == "wikimedia_video"]
+    assert rows and all(r["mime"] == "video/webm" for r in rows)
+    assert all(r["collector"] == "harvest" and r["license"] and r["page_url"] and r["author"] for r in rows)
+    assert all(store.download(SOURCES_BUCKET, r["storage_path"]) for r in rows)
+    urls = " ".join(r["source_url"] for r in rows)
+    assert "longclip" not in urls and "bigclip" not in urls  # duration/size caps filtered them before download
+
+
+def test_imgur_risk_lane_stages_credited_animations_for_the_clip_recipe(ctx, store, clip_web):
+    _, http = clip_web
+    configure(ctx, sources=(), topics=("funny cat",), risk_sources=("imgur",), per_run=4)
+    harvest.run(ctx, http=http, rng=random.Random(6))
+    rows = [r for r in store.rows("source_images") if r["site"] == "imgur"]
+    assert rows and all(r["collector"] == "harvest" and r["license"] and r["page_url"] for r in rows)
+    assert any(r["mime"] == "image/gif" for r in rows)  # animated imgur posts feed the clip recipe
+    urls = " ".join(r["source_url"] for r in rows)
+    assert "nsfw" not in urls and "album" not in urls  # nsfw and album entries are never staged
+
+
+def test_reddit_risk_lane_ships_but_stays_inert_when_the_host_is_blocked(ctx, store, clip_web):
+    _, http = clip_web
+    configure(ctx, sources=(), topics=("funny cat",), risk_sources=("reddit",), per_run=3)
+    summary = harvest.run(ctx, http=http, rng=random.Random(7))
+    assert summary.get("risk_inert_reddit", 0) >= 1  # recorded once, not treated as a crash
+    assert [r for r in store.rows("source_images") if r["site"] == "reddit"] == []
+
+
+def test_giphy_risk_lane_is_inert_until_its_key_is_set(ctx, store, clip_web):
+    _, http = clip_web
+    assert ctx.env.giphy_key == ""  # no key in tests
+    configure(ctx, sources=(), topics=("funny cat",), risk_sources=("giphy",), per_run=3)
+    summary = harvest.run(ctx, http=http, rng=random.Random(8))
+    assert summary.get("risk_inert_giphy", 0) >= 1
+    assert [r for r in store.rows("source_images") if r["site"] == "giphy"] == []
+
+
+def test_video_and_risk_lane_settings_parse_and_default():
+    defaults = parse_settings({})
+    assert defaults.harvest.video is True and defaults.harvest.risk_sources == ("imgur",)
+    assert defaults.recipes.clip is True and defaults.recipes.motion is False  # clip on, fake-zoom off
+    parsed = parse_settings({"harvest": {"video": False,
+                                         "risk_sources": ["imgur", "reddit", "pinterest", "giphy", "imgur"]}})
+    assert parsed.harvest.video is False
+    assert parsed.harvest.risk_sources == ("imgur", "reddit", "giphy")  # pinterest dropped, order kept, deduped
+    assert parse_settings({"harvest": {"risk_sources": []}}).harvest.risk_sources == ()  # explicit empty disables
+    assert parse_settings({"harvest": {"risk_sources": "x"}}).harvest.risk_sources == ("imgur",)  # invalid -> default

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from PIL import Image
 
-from .encode import ANIMATED_LIMIT, MAX_ANIMATION_MS, MIN_FRAME_MS, STATIC_LIMIT, TRAY_LIMIT, TRAY_SIZE
+from .encode import ANIMATED_MAX, MAX_ANIMATION_MS, MIN_FRAME_MS, STATIC_LIMIT, TRAY_LIMIT, TRAY_SIZE
 from .metrics import frame_stats
 
 
@@ -72,8 +72,8 @@ def inspect_sticker(data: bytes) -> StickerCheck:
             problems.append("longer_than_10s")
         if not first_frame_complete(stats):
             problems.append("first_frame_incomplete")
-        if len(data) > ANIMATED_LIMIT:
-            problems.append("over_500kb")
+        if len(data) > ANIMATED_MAX:
+            problems.append("over_1mb")
     else:
         if len(data) > STATIC_LIMIT:
             problems.append("over_100kb")

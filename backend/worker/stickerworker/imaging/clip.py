@@ -25,14 +25,31 @@ MAX_DECODED_FRAMES = 400
 MOTION_SAMPLE_SIZE = (64, 64)
 MOTION_PIXEL_DELTA = 20
 MOTION_MIN_PIXELS = 20
+# A cheap, deterministic motion probe for prescreen: a handful of evenly-spaced frames, decided before any
+# vision budget is spent. Looser than has_visible_motion (which gates at the sticker preview size at create time).
+PROBE_FPS = 4
+PROBE_MAX_FRAMES = 12
 
 
 class ClipError(ValueError):
     pass
 
 
+def ffmpeg_exe() -> str | None:
+    """System ffmpeg, else the binary bundled with imageio-ffmpeg (installed in the worker venv / CI)."""
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    try:
+        import imageio_ffmpeg
+
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:  # noqa: BLE001 - imageio-ffmpeg missing or without a usable binary
+        return None
+
+
 def ffmpeg_available() -> bool:
-    return shutil.which("ffmpeg") is not None
+    return ffmpeg_exe() is not None
 
 
 def image_frames(data: bytes) -> list[tuple[Image.Image, int]]:
@@ -63,12 +80,13 @@ def resample(frames: list[tuple[Image.Image, int]], fps: int = FPS, max_ms: int 
 def video_frames(data: bytes, mime: str, fps: int = FPS, max_ms: int = MAX_CLIP_MS) -> list[Image.Image]:
     if mime not in VIDEO_MIMES:
         raise ClipError("not a video")
-    if not ffmpeg_available():
+    ffmpeg = ffmpeg_exe()
+    if ffmpeg is None:
         raise ClipError("ffmpeg_unavailable")
     with tempfile.TemporaryDirectory(prefix="stickerworker-") as temp:
         source = Path(temp) / f"input.{EXTENSIONS[mime]}"
         source.write_bytes(data)
-        args = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-protocol_whitelist", "file,pipe",
+        args = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-protocol_whitelist", "file,pipe",
                 "-i", str(source), "-t", f"{max_ms / 1000:.2f}", "-an", "-vf",
                 f"fps={fps},scale={CANVAS}:{CANVAS}:force_original_aspect_ratio=decrease",
                 "-frames:v", str(max_ms * fps // 1000), str(Path(temp) / "%03d.png")]
@@ -112,6 +130,45 @@ def has_visible_motion(frames: Iterable[Image.Image]) -> bool:
         if np.count_nonzero(delta >= MOTION_PIXEL_DELTA) >= MOTION_MIN_PIXELS:
             return True
     return False
+
+
+def has_any_motion(frames: Iterable[Image.Image]) -> bool:
+    """Deterministic 'does anything change at all' gate for prescreen: any frame differs from the first beyond
+    codec noise. Looser than has_visible_motion (any changed pixel passes, not 20+), so an animation with a
+    real but tiny beat still reaches create, where the stricter preview-size check decides."""
+    start: np.ndarray | None = None
+    for frame in frames:
+        thumbnail = flatten(frame, (128, 128, 128)).resize(MOTION_SAMPLE_SIZE, Image.Resampling.BOX)
+        pixels = np.asarray(thumbnail, dtype=np.int16)
+        if start is None:
+            start = pixels
+            continue
+        if int(np.abs(pixels - start).max()) >= MOTION_PIXEL_DELTA:
+            return True
+    return False
+
+
+def probe_frames(data: bytes, mime: str) -> list[Image.Image]:
+    """A few evenly-spaced frames for the cheap motion probe (frames[0] doubles as the poster)."""
+    if mime in VIDEO_MIMES:
+        return video_frames(data, mime, fps=PROBE_FPS, max_ms=MAX_CLIP_MS)
+    frames = [frame for frame, _ in image_frames(data)]
+    if len(frames) <= PROBE_MAX_FRAMES:
+        return frames
+    step = len(frames) / PROBE_MAX_FRAMES
+    return [frames[int(index * step)] for index in range(PROBE_MAX_FRAMES)]
+
+
+def source_motion(data: bytes, mime: str) -> tuple[Image.Image, bool]:
+    """Poster frame and whether the animated source shows any motion (one decode, for prescreen)."""
+    frames = probe_frames(data, mime)
+    if not frames:
+        raise ClipError("no_frames")
+    return frames[0], len(frames) >= 2 and has_any_motion(frames)
+
+
+def source_has_motion(data: bytes, mime: str) -> bool:
+    return source_motion(data, mime)[1]
 
 
 def complete_start(frames: list[Image.Image]) -> list[Image.Image]:

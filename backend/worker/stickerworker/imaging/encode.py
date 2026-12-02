@@ -9,7 +9,8 @@ from PIL import Image
 from .layout import CANVAS
 
 STATIC_LIMIT = 100_000
-ANIMATED_LIMIT = 500_000
+ANIMATED_LIMIT = 500_000    # target for every animated sticker (motion effects always hit this)
+ANIMATED_MAX = 1_000_000   # hard ceiling the app accepts; a dense real clip may fall back to this (owner 2026-12-03)
 TRAY_LIMIT = 50_000
 TRAY_SIZE = 96
 MIN_FRAME_MS = 8

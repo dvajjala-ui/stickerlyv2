@@ -13,6 +13,7 @@ from samples import encode, photo, write_sample_folder
 from stickerworker.cli import main
 from stickerworker.imaging.validate import inspect_sticker
 from stickerworker.store import LocalStore
+from stickerworker.store.base import CLIP_REVIEW_PREFIX, SOURCES_BUCKET, STICKERS_BUCKET
 from stickerworker.timeutil import ist_day_start, utcnow
 
 
@@ -43,14 +44,20 @@ def test_every_output_is_a_valid_whatsapp_sticker(run_dir):
     captioned = [s for s in stickers if s["recipe"] in {"caption", "cutout"}]
     assert len({(s["source_id"], s["rating"]) for s in captioned}) == len(captioned)
     for sticker in stickers:
-        check = inspect_sticker(store.download("stickers", sticker["file_path"]))
+        # Source clips sit in the private clip-review area until reviewed; everything else in the stickers bucket.
+        bucket = SOURCES_BUCKET if sticker["file_path"].startswith(CLIP_REVIEW_PREFIX) else STICKERS_BUCKET
+        check = inspect_sticker(store.download(bucket, sticker["file_path"]))
         assert check.ok, (sticker["recipe"], check.problems)
         assert check.kind == sticker["kind"] and check.bytes == sticker["bytes"]
         assert len(sticker["emojis"]) <= 3
-    # Owner 2026-11-11: animated recipes paused, quality gate off -> static stickers, all safe ones published.
+    # Owner 2026-12-03: the clip recipe is on, so the dancing-dog GIF becomes a real animated sticker held for
+    # whole-clip review; the still sources publish. The fake-zoom `motion` recipe stays off.
     assert {s["recipe"] for s in stickers} >= {"direct", "caption"}
-    assert {s["kind"] for s in stickers} == {"static"}
-    assert all(s["status"] == "published" for s in stickers)
+    statics = [s for s in stickers if s["kind"] == "static"]
+    clips = [s for s in stickers if s["kind"] == "animated"]
+    assert statics and all(s["status"] == "published" for s in statics)
+    assert clips and all(s["status"] == "draft" and s["file_path"].startswith(CLIP_REVIEW_PREFIX)
+                         and s["quality_signals"]["motion_origin"] == "source_clip" for s in clips)
     assert (out / "index.html").is_file() and report["packs"]
 
 
@@ -65,9 +72,10 @@ def test_sources_are_screened_and_policed(run_dir):
     assert {r["status"] for r in sources["office reaction person"]} == {"used"}
     assert sources["meme text funny"][0]["site"] == "example"  # sidecar metadata
     assert sources["meme text funny"][0]["source_url"] == "https://example.org/meme/1"
-    # GIF sources are parked without spending vision budget while animated recipes are paused.
-    assert sources["dancing dog"][0]["status"] == "rejected"
-    assert sources["dancing dog"][0]["last_error"] == "animated_paused"
+    # The dancing-dog GIF now becomes a real animated clip sticker (clip recipe on), so its source is used and
+    # prescreen recorded that it actually moves.
+    assert sources["dancing dog"][0]["status"] == "used"
+    assert sources["dancing dog"][0]["prescreen"]["motion"] is True
 
 
 def test_ratings_follow_the_rules(run_dir):

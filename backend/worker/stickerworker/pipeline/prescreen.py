@@ -108,12 +108,19 @@ def screen(ctx: Context, row: Row, known: list[tuple[str, str]],
     data = ctx.store.download(SOURCES_BUCKET, row["storage_path"])
     mime = sniff_mime(data) or row.get("mime", "")
     fields: dict[str, Any] = {}
+    # Animated sources are judged on their MOTION, not a poster frame, before they ever reach the vision budget:
+    # a clip with no change at all is rejected here (create's stricter preview-size check gates the rest).
+    moving = False
     if mime in VIDEO_MIMES:
-        image = clip.poster(data, mime)
+        image, moving = clip.source_motion(data, mime)
+        animated = True
     else:
         decoded = decode_image(data)
         image = decoded.image
         fields.update(frames=decoded.frames, duration_ms=decoded.duration_ms)
+        animated = decoded.frames > 1
+        if animated:
+            moving = clip.source_has_motion(data, mime)
     metrics = measure(image)
     score = prescreen_score(metrics)
     phash = phash_hex(image)
@@ -125,6 +132,10 @@ def screen(ctx: Context, row: Row, known: list[tuple[str, str]],
     takedown = ctx.takedowns.match(phash=phash)
     if takedown:
         return {**fields, "status": "taken_down", "last_error": takedown}
+    if animated:
+        fields["prescreen"]["motion"] = moving
+        if not moving:  # a still exported as a GIF/video is not clip material; don't spend vision budget on it
+            return {**fields, "status": "rejected", "last_error": "no_visible_motion"}
     text: str | None = None
     text_read = False
     duplicate = nearest(phash, known, exclude=f"source:{row['id']}")

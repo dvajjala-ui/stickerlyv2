@@ -1,12 +1,16 @@
 """Prescreen and intake: fingerprints, quality gates, sha256 dedupe, takedown blocking."""
 from __future__ import annotations
 
-from samples import encode, photo
+import hashlib
+import io
+
+from samples import encode, gif, photo
 
 from stickerworker.imaging.metrics import hamming, measure, phash_hex, prescreen_score
 from stickerworker.pipeline import prescreen
 from stickerworker.pipeline.fingerprints import TakedownIndex, nearest
 from stickerworker.pipeline.intake import intake_folder
+from stickerworker.store.base import SOURCES_BUCKET
 
 
 def test_phash_is_16_hex_and_stable_under_resize():
@@ -120,3 +124,37 @@ def test_intake_blocks_a_source_page_takedown_with_different_media_url(store, tm
     store.add_takedown(reason="creator request", source_url=page)
     assert intake_folder(store, tmp_path) == {"files": 1, "skipped_takedown": 1}
     assert store.rows("source_images") == []
+
+
+def _add_animated(store, data, topic, seed, ext, mime):
+    sha = hashlib.sha256(data + str(seed).encode()).hexdigest()
+    path = f"upload/{sha[:2]}/{sha}.{ext}"
+    store.upload(SOURCES_BUCKET, path, data, mime)
+    return store.insert_source({"sha256": sha, "storage_path": path, "mime": mime, "bytes": len(data),
+                                "site": "upload", "topic_hint": topic, "collector": "harvest"})
+
+
+def _still_with_codec_noise() -> bytes:
+    """A two-frame clip that is really a still: the second frame differs only by sub-threshold noise, like a
+    static image re-exported as a GIF/video. prescreen should judge it as having no motion."""
+    import numpy as np
+    from PIL import Image
+
+    still = photo(360, 360, seed=9).convert("RGB")
+    noise = np.random.default_rng(3).integers(-8, 9, (360, 360, 3))
+    jittered = Image.fromarray(np.clip(np.asarray(still, np.int16) + noise, 0, 255).astype("uint8"))
+    buffer = io.BytesIO()
+    still.save(buffer, format="WEBP", save_all=True, append_images=[jittered], duration=[120, 120], loop=0,
+               lossless=True)
+    return buffer.getvalue()
+
+
+def test_prescreen_judges_motion_and_rejects_a_still_exported_as_a_clip(ctx, store, monkeypatch):
+    monkeypatch.setattr(prescreen.ocr, "read_text", lambda image: None)
+    _add_animated(store, gif(), "moving", 1, "gif", "image/gif")                   # a genuine animation
+    _add_animated(store, _still_with_codec_noise(), "frozen", 2, "webp", "image/webp")  # motionless
+    prescreen.run(ctx, 10)
+    rows = {r["topic_hint"]: r for r in store.rows("source_images")}
+    assert rows["moving"]["status"] == "screened" and rows["moving"]["prescreen"]["motion"] is True
+    assert rows["frozen"]["status"] == "rejected" and rows["frozen"]["last_error"] == "no_visible_motion"
+    assert rows["frozen"]["prescreen"]["motion"] is False

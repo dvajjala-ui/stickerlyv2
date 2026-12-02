@@ -278,3 +278,53 @@ Fonts (SIL OFL 1.1, licence files alongside), downloaded from `github.com/google
 |---|---|---|
 | `Anton-Regular.ttf` | `ofl/anton/Anton-Regular.ttf` | `a4ba3a92350ebb031da0cb47630ac49eb265082ca1bc0450442f4a83ab947cab` |
 | `NotoSansDevanagari-Variable.ttf` | `ofl/notosansdevanagari/NotoSansDevanagari[wdth,wght].ttf` (renamed) | `14ec4af41f27482216d1c2229f417ff9b1425e1babb014e57d1d40d03229853e` |
+
+## Real video stickers and the video/risk harvest lanes (2026-12-03)
+
+Owner decision 2026-12-03: genuine video stickers from motion, and more image/GIF/short-video sources. The old
+`motion` recipe (a zoom/pop on a *still*) stays **off** — the owner dislikes the fake "growing image". The `clip`
+recipe is now **on by default** (`settings.recipes = {"motion": false, "clip": true}`; migration
+`20261203000001_enable_clip_recipe.sql` flips the live row additively).
+
+### How a real clip becomes an animated sticker
+
+1. **harvest** stages genuine animated material (GIF / animated WebP / MP4 / WebM), see the lanes below.
+2. **prescreen** judges the **motion**, not a poster frame. For an animated source it samples a few frames
+   (`imaging/clip.has_any_motion`, a lenient max-pixel-delta probe) and records `prescreen.motion`. A still that was
+   exported as a GIF/video (no change at all) is rejected here (`no_visible_motion`) so it never spends vision budget.
+3. **analyze** labels the poster frame (kind, category, safety, recipe).
+4. **create** runs the `clip` recipe (`pipeline/create._clip`): `imaging/clip.clip_frames` takes a 1–3 s beat,
+   resamples to 10 fps (`imaging/clip.FPS`), moves past blank/fade-in frames to a complete first frame, fits every
+   frame the same way onto the 512×512 canvas, and optionally drops a caption below. It rechecks the stricter
+   preview-size motion (`has_visible_motion`) before and after encoding, so a sticker that does not actually move is
+   dropped (`clip_no_visible_motion`). The silent animated WebP targets < 500 KB and falls back to the 1 MB ceiling
+   the app now accepts (`imaging/encode.ANIMATED_MAX`; `imaging/validate.py` accepts ≤ 1 MB, `over_1mb` above it).
+5. Source clips are not AI-generated: they go to the private `sources/clip-review/<id>.webp` as **drafts** and wait
+   for an admin to review the whole animation. `quality_signals.motion_origin = "source_clip"` records their origin.
+
+Offline check: `python -m stickerworker run --local <folder with a GIF/MP4/WebM> --out out` renders a real clip to a
+validated animated WebP (see `tests/test_render.py::test_real_gif_clip_becomes_a_moving_animated_sticker` and
+`tests/test_create.py::test_source_clip_requires_visible_motion_and_records_its_origin`). ffmpeg is used for MP4/WebM
+(system ffmpeg, else the `imageio-ffmpeg` binary); CI installs ffmpeg when the queue has media work.
+
+### Harvest lanes
+
+`settings.harvest` now carries two extra keys (read from the defaults when the live row omits them, so no migration
+is needed for them):
+
+| Key | Default | Notes |
+|---|---|---|
+| `video` | `true` | Keyless **Wikimedia Commons WebM** arm: short, credited clips for the `clip` recipe, capped at ~15 s and ~8 MB before download so only brief beats are staged. Stored under `site = "wikimedia_video"`. |
+| `risk_sources` | `["imgur"]` | The **take-risk lane** (owner accepts the ToS/takedown risk). Each source is credited as found and takedown-checked, exactly like the permitted lane. An explicit `[]` switches the lane off. |
+
+Risk-lane providers (`pipeline/harvest.py`):
+
+| Source | Reach from here | Needs | Feeds |
+|---|---|---|---|
+| `imgur` | **works** (public search JSON, keyless) | — (optional `IMGUR_CLIENT_ID`) | images + animated `.gif`/`.mp4` (clip recipe). On by default. |
+| `reddit` | **blocked** (403 for anonymous hosts) | a host Reddit will serve | images/GIFs. Ships inert, off by default — only runs where it can reach Reddit (recorded as `risk_inert_reddit`). |
+| `giphy` | not probed (keyed) | `GIPHY_API_KEY` | MP4 renditions (clip recipe). Inert and off by default (GIPHY discourages storing copies). |
+
+A provider that needs a key, or cannot reach its host, raises `RiskSourceUnavailable` and the arm is skipped
+(`risk_inert_<source>`), never crashing the run. Per-run / per-day caps, the known-URL skip and the no-download
+dry-run behaviour apply to every lane. See `docs/research/sourcing-and-selection.md`.

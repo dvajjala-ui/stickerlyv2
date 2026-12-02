@@ -42,6 +42,9 @@ class Candidate:
     mime: str = ""
     bytes: int | None = None
     restrictions: str = ""
+    width: int | None = None
+    height: int | None = None
+    duration: float | None = None  # seconds, for audio/video (Commons imageinfo); None for stills
 
 
 def client() -> httpx.Client:
@@ -117,11 +120,14 @@ def _commons_candidate(page: Mapping[str, Any]) -> Candidate | None:
     if (not isinstance(size, int) or size < 12 or not isinstance(mime, str) or mime not in EXTENSIONS
             or not isinstance(key, int) or key < 1 or not isinstance(title, str) or not title):
         return None
+    width = image.get("width") if isinstance(image.get("width"), int) else None
+    height = image.get("height") if isinstance(image.get("height"), int) else None
+    duration = float(image["duration"]) if isinstance(image.get("duration"), (int, float)) else None
     return Candidate(
         site="wikimedia", key=str(key), title=title, page_url=page_url,
         source_url=source_url, author=_meta(image, "Artist"), license=license_label,
         license_url=_license_link(_meta(image, "LicenseUrl")), mime=mime, bytes=size,
-        restrictions=_meta(image, "Restrictions"),
+        restrictions=_meta(image, "Restrictions"), width=width, height=height, duration=duration,
     )
 
 

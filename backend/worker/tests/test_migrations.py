@@ -16,8 +16,13 @@ MIGRATIONS = Path(__file__).resolve().parents[2] / "supabase" / "migrations"
 GATE_MIGRATION = MIGRATIONS / "20261105000003_quality_gate.sql"
 OWNER_MIGRATION = MIGRATIONS / "20261111000001_publish_all_safe_pause_animated.sql"
 RATING_GUARD_MIGRATION = MIGRATIONS / "20261111000002_pack_rating_guard.sql"
-# The seed as shipped on 2026-11-05; the 2026-11-11 owner migration supersedes it (kept applied-file immutable).
+CLIP_MIGRATION = MIGRATIONS / "20261203000001_enable_clip_recipe.sql"
+# Seeds as shipped on their date; later migrations / the live DEFAULT_ROWS supersede them, but an applied
+# migration file is immutable, so its historical value is pinned here.
 GATE_SEED_2026_11_05 = {"enabled": True, "min_score": 60, "vision_judge": False, "judge_band": 20}
+RECIPES_SEED_2026_11_11 = {"motion": False, "clip": False}  # clip turned on later by the 2026-12-03 migration
+HARVEST_SEED_2026_12_02 = {"enabled": True, "daily_images": 30, "per_run": 6,
+                           "sources": ["imgflip", "openverse", "wikimedia"], "topics": []}
 
 
 def all_sql() -> str:
@@ -76,16 +81,34 @@ def test_owner_2026_11_11_migration_publishes_all_safe_and_pauses_animated():
     assert "jsonb_set(value, '{min_quality}', '0'::jsonb)" in sql
     assert "jsonb_set(value, '{enabled}', 'false'::jsonb)" in sql
     seed = re.search(r"\('recipes',\s*'(\{[^']*\})'\)", sql)
-    assert seed and json.loads(seed.group(1)) == DEFAULT_ROWS["recipes"]
+    assert seed and json.loads(seed.group(1)) == RECIPES_SEED_2026_11_11
     assert "on conflict (key) do nothing" in sql.lower()
+
+
+def test_clip_migration_enables_real_video_stickers_additively():
+    names = sorted(p.name for p in MIGRATIONS.glob("*.sql"))
+    assert names.index(CLIP_MIGRATION.name) > names.index(OWNER_MIGRATION.name)
+    sql = CLIP_MIGRATION.read_text(encoding="utf-8")
+    code = "\n".join(line.split("--")[0] for line in sql.lower().splitlines())
+    for destructive in ("drop table", "drop column", "drop view", "drop function", "truncate", "delete from",
+                        "alter column"):
+        assert destructive not in code
+    assert "jsonb_set(value, '{clip}', 'true'::jsonb)" in sql  # flips the live row, motion untouched
+    assert "jsonb_set" in code and "{motion}" not in code
+    seed = re.search(r"\('recipes',\s*'(\{[^']*\})'\)", sql)  # and seeds a fresh database with the new default
+    assert seed and json.loads(seed.group(1)) == DEFAULT_ROWS["recipes"] == {"motion": False, "clip": True}
+    assert "on conflict (key) do nothing" in code
 
 
 def test_harvest_migration_seeds_the_worker_defaults_without_overwriting():
     sql = (MIGRATIONS / "20261202000005_harvest_settings.sql").read_text(encoding="utf-8")
     seed = re.search(r"\('harvest',\s*'(\{[^']*\})'\)", sql)
-    assert seed and json.loads(seed.group(1)) == DEFAULT_ROWS["harvest"]
+    assert seed and json.loads(seed.group(1)) == HARVEST_SEED_2026_12_02
     assert "on conflict (key) do nothing" in sql.lower()
     assert "pinterest" not in seed.group(1) and "reddit" not in seed.group(1)
+    # The video/risk-lane keys ship as DEFAULT_ROWS fallbacks (parse_settings fills them when the row omits them),
+    # so no migration needs to rewrite the live harvest row.
+    assert {"video", "risk_sources"} <= DEFAULT_ROWS["harvest"].keys()
 
 
 def test_pack_stickers_rpc_serves_only_the_packs_own_rating():

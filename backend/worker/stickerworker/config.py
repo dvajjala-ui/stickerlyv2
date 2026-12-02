@@ -58,6 +58,9 @@ class Env:
     max_wait_s: float = 75.0
     min_interval_s: float = 2.5
     rembg_model: str = "isnet-general-use"
+    # Take-risk harvest lane (pipeline/harvest.py). Optional: an adapter that needs a key stays inert until it is set.
+    imgur_client_id: str = field(default="", repr=False)
+    giphy_key: str = field(default="", repr=False)
     out_dir: Path = field(default_factory=default_out_dir)
 
     @property
@@ -95,5 +98,7 @@ class Env:
             # Gap between Groq requests: 2.5 s keeps one key under the free tier's 30 requests a minute.
             min_interval_s=_float(env.get("GROQ_MIN_INTERVAL_SECONDS"), 2.5, 0.0, 60.0),
             rembg_model=text("REMBG_MODEL", cls.rembg_model) or cls.rembg_model,
+            imgur_client_id=text("IMGUR_CLIENT_ID", ""),
+            giphy_key=text("GIPHY_API_KEY", ""),
             out_dir=Path(out) if out else default_out_dir(),
         )
