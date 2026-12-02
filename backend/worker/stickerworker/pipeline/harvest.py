@@ -76,12 +76,20 @@ class RiskSourceUnavailable(SourceSearchError):
 
 # Searches that tend to give sticker-able bases on CC/public-domain sources: expressive animals, festivals, chai,
 # cricket and office life. The owner's settings.harvest.topics come first.
+# Reaction/expression-first: a sticker needs one clear feeling at thumbnail size, so searches name an
+# expression or a reaction, not an object or a scene (a cassette-tape or rangoli photo is correctly skipped by
+# the model). Expressive animal faces work on the CC image sources; the reaction phrases work on the meme sources
+# (imgur). The bandit then shifts the budget to whichever actually becomes stickers.
 THEMES: tuple[str, ...] = (
-    "surprised cat", "cat yawning", "dog side eye", "puppy head tilt", "monkey face", "goat screaming",
-    "owl staring", "parrot", "cow india street", "elephant india", "diwali diya", "holi colours", "rangoli",
-    "masala chai", "samosa", "indian wedding dance", "cricket celebration", "cricket stadium crowd",
-    "office desk tired", "laptop coffee late night", "auto rickshaw", "mumbai local train", "monsoon rain umbrella",
-    "cassette tape", "vintage radio", "old telephone",
+    # expressive animals (CC image sources do these well)
+    "surprised cat", "cat yawning", "grumpy cat face", "dog side eye", "puppy head tilt", "monkey face",
+    "goat screaming", "owl staring", "shocked parrot", "sleepy dog",
+    # reaction expressions (meme sources do these well)
+    "facepalm reaction", "eye roll", "shocked face", "crying laughing", "mind blown", "confused face",
+    "awkward smile", "disappointed face", "angry reaction", "clapping hands", "shrug", "thumbs up reaction",
+    "side eye meme", "unimpressed face",
+    # desi reaction moments
+    "cricket celebration", "indian wedding dance", "office meeting tired",
 )
 CHILD_WORDS = frozenset({"baby", "babies", "kid", "kids", "child", "children", "toddler", "infant", "boy", "girl",
                          "school", "student", "students"})
