@@ -172,6 +172,8 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
     sha = hashlib.sha256(draft.data).hexdigest()
     if ctx.takedowns.match(sha256=sha):
         return "rejected:takedown"
+    if ctx.store.sticker_sha_exists(sha):  # P9: identical bytes already stored -> skip the upload so no file is orphaned
+        return "rejected:duplicate"
     quality = quality_of(analysis, row)
     decision = decide(analysis, draft.caption, protected=ctx.protected, policy=ctx.settings.publish,
                       quality=quality, site=str(row.get("site") or ""), judged=draft.judged, adult_floor=adult_topic(row))
@@ -228,6 +230,8 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int,
     takedown = ctx.takedowns.match(sha256=row["sha256"], phash=row.get("phash"), url=row.get("source_url"))
     if takedown:
         return {**done, "status": "taken_down", "last_error": takedown}, Counter(taken_down=1)
+    if ctx.store.has_stickers(row["id"]):  # P9: a reprocessed source already has stickers; never duplicate its variants
+        return {**done, "status": "used", "last_error": None, "attempts": 0}, Counter(already_created=1)
     verdict = screen_source(analysis, ctx.protected, ctx.settings.publish)
     if not verdict.allowed:
         return {**done, "status": "rejected", "last_error": "policy:" + ",".join(verdict.reasons)}, \

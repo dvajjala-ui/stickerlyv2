@@ -245,6 +245,12 @@ class SupabaseStore:
             "order": "created_at.desc"}, cap=limit)
         return [(r["id"], r["render_phash"], r.get("source_id")) for r in rows]
 
+    def has_stickers(self, source_id: str) -> bool:
+        return self._count("stickers", {"source_id": f"eq.{source_id}", "status": "in.(published,draft,held)"}) > 0
+
+    def sticker_sha_exists(self, sha256: str) -> bool:
+        return self._count("stickers", {"sha256": f"eq.{sha256}"}) > 0
+
     # ------------------------------------------------------------ packs
     def packs(self) -> list[Row]:
         return self._select_all("packs", {"select": "*", "order": "created_at.asc"})
@@ -252,7 +258,10 @@ class SupabaseStore:
     def pack_items(self, pack_ids: Sequence[str]) -> list[Row]:
         rows: list[Row] = []
         for batch in _batches(list(pack_ids), 40):
-            rows += self._select_all("pack_items", {"select": "pack_id,sticker_id,position", "pack_id": _in(batch)})
+            # A stable order keeps offset paging consistent (P14): without it PostgREST can repeat or drop rows
+            # across pages.
+            rows += self._select_all("pack_items", {"select": "pack_id,sticker_id,position", "pack_id": _in(batch),
+                                                    "order": "pack_id.asc,position.asc"})
         return rows
 
     def insert_pack(self, row: Row) -> Row:
@@ -275,9 +284,18 @@ class SupabaseStore:
 
     # ------------------------------------------------------------ trends
     def handnavigate_images(self, limit: int) -> list[Row]:
-        return self._select_all("collected_images", {
-            "select": "id,source,topic_key,source_page_url,source_image_url,storage_path,sha256,mime_type,rights_status,"
-                      "collected_at", "order": "collected_at.desc"}, cap=limit)
+        select = ("id,source,topic_key,source_page_url,source_image_url,storage_path,sha256,mime_type,rights_status,"
+                  "collected_at")
+        try:
+            # The library_pending view anti-joins source_images and filters switched-off topics server-side (P12),
+            # so already-queued and disabled rows never eat the window and a big backlog drains across runs.
+            return self._select_all("library_pending", {"select": select, "order": "collected_at.desc"}, cap=limit)
+        except StoreError as error:
+            # Before the view is migrated (or on a project without it) fall back to the plain newest-first read;
+            # the caller still de-duplicates and topic-filters client-side, so nothing breaks.
+            if "404" not in str(error) and "does not exist" not in str(error):
+                raise
+            return self._select_all("collected_images", {"select": select, "order": "collected_at.desc"}, cap=limit)
 
     def disabled_collection_topics(self) -> set[str]:
         rows = self._select("collection_topics", {"select": "key", "enabled": "is.false"})
@@ -307,13 +325,15 @@ class SupabaseStore:
 
     def ai_usage_since(self, since: datetime) -> dict[str, int]:
         stamp = iso(since)
-        # Billed vision calls beyond analysed sources: unusable analyses and quality judgements (one image each).
-        billed = f"(and(purpose.eq.{vocab.VISION_PURPOSE},ok.is.false),purpose.eq.{vocab.QUALITY_PURPOSE})"
-        vision = self._count("source_images", {"analyzed_at": f"gte.{stamp}"}) + self._count("ai_calls", {
-            "or": billed, "status": "eq.200", "at": f"gte.{stamp}"})
-        text = self._count("ai_calls", {"purpose": _in(vocab.TEXT_PURPOSES), "status": "eq.200",
-                                        "at": f"gte.{stamp}"})
-        return {"vision": vision, "text": text}
+        # Sum the billed units of every HTTP-200 call (P13): a vision request can carry several images, and a batch
+        # that fails normalization is still billed. Counting rows or analysed sources undercounts the daily cap.
+        # The day's call volume is bounded by budgets (vision_per_day + text_per_day), so fetching the units column
+        # and summing client-side is cheap and needs no aggregate RPC. Legacy rows without units count as one.
+        def billed(purposes: Sequence[str]) -> int:
+            rows = self._select_all("ai_calls", {"select": "units", "status": "eq.200", "purpose": _in(purposes),
+                                                 "at": f"gte.{stamp}"})
+            return sum(int(row.get("units") or 1) for row in rows)
+        return {"vision": billed((vocab.VISION_PURPOSE, vocab.QUALITY_PURPOSE)), "text": billed(vocab.TEXT_PURPOSES)}
 
     def planned_collection_images(self, plan_date: str) -> int:
         rows = self._select_all("collection_jobs", {"select": "image_limit", "plan_date": f"eq.{plan_date}",

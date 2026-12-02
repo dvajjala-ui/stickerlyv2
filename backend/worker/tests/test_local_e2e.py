@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import shutil
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -106,6 +107,21 @@ def test_ledger_and_runs_are_recorded(run_dir):
     runs = store.rows("worker_runs")
     assert {r["stage"] for r in runs} == {"trends", "plan", "library", "prescreen", "analyze", "create", "compose"}
     assert all(r["ok"] and r["finished_at"] for r in runs)
+
+
+def test_ai_usage_sums_billed_units_not_rows(tmp_path):
+    # P13: the daily budget seed sums billed units. A 3-image analyze batch counts 3, a normalize-failed 2-image
+    # batch (ok=False but still HTTP 200) counts 2, a quality judgement counts 1; a non-200 attempt was refunded (0).
+    store = LocalStore(tmp_path)
+    base = {"provider": "groq", "model": "m", "key_slot": 0, "status": 200, "ok": True,
+            "input_tokens": 0, "output_tokens": 0, "latency_ms": 0, "error": None}
+    store.log_ai_call({**base, "purpose": "analyze", "units": 3})
+    store.log_ai_call({**base, "purpose": "analyze", "units": 2, "ok": False, "error": "invalid_analysis"})
+    store.log_ai_call({**base, "purpose": "quality_judge", "units": 1})
+    store.log_ai_call({**base, "purpose": "caption", "units": 1})
+    store.log_ai_call({**base, "purpose": "judge", "units": 1})
+    store.log_ai_call({**base, "purpose": "analyze", "units": 4, "status": 429, "ok": False})  # refunded, not billed
+    assert store.ai_usage_since(datetime(2020, 1, 1, tzinfo=UTC)) == {"vision": 6, "text": 2}
 
 
 def test_rerun_is_idempotent(run_dir):

@@ -10,9 +10,11 @@ from PIL import ImageDraw
 from samples import encode, gif, photo
 
 from stickerworker.ai.base import TrendBrief
-from stickerworker.analysis import Caption
+from stickerworker.analysis import Caption, analysis_from_row
+from stickerworker.imaging.encode import encode_static
 from stickerworker.imaging.validate import require_valid
 from stickerworker.pipeline import create
+from stickerworker.pipeline.gate import QualityGate
 from stickerworker.pipeline.intake import intake_folder
 from stickerworker.pipeline.runner import run_stages
 from stickerworker.settings import parse_settings
@@ -114,3 +116,43 @@ def test_caption_trends_require_specific_evidence_from_the_source():
     assert create.source_trends(make_analysis(description="A school cricket final"), briefs) == []
     approved = create.source_trends(make_analysis(tags=("world cup", "surprise")), briefs)
     assert [trend.id for trend in approved] == ["world"]
+
+
+def add_analyzed_with_analysis(store, seed: int) -> str:
+    data = encode(photo(seed=seed), "JPEG")
+    sha = hashlib.sha256(data + str(seed).encode()).hexdigest()
+    path = f"upload/{sha[:2]}/{sha}.jpg"
+    store.upload("sources", path, data, "image/jpeg")
+    row = store.insert_source({"sha256": sha, "storage_path": path, "mime": "image/jpeg", "bytes": len(data),
+                               "site": "upload", "status": "analyzed", "prescreen_score": 6.0,
+                               "analysis": make_analysis().to_json()})
+    return row["id"]
+
+
+def test_reprocessing_a_source_does_not_duplicate_its_stickers(ctx, store):
+    # P9: the source already produced a sticker in a prior run; a reprocess must not publish duplicate variants.
+    sid = add_analyzed_with_analysis(store, 60)
+    store.insert_sticker({"source_id": sid, "recipe": "caption", "kind": "static", "rating": "general",
+                          "category": "reactions", "file_path": "prior.webp", "sha256": "a" * 64, "bytes": 100,
+                          "status": "published"})
+    before = len(store.rows("stickers"))
+    summary = create.run(ctx, 10)
+    assert summary.get("already_created") == 1
+    assert len(store.rows("stickers")) == before  # no new variants
+    assert store.source(sid)["status"] == "used"
+
+
+def test_publish_draft_skips_an_existing_sha_without_orphaning_a_file(ctx, store):
+    # P9: identical bytes already stored -> reject before upload, so no orphan object and no UNIQUE-violation abort.
+    data = encode_static(photo(512, 512, seed=61))
+    sha = hashlib.sha256(data).hexdigest()
+    store.insert_sticker({"source_id": "other", "recipe": "direct", "kind": "static", "rating": "general",
+                          "category": "reactions", "file_path": "existing.webp", "sha256": sha, "bytes": len(data),
+                          "status": "published"})
+    row = store.source(add_analyzed_with_analysis(store, 62))
+    analysis = analysis_from_row(row, ctx.settings.categories)
+    draft = create.Draft("direct", "static", data, ai_generated=False)
+    result = create.publish_draft(ctx, row, analysis, draft, [], QualityGate(ctx))
+    assert result == "rejected:duplicate"
+    assert len(store.rows("stickers")) == 1  # nothing inserted
+    assert not (store.files / "stickers").exists() or not list((store.files / "stickers").glob("*.webp"))  # no upload

@@ -56,7 +56,7 @@ create table if not exists trends (
   score real not null default 0, active integer not null default 1, created_at text not null, unique (day, title));
 create table if not exists ai_calls (id integer primary key autoincrement, at text not null, provider text not null,
   model text not null, key_slot integer, purpose text not null, ok integer not null, status integer,
-  input_tokens integer, output_tokens integer, latency_ms integer, error text);
+  units integer not null default 1, input_tokens integer, output_tokens integer, latency_ms integer, error text);
 create table if not exists collected_images (id text primary key, source text not null, topic_key text not null,
   source_page_url text not null, source_image_url text not null, storage_path text not null unique,
   sha256 text not null unique, mime_type text not null, rights_status text not null default 'reference_only',
@@ -74,6 +74,7 @@ create table if not exists worker_runs (id integer primary key autoincrement, st
 ADDED_COLUMNS: dict[str, dict[str, str]] = {
     "stickers": {"quality_score": "integer", "quality_reasons": "text not null default '[]'",
                  "quality_signals": "text", "render_phash": "text"},
+    "ai_calls": {"units": "integer not null default 1"},
 }
 
 JSON_COLUMNS: dict[str, frozenset[str]] = {
@@ -347,6 +348,13 @@ class LocalStore:
                                (limit,)).fetchall()
         return [(r[0], r[1], r[2]) for r in rows]
 
+    def has_stickers(self, source_id: str) -> bool:
+        return self.db.execute("select 1 from stickers where source_id = ? and status in "
+                               "('published', 'draft', 'held') limit 1", (source_id,)).fetchone() is not None
+
+    def sticker_sha_exists(self, sha256: str) -> bool:
+        return self.db.execute("select 1 from stickers where sha256 = ? limit 1", (sha256,)).fetchone() is not None
+
     def stickers_by_id(self, ids: Sequence[str]) -> list[Row]:
         values = list(ids)
         rows: list[Row] = []
@@ -416,8 +424,13 @@ class LocalStore:
 
     # ------------------------------------------------------------ trends
     def handnavigate_images(self, limit: int) -> list[Row]:
-        return self._select("collected_images", "select * from collected_images order by collected_at desc limit ?",
-                            (limit,))
+        # Anti-join server-side (P12): rows already in source_images, and rows from a switched-off topic, are
+        # excluded before the limit, so they never eat the window and a backlog larger than one run still drains.
+        return self._select("collected_images",
+                            "select c.* from collected_images c where not exists "
+                            "(select 1 from source_images s where s.sha256 = c.sha256) and not exists "
+                            "(select 1 from collection_topics t where t.key = c.topic_key and t.enabled = 0) "
+                            "order by c.collected_at desc limit ?", (limit,))
 
     def disabled_collection_topics(self) -> set[str]:
         return {r["key"] for r in self.db.execute("select key from collection_topics where enabled = 0")}
@@ -481,16 +494,16 @@ class LocalStore:
 
     def ai_usage_since(self, since: datetime) -> dict[str, int]:
         stamp = iso(since)
-        analyzed = self.db.execute("select count(*) from source_images where analyzed_at >= ?", (stamp,)).fetchone()[0]
-        # Billed vision calls not counted as analysed sources: unusable analyses, and quality judgements
-        # (one image each, usable or not).
-        failed = self.db.execute("select count(*) from ai_calls where status = 200 and at >= ? and "
-                                 "((purpose = ? and ok = 0) or purpose = ?)",
-                                 (stamp, vocab.VISION_PURPOSE, vocab.QUALITY_PURPOSE)).fetchone()[0]
-        marks = ",".join("?" for _ in vocab.TEXT_PURPOSES)
-        text = self.db.execute(f"select count(*) from ai_calls where purpose in ({marks}) and status = 200 and at >= ?",
-                               (*vocab.TEXT_PURPOSES, stamp)).fetchone()[0]
-        return {"vision": analyzed + failed, "text": text}
+        # Sum the billed units of every HTTP-200 call (P13): a vision request can carry several images, and a
+        # batch that fails normalization is still billed, so counting rows or analysed sources undercounts.
+        vision_purposes = (vocab.VISION_PURPOSE, vocab.QUALITY_PURPOSE)
+        vmarks = ",".join("?" for _ in vision_purposes)
+        vision = self.db.execute(f"select coalesce(sum(units), 0) from ai_calls where status = 200 and at >= ? "
+                                 f"and purpose in ({vmarks})", (stamp, *vision_purposes)).fetchone()[0]
+        tmarks = ",".join("?" for _ in vocab.TEXT_PURPOSES)
+        text = self.db.execute(f"select coalesce(sum(units), 0) from ai_calls where status = 200 and at >= ? "
+                               f"and purpose in ({tmarks})", (stamp, *vocab.TEXT_PURPOSES)).fetchone()[0]
+        return {"vision": int(vision), "text": int(text)}
 
     def start_run(self, stage: str) -> int | None:
         with self.db:

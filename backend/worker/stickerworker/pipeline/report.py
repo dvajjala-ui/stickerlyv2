@@ -57,7 +57,7 @@ def write_local_report(store: LocalStore, out: Path) -> dict[str, Any]:
     sections.append(f"<h2>Held by the quality gate <small>(score below {gate.min_score}/100; not published, an admin "
                     "can approve them)</small></h2><div class=grid>" + "".join(tile(s) for s in held) + "</div>")
     loose = [s for s in stickers if s["id"] not in packed and s["status"] != "held"]
-    sections.append("<h2>Not in a pack (draft or below threshold)</h2><div class=grid>"
+    sections.append("<h2>Not in a pack (draft and other non-held stickers)</h2><div class=grid>"
                     + "".join(tile(s) for s in loose) + "</div>")
     page = ("<!doctype html><meta charset=utf-8><title>StickerDock local run</title><style>"
             "body{font:14px system-ui;margin:16px;background:#e9e4dc}h2{margin-top:28px}"
