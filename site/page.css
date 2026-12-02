@@ -1,14 +1,16 @@
-/* Shared styling for StickerDock content pages (privacy, support, about). Ink + volt identity. */
+/* Shared styling for StickerDock content pages (privacy, support, about). Sticker Press identity: cream, ink, vermilion. */
 :root {
-  --bg: #faf7ef; --panel: #ffffff; --ink: #15150f; --muted: #6b6a5e; --line: #e7e2d4;
-  --volt: #c8f135; --volt-ink: #1a1e00;
-  --display: "Bricolage Grotesque", "Hanken Grotesk", system-ui, sans-serif;
-  --body: "Hanken Grotesk", system-ui, -apple-system, sans-serif;
+  --bg: #fbf4e7; --panel: #fffbf3; --ink: #2c2217; --muted: #7c6e58; --line: #e1d0b2;
+  --volt: #e04a28; --volt-ink: #fff7ef;
+  --display: "Fraunces", "Hanken Grotesk", Georgia, serif;
+  --body: "DM Sans", system-ui, -apple-system, sans-serif;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #121109; --panel: #1d1b12; --ink: #f3efe2; --muted: #a09d8c; --line: #322f22; color-scheme: dark; } }
+  --bg: #201a12; --panel: #2f271d; --ink: #f3e9d7; --muted: #c6b7a0; --line: #42372a;
+  --volt: #ff8a66; --volt-ink: #511806; color-scheme: dark; } }
 :root[data-theme="dark"] {
-  --bg: #121109; --panel: #1d1b12; --ink: #f3efe2; --muted: #a09d8c; --line: #322f22; color-scheme: dark; }
+  --bg: #201a12; --panel: #2f271d; --ink: #f3e9d7; --muted: #c6b7a0; --line: #42372a;
+  --volt: #ff8a66; --volt-ink: #511806; color-scheme: dark; }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body { background: var(--bg); color: var(--ink); font-family: var(--body); line-height: 1.6;
