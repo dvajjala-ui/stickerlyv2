@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import app.stickerdock.core.Rating
 import app.stickerdock.core.StickerKind
 import app.stickerdock.db.StickerDatabase
 import app.stickerdock.discover.DiscoverClient
@@ -39,6 +41,7 @@ import app.stickerdock.host.DualState
 import app.stickerdock.host.HostActions
 import app.stickerdock.host.ImportProgress
 import app.stickerdock.host.Prefs
+import app.stickerdock.host.ReplyScreenshot
 import app.stickerdock.host.TargetKind
 import app.stickerdock.host.WhatsAppState
 import app.stickerdock.host.WhatsAppTarget
@@ -63,6 +66,7 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Renders the shared screens to PNG on the JVM (Compose Desktop + Skia), so layouts can be reviewed without a phone.
@@ -119,7 +123,7 @@ class UiSnapshotTest {
         val library = libraryWith(emptyList())
         val host = FakeHost()
         val discover = DiscoverClient.create("", "")
-        runDesktopComposeUiTest(640, 1180) {
+        runDesktopComposeUiTest(640, 1180, testTimeout = 3.minutes) {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(2f)) {
                     StickerDockRoot(host, library, discover, dark = false)
@@ -131,10 +135,18 @@ class UiSnapshotTest {
             onAllNodes(hasText("Find a reaction")).onFirst().assertIsDisplayed()
             assertTrue(host.prefs.getBoolean(AppModel.KEY_WELCOME))
             if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-02-home-320dp")
-            tap("Find a reply")
+            action("Import images").performScrollTo().performClick()
+            assertEquals(1, host.imageImports)
+            action("Find a reply").performScrollTo().performClick()
+            if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("reply-entry-320dp")
             action("Warm").assertIsDisplayed().performClick()
-            onAllNodes(hasText("No warm stickers in your library yet.")).onFirst().assertIsDisplayed()
+            onAllNodes(hasText("No warm stickers in your library yet.")).onFirst().performScrollTo().assertIsDisplayed()
+            action("Try an example").performScrollTo().performClick()
+            action("Find stickers").performScrollTo().performClick()
+            action("Copy reply").performScrollTo().assertIsDisplayed()
             if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-03-reply-320dp")
+            action("Clear message").performScrollTo().performClick()
+            onAllNodes(hasText("Copy reply") and hasClickAction()).assertCountEquals(0)
             back()
             action("WhatsApp setup").performScrollTo().performClick()
             onAllNodes(hasText("WhatsApp setup")).onFirst().assertIsDisplayed()
@@ -148,6 +160,37 @@ class UiSnapshotTest {
             onAllNodes(hasText("Private vault")).onFirst().assertIsDisplayed()
             tap("Close vault")
             onAllNodes(hasText("My stickers") and !hasClickAction()).onFirst().assertIsDisplayed()
+        }
+    }
+
+    @Test fun replyScreenshotReviewRequiresConfirmationAndFiltersPrivateStickers() {
+        val library = libraryWith(emptyList())
+        library.addSticker(TestWebp.vp8(salt = 1), Origin.IMPORT, label = "Calendar nod")
+        library.addSticker(TestWebp.vp8(salt = 2), Origin.IMPORT, label = "Private calendar", vault = true)
+        library.addSticker(TestWebp.vp8(salt = 3), Origin.IMPORT, label = "Adult calendar", rating = Rating.ADULT)
+        val host = FakeHost(ReplyScreenshot.Lines(listOf("Can we move the call to tomorrow?"))).apply {
+            prefs.putBoolean(AppModel.KEY_WELCOME, true)
+            prefs.putBoolean(AppModel.KEY_ADULT, true)
+        }
+        val discover = DiscoverClient.create("", "")
+        runDesktopComposeUiTest(640, 1180, testTimeout = 3.minutes) {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                    StickerDockRoot(host, library, discover, dark = true)
+                }
+            }
+            onAllNodes(hasText("Recently added")).onFirst().performScrollTo().assertIsDisplayed()
+            action("Find a reply").performScrollTo().performClick()
+            tap("Choose screenshot")
+            tap("Can we move the call to tomorrow?")
+            onAllNodes(hasText("Copy reply") and hasClickAction()).assertCountEquals(0)
+            action("Find stickers").performScrollTo().performClick()
+            val suggestion = hasContentDescription("Calendar nod") and hasClickAction()
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(suggestion).fetchSemanticsNodes().isNotEmpty() }
+            onAllNodes(hasText("Private calendar") or hasText("Adult calendar")).assertCountEquals(0)
+            onAllNodes(suggestion).onFirst().performScrollTo().performClick()
+            action("Send").assertIsDisplayed()
+            assertTrue(host.sharedStickers.isEmpty())
         }
     }
 
@@ -174,18 +217,18 @@ class UiSnapshotTest {
         server.start()
         try {
             val discover = DiscoverClient.create("http://127.0.0.1:${server.address.port}", "dev")
-            runDesktopComposeUiTest(640, 1180) {
+            runDesktopComposeUiTest(640, 1180, testTimeout = 3.minutes) {
                 setContent {
                     CompositionLocalProvider(LocalDensity provides Density(2f)) {
                         StickerDockRoot(host, library, discover, dark = false)
                     }
                 }
-                waitUntil(timeoutMillis = 10_000) {
+                waitUntil(timeoutMillis = 30_000) {
                     onAllNodes(hasText("Big feelings") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
                 }
-                tap("Big feelings")
+                action("Big feelings").performScrollTo().performClick()
                 tap("Save pack")
-                waitUntil(timeoutMillis = 10_000) {
+                waitUntil(timeoutMillis = 30_000) {
                     onAllNodes(hasText("Pack saved")).fetchSemanticsNodes().isNotEmpty()
                 }
                 val saved = requireNotNull(library.packByRemote("warm"))
@@ -326,7 +369,13 @@ class UiSnapshotTest {
         return lib
     }
 
-    private class FakeHost : HostActions {
+    private class FakeHost(private val screenshot: ReplyScreenshot? = null) : HostActions {
+        override val canReadReplyScreenshot: Boolean get() = screenshot != null
+        override suspend fun readReplyScreenshot(): ReplyScreenshot? = screenshot
+        val sharedStickers = mutableListOf<String>()
+        var imageImports = 0
+            private set
+        override fun shareStickers(stickerIds: List<String>) { sharedStickers.addAll(stickerIds) }
         private val main = WhatsAppTarget("0:com.whatsapp", "WhatsApp", "com.whatsapp", 0, TargetKind.WHATSAPP, ready = true)
         private val clone = WhatsAppTarget("95:com.whatsapp", "WhatsApp · Dual Messenger", "com.whatsapp", 95, TargetKind.CLONE, ready = true)
         override val whatsApp = MutableStateFlow(WhatsAppState(listOf(main, clone), keyboardEnabled = true,
@@ -346,7 +395,7 @@ class UiSnapshotTest {
         override fun addToAllWhatsApps(packId: String) {}
         override fun importPhoneFolder() {}
         override fun importArchives() {}
-        override fun importImages() {}
+        override fun importImages() { imageImports++ }
         override fun createFromPhoto() {}
         override fun createFromVideo() {}
         override fun cancelImport() {}

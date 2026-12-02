@@ -18,6 +18,15 @@ Only claims backed by a test run, build or device check appear here.
   duplicate captions that resolve to the same 18+ rating.
 - Live caption preference, approval against a deployed Supabase instance and physical WhatsApp playback are pending.
 
+## 2026-12-02 — transcript-informed reply flow
+
+- The Android debug build, shared JVM suite, and SQLDelight migration check passed.
+- The [reply tests](../app/shared/src/jvmTest/kotlin/app/stickerdock/ReplyMatchTest.kt) exercise English, Hinglish,
+  Hindi, and unknown phrases. The [Compose checks](../app/shared/src/jvmTest/kotlin/app/stickerdock/UiSnapshotTest.kt)
+  cover the sample, Clear message, Home’s image-import shortcut and recently added stickers at 320 dp. A simulated
+  OCR result checks confirmation, a send preview, and exclusion of vault and 18+ stickers with the adult setting enabled.
+- Android photo-picker and OCR accuracy on a physical phone, and iOS device checks, are pending.
+
 ## 2026-12-01 — source discovery and local intake
 
 - A live `source-search "red panda" --limit 8` returned eight image candidates from Commons and eight from Openverse.

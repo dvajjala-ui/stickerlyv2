@@ -1,6 +1,12 @@
 # Screenshot replies and sticker suggestions
 
-Put **Choose screenshot** and **Paste a message** at the top of the existing **Find a reply** screen. After the user confirms the message, show up to three relevant stickers from their library and one short text reply they can copy. Keep the tone picker next to the results so the user can switch from playful to warm or direct in place. [Find a reply screen](../../app/shared/src/commonMain/kotlin/app/stickerdock/ui/ReactionHome.kt)
+## App implementation
+
+Find a reply accepts pasted text on both platforms and offers the photo picker on Android. Android runs local Latin and Devanagari recognition and displays candidate text lines for the user to select and edit. Use **Try an example** to try the same flow with a synthetic message. Matching uses a small on-device set of English, Hinglish and Hindi phrases and searches general stickers in My stickers. Matched intents can offer a short copyable draft. Tap a sticker to preview it before choosing Send. **Clear message** discards the excerpt and results. The text and screenshot candidates are held in screen memory.
+
+The three tones use original vector artwork that briefly lifts and tilts when the selection changes. Reduce motion displays the new artwork directly. [Transcript research](../research/app-breakdowns/stickerdock-applications.md)
+
+The **Find a reply** screen shows up to three relevant stickers and a copyable draft for a recognized message. The tone picker lets the user switch among Playful, Warm and Surprised in place. [Find a reply screen](../../app/shared/src/commonMain/kotlin/app/stickerdock/ui/FindReplyScreen.kt)
 
 ## What to borrow from Qingsheng
 

@@ -146,7 +146,10 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
                     }
                 }
                 composable<FindReplyRoute> {
-                    FindReplyScreen(app, onBack = goBack, onDiscover = { tab = HomeTab.DISCOVER; goBack() })
+                    FindReplyScreen(app, onBack = goBack, onBrowse = {
+                        tab = if (app.discover.configured) HomeTab.DISCOVER else HomeTab.LIBRARY
+                        goBack()
+                    })
                 }
                 composable<WhatsAppRoute> {
                     Scaffold(topBar = { PaperAppBar("WhatsApp setup", onBack = goBack) },

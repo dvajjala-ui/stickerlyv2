@@ -2,8 +2,8 @@ package app.stickerdock.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -22,12 +19,10 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,7 +47,6 @@ import app.stickerdock.resources.Res
 import app.stickerdock.resources.paper_reactions
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.combine
 import org.jetbrains.compose.resources.painterResource
 
 @Composable
@@ -71,6 +65,9 @@ internal fun ReactionHome(
     val recent by remember(adult) { app.library.recentFlow(6, adult) }.collectAsState(emptyList())
     val favourites by remember(adult) {
         app.library.stickersFlow(StickerFilter(favoritesOnly = true, includeAdult = adult, limit = 6))
+    }.collectAsState(emptyList())
+    val newest by remember(adult) {
+        app.library.stickersFlow(StickerFilter(includeAdult = adult, limit = 3))
     }.collectAsState(emptyList())
     val results by remember(term, adult) {
         app.library.stickersFlow(StickerFilter(query = term, includeAdult = adult, limit = 9))
@@ -106,19 +103,34 @@ internal fun ReactionHome(
         )
         if (term.isNotBlank()) {
             Text("Search results", style = MaterialTheme.typography.titleMedium)
-            if (results.isEmpty()) Text("No stickers in your library match “$term”.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else QuickStickerGrid(app, results)
-            TextButton(onLibrary) { Text("Open My stickers") }
+            if (results.isEmpty()) {
+                Text("No stickers in your library match “$term”.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onLibrary) { Text("Open My stickers") }
+                    if (app.discover.configured) TextButton(onDiscover) { Text("Browse Discover") }
+                }
+            } else {
+                QuickStickerGrid(app, results)
+                TextButton(onLibrary) { Text("Open My stickers") }
+            }
         } else {
-            HomeLink("Find a reply", "Browse your stickers by tone", onFindReply, featured = true)
+            HomeLink("Find a reply", "Use a message or browse by tone", onFindReply, featured = true)
+            val quick = recent.ifEmpty { favourites }.ifEmpty { newest }
+            val quickTitle = when {
+                recent.isNotEmpty() -> "On repeat"
+                favourites.isNotEmpty() -> "Favourites"
+                newest.isNotEmpty() -> "Recently added"
+                else -> "Your first stickers"
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (recent.isEmpty()) "Favourites" else "On repeat",
-                    modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text(quickTitle, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 TextButton(onLibrary) { Text("My stickers") }
             }
-            val quick = recent.ifEmpty { favourites }
-            if (quick.isEmpty()) Text("Save a favourite or send a sticker to see it here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else QuickStickerGrid(app, quick)
+            if (quick.isEmpty()) {
+                HomeLink("Import images", "Make stickers from images on this phone", app.host::importImages)
+            } else {
+                QuickStickerGrid(app, quick)
+            }
             if (app.discover.configured) {
                 Text("Discover", style = MaterialTheme.typography.titleMedium)
                 val pack = featured
@@ -159,44 +171,8 @@ private fun HomeLink(title: String, description: String, onClick: () -> Unit, fe
     }
 }
 
-private enum class ReplyTone(val title: String, val keywords: List<String>) {
-    PLAYFUL("Playful", listOf("funny", "laugh", "haha", "meme")),
-    WARM("Warm", listOf("love", "hug", "thank", "dil")),
-    SURPRISED("Surprised", listOf("surprise", "shock", "arre", "really")),
-}
-
 @Composable
-internal fun FindReplyScreen(app: AppModel, onBack: () -> Unit, onDiscover: () -> Unit) {
-    var tone by rememberSaveable { mutableStateOf(ReplyTone.PLAYFUL) }
-    val suggestions by remember(tone) {
-        combine(tone.keywords.map { app.library.stickersFlow(StickerFilter(query = it, limit = 9)) }) { lists ->
-            lists.flatMap { it }.distinctBy { it.id }.take(12)
-        }
-    }.collectAsState(emptyList())
-    Scaffold(topBar = { PaperAppBar("Find a reply", onBack = onBack) }) { inner ->
-        Box(Modifier.padding(inner).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Column(
-                Modifier.widthIn(max = ScreenWidth).fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text("Pick the tone", style = MaterialTheme.typography.headlineMedium)
-                Text("StickerDock looks for matching stickers already in your library.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(ReplyTone.entries) { option ->
-                        FilterChip(tone == option, { tone = option }, { Text(option.title) }, Modifier.sizeIn(minHeight = 48.dp))
-                    }
-                }
-                if (suggestions.isEmpty()) {
-                    Text("No ${tone.title.lowercase()} stickers in your library yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (app.discover.configured) TextButton(onDiscover) { Text("Browse Discover") }
-                } else QuickStickerGrid(app, suggestions)
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuickStickerGrid(app: AppModel, stickers: List<StickerItem>) {
+internal fun QuickStickerGrid(app: AppModel, stickers: List<StickerItem>, previewOnTap: Boolean = false) {
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbar.current
     var preview by remember { mutableStateOf<StickerItem?>(null) }
@@ -208,7 +184,9 @@ private fun QuickStickerGrid(app: AppModel, stickers: List<StickerItem>) {
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         StickerTile(app.model(sticker), sticker.title, Modifier.fillMaxWidth(),
                             animated = sticker.kind == StickerKind.ANIMATED, favorite = sticker.favorite,
-                            onClick = { SendFirst.sendLocal(app, sticker.id) }, onLongClick = { preview = sticker })
+                            onClick = {
+                                if (previewOnTap) preview = sticker else SendFirst.sendLocal(app, sticker.id)
+                            }, onLongClick = { preview = sticker })
                         Text(sticker.title, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }

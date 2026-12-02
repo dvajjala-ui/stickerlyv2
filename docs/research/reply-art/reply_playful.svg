@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>Playful reply</title>
+  <g id="playful" stroke="#263b30" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path fill="#f6ce77" d="M14 10h29a12 12 0 0 1 12 12v15a12 12 0 0 1-12 12H29L18 56v-7h-4A10 10 0 0 1 4 39V20a10 10 0 0 1 10-10Z"/>
+    <path fill="none" d="M17 28l4-4 4 4m12 0 4-4 4 4m-24 8c4 8 13 9 18 0"/>
+    <path fill="none" d="M55 8l3-4m1 12 4-1"/>
+  </g>
+</svg>

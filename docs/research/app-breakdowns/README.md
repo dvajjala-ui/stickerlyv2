@@ -28,4 +28,6 @@ These Markdown files are supplied transcripts from the App Breakdown research se
 
 ## How StickerDock should use this library
 
+Start with the [StickerDock applications and experiments](stickerdock-applications.md) for a source-by-source mapping to the app.
+
 Use these transcripts during each future UI enhancement review. Extract patterns for onboarding, navigation, feedback, empty states, habit loops, visual identity, motion, trust, and retention. Record the chosen pattern in the relevant design brief or work item, then validate it against StickerDock's local-first privacy model, WhatsApp constraints, accessibility requirements, and the content policy. The transcripts are inspiration and analysis, not instructions to copy another app's branding, artwork, wording, or proprietary interface.
