@@ -11,6 +11,7 @@ import { SearchBox } from '../components/SearchBox'
 import { Empty, ErrorNote, Field, IssueList, Kv, Pager, Pill, Segmented, Spinner, StatusPill, Toggle } from '../components/ui'
 import { checkEmojis } from '../lib/emoji'
 import { fmtBytes, fmtDateTime, plural, safeHref, timeAgo } from '../lib/format'
+import { usePageFix } from '../lib/paging'
 import { useSelection, useUrlState } from '../lib/params'
 import { heldReviewReport, type ReviewNotice } from '../lib/quality'
 import { categoryOptions, useReference } from '../lib/reference'
@@ -92,11 +93,19 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
   const [loadedClip, setLoadedClip] = useState<string | null>(null)
   const [reviewedClip, setReviewedClip] = useState<string | null>(null)
   const [failedClip, setFailedClip] = useState<string | null>(null)
-  const { data, error, loading, reload } = useAsync(async () => {
-    const [s, packs] = await Promise.all([api.stickers.get(id), api.packs.forSticker(id)])
+  // Edits belong to one sticker: switching (near-duplicate link) starts clean. A reload keeps them.
+  const [draftFor, setDraftFor] = useState(id)
+  if (draftFor !== id) {
+    setDraftFor(id)
     setDraft(null)
+  }
+  const { data: last, error, loading, reload } = useAsync(async () => {
+    const [s, packs] = await Promise.all([api.stickers.get(id), api.packs.forSticker(id)])
     return s ? { s, packs } : null
   }, [id])
+  // While the next sticker loads, the previous one's data is still held: never show it or act on it.
+  const data = last && last.s.id !== id ? undefined : last
+  const locked = busy || loading
 
   const s = data?.s
   const privateClip = isPrivateClip(s?.file_path)
@@ -121,6 +130,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
     setBusy(true)
     try {
       await fn()
+      setDraft(null) // saved (or superseded by the action); the reload shows the stored values
       toast(what)
       reload()
       onChanged()
@@ -164,7 +174,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
           <>
             <button
               className="btn btn-primary"
-              disabled={!dirty || busy || !emojiCheck.ok || ratingChangeInPacks}
+              disabled={!dirty || locked || !emojiCheck.ok || ratingChangeInPacks}
               title={ratingChangeInPacks ? 'Move it out of the differently-rated pack first (packs never mix 18+ and general)' : undefined}
               onClick={() => void save()}
             >
@@ -174,41 +184,41 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
               <>
                 <button
                   className="btn btn-volt"
-                  disabled={busy || !ref.ready || errorsOf(issues).length > 0}
+                  disabled={locked || !ref.ready || errorsOf(issues).length > 0}
                   onClick={() => void review('approve')}
                   title={!ref.ready ? 'Loading publish rules…' : errorsOf(issues)[0]?.message ?? 'Publish it; the next compose run packs it'}
                 >
                   Approve
                 </button>
-                <button className="btn btn-danger-outline" disabled={busy} onClick={() => void review('reject')}>
+                <button className="btn btn-danger-outline" disabled={locked} onClick={() => void review('reject')}>
                   Reject
                 </button>
               </>
             )}
             {clipRevision && (
               <button className="btn btn-volt"
-                disabled={busy || dirty || !ref.ready || clipErrors.length > 0 || !previewUrl || loadedClip !== clipRevision || reviewedClip !== clipRevision}
+                disabled={locked || dirty || !ref.ready || clipErrors.length > 0 || !previewUrl || loadedClip !== clipRevision || reviewedClip !== clipRevision}
                 onClick={() => void run('Reviewed clip published', () => api.stickers.approveClip(s))}>
                 Publish reviewed clip
               </button>
             )}
             {!privateClip && s.status !== 'published' && s.status !== 'held' && (
-              <button className="btn btn-volt" disabled={busy || !ref.ready || errorsOf(issues).length > 0} onClick={() => void publish()} title={!ref.ready ? 'Loading publish rules…' : errorsOf(issues)[0]?.message}>
+              <button className="btn btn-volt" disabled={locked || !ref.ready || errorsOf(issues).length > 0} onClick={() => void publish()} title={!ref.ready ? 'Loading publish rules…' : errorsOf(issues)[0]?.message}>
                 Publish
               </button>
             )}
             {s.status === 'published' && (
-              <button className="btn" disabled={busy} onClick={() => void run('Moved back to draft', () => api.stickers.setStatus([id], 'draft'))}>
+              <button className="btn" disabled={locked} onClick={() => void run('Moved back to draft', () => api.stickers.setStatus([id], 'draft'))}>
                 Unpublish
               </button>
             )}
             {s.status !== 'rejected' && s.status !== 'held' && (
-              <button className="btn btn-danger-outline" disabled={busy} onClick={() => void run('Rejected', () => api.stickers.setStatus([id], 'rejected'))}>
+              <button className="btn btn-danger-outline" disabled={locked} onClick={() => void run('Rejected', () => api.stickers.setStatus([id], 'rejected'))}>
                 Reject
               </button>
             )}
             {s.status === 'rejected' && (
-              <button className="btn" disabled={busy} onClick={() => void run('Moved back to draft', () => api.stickers.setStatus([id], 'draft'))}>
+              <button className="btn" disabled={locked} onClick={() => void run('Moved back to draft', () => api.stickers.setStatus([id], 'draft'))}>
                 Back to draft
               </button>
             )}
@@ -218,7 +228,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
     >
       {loading && !data && <Spinner label="Loading…" />}
       {error && <ErrorNote error={error} onRetry={reload} />}
-      {data === null && <Empty title="Sticker not found" />}
+      {data === null && !loading && <Empty title="Sticker not found" />}
       {s && form && (
         <div className="detail">
           <div className="sticker-hero">
@@ -338,7 +348,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
                     </option>
                   ))}
                 </select>
-                <button className="btn btn-danger" disabled={busy} onClick={() => void run('Taken down · fingerprint recorded', () => api.takedowns.takeDown('sticker', id, `admin:${reason}`))}>
+                <button className="btn btn-danger" disabled={locked} onClick={() => void run('Taken down · fingerprint recorded', () => api.takedowns.takeDown('sticker', id, `admin:${reason}`))}>
                   <Icon name="shield" size={15} /> Take down
                 </button>
               </div>
@@ -392,6 +402,7 @@ export function Stickers() {
   const rows = useMemo(() => list.data?.rows ?? [], [list.data])
   const ids = useMemo(() => rows.map((r) => r.id), [rows])
   const sel = useSelection(ids)
+  usePageFix(offset, PAGE, list, (o) => set({ offset: o || null }))
   const selectedRows = rows.filter((r) => sel.selected.has(r.id))
   const selKey = [...sel.selected].sort().join(',')
   const confirming = tab === 'held' && confirm?.key === selKey ? confirm.decision : null
@@ -404,6 +415,8 @@ export function Stickers() {
     sel.clear()
     list.reload()
   }
+  /** Rows the API left alone (taken down meanwhile) are counted, never claimed as changed. */
+  const unchanged = (sent: number, done: number) => (sent > done ? ` · ${sent - done} not changed (taken down meanwhile)` : '')
   const bulk = async (fn: () => Promise<void>) => {
     setBusy(true)
     try {
@@ -423,9 +436,9 @@ export function Stickers() {
         if (reasons.length) bad.push({ caption: r.caption ?? r.id.slice(0, 8), reasons })
         else ok.push(r.id)
       }
-      if (ok.length) await api.stickers.setStatus(ok, 'published')
+      const done = ok.length ? await api.stickers.setStatus(ok, 'published') : []
       setNotice(bad.length ? { title: `Not published (${bad.length})`, items: bad } : null)
-      finish(`Published ${ok.length}${bad.length ? ` · skipped ${bad.length} (see list)` : ''}`)
+      finish(`Published ${done.length}${bad.length ? ` · skipped ${bad.length} (see list)` : ''}${unchanged(ok.length, done.length)}`)
     })
   /** Held tab: approve (publish) or reject the selection, after the confirm step. */
   const reviewSelected = (decision: HeldDecision) =>
@@ -444,14 +457,32 @@ export function Stickers() {
     })
   const setSelected = (status: 'rejected' | 'draft') =>
     bulk(async () => {
-      await api.stickers.setStatus(sel.ids, status)
-      finish(`${sel.count} moved to ${status}`)
+      const done = await api.stickers.setStatus(sel.ids, status)
+      finish(`${done.length} moved to ${status}${unchanged(sel.count, done.length)}`)
     })
   const takeDownSelected = () =>
     bulk(async () => {
-      for (const r of selectedRows) await api.takedowns.takeDown('sticker', r.id, `admin:${takedownReason}`)
+      // Already taken down (e.g. by an earlier, partly failed run): calling take_down again would record its
+      // fingerprints twice, so a retry only sends the rest.
+      const todo = selectedRows.filter((r) => r.status !== 'taken_down')
+      const failed: ReviewNotice['items'] = []
+      for (const r of todo) {
+        try {
+          await api.takedowns.takeDown('sticker', r.id, `admin:${takedownReason}`)
+        } catch (e) {
+          failed.push({ caption: r.caption ?? r.id.slice(0, 8), reasons: [toError(e).message] })
+        }
+      }
+      const done = todo.length - failed.length
+      setNotice(failed.length ? { title: `Not taken down (${failed.length})`, items: failed } : null)
+      list.reload() // whatever happened, show what is down now
+      if (failed.length) {
+        toast(`${done} taken down · ${failed.length} failed (see list); retry sends only those`, 'error')
+        return // keep the selection and reason for the retry
+      }
       setTakedownReason('')
-      finish(`${selectedRows.length} taken down · fingerprints recorded`)
+      sel.clear()
+      toast(`${done} taken down · fingerprints recorded`)
     })
 
   const activeFilters = ['cat', 'rating', 'kind', 'q'].filter((k) => params.get(k))
@@ -544,7 +575,7 @@ export function Stickers() {
         </div>
       )}
       {list.error && <ErrorNote error={list.error} onRetry={list.reload} />}
-      {list.data && rows.length === 0 && (
+      {list.data && rows.length === 0 && offset === 0 && (
         <Empty title={tab === 'held' ? 'Nothing held' : 'No stickers here'}>
           {tab === 'draft' ? 'The review queue is empty.' : tab === 'held' ? 'Stickers the quality gate scores below the minimum wait here.' : 'Try another tab or filter.'}
         </Empty>

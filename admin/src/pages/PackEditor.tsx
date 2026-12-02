@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api } from '../api'
-import { PACK_TYPES, type PackInput, type PackRow, type PackType, type Rating, type StickerKind, type StickerRow } from '../api/types'
+import { PACK_TYPES, type PackInput, type PackRow, type PackType, type Rating, type StickerKind, type StickerRow, type StickerStatus } from '../api/types'
 import { Icon } from '../components/Icon'
 import { StickerImage } from '../components/Media'
 import { SearchBox } from '../components/SearchBox'
 import { Empty, ErrorNote, Field, IssueList, Pill, Segmented, Spinner, StatusPill, Toggle } from '../components/ui'
 import { fmtDateTime } from '../lib/format'
+import { useLeaveGuard } from '../lib/leaveGuard'
 import { PACK_MAX, PACK_MIN, checkPack, hasErrors } from '../lib/packRules'
 import { categoryOptions, useReference } from '../lib/reference'
 import { errorsOf, isPrivateClip, stickerIssues } from '../lib/stickerRules'
@@ -75,6 +76,8 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
   const [busy, setBusy] = useState(false)
   const [dragFrom, setDragFrom] = useState<number | null>(null)
   const [showPublishCheck, setShowPublishCheck] = useState(false)
+  // A new pack that was created but whose stickers failed to save: a retry reuses it instead of creating a duplicate.
+  const [createdId, setCreatedId] = useState<string | null>(null)
 
   const isNew = !pack
   const ids = items.map((s) => s.id)
@@ -82,13 +85,9 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
   const itemsDirty = ids.join(',') !== initialItems.map((s) => s.id).join(',')
   const dirty = isNew || metaDirty || itemsDirty
   const readOnly = pack?.status === 'taken_down'
-
-  useEffect(() => {
-    if (!dirty || isNew) return
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty, isNew])
+  // Anything worth asking about before leaving: edits to a saved pack, or a new pack with a title or stickers.
+  const unsaved = isNew ? items.length > 0 || meta.title.trim() !== '' : dirty
+  useLeaveGuard(unsaved && !readOnly)
 
   const draftShape = { title: meta.title, kind: meta.kind, rating: meta.rating, cover_sticker_id: meta.cover_sticker_id, stickers: items }
   // Saving a published pack must enforce the publish rules (>=3 stickers, no oversize/protected/held), or a save
@@ -140,9 +139,11 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
       cover_sticker_id: cover,
     }
     if (!pack) {
-      const created = await api.packs.create(input)
-      if (ids.length) await api.packs.setItems(created.id, ids)
-      return created.id
+      const pid = createdId ?? (await api.packs.create(input)).id
+      if (createdId) await api.packs.update(pid, input)
+      else setCreatedId(pid)
+      if (ids.length) await api.packs.setItems(pid, ids)
+      return pid
     }
     if (metaDirty || cover !== original.cover_sticker_id) await api.packs.update(pack.id, input)
     if (itemsDirty) await api.packs.setItems(pack.id, ids)
@@ -160,7 +161,8 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
     withBusy(async () => {
       setShowPublishCheck(true)
       if (hasErrors(publishIssues)) throw new Error('Not published: fix the errors listed above')
-      const pid = dirty ? await persist() : pack!.id
+      // Always persist: an unchanged pack may still have no saved cover, and the site would show it blank.
+      const pid = await persist()
       await api.packs.setStatus(pid, 'published')
       toast('Pack published')
       onSaved(pid)
@@ -177,9 +179,13 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
   const publishDrafts = () =>
     withBusy(async () => {
       const toPublish = publishableDrafts.map((s) => s.id)
-      await api.stickers.setStatus(toPublish, 'published')
-      setItems((list) => list.map((s) => (toPublish.includes(s.id) ? { ...s, status: 'published' } : s)))
-      toast(`Published ${toPublish.length} sticker${toPublish.length === 1 ? '' : 's'}`)
+      const done = await api.stickers.setStatus(toPublish, 'published')
+      setItems((list) => list.map((s) => (done.includes(s.id) ? { ...s, status: 'published' } : s)))
+      const skipped = toPublish.length - done.length
+      toast(
+        `Published ${done.length} sticker${done.length === 1 ? '' : 's'}${skipped ? ` · ${skipped} not changed (taken down elsewhere)` : ''}`,
+        skipped ? 'error' : 'ok',
+      )
     })
 
   return (
@@ -379,13 +385,16 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
   )
 }
 
+const ADDABLE_STATUSES: StickerStatus[] = ['published', 'draft']
+
 function AddStickers({ kind, rating, exclude, onAdd, full }: { kind: StickerKind; rating: Rating; exclude: string[]; onAdd: (s: StickerRow) => void; full: boolean }) {
   const [q, setQ] = useState('')
   const [withDrafts, setWithDrafts] = useState(false)
   const results = useAsync(
     () =>
       api.stickers.list(
-        { q, kind, rating, status: withDrafts ? undefined : 'published', excludeIds: exclude, sort: 'quality' },
+        // Filtered in the database: filtering after the limit left "nothing to add" behind rejected/held rows.
+        { q, kind, rating, status: withDrafts ? ADDABLE_STATUSES : 'published', excludeIds: exclude, sort: 'quality' },
         { offset: 0, limit: 24 },
       ),
     [q, kind, rating, withDrafts, exclude.join(',')],

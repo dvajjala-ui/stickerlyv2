@@ -27,8 +27,12 @@ export interface SourcesApi {
   get(id: Uuid): Promise<SourceImage | null>
   /** Signed (private bucket) URLs keyed by storage path. Cached until shortly before expiry. */
   signedUrls(paths: string[]): Promise<Record<string, string>>
-  /** reject → status rejected; reanalyze → status screened with attempts reset. Never touches taken_down rows. */
-  apply(ids: Uuid[], action: SourceAction): Promise<void>
+  /**
+   * reject → status rejected; reanalyze → status screened with attempts reset. Never touches taken_down rows,
+   * nor rows the worker holds a live lease on (it would write its result over the admin's change). Returns the
+   * ids that changed, so callers can say which were skipped.
+   */
+  apply(ids: Uuid[], action: SourceAction): Promise<Uuid[]>
   upload(file: PreparedUpload): Promise<UploadOutcome>
   sites(): Promise<string[]>
   countSince(column: 'collected_at' | 'analyzed_at', since: Iso): Promise<number>
@@ -115,9 +119,16 @@ export function supabaseSources(sb: SupabaseClient): SourcesApi {
     },
 
     async apply(ids, action) {
-      if (!ids.length) return
-      const res = await sb.from('source_images').update(actionPatch(action)).in('id', ids).neq('status', 'taken_down')
-      unwrap(res, action === 'reject' ? 'Reject sources' : 'Re-analyze sources')
+      if (!ids.length) return []
+      const res = await sb
+        .from('source_images')
+        .update(actionPatch(action))
+        .in('id', ids)
+        .neq('status', 'taken_down')
+        .or(`locked_until.is.null,locked_until.lt.${new Date().toISOString()}`) // same lease test as claim_sources
+        .select('id')
+      const rows = unwrap(res, action === 'reject' ? 'Reject sources' : 'Re-analyze sources') as { id: Uuid }[] | null
+      return (rows ?? []).map((r) => r.id)
     },
 
     async upload(f) {
@@ -235,9 +246,13 @@ export function demoSources(db: DemoDb): SourcesApi {
       await delay(db)
       const patch = actionPatch(action)
       const at = new Date().toISOString()
+      const changed: Uuid[] = []
       for (const s of db.sources) {
-        if (ids.includes(s.id) && s.status !== 'taken_down') Object.assign(s, patch, { updated_at: at })
+        if (!ids.includes(s.id) || s.status === 'taken_down' || (s.locked_until !== null && s.locked_until >= at)) continue
+        Object.assign(s, patch, { updated_at: at })
+        changed.push(s.id)
       }
+      return changed
     },
 
     async upload(f) {

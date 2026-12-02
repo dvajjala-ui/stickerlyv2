@@ -185,7 +185,8 @@ export interface StickerRow extends Sticker {
 /** `score` = quality gate score, lowest first; every other sort is highest/newest first. */
 export type StickerSort = 'created' | 'published' | 'quality' | 'size' | 'score'
 export interface StickerFilter {
-  status?: StickerStatus
+  /** One status, or any of several (filtered by the database, so paging stays right). */
+  status?: StickerStatus | StickerStatus[]
   category?: string
   rating?: Rating
   kind?: StickerKind

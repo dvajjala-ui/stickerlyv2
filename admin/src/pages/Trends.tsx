@@ -77,7 +77,10 @@ function AddTopic({ day, onAdded }: { day: string; onAdded: (t: Trend) => void }
 export function Trends() {
   const toast = useToast()
   const today = istDate()
-  const [day, setDay] = useState(today)
+  // null = follow today, so a page left open past midnight (IST) moves to the new day instead of sticking.
+  const [picked, setPicked] = useState<string | null>(null)
+  const day = picked ?? today
+  const setDay = (d: string) => setPicked(d >= today ? null : d)
   const list = useAsync(() => api.trends.list(day), [day])
   const rows = list.data ?? []
 

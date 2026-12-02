@@ -133,6 +133,39 @@ describe('held list request shape (Supabase)', () => {
   })
 })
 
+describe('setStatus request shape (Supabase)', () => {
+  it('skips taken-down rows, returns the ids that changed and writes nothing else (N1, F3)', async () => {
+    const picked = ids(3)
+    const { api, calls } = fakeSupabase(() => json(200, [{ id: picked[0] }, { id: picked[2] }]))
+    const done = await api.setStatus(picked, 'published')
+
+    expect(calls).toHaveLength(1) // no pack_items re-touch: stickers_status_recount recounts and bumps the packs
+    const [c] = calls
+    expect(c.method).toBe('PATCH')
+    expect(c.url.pathname).toBe('/rest/v1/stickers')
+    expect(c.url.searchParams.get('id')).toBe(`in.(${picked.join(',')})`)
+    expect(c.url.searchParams.get('status')).toBe('neq.taken_down')
+    expect(c.url.searchParams.get('select')).toBe('id')
+    expect(c.body).toEqual({ status: 'published' })
+    expect(done).toEqual([picked[0], picked[2]])
+  })
+
+  it('sends nothing for an empty selection', async () => {
+    const { api, calls } = fakeSupabase(() => json(200, []))
+    expect(await api.setStatus([], 'draft')).toEqual([])
+    expect(calls).toHaveLength(0)
+  })
+})
+
+describe('list with several statuses (Supabase)', () => {
+  it('filters the statuses in the database, before the page limit (W7)', async () => {
+    const { api, calls } = fakeSupabase(() => json(200, [], { 'content-range': '*/0' }))
+    await api.list({ status: ['published', 'draft'], kind: 'static', sort: 'quality' }, { offset: 0, limit: 24 })
+    expect(calls[0].url.searchParams.get('status')).toBe('in.(published,draft)')
+    expect(calls[0].url.searchParams.get('kind')).toBe('eq.static')
+  })
+})
+
 describe('approveClip (Supabase)', () => {
   async function fixture() {
     const [id] = ids(1)

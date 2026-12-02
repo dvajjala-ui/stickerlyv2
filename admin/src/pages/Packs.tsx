@@ -6,6 +6,7 @@ import { StickerImage } from '../components/Media'
 import { SearchBox } from '../components/SearchBox'
 import { Empty, ErrorNote, Pager, Pill, Spinner, StatusPill } from '../components/ui'
 import { timeAgo } from '../lib/format'
+import { usePageFix } from '../lib/paging'
 import { useUrlState } from '../lib/params'
 import { useAsync } from '../lib/useAsync'
 
@@ -21,6 +22,7 @@ export function Packs() {
   const offset = num('offset') ?? 0
   const list = useAsync(() => api.packs.list(filter, { offset, limit: PAGE }), [filter.pack_type, filter.status, filter.q, offset])
   const rows = list.data?.rows ?? []
+  usePageFix(offset, PAGE, list, (o) => set({ offset: o || null }))
 
   return (
     <div className="page">
@@ -61,7 +63,7 @@ export function Packs() {
       </div>
 
       {list.error && <ErrorNote error={list.error} onRetry={list.reload} />}
-      {list.data && rows.length === 0 && <Empty title="No packs match">Create one with “New pack”.</Empty>}
+      {list.data && rows.length === 0 && offset === 0 && <Empty title="No packs match">Create one with “New pack”.</Empty>}
 
       <div className="pack-list">
         {rows.map((p) => (

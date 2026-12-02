@@ -34,8 +34,11 @@ export interface StickersApi {
   bySource(sourceId: Uuid): Promise<StickerRow[]>
   update(id: Uuid, patch: StickerPatch): Promise<StickerRow>
   approveClip(sticker: Pick<StickerRow, 'id' | 'status' | 'file_path' | 'sha256' | 'updated_at' | 'review_note'>): Promise<void>
-  /** Bulk status change; rows that are taken_down are never changed. */
-  setStatus(ids: Uuid[], status: StickerSettableStatus): Promise<void>
+  /**
+   * Bulk status change; rows that are taken_down are never changed. Returns the ids that did change, so
+   * callers report real counts. Pack counts/versions follow from migration 000002's stickers_status_recount.
+   */
+  setStatus(ids: Uuid[], status: StickerSettableStatus): Promise<Uuid[]>
   /**
    * Approve (publish) or reject held stickers. Only rows that are still `held` change, so a sticker
    * changed elsewhere in the meantime is reported, never overwritten. Request failures are reported
@@ -65,7 +68,8 @@ export function supabaseStickers(sb: SupabaseClient): StickersApi {
   return {
     async list(f, page) {
       let q = sb.from('stickers').select(STICKER_SELECT, { count: 'exact' })
-      if (f.status) q = q.eq('status', f.status)
+      if (Array.isArray(f.status)) q = q.in('status', f.status)
+      else if (f.status) q = q.eq('status', f.status)
       if (f.category) q = q.eq('category', f.category)
       if (f.rating) q = q.eq('rating', f.rating)
       if (f.kind) q = q.eq('kind', f.kind)
@@ -130,10 +134,10 @@ export function supabaseStickers(sb: SupabaseClient): StickersApi {
     },
 
     async setStatus(ids, status) {
-      if (!ids.length) return
-      const res = await sb.from('stickers').update({ status }).in('id', ids).neq('status', 'taken_down')
-      unwrap(res, 'Update stickers')
-      await refreshPackCounts(sb, ids)
+      if (!ids.length) return []
+      // No pack_items re-touch: the stickers_status_recount trigger already recounts and bumps each pack.
+      const res = await sb.from('stickers').update({ status }).in('id', ids).neq('status', 'taken_down').select('id')
+      return ((unwrap(res, 'Update stickers') ?? []) as { id: Uuid }[]).map((r) => r.id)
     },
 
     async reviewHeld(ids, decision) {
@@ -206,7 +210,7 @@ export function demoStickers(db: DemoDb): StickersApi {
       const rows = sortStickers(
         db.stickers.filter(
           (s) =>
-            (!f.status || s.status === f.status) &&
+            (!f.status || (Array.isArray(f.status) ? f.status.includes(s.status) : s.status === f.status)) &&
             (!f.category || s.category === f.category) &&
             (!f.rating || s.rating === f.rating) &&
             (!f.kind || s.kind === f.kind) &&
@@ -268,11 +272,14 @@ export function demoStickers(db: DemoDb): StickersApi {
         throw demoError('Update stickers: private clips must be reviewed', '23514')
       }
       const at = new Date().toISOString()
+      const changed: Uuid[] = []
       for (const s of db.stickers) {
         if (!ids.includes(s.id) || s.status === 'taken_down') continue
         applyStatus(s, status, at)
+        changed.push(s.id)
       }
-      refreshPackCountsDemo(db, ids)
+      refreshPackCountsDemo(db, changed) // mirrors stickers_status_recount
+      return changed
     },
 
     async reviewHeld(ids, decision) {

@@ -8,8 +8,9 @@ import { JsonView } from '../components/JsonView'
 import { SourceMedia, StickerImage } from '../components/Media'
 import { SearchBox } from '../components/SearchBox'
 import { Empty, ErrorNote, Kv, Pager, Pill, Spinner, StatusPill } from '../components/ui'
-import { fmtBytes, fmtDateTime, fmtDuration, safeHref, timeAgo } from '../lib/format'
+import { fmtBytes, fmtDateTime, fmtDuration, plural, safeHref, timeAgo } from '../lib/format'
 import { prepareUpload } from '../lib/media'
+import { usePageFix } from '../lib/paging'
 import { useSelection, useUrlState } from '../lib/params'
 import { categoryOptions, useReference } from '../lib/reference'
 import { isPrivateClip } from '../lib/stickerRules'
@@ -17,6 +18,8 @@ import { useToast } from '../lib/toast'
 import { toError, useAsync } from '../lib/useAsync'
 
 const PAGE = 48
+// sources.apply skips taken-down rows and rows the worker holds a lease on (W5).
+const SKIPPED_WHY = 'busy in the worker right now (try again in a few minutes) or taken down'
 const TRI: { value: TriState; label: string }[] = [
   { value: 'any', label: 'any' },
   { value: 'yes', label: 'yes' },
@@ -166,8 +169,9 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
   const act = async (action: 'reject' | 'reanalyze') => {
     setBusy(true)
     try {
-      await api.sources.apply([id], action)
-      toast(action === 'reject' ? 'Source rejected' : 'Queued for re-analysis (status screened)')
+      const changed = await api.sources.apply([id], action)
+      if (changed.length) toast(action === 'reject' ? 'Source rejected' : 'Queued for re-analysis (status screened)')
+      else toast(`Not changed: ${SKIPPED_WHY}`, 'error')
       reload()
       onChanged()
     } catch (e) {
@@ -220,7 +224,7 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
       {s && (
         <div className="detail">
           <div className="detail-media">
-            <SourceMedia src={data?.url} mime={s.mime} nsfw={s.nsfw} alt={s.description ?? 'source image'} controls />
+            <SourceMedia src={data?.url ?? null} mime={s.mime} nsfw={s.nsfw} alt={s.description ?? 'source image'} controls />
           </div>
           <div className="pill-row">
             <StatusPill status={s.status} />
@@ -346,6 +350,9 @@ export function Sources() {
   )
   const ids = useMemo(() => rows.map((r) => r.id), [rows])
   const sel = useSelection(ids)
+  usePageFix(offset, PAGE, list, (o) => set({ offset: o || null }))
+  /** undefined while signing, null when this file has no URL (missing object or signing failed). */
+  const tileSrc = (path: string) => urls.data?.[path] ?? (urls.loading ? undefined : null)
 
   const reloadList = list.reload
   const uploader = useUploader(useCallback(() => reloadList(), [reloadList]))
@@ -359,8 +366,13 @@ export function Sources() {
   const bulk = async (action: 'reject' | 'reanalyze') => {
     setBusy(true)
     try {
-      await api.sources.apply(sel.ids, action)
-      toast(`${sel.count} source${sel.count === 1 ? '' : 's'} ${action === 'reject' ? 'rejected' : 'queued for re-analysis'}`)
+      const changed = await api.sources.apply(sel.ids, action)
+      const skipped = sel.count - changed.length
+      toast(
+        `${plural(changed.length, 'source')} ${action === 'reject' ? 'rejected' : 'queued for re-analysis'}` +
+          (skipped ? ` · ${skipped} not changed: ${SKIPPED_WHY}` : ''),
+        skipped ? 'error' : 'ok',
+      )
       sel.clear()
       list.reload()
     } catch (e) {
@@ -426,7 +438,8 @@ export function Sources() {
       </details>
 
       {list.error && <ErrorNote error={list.error} onRetry={list.reload} />}
-      {list.data && rows.length === 0 && <Empty title="No sources match">Try fewer filters, or upload images.</Empty>}
+      {urls.error && <ErrorNote error={urls.error} onRetry={urls.reload} />}
+      {list.data && rows.length === 0 && offset === 0 && <Empty title="No sources match">Try fewer filters, or upload images.</Empty>}
 
       <div className="tiles">
         {rows.map((r) => {
@@ -434,7 +447,7 @@ export function Sources() {
           return (
             <article key={r.id} className={`tile ${selected ? 'is-selected' : ''}`}>
               <div className="tile-media">
-                <SourceMedia src={urls.data?.[r.storage_path]} mime={r.mime} nsfw={r.nsfw} alt={r.description ?? r.site} />
+                <SourceMedia src={tileSrc(r.storage_path)} mime={r.mime} nsfw={r.nsfw} alt={r.description ?? r.site} />
               </div>
               <button
                 className="tile-check"

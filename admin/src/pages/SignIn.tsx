@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { useLocation, useNavigate } from 'react-router'
 import { api } from '../api'
 import { Brand, DemoBanner } from '../components/Layout'
+import { linkErrorMessage, withoutLinkError } from '../lib/linkError'
 import { toError } from '../lib/useAsync'
 
 const LAST_EMAIL = 'stickerdock-admin-last-email'
@@ -14,25 +16,21 @@ function remembered(): string {
   }
 }
 
-/** An expired or reused email link comes back as #error_description=… (or ?error_description=…). */
-function linkError(): string | null {
-  try {
-    const msg =
-      new URLSearchParams(window.location.hash.replace(/^#/, '')).get('error_description') ??
-      new URLSearchParams(window.location.search).get('error_description')
-    return msg ? `That sign-in link didn't work (${msg}). Request a new one below.` : null
-  } catch {
-    return null
-  }
-}
-
 export function SignIn() {
+  const location = useLocation()
+  const navigate = useNavigate()
   const [email, setEmail] = useState(remembered)
   const [sent, setSent] = useState(false)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(linkError)
+  const [error, setError] = useState<string | null>(() => linkErrorMessage(location.hash, location.search))
   const [cooldown, setCooldown] = useState(0)
+
+  // Read once, then drop the link's error from the URL so it doesn't come back after a later sign-out.
+  useEffect(() => {
+    const clean = withoutLinkError(location.hash, location.search)
+    if (clean) void navigate(clean, { replace: true })
+  }, [location.hash, location.search, navigate])
 
   useEffect(() => {
     if (cooldown <= 0) return

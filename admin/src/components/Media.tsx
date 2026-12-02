@@ -4,11 +4,12 @@ import { Icon } from './Icon'
 
 /** Sticker art on a transparency checkerboard. */
 export function StickerImage({ src, alt, size }: { src: string; alt: string; size?: number }) {
-  const [broken, setBroken] = useState(false)
+  // Remembers which src failed, so a new src (list rows reused for other stickers) gets its own try.
+  const [brokenSrc, setBrokenSrc] = useState<string | null>(null)
   return (
     <div className="checker media-box" style={size ? { width: size, height: size } : undefined}>
-      {src && !broken ? (
-        <img src={src} alt={alt} loading="lazy" decoding="async" onError={() => setBroken(true)} />
+      {src && brokenSrc !== src ? (
+        <img key={src} src={src} alt={alt} loading="lazy" decoding="async" onError={() => setBrokenSrc(src)} />
       ) : (
         <span className="media-missing">no image</span>
       )}
@@ -27,7 +28,8 @@ export function SourceMedia({
   alt,
   controls,
 }: {
-  src: string | undefined
+  /** undefined while the signed URL loads; null when there is none (file missing or signing failed). */
+  src: string | null | undefined
   mime: string
   nsfw: Nsfw | null
   alt: string
@@ -39,7 +41,9 @@ export function SourceMedia({
   const isVideo = mime.startsWith('video/') && !!src && !src.startsWith('data:image/')
   return (
     <div className={`media-box source-media ${hidden ? 'is-hidden' : ''}`}>
-      {!src ? (
+      {src === null ? (
+        <span className="media-missing">no file</span>
+      ) : !src ? (
         <span className="media-missing">loading…</span>
       ) : isVideo ? (
         <video src={src} muted loop playsInline controls={controls} preload="metadata" autoPlay={!!controls} />

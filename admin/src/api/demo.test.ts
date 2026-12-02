@@ -115,6 +115,19 @@ describe('sources (demo)', () => {
     await api.sources.apply([failed.id], 'reject')
     expect(failed.status).toBe('rejected')
   })
+
+  it('reject / re-analyze skip rows the worker holds a live lease on, and say which changed (W5)', async () => {
+    const [held, free, expired] = db.sources.filter((s) => s.status !== 'taken_down').slice(0, 3)
+    held.status = 'analyzing'
+    held.locked_until = new Date(Date.now() + 10 * 60_000).toISOString()
+    expired.locked_until = new Date(Date.now() - 60_000).toISOString()
+    free.locked_until = null
+    const changed = await api.sources.apply([held.id, free.id, expired.id], 'reject')
+    expect(changed.sort()).toEqual([free.id, expired.id].sort())
+    expect(held.status).toBe('analyzing')
+    expect(free.status).toBe('rejected')
+    expect(expired).toMatchObject({ status: 'rejected', locked_until: null })
+  })
 })
 
 describe('stickers (demo)', () => {
@@ -131,8 +144,17 @@ describe('stickers (demo)', () => {
 
   it('bulk status changes skip taken-down stickers', async () => {
     const down = db.stickers.find((s) => s.status === 'taken_down')!
-    await api.stickers.setStatus([down.id], 'published')
+    const draft = db.stickers.find((s) => s.status === 'draft')!
+    expect(await api.stickers.setStatus([down.id, draft.id], 'rejected')).toEqual([draft.id]) // F3: real count
     expect(down.status).toBe('taken_down')
+    expect(draft.status).toBe('rejected')
+  })
+
+  it('lists any of several statuses before paging (W7)', async () => {
+    const page = await api.stickers.list({ status: ['published', 'draft'] }, PAGE)
+    expect(page.total).toBe(db.stickers.filter((s) => s.status === 'published' || s.status === 'draft').length)
+    expect(page.rows.every((s) => s.status === 'published' || s.status === 'draft')).toBe(true)
+    expect(page.rows.some((s) => s.status === 'draft')).toBe(true)
   })
 
   it('enforces the 3-emoji check constraint and filters by search', async () => {

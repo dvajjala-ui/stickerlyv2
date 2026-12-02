@@ -59,19 +59,6 @@ export function supabasePacks(sb: SupabaseClient): PacksApi {
     return unwrap(res, 'Load pack') as unknown as PackRow | null
   }
 
-  /** Re-touch one item so the pack_items trigger recounts published stickers. */
-  async function recount(packId: Uuid): Promise<void> {
-    const first = await sb.from('pack_items').select('sticker_id,position').eq('pack_id', packId).limit(1)
-    const row = (unwrap(first, 'Load pack items') as { sticker_id: string; position: number }[])[0]
-    if (!row) return
-    const upd = await sb
-      .from('pack_items')
-      .update({ position: row.position })
-      .eq('pack_id', packId)
-      .eq('sticker_id', row.sticker_id)
-    unwrap(upd, 'Refresh pack count')
-  }
-
   return {
     async list(f, page) {
       let q = sb.from('packs').select(PACK_SELECT, { count: 'exact' })
@@ -137,8 +124,9 @@ export function supabasePacks(sb: SupabaseClient): PacksApi {
       if (cur.status === 'taken_down') throw new ApiError('This pack was taken down and stays down')
       const patch: Partial<Pack> = { status }
       if (status === 'published' && !cur.published_at) patch.published_at = new Date().toISOString()
+      // sticker_count is kept current by the pack_items/stickers triggers and packs_meta_version bumps the
+      // version on a status change, so no pack_items re-touch here (it only added a second bump).
       unwrap(await sb.from('packs').update(patch).eq('id', id), 'Update pack status')
-      if (status === 'published') await recount(id)
       const row = await getRow(id)
       if (!row) throw new ApiError('Pack disappeared')
       return row
@@ -265,12 +253,11 @@ export function demoPacks(db: DemoDb): PacksApi {
       const p = db.packs.find((x) => x.id === id)
       if (!p) throw demoError('Update pack status: not found', 'PGRST116')
       if (p.status === 'taken_down') throw new ApiError('This pack was taken down and stays down')
+      const changed = p.status !== status
       p.status = status
       p.updated_at = new Date().toISOString()
-      if (status === 'published') {
-        p.published_at ??= p.updated_at
-        touchPackCounts(db, id)
-      }
+      if (status === 'published') p.published_at ??= p.updated_at
+      if (changed) touchPackCounts(db, id) // packs_meta_version: one bump per status change
       return demoRow(db, p)
     },
 
