@@ -45,7 +45,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -99,8 +98,8 @@ internal fun PaperWelcome(onExplore: () -> Unit, onImport: () -> Unit) {
 
 @Composable
 private fun PaperArtwork(modifier: Modifier) {
-    val dot = Brand.Pine.copy(alpha = .20f)
-    Box(modifier.clip(MaterialTheme.shapes.medium).background(Brand.Leaf), contentAlignment = Alignment.Center) {
+    val dot = MaterialTheme.colorScheme.primary.copy(alpha = .14f)
+    Box(modifier.clip(MaterialTheme.shapes.medium).background(MaterialTheme.sd.accentSoft), contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             val spacing = 9.dp.toPx()
             for (column in 0..(size.width / spacing).toInt()) {
@@ -150,10 +149,10 @@ internal fun PaperPackSaved(
                         Modifier.align(Alignment.BottomCenter).widthIn(min = 126.dp)
                             .graphicsLayer { rotationZ = -4f }
                             .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomEnd = 12.dp, bottomStart = 12.dp))
-                            .background(Color(0xFFCC8C61)).padding(horizontal = 13.dp, vertical = 8.dp),
+                            .background(MaterialTheme.sd.sleeve).padding(horizontal = 13.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("My stickers", color = Color(0xFF302019), style = MaterialTheme.typography.titleMedium)
+                        Text("My stickers", color = MaterialTheme.sd.onSleeve, style = MaterialTheme.typography.titleMedium)
                     }
                 }
                 Text("Pack saved", style = MaterialTheme.typography.headlineMedium)

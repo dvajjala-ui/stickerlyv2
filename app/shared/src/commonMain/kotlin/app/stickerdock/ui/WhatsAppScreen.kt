@@ -98,7 +98,8 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
                                 Text(if (target.ready) "$count pack(s) added" else target.setupHint ?: "Setup needed",
                                     style = MaterialTheme.typography.bodySmall)
                             }
-                            Badge(if (target.ready) "Ready" else "Setup", if (target.ready) Brand.Leaf else Brand.Oat, Brand.Ink)
+                            if (target.ready) Badge("Ready", MaterialTheme.sd.successSoft, MaterialTheme.sd.onSuccessSoft)
+                            else Badge("Setup", MaterialTheme.sd.warningSoft, MaterialTheme.sd.onWarningSoft)
                         }
                     }
                 }
@@ -187,7 +188,7 @@ private fun PackTargetsRow(app: AppModel, pack: PackInfo, state: WhatsAppState, 
                 if (pack.count in 1..StickerRules.MAX_PACK) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     state.targets.filter { it.ready }.forEach { t ->
                         val shortName = when (t.kind) { TargetKind.WHATSAPP -> "WhatsApp"; TargetKind.BUSINESS -> "Business"; TargetKind.CLONE -> "Dual" }
-                        if (t.id in addedTo) Badge("$shortName ✓", Brand.Leaf, Brand.Ink)
+                        if (t.id in addedTo) Badge("$shortName ✓", MaterialTheme.sd.successSoft, MaterialTheme.sd.onSuccessSoft)
                         else TextButton({ app.host.addToWhatsApp(pack.id, t.id) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
                             Text("+ $shortName")
                         }

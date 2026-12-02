@@ -104,8 +104,8 @@ fun SettingsScreen(
                         AutoTagRow(app)
                     }
                 }
-                SettingsPanel("Diagnostics") {
-                    Text("See detected WhatsApp installs, profiles, keyboard and recent integration events.",
+                SettingsPanel("Advanced") {
+                    Text("Technical details for troubleshooting — detected WhatsApp installs, profiles, keyboard and recent events.",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton({ diagnostics = host.diagnostics() }) { Text("Show diagnostics") }
                 }

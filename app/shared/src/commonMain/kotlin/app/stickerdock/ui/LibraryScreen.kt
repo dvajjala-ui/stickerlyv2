@@ -151,7 +151,7 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
     ) { inner ->
         Column(Modifier.padding(inner).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (app.vaultOpen) "Private vault" else "My stickers", style = MaterialTheme.typography.headlineMedium,
+                Text(if (app.vaultOpen) "Private vault" else "My stickers", style = MaterialTheme.typography.headlineLarge,
                     modifier = Modifier.weight(1f))
                 // Search results keep relevance order, so sorting only shows while browsing stickers.
                 if (mode == LibraryMode.STICKERS && query.isBlank()) Box {
@@ -177,7 +177,7 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                 trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Filled.Clear, "Clear") } },
                 placeholder = { Text("Search stickers, moods, packs", maxLines = 1) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(16.dp),
+                shape = MaterialTheme.shapes.large,
             )
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
                 SegmentedButton(mode == LibraryMode.STICKERS, { mode = LibraryMode.STICKERS }, SegmentedButtonDefaults.itemShape(0, 2)) {

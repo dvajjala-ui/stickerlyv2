@@ -45,12 +45,14 @@ data class PanelTab(val key: String, val title: String, val symbol: String? = nu
 
 data class PanelSticker(val id: String, val label: String, val model: Any, val animated: Boolean)
 
+// The IME draws on its own always-dark surface (like WhatsApp's sticker tray), so it carries fixed colours rather
+// than the Material theme — but they are the Sticker Press dark tokens: warm charcoal paper, cream ink, coral accent.
 private object Keys {
-    val Background = Color(0xFF12130F)
-    val Surface = Color(0xFF2A2B26)
-    val Text = Color(0xFFF7F6F1)
-    val Muted = Color(0xFFB9B8B0)
-    val Accent = Color(0xFFD9FF6A)
+    val Background = Color(0xFF1B150E)
+    val Surface = Color(0xFF2F271D)
+    val Text = Color(0xFFF3E9D7)
+    val Muted = Color(0xFFC6B7A0)
+    val Accent = Color(0xFFFF8A66)
 }
 
 /**

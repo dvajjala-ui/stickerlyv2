@@ -127,7 +127,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Discover", style = MaterialTheme.typography.headlineLarge)
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = MaterialTheme.shapes.large,
                     leadingIcon = { Icon(Icons.Filled.Search, null) }, placeholder = { Text("Search reactions, moods, moments…") })
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(CATEGORIES) { (key, label) ->
@@ -136,11 +136,9 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
                         }, { Text(label) })
                     }
                 }
-                if (feed.loading && feed.items.isEmpty() && !pulling) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (feed.error != null && feed.items.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Couldn't load Discover. Check your connection.", Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
-                    TextButton({ scope.launch { pager.retry() } }) { Text("Retry") }
-                }
+                if (feed.loading && feed.items.isEmpty() && !pulling) LoadingState("Loading fresh stickers…")
+                if (feed.error != null && feed.items.isEmpty())
+                    InlineError("Couldn't load Discover. Check your connection.") { scope.launch { pager.retry() } }
                 if (feed.loaded && feed.error == null && feed.items.isEmpty() && !feed.loading) Text(
                     if (search.isNotBlank()) "No stickers match “$search” yet." else "Nothing here yet — new stickers arrive every day.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)

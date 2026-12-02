@@ -91,10 +91,7 @@ fun DuplicatesScreen(app: AppModel, onBack: () -> Unit) {
         val list = groups
         when {
             list == null -> Box(Modifier.padding(inner).fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CircularProgressIndicator()
-                    Text("Comparing your stickers…")
-                }
+                LoadingState("Comparing your stickers…")
             }
             list.isEmpty() -> Box(Modifier.padding(inner).fillMaxSize(), contentAlignment = Alignment.Center) {
                 EmptyState("No duplicates", "Every sticker here is unique. Imports skip near-identical copies automatically.")

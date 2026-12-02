@@ -93,7 +93,7 @@ internal fun ReactionHome(
         Text("Find a reaction", style = MaterialTheme.typography.headlineLarge)
         OutlinedTextField(
             value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
-            singleLine = true, shape = MaterialTheme.shapes.medium,
+            singleLine = true, shape = MaterialTheme.shapes.large,
             label = { Text("Search my stickers") },
             placeholder = { Text("Try “arre yaar” or “chai”", maxLines = 1) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
