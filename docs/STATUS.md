@@ -2,6 +2,22 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-03 — live Discover catalogue: 0 packs, 10 static stickers
+
+Read-only check of the public catalogue endpoints (`discover_packs`, `discover_stickers`) with the publishable key,
+the same calls the storefront makes:
+
+- **0 packs are live.** The pack stage has never published one. With 10 stickers across 2 categories, no bucket can
+  reach the hard-coded `SERIES_MIN = 8`, so it cannot emit a pack at today's volume.
+- **10 stickers, all `kind = static`.** No animated sticker has ever reached Discover, which is the owner's
+  "video stickers still don't work" complaint confirmed end to end.
+- Categories: funny 6, reactions 4. Nothing else is represented.
+- Two of the live captions are about animals ("Chai ki thandi, dog ki nind", "Ullu ka eye contact, boss!"), so the
+  animal content the owner objected to is in the shipped output, not only in the settings.
+
+This is a measurement of the live project, not of any pending change. It is the baseline the current worker session
+has to move.
+
 ## 2026-12-03 — storefront smoke green again; admin generation scope merged
 
 - **Storefront:** the [smoke run for `ed1c143`](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/47054891324)
