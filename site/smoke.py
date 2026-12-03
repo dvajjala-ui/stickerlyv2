@@ -1,10 +1,22 @@
 """Headless smoke test for the StickerDock storefront: real browser, no JS errors, UI reacts.
 Serves site/ locally and stubs the Supabase REST calls so the test is offline and deterministic."""
-import http.server, socketserver, threading, sys, json, time
+import base64, http.server, socketserver, threading, sys, json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 SITE = Path(__file__).resolve().parent
+
+# The page's NEW badge means "published in the last 48 hours", so the fixtures must be dated relative to
+# the run. Fixed dates silently aged out and failed the NEW-badge check months after they were written.
+def iso(hours_ago: float) -> str:
+    return (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat(timespec="seconds")
+
+FRESH, OLD = iso(2), iso(24 * 400)
+
+# 1x1 transparent PNG, so stubbed sticker images decode instead of failing as broken JSON.
+PIXEL = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **k): super().__init__(*a, directory=str(SITE), **k)
@@ -19,13 +31,13 @@ def serve():
 
 PACKS = [
     {"id": "p1", "title": "Monday Mood", "description": "office memes", "kind": "static", "rating": "general",
-     "category": "office", "sticker_count": 5, "cover_path": "x.webp", "updated_at": "2026-11-07T10:00:00+00:00"},
+     "category": "office", "sticker_count": 5, "cover_path": "x.webp", "updated_at": FRESH},
     {"id": "p2", "title": "Adult Laughs", "description": "savage", "kind": "static", "rating": "adult",
-     "category": "dark", "sticker_count": 4, "cover_path": "y.webp", "updated_at": "2020-01-01T00:00:00+00:00"},
+     "category": "dark", "sticker_count": 4, "cover_path": "y.webp", "updated_at": OLD},
 ]
 STICKERS = [
     {"id": "s1", "caption": "kya baat hai", "kind": "static", "rating": "general", "category": "reactions",
-     "tags": ["wow"], "emojis": [], "file_path": "a.webp", "published_at": "2026-11-07T10:00:00+00:00"},
+     "tags": ["wow"], "emojis": [], "file_path": "a.webp", "published_at": FRESH},
 ]
 
 def main():
@@ -43,7 +55,12 @@ def main():
             if "/rest/v1/discover_packs" in u: r.fulfill(status=200, content_type="application/json", body=json.dumps(PACKS))
             elif "/rest/v1/discover_stickers" in u: r.fulfill(status=200, content_type="application/json", body=json.dumps(STICKERS))
             elif "/rest/v1/rpc/discover_pack_stickers" in u: r.fulfill(status=200, content_type="application/json", body=json.dumps(STICKERS))
-            elif "supabase.co" in u or "fonts." in u: r.fulfill(status=200, content_type="application/json", body="[]")
+            # The restyle added a Google Fonts stylesheet. Stubbing it as JSON makes Chromium log
+            # "Refused to apply style ... MIME type" as a console error, which fails this test, so stub it as CSS.
+            elif "fonts.googleapis.com" in u: r.fulfill(status=200, content_type="text/css", body="")
+            elif "fonts.gstatic.com" in u: r.fulfill(status=200, content_type="font/woff2", body="")
+            elif "/storage/v1/object/public/" in u: r.fulfill(status=200, content_type="image/png", body=PIXEL)
+            elif "supabase.co" in u: r.fulfill(status=200, content_type="application/json", body="[]")
             else: r.continue_()
         page.route("**/*", route)
 
