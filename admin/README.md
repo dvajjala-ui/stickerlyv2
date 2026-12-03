@@ -150,6 +150,36 @@ not a wall. In the UI the Stickers tabs read **Needs a look** (drafts) and **Hel
 - `rejected` and `taken_down` stickers are never touched by these controls. The content-safety hard rules live in the
   worker's `policy.py`; nothing here can weaken them, and the UI says so next to the controls.
 
+### Start fresh (wipe the catalogue)
+
+**Stickers → Start fresh…** deletes the sticker catalogue on purpose, once. It is a control for the owner, who presses it;
+nothing runs on its own. The logic is in `src/lib/startFresh.ts` (tested); the panel is `src/components/StartFresh.tsx`.
+
+- **Counts first, read live.** It reads every sticker (up to 20,000 per run) and shows the exact number by status: published,
+  draft, held, archived (a draft or held row stamped `review_note = 'bulk-archived-2026-12-03'`), rejected, taken down. If the
+  list changes while it is being read it says so and asks for a recount.
+- **Said plainly:** "This permanently deletes the stickers and their image files. It cannot be undone."
+- **One typed confirmation**, tied to the number on screen: `delete <N> stickers` (for example `delete 10 stickers`; case and spacing
+  are forgiving). The button stays disabled until it matches. One confirmation covers the whole run, not one per row.
+- **Scope.** Default: everything. Two checkboxes keep **rejected** and **taken-down** stickers (the record of what was refused and
+  what was reported; deleting them loses that audit trail, and a rejected sticker can be collected again). Keeping them is
+  recommended. The statuses to delete are sent with every delete (`stickers.purge(ids, statuses)`), so a row that changed to a kept
+  status in the meantime is skipped.
+- **Files go too.** After each batch of rows the stored files are removed (`stickers` bucket; private `clip-review/` clips live in
+  `sources`). The first batch is a single sticker. If a batch's files cannot be removed at all the run stops there instead of leaving
+  hundreds of orphans, and the paths left behind are listed.
+- **Packs.** Packs left with no stickers are deleted; a published pack that holds only non-live stickers goes back to draft; taken-down
+  packs are kept as a record.
+- **Never deleted:** the `takedowns` fingerprint table (nothing in the flow touches it), `source_images`, reports, settings.
+- **Honest report.** Batches of 100 with progress and a Stop button. The result says deleted X of Y, files removed X of Y, packs
+  removed, stickers left in the library, and on a failed batch which one and what state it left; it is never "done" unless
+  every planned row, file and empty pack is handled.
+
+> **Storage permission.** Migration `20261202000001_clip_review.sql` lets an admin delete only unreferenced `reviewed-clip/` objects.
+> Deleting the other sticker files (`stickers` bucket) and private clips (`sources/clip-review/`) from the admin needs delete
+> policies on `storage.objects` (plus a matching select policy, as the existing clip policies do). Until they exist, Start fresh
+> deletes the first sticker, finds its file cannot be removed, stops, and lists the file. Nothing else is touched.
+
 ### Rules the panel enforces
 
 - **Publishing a sticker** is blocked when the source is flagged sexually explicit, when a sticker showing a

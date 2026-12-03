@@ -7,6 +7,7 @@ import { EmojiInput, ChipsInput } from '../components/ChipsInput'
 import { Drawer } from '../components/Drawer'
 import { Icon } from '../components/Icon'
 import { PublishWaitingStickers } from '../components/PublishWaiting'
+import { StartFresh } from '../components/StartFresh'
 import { StickerImage } from '../components/Media'
 import { GateReasonsLine, GateScoreFlag, GateScorePill, HeldNote, QualitySection } from '../components/Quality'
 import { SearchBox } from '../components/SearchBox'
@@ -536,6 +537,8 @@ export function Stickers() {
           </button>
         )}
       </div>
+
+      <StartFresh onDone={list.reload} />
 
       <div className="tabs" role="tablist">
         {TABS.map((t) => (

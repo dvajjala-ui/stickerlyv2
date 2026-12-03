@@ -21,6 +21,12 @@ import { ApiError, matchesTerms, randomSuffix, searchTerms, slugify, unwrap, unw
 
 export type PackSettableStatus = Exclude<PackStatus, 'taken_down'>
 
+/** One membership row: which sticker sits in which pack. */
+export interface PackLink {
+  pack_id: Uuid
+  sticker_id: Uuid
+}
+
 export interface PacksApi {
   list(filter: PackFilter, page: PageReq): Promise<Page<PackRow>>
   get(id: Uuid): Promise<PackRow | null>
@@ -42,6 +48,8 @@ export interface PacksApi {
    * record. Returns the ids that were deleted.
    */
   deleteMany(ids: Uuid[]): Promise<Uuid[]>
+  /** Every pack↔sticker membership in a stable order, for working out which packs a deletion would empty. */
+  links(page: PageReq): Promise<Page<PackLink>>
   forSticker(stickerId: Uuid): Promise<PackRef[]>
   countSince(column: 'created_at' | 'published_at', since: Iso): Promise<number>
   countLive(): Promise<number>
@@ -162,6 +170,16 @@ export function supabasePacks(sb: SupabaseClient): PacksApi {
       if (!ids.length) return []
       const res = await sb.from('packs').delete().in('id', ids).neq('status', 'taken_down').select('id')
       return ((unwrap(res, 'Delete packs') ?? []) as { id: Uuid }[]).map((r) => r.id)
+    },
+
+    async links(page) {
+      const res = await sb
+        .from('pack_items')
+        .select('pack_id,sticker_id', { count: 'exact' })
+        .order('pack_id')
+        .order('sticker_id')
+        .range(page.offset, page.offset + page.limit - 1)
+      return { rows: unwrap(res, 'Load pack stickers') as PackLink[], total: res.count ?? 0 }
     },
 
     async forSticker(stickerId) {
@@ -315,6 +333,12 @@ export function demoPacks(db: DemoDb): PacksApi {
       db.packs = db.packs.filter((p) => !gone.includes(p.id))
       db.packItems = db.packItems.filter((i) => !gone.includes(i.pack_id)) // on delete cascade
       return gone
+    },
+
+    async links(page) {
+      await delay(db)
+      const rows = [...db.packItems].sort((a, b) => a.pack_id.localeCompare(b.pack_id) || a.sticker_id.localeCompare(b.sticker_id))
+      return { rows: rows.slice(page.offset, page.offset + page.limit).map((i) => ({ pack_id: i.pack_id, sticker_id: i.sticker_id })), total: rows.length }
     },
 
     async forSticker(stickerId) {
