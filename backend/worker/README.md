@@ -86,8 +86,9 @@ Rows are JSON. `settings.py` defines the worker defaults when a setting is missi
 | `quality_gate` | `{"enabled": false, "min_score": 60, "vision_judge": false, "judge_band": 20}` | `min_score` 0–100: below it a sticker that would publish is `held`. `enabled: false` records scores but never holds. `vision_judge` asks Groq vision about stickers scoring within `judge_band` of `min_score` (`100` = every sticker without a hard problem). It costs one `vision_per_day` image per sticker. Keep it off on the free tier (~60 images a day). |
 | `categories` | `{"enabled": [14 categories]}` | Allowed analysis categories, in order. `animals` is off by default (owner decision 2026-12-03): a plain animal source is rejected at create (`animal_content_off`) while it stays off. |
 | `recipes` | `{"motion": false, "clip": true, "clip_review": "auto"}` | `clip` processes GIF, animated WebP, MP4, and WebM. `motion` creates the older effects from still images (off). `clip_review`: `auto` lets a clip whose whole length was safety-checked (a filmstrip, see *analyze*) publish like any sticker; `always` keeps every source clip in private review. |
+| `packs` | `{"series_min": 8}` | `series_min` (3–30) is how many published stickers a series/theme pack needs before it auto-publishes, and the floor a theme pack is demoted below. Default 8 (owner's choice; WhatsApp allows 3–30 per pack). Lower it to ship smaller packs sooner. |
 | `pack_themes` | `[]` | Optional editorial lists of eligible stickers for themed series. |
-| `harvest` | `{"enabled": true, "daily_images": 30, "per_run": 6, "sources": ["imgflip", "openverse", "wikimedia"], "topics": []}` | The worker's own collector (see *Harvest*). `topics` are your searches, tried before the built-in themes. Only these three sources are accepted. |
+| `harvest` | `{"enabled": true, "daily_images": 30, "per_run": 6, "sources": ["imgflip", "openverse", "wikimedia"], "topics": []}` | The worker's own collector (see *Harvest*). `topics` are your searches, tried before the date-aware seasonal occasions (`pipeline/occasions.py`) and the built-in themes. Only these three sources are accepted. No animal searches ship in the built-in themes (owner: no animal stickers). |
 
 ### Try a themed pack offline
 
@@ -158,7 +159,9 @@ An approved list changes on the next compose run. An offline source clip stays i
    so this stage claims by score with an optimistic conditional PATCH. Images are downscaled to 1024 px, EXIF stripped,
    and sent as JPEG base64. Output: kind, text, language, category, mood, tags (English + romanized Hindi), ≤3 emojis, nsfw, minors_likely,
    real_person, public_figure, violence_or_gore (`none|mild|graphic`), hate_or_slur, sticker_score, best_recipe, crop,
-   caption ideas and a proposed incoming chat line for the reaction. Safety fields are mandatory.
+   caption ideas, a proposed incoming chat line for the reaction, and a **topic** — the specific situation/occasion the
+   reaction is for ("monday office", "exam result"), 1–4 words, or `""` for a bare mood. The topic is stored on the
+   sticker and drives topic-first pack grouping (see *compose*). Safety fields are mandatory.
    With clips on, an animated source is judged on a **filmstrip**: up to 6 frames sampled evenly across the clip,
    laid out as one numbered grid and sent in a single vision call. Safety fields report the worst frame, and the
    grid's frame count is stored in the analysis jsonb as `frames_analyzed` so create knows the whole clip was seen.
@@ -207,21 +210,29 @@ An approved list changes on the next compose run. An offline source clip stays i
    `judge_band`) go to Groq vision, one strict-JSON call (`{score 0-10, issues[]}`) per sticker. That score is
    blended 50/50 with the local score. When `vision_per_day` is spent, or the provider fails, the judge stops for
    the rest of the run and the local score decides.
-4. **compose** builds series grouped by **theme / reaction intent** (`grouping.py`), not just category, so a pack is a
-   coherent set ("Office Ke Dukh", "Chai Pe Charcha", "Cricket Josh") instead of an interchangeable "Meme Mania". The
-   group key is a deterministic, offline keyword/intent bucket over a sticker's tags + caption + category + description
-   (+ the source mood when joined); it falls back to the category when nothing matches, so old pack ids/series stay
-   backward-compatible, and `grouping.embedding_group()` is the seam where CLIP can later refine the buckets. Within a
-   pack the composer prefers the stronger render of a shared scene/source and rotates distinct reaction intents
-   (`intent_signature`) so near-duplicate reactions do not stack. Series publish at 8 stickers and open another volume at
-   12, kind and rating never mix. Automatic packs count distinct sources, files and captions. Daily drops publish at 6
-   and cap at 12. A daily candidate needs an assigned trend ID or a specific title or phrase in its own caption,
-   description or tags. Only published stickers qualify. The highest-quality member becomes the cover, with a 96×96 tray
-   at `stickers/trays/<pack_id>.png`. The small text model names a series from its **actual members** (their captions),
-   with a deterministic Hinglish/theme fallback. Editor-authored themes supply their own titles.
+4. **compose** builds series grouped **topic-first, then by theme / reaction intent** (`grouping.py`), not just
+   category, so a pack is a coherent set ("Monday Office Wali Feeling", "Office Ke Dukh", "Chai Pe Charcha") instead of
+   an interchangeable "Meme Mania". The group key tries, in order: a shared embedding group (CLIP seam), the sticker's
+   **topic** (the specific situation `analyze` wrote, e.g. "monday office" → series `topic:monday-office`), a
+   deterministic keyword/reaction bucket over tags + caption + description (+ source mood), then the bare category.
+   Only a **topic or a reaction bucket is "specific" enough to earn a pack** (`is_specific_group`): a sticker that falls
+   back to its bare category stays an unpacked single, so no generic category bundle ships. `intent_signature` spreads
+   distinct reactions from the keyword buckets independently of the grouping, so a topic pack still rotates intents
+   instead of stacking near-duplicates, and the composer prefers the stronger render of a shared scene/source. Series
+   publish at `packs.series_min` stickers (default 8) and open another volume at 12; kind and rating never mix.
+   Daily drops publish at 6 and cap at 12. A daily candidate needs an assigned trend ID or a specific title or phrase in
+   its own caption, description or tags. Only published stickers qualify. The highest-quality member becomes the cover,
+   with a 96×96 tray at `stickers/trays/<pack_id>.png`. The small text model names a series from its **actual members**
+   (their captions) and is also the **coherence check**: it may answer `coherent: false` ("these do not share one
+   situation"), and the composer then builds no pack and leaves the members in the pool. A title that breaks the naming
+   rules (2–5 words, ≤40 chars, no catch-all word like Funny/Best/Mix/Pack; `naming.title_ok`) or policy falls back to
+   a deterministic Hinglish/topic name. Editor-authored themes supply their own titles.
 5. **trends**: Google Trends IN (`trending/rss?geo=IN`) and PIB RSS. Only titles, keywords and links are kept, never
    article text or images. Tragedies and protected people are skipped. Fetched trends older than 48 h are deactivated;
-   owner topics (`source=owner`) are left to the owner.
+   owner topics (`source=owner`) are left to the owner. On the input side, `pipeline/occasions.py` adds a **date-aware
+   India occasion calendar** (Diwali, Holi, exam/board season, IPL, monsoon, salary day, Monday, …) plus always-on
+   everyday moments: harvest and the collect plan search a seasonal occasion from a short lead-in until just after it,
+   ahead of the evergreen themes. No animal searches appear anywhere in the calendar or the built-in themes.
 
 ## Content policy (`stickerworker/policy.py`, pure + unit-tested)
 

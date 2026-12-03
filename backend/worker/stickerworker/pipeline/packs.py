@@ -27,7 +27,7 @@ from ..grouping import BUCKET_TITLES, TOPIC_PREFIX, group_key, intent_signature,
 from ..imaging.decode import decode_image
 from ..imaging.encode import EncodeError, encode_tray
 from ..lexicon import lexical_flags
-from ..naming import fallback_pack_name, topic_pack_name, volume_title
+from ..naming import fallback_pack_name, title_ok, topic_pack_name, volume_title
 from ..policy import mentions_protected
 from ..settings import PackTheme
 from ..store.base import STICKERS_BUCKET, Row, StoreError
@@ -97,8 +97,8 @@ def pack_name(ctx: Context, category: str, kind: str, rating: str, samples: list
     except AIError as error:
         ctx.log(f"compose: pack title fallback ({error})")
         return fallback
-    if not safe_name(name, rating, ctx.protected):
-        return fallback
+    if not name.coherent or not title_ok(name.title) or not safe_name(name, rating, ctx.protected):
+        return fallback  # trend/category packs match deterministically: a refusal only means we use our own name
     title = name.title if rating != "adult" or name.title.startswith("18+") else f"18+ {name.title}"
     return PackName(title, name.description or fallback.description)
 
@@ -138,8 +138,11 @@ def member_samples(members: list[Row]) -> list[str]:
     return samples
 
 
-def series_name(ctx: Context, bucket: str, kind: str, rating: str, members: list[Row]) -> PackName:
-    """Name a series pack from its ACTUAL members and its theme, not the whole category."""
+def series_name(ctx: Context, bucket: str, kind: str, rating: str, members: list[Row]) -> PackName | None:
+    """Name a series pack from its ACTUAL members and its theme, not the whole category.
+
+    None = coherence refusal: the namer judged the members do not share one situation, so no pack is built and
+    they stay in the pool. A title that breaks the naming rules (naming.title_ok) or policy falls back instead."""
     category = Counter(str(s["category"]) for s in members).most_common(1)[0][0] if members else bucket
     topic_name = topic_pack_name(bucket)
     title, description = BUCKET_TITLES.get(bucket, ("", ""))
@@ -162,7 +165,9 @@ def series_name(ctx: Context, bucket: str, kind: str, rating: str, members: list
     except AIError as error:
         ctx.log(f"compose: series title fallback ({error})")
         return fallback
-    if not safe_name(name, rating, ctx.protected):
+    if not name.coherent:
+        return None
+    if not title_ok(name.title) or not safe_name(name, rating, ctx.protected):
         return fallback
     title = name.title if rating != "adult" or name.title.startswith("18+") else f"18+ {name.title}"
     return PackName(title, name.description or fallback.description)
@@ -223,10 +228,14 @@ def grow_series(ctx: Context, packs: list[PackState], stickers: list[Row], info:
             live = [p for p in same if not p.frozen]
             current = max(live, key=lambda p: p.row["volume"]) if live else None
             if current is None or len(current.items) >= CAPACITY:
+                name = series_name(ctx, bucket, kind, rating, members)
+                if name is None:  # coherence refusal: leave these members in the pool for a better grouping
+                    ctx.log(f"compose: {bucket} ({kind}/{rating}) members do not share one situation; no pack")
+                    break
                 volume = max((p.row["volume"] for p in same), default=0) + 1
                 current = create_pack(ctx, packs, pack_type="series", series=bucket, kind=kind, rating=rating,
                                       category=Counter(str(s["category"]) for s in members).most_common(1)[0][0],
-                                      volume=volume, name=series_name(ctx, bucket, kind, rating, members))
+                                      volume=volume, name=name)
                 seen_by_pack[current.id] = set()
             identities = sticker_keys(sticker)
             if seen_by_pack[current.id] & identities:

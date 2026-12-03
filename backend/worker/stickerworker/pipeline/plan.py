@@ -16,13 +16,15 @@ from ..lexicon import lexical_flags
 from ..store.base import Row
 from ..timeutil import ist_day
 from .context import Context
+from .occasions import occasion_searches
 from .trends import is_sensitive
 
-# Sticker-friendly searches for days when trends are thin.
+# Sticker-friendly searches for days when trends are thin. No animal searches (owner: no animal stickers);
+# seasonal occasions come from the date-aware calendar in occasions.py, ahead of these evergreen ones.
 EVERGREEN: tuple[str, ...] = (
     "funny reaction meme", "hinglish meme", "office meme india", "relationship meme", "bollywood reaction meme",
-    "cute baby reaction", "funny dog reaction", "funny cat reaction", "cricket reaction meme", "exam meme india",
-    "chai meme", "monday meme", "desi mom meme", "savage reply meme", "good morning funny",
+    "cricket reaction meme", "exam meme india", "chai meme", "monday meme", "desi mom meme", "savage reply meme",
+    "good morning funny",
 )
 REPEAT_AFTER = timedelta(days=3)
 TREND_WINDOW = timedelta(days=2)
@@ -58,6 +60,8 @@ def candidates(ctx: Context, used: set[str]) -> list[str]:
         topic = trend_topic(row)
         if topic:
             add(topic)
+    for topic in occasion_searches(ist_day(ctx.now())):  # seasonal festivals/occasions in season today
+        add(topic)
     for topic in EVERGREEN:
         add(topic)
     return picked

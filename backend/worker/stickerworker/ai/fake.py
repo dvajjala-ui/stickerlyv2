@@ -131,9 +131,15 @@ class FakeAI:
         return [not (lexical_flags(c.text) & {"explicit", "slur"}) for c in captions]
 
     def name_pack(self, request: PackNameRequest) -> PackName:
-        from ..naming import fallback_pack_name
+        from ..grouping import BUCKET_TITLES, TOPIC_PREFIX
+        from ..naming import CATEGORY_TITLES, fallback_pack_name, topic_pack_name
 
         self._log("pack_title")
+        if not request.trend and request.category not in CATEGORY_TITLES and request.category not in BUCKET_TITLES:
+            # a series topic (packs.series_name passes its readable words): name it like a topic pack
+            topic = topic_pack_name(TOPIC_PREFIX + "-".join(tokens(request.category)))
+            if topic is not None:
+                return topic
         return fallback_pack_name(request.category, request.kind, request.rating, request.trend)
 
     def judge_quality(self, item: QualityInput) -> QualityVerdict:

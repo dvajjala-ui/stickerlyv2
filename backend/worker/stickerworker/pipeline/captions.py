@@ -18,6 +18,30 @@ ADULT_CATEGORIES = frozenset({"adult", "dark", "relationship"})
 # Full 18+ humour lane for drawn/cartoon art (not real people): double meaning, spicy, flirty, savage, dark.
 SEXUAL_OK_STYLES = vocab.ADULT_STYLES
 AVOID_LIMIT = 20
+# Craft gate (owner review of live Discover, 2026-12-03): a caption is a 2-6 word reply someone would send, not a
+# line about the picture. These deterministic checks drop the shapes the owner flagged even when the writer slips.
+MAX_CAPTION_WORDS = 6
+WEAK_OPENERS = ("me when", "when you", "when your", "kya hua")  # cliché setup / a question put to the picture
+FILLER_LINES = frozenset({"kuch bhi nahi bas dekho", "bas dekho", "so true", "lol", "same", "relatable", "mood"})
+# Naming what is in the picture (animals, the image itself) is describing, not replying; no animal stickers either.
+PICTURE_WORDS = frozenset({"ullu", "owl", "dog", "doggo", "kutta", "kutte", "billi", "cat", "bandar", "monkey",
+                           "puppy", "parrot", "tota", "bakri", "goat", "janwar", "picture", "photo", "pic", "image",
+                           "sticker", "meme"})
+
+
+def weak_caption(text: str) -> str | None:
+    """Why a caption is not a sendable reply ("too_long", "weak_opener", "filler", "describes_picture"), or None."""
+    words = tokens(text)
+    key = " ".join(words)
+    if len(words) > MAX_CAPTION_WORDS:
+        return "too_long"
+    if any(key == opener or key.startswith(opener + " ") for opener in WEAK_OPENERS):
+        return "weak_opener"
+    if key in FILLER_LINES:
+        return "filler"
+    if PICTURE_WORDS.intersection(words) or "eye contact" in key:
+        return "describes_picture"
+    return None
 
 
 @dataclass(frozen=True)
@@ -90,7 +114,7 @@ def get_captions(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
     for caption in sorted(captions, key=lambda c: c.rating != "general"):
         key = caption_key(caption.text)
         rating = rate(analysis, caption, adult_floor=adult_floor)
-        if (not 1 <= len(tokens(caption.text)) <= 7 or key in seen
+        if (not tokens(caption.text) or weak_caption(caption.text) is not None or key in seen
                 or (rating == "general" and key in blocked)
                 or (caption.rating == "adult" and not allow_adult)
                 or (not has_shaping and has_devanagari(caption.text))

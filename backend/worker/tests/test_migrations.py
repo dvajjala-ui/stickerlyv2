@@ -18,6 +18,7 @@ OWNER_MIGRATION = MIGRATIONS / "20261111000001_publish_all_safe_pause_animated.s
 RATING_GUARD_MIGRATION = MIGRATIONS / "20261111000002_pack_rating_guard.sql"
 CLIP_MIGRATION = MIGRATIONS / "20261203000001_enable_clip_recipe.sql"
 CLIP_REVIEW_MIGRATION = MIGRATIONS / "20261203000002_clip_review_and_no_animals.sql"
+TOPIC_MIGRATION = MIGRATIONS / "20261203000003_topic_packs.sql"
 # Seeds as shipped on their date; later migrations / the live DEFAULT_ROWS supersede them, but an applied
 # migration file is immutable, so its historical value is pinned here.
 GATE_SEED_2026_11_05 = {"enabled": True, "min_score": 60, "vision_judge": False, "judge_band": 20}
@@ -121,6 +122,20 @@ def test_clip_review_and_no_animals_migration_updates_settings_and_revives_parke
     # The parked GIF/video sources come back for analysis.
     assert re.search(r"update\s+public\.source_images\s+set\s+status\s*=\s*'screened'", code)
     assert "last_error = 'animated_paused'" in code
+
+
+def test_topic_packs_migration_adds_the_topic_column_and_seeds_series_min():
+    names = sorted(p.name for p in MIGRATIONS.glob("*.sql"))
+    assert names.index(TOPIC_MIGRATION.name) > names.index(CLIP_REVIEW_MIGRATION.name)
+    sql = TOPIC_MIGRATION.read_text(encoding="utf-8")
+    code = "\n".join(line.split("--")[0] for line in sql.lower().splitlines())
+    for destructive in ("drop table", "drop column", "drop view", "drop function", "truncate", "delete from",
+                        "alter column", "update public."):
+        assert destructive not in code
+    assert "alter table public.stickers add column if not exists topic text" in code
+    seed = re.search(r"\('packs',\s*'(\{[^']*\})'\)", sql)
+    assert seed and json.loads(seed.group(1)) == DEFAULT_ROWS["packs"] == {"series_min": 8}
+    assert "on conflict (key) do nothing" in code  # an owner-tuned minimum is never overwritten
 
 
 def test_harvest_migration_seeds_the_worker_defaults_without_overwriting():
