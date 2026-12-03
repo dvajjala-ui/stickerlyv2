@@ -33,6 +33,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import app.stickerdock.core.DeepLinkInbox
 import app.stickerdock.core.Rating
 import app.stickerdock.core.StickerKind
 import app.stickerdock.db.StickerDatabase
@@ -171,6 +172,34 @@ class UiSnapshotTest {
             onAllNodes(hasText("Private vault")).onFirst().assertIsDisplayed()
             tap("Close vault")
             onAllNodes(hasText("My stickers") and !hasClickAction()).onFirst().assertIsDisplayed()
+        }
+    }
+
+    @Test fun sharedPackLinkOpensThePackOrFailsGracefully() {
+        val library = libraryWith(emptyList())
+        val added = library.addSticker(TestWebp.vp8(salt = 1), Origin.IMPORT, label = "Kya baat hai") as AddResult.Added
+        val packId = library.createPack("Office Ke Dukh", StickerKind.STATIC, remoteId = "sharedpack1")
+        library.addToPack(packId, listOf(added.id))
+        val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
+        val discover = DiscoverClient.create("", "")
+        DeepLinkInbox.pending.value?.let { DeepLinkInbox.consume(it) } // clear any link left by another test (it's a singleton)
+        runDesktopComposeUiTest(640, 1180, testTimeout = 3.minutes) {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                    StickerDockRoot(host, library, discover, dark = false)
+                }
+            }
+            onAllNodes(hasText("Find a reaction")).onFirst().assertIsDisplayed()
+            // A shared link (stickerdock://pack/<id>, or the storefront's ?pack=<id>) lands the viewer on that pack.
+            DeepLinkInbox.post("stickerdock://pack/sharedpack1")
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Office Ke Dukh")).fetchSemanticsNodes().isNotEmpty() }
+            onAllNodes(hasText("Office Ke Dukh")).onFirst().assertIsDisplayed()
+            // An unknown or taken-down id never dead-ends on the wrong pack: it returns to a home surface with a plain note.
+            DeepLinkInbox.post("stickerdock://pack/doesnotexist")
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodes(hasText("available right now", substring = true)).fetchSemanticsNodes().isNotEmpty() ||
+                    onAllNodes(hasText("Office Ke Dukh")).fetchSemanticsNodes().isEmpty()
+            }
         }
     }
 

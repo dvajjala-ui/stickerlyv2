@@ -43,6 +43,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.stickerdock.core.StickerKind
+import app.stickerdock.core.Tags
 import app.stickerdock.discover.RemotePack
 import app.stickerdock.library.StickerFilter
 import app.stickerdock.library.StickerItem
@@ -50,6 +51,7 @@ import app.stickerdock.resources.Res
 import app.stickerdock.resources.paper_reactions
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.emptyFlow
 import org.jetbrains.compose.resources.painterResource
 
 @Composable
@@ -75,6 +77,17 @@ internal fun ReactionHome(
     val results by remember(term, adult) {
         app.library.stickersFlow(StickerFilter(query = term, includeAdult = adult, limit = 9))
     }.collectAsState(emptyList())
+    // Fallback pool for forgiving search: only subscribed while a search is typed, and only read when the
+    // strict search found nothing. Kept small so the in-memory fuzzy pass stays cheap.
+    val pool by remember(adult, term.isBlank()) {
+        if (term.isBlank()) emptyFlow<List<StickerItem>>() else app.library.stickersFlow(StickerFilter(includeAdult = adult, limit = 120))
+    }.collectAsState(emptyList())
+    val fuzzy = remember(term, results, pool) {
+        if (term.isBlank() || results.isNotEmpty()) emptyList()
+        else pool.asSequence()
+            .filter { Tags.looseMatch(term, "${it.label} ${it.tags} ${it.autoTags} ${it.autoCaption}") }
+            .take(9).toList()
+    }
     val scope = rememberCoroutineScope()
     var packsRow by remember { mutableStateOf(emptyList<RemotePack>()) }
     var preview by remember { mutableStateOf<RemotePack?>(null) }
@@ -105,16 +118,22 @@ internal fun ReactionHome(
             },
         )
         if (term.isNotBlank()) {
-            Text("Search results", style = MaterialTheme.typography.titleMedium)
-            if (results.isEmpty()) {
+            if (results.isNotEmpty()) {
+                Text("Search results", style = MaterialTheme.typography.titleMedium)
+                QuickStickerGrid(app, results)
+                TextButton(onLibrary) { Text("Open My stickers") }
+            } else if (fuzzy.isNotEmpty()) {
+                // Typo- and Hinglish-tolerant fallback: show the closest stickers instead of a dead end.
+                Text("Closest matches", style = MaterialTheme.typography.titleMedium)
+                QuickStickerGrid(app, fuzzy)
+                TextButton(onLibrary) { Text("Open My stickers") }
+            } else {
+                Text("Search results", style = MaterialTheme.typography.titleMedium)
                 Text("No stickers in your library match “$term”.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     TextButton(onLibrary) { Text("Open My stickers") }
                     if (app.discover.configured) TextButton(onDiscover) { Text("Browse Discover") }
                 }
-            } else {
-                QuickStickerGrid(app, results)
-                TextButton(onLibrary) { Text("Open My stickers") }
             }
         } else {
             // Content first: lead with the user's own stickers to re-send, then fresh packs to open.
