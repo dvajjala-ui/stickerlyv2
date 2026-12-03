@@ -67,9 +67,9 @@ import kotlinx.coroutines.withContext
 private const val DISCOVER_PAGE = 60
 
 private val CATEGORIES = listOf(
-    null to "Trending", "reactions" to "Reactions", "funny" to "Funny", "hinglish" to "Hinglish", "movies" to "Movies",
-    "relationship" to "Relationship", "office" to "Office", "festivals" to "Festivals", "animals" to "Animals",
-    "baby" to "Cute", "dark" to "Dark", "adult" to "18+",
+    null to "Trending", "reactions" to "Reactions", "memes" to "Memes", "funny" to "Funny", "hinglish" to "Hinglish",
+    "movies" to "Movies", "songs" to "Songs", "office" to "Office", "relationship" to "Relationship",
+    "festivals" to "Festivals", "baby" to "Cute", "dark" to "Dark", "adult" to "18+",
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -125,7 +125,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Discover", style = MaterialTheme.typography.headlineLarge)
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(28.dp),
                     leadingIcon = { Icon(Icons.Filled.Search, null) }, placeholder = { Text("Search reactions, moods, moments…") })
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(CATEGORIES) { (key, label) ->
@@ -149,12 +149,16 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
                 SectionTitle("Packs", Modifier.padding(start = 0.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(packs, key = { it.id }) { pack ->
-                        Card(onClick = { openPack = pack }, modifier = Modifier.size(width = 150.dp, height = 190.dp)) {
-                            Column(Modifier.padding(10.dp)) {
+                        Card(onClick = { openPack = pack }, modifier = Modifier.size(width = 160.dp, height = 212.dp),
+                            colors = androidx.compose.material3.CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 StickerTile(pack.coverPath?.let(client::imageUrl) ?: "", pack.title, Modifier.fillMaxWidth(),
                                     animated = pack.animated, blurred = pack.adult && !adult, onClick = { openPack = pack })
-                                Text(pack.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                Text("${pack.stickerCount} stickers", style = MaterialTheme.typography.bodySmall)
+                                Text(pack.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1)
+                                Text("${pack.stickerCount} stickers${if (pack.adult) " · 18+" else ""}",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }

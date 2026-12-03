@@ -24,6 +24,9 @@ class KeyboardTestActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var preview: ImageView
 
+    // Debug-only test screen on a plain Activity: no AppCompat theming applies, so the
+    // AppCompatCustomView lint suggestion (extend AppCompatEditText) does not fit here.
+    @android.annotation.SuppressLint("AppCompatCustomView")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         status = TextView(this).apply { text = "Switch to the StickerDock keyboard and tap a sticker."; textSize = 16f; setPadding(32, 48, 32, 16) }

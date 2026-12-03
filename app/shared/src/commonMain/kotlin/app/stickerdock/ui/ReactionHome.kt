@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -93,7 +94,7 @@ internal fun ReactionHome(
         Text("Find a reaction", style = MaterialTheme.typography.headlineLarge)
         OutlinedTextField(
             value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
-            singleLine = true, shape = MaterialTheme.shapes.medium,
+            singleLine = true, shape = RoundedCornerShape(28.dp),
             label = { Text("Search my stickers") },
             placeholder = { Text("Try “arre yaar” or “chai”", maxLines = 1) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
