@@ -159,7 +159,10 @@ object AnimatedReencoder {
                 val frame = source.render(i)
                 val duration = source.duration(i)
                 if (elapsed + duration > StickerRules.MAX_ANIMATION_MS) break
-                if (i % step == 0 && frames.size < frameCap) {
+                if (i % step == 0) {
+                    // Frame cap reached: this is a real clip-shortening trim, so drop this frame and every one
+                    // after it rather than freezing the last frame by piling their durations onto it.
+                    if (frames.size >= frameCap) break
                     outCanvas.drawColor(0, PorterDuff.Mode.CLEAR)
                     outCanvas.drawBitmap(frame, null, dst, filter)
                     overlay?.invoke(outCanvas)
@@ -168,6 +171,7 @@ object AnimatedReencoder {
                     frames += bytes.toByteArray()
                     times += duration
                 } else if (times.isNotEmpty()) {
+                    // A frame skipped by decimation: fold its time into the last kept frame so timing is preserved.
                     times[times.lastIndex] += duration
                 }
                 elapsed += duration

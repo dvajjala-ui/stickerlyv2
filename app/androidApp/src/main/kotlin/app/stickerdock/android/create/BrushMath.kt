@@ -69,9 +69,18 @@ object BrushMath {
         return if (mids.lastOrNull() == to) mids else mids + to
     }
 
-    /** Adds a finished stroke, dropping the oldest once the history is full. */
-    fun <T> pushStroke(history: List<T>, stroke: T, limit: Int = UNDO_LIMIT): List<T> =
-        (history + stroke).takeLast(limit)
+    /** The new undo history after adding a stroke, and any stroke pushed off the end that must be kept. */
+    data class Advance<T>(val history: List<T>, val flushed: T?)
+
+    /**
+     * Adds a finished stroke. The undo history is bounded at [limit], but the stroke that falls off the end is
+     * returned as [Advance.flushed] so the caller can bake it permanently into the mask — the cap bounds how far
+     * you can undo, never how much paint survives.
+     */
+    fun <T> advance(history: List<T>, stroke: T, limit: Int = UNDO_LIMIT): Advance<T> {
+        val next = history + stroke
+        return if (next.size > limit) Advance(next.drop(1), next.first()) else Advance(next, null)
+    }
 
     /** Removes the most recent stroke (undo); unchanged when there is nothing to undo. */
     fun <T> undo(history: List<T>): List<T> = if (history.isEmpty()) history else history.dropLast(1)

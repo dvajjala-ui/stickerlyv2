@@ -61,15 +61,17 @@ fun TouchUpEditor(source: Bitmap, foreground: Bitmap, onDone: (Bitmap) -> Unit, 
     var brush by remember { mutableStateOf(0.4f) }
     var strokes by remember { mutableStateOf<List<Stroke>>(emptyList()) }
     var current by remember { mutableStateOf<Stroke?>(null) }
-    // A live working bitmap, redrawn from [foreground] + committed [strokes] on undo/reset and painted
-    // incrementally during a drag. `revision` forces the Canvas to re-read it.
+    // [base] holds the original cutout plus any strokes flushed past the undo limit (baked in permanently so
+    // bounding the undo depth never discards committed paint). [work] is [base] + the still-undoable [strokes],
+    // painted incrementally during a drag; `revision` forces the Canvas to re-read it.
+    val base = remember { foreground.copy(Bitmap.Config.ARGB_8888, true) }
     val work = remember { foreground.copy(Bitmap.Config.ARGB_8888, true) }
     var revision by remember { mutableIntStateOf(0) }
 
     fun rerender() {
         val canvas = Canvas(work)
         canvas.drawColor(0, PorterDuff.Mode.CLEAR)
-        canvas.drawBitmap(foreground, 0f, 0f, null)
+        canvas.drawBitmap(base, 0f, 0f, null)
         strokes.forEach { applyStroke(work, source, it) }
         revision++
     }
@@ -110,7 +112,13 @@ fun TouchUpEditor(source: Bitmap, foreground: Bitmap, onDone: (Bitmap) -> Unit, 
                             }
                         },
                         onDragEnd = {
-                            current?.let { strokes = BrushMath.pushStroke(strokes, it) }
+                            current?.let { stroke ->
+                                val advanced = BrushMath.advance(strokes, stroke)
+                                // Bake the stroke that fell past the undo limit into [base] so it is never lost;
+                                // [work] already shows it, so this keeps a later rerender identical.
+                                advanced.flushed?.let { applyStroke(base, source, it) }
+                                strokes = advanced.history
+                            }
                             current = null; last = null
                         },
                         onDragCancel = { current = null; last = null; rerender() },

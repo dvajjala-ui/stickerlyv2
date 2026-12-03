@@ -104,6 +104,21 @@ class VideoStickerMathTest {
         assertNull(VideoStickerMath.nextEncode(state, lastSize = 900_000, maxBytes = 500_000, keptFrames = 2))
     }
 
+    @Test fun halvesTheRateWhileEnoughDecimatedFramesRemainToKeepALoop() {
+        // Already decimated (step 3) with five frames kept and quality at the floor. [keptFrames] is the
+        // decimated count, so halving it still leaves ~2-3 frames — a loop. The guard must look at keptFrames
+        // itself, not divide by step again (which double-counts the decimation and trims too early).
+        val state = VideoStickerMath.Encode(quality = VideoStickerMath.MIN_QUALITY, step = 3, frameCap = 30)
+        val next = VideoStickerMath.nextEncode(state, lastSize = 900_000, maxBytes = 500_000, keptFrames = 5)!!
+        assertTrue("halves the frame rate (step increases) before trimming", next.step > state.step)
+        assertEquals("still a full frame cap, not a trim", 30, next.frameCap)
+
+        // With only three frames left, halving would drop below a loop, so trimming is correct instead.
+        val trim = VideoStickerMath.nextEncode(state, lastSize = 900_000, maxBytes = 500_000, keptFrames = 3)!!
+        assertEquals("rate stays", state.step, trim.step)
+        assertTrue("shortens by trimming", trim.frameCap < 30)
+    }
+
     @Test fun sizeLoopConvergesWithinAFewPasses() {
         // Model a clip that shrinks ~35% per quality/rate drop; the ladder must reach ≤500 KB within six passes.
         var state = VideoStickerMath.firstEncode(30)
