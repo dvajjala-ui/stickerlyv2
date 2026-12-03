@@ -237,15 +237,18 @@ class SupabaseStore:
                 for s in ("published", "held", "draft", "rejected", "taken_down")}
 
     def published_stickers(self, limit: int = 5000) -> list[Row]:
+        # `topic` (migration 20261203000003) must be in the select: grouping.topic_key reads it to build the
+        # topic-first series packs. Omit it and PostgREST returns None for every row, so no topic pack is ever
+        # built on a live project even though the column is populated. (store/local.py selects * so it was fine.)
         return self._select_all("stickers", {
-            "select": "id,kind,rating,category,quality,caption,tags,description,trend_id,file_path,"
+            "select": "id,kind,rating,category,quality,caption,tags,description,topic,trend_id,file_path,"
                       "published_at,created_at,status,source_id,sha256,recipe",
             "status": "eq.published", "order": "published_at.desc,id.desc"}, cap=limit)
 
     def stickers_by_id(self, ids: Sequence[str]) -> list[Row]:
         rows: list[Row] = []
         for batch in _batches(list(ids), 50):
-            rows += self._select("stickers", {"select": "id,status,quality,kind,rating,category,file_path,"
+            rows += self._select("stickers", {"select": "id,status,quality,kind,rating,category,topic,file_path,"
                                                         "source_id,sha256,caption,recipe",
                                               "id": _in(batch)})
         return rows

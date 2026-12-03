@@ -66,12 +66,18 @@ describe('planStickerPublish', () => {
     expect(plan.skipped).toHaveLength(5)
   })
 
-  it('private clips go through approveClip; held private clips are skipped', () => {
-    const clip = row({ kind: 'animated', file_path: 'clip-review/x.webp', review_note: 'clip_review_required', bytes: 300_000 })
+  it('never bulk-publishes a private clip waiting for review — draft or held', () => {
+    // A clip is in clip-review/ only because its whole length was NOT safety-checked (poster-frame-only, or the
+    // owner set clip_review="always"). It must be reviewed one at a time, never waved through in bulk.
+    const draftClip = row({ kind: 'animated', file_path: 'clip-review/x.webp', review_note: 'clip_review_required', bytes: 300_000 })
     const heldClip = row({ kind: 'animated', status: 'held', file_path: 'clip-review/y.webp', bytes: 300_000 })
-    const plan = planStickerPublish([clip, heldClip], [])
-    expect(ids(plan.clips)).toEqual([clip.id])
-    expect(plan.skipped.map((s) => s.id)).toEqual([heldClip.id])
+    const plan = planStickerPublish([draftClip, heldClip], [])
+    expect(planTotal(plan)).toBe(0)
+    expect(plan.drafts).toHaveLength(0)
+    expect(plan.held).toHaveLength(0)
+    expect(plan.skipped.map((s) => s.id).sort()).toEqual([draftClip.id, heldClip.id].sort())
+    // and the owner is pointed at the per-clip review, not told it was already published
+    expect(plan.skipped.flatMap((s) => s.reasons).join(' ')).toMatch(/review the complete animation/i)
   })
 
   it('ignores duplicates and states the exact count in the confirmation', () => {

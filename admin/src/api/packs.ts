@@ -149,11 +149,13 @@ export function supabasePacks(sb: SupabaseClient): PacksApi {
         const res = await sb.from('packs').update({ status }).in('id', ids).neq('status', 'taken_down').select('id')
         return changed(unwrap(res, 'Update pack status'))
       }
-      // First publish stamps published_at; packs that were published before keep theirs.
+      // First publish stamps published_at; packs that were published before keep theirs. The first UPDATE commits
+      // before the second runs, so a freshly published pack now satisfies the second filter too and comes back in
+      // both result sets — dedupe, or the caller counts each first-time publish twice ("Published 10 of 5").
       const at = new Date().toISOString()
       const first = await sb.from('packs').update({ status, published_at: at }).in('id', ids).neq('status', 'taken_down').is('published_at', null).select('id')
       const again = await sb.from('packs').update({ status }).in('id', ids).neq('status', 'taken_down').not('published_at', 'is', null).select('id')
-      return [...changed(unwrap(first, 'Update pack status')), ...changed(unwrap(again, 'Update pack status'))]
+      return [...new Set([...changed(unwrap(first, 'Update pack status')), ...changed(unwrap(again, 'Update pack status'))])]
     },
 
     async deleteMany(ids) {

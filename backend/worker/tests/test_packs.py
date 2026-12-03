@@ -68,6 +68,18 @@ def test_a_topic_forms_its_own_specifically_named_pack(ctx, store):
     assert series[0]["status"] == "published"
 
 
+def test_an_unsafe_topic_never_becomes_a_published_pack_title(ctx, store):
+    # The topic name is model-derived, so it must be screened like any published title. An unsafe topic must not
+    # reach Discover on the offline / no-text-budget path (which returns the fallback name unscreened).
+    ctx.ai = None  # force the fallback-name path, where the topic title would otherwise publish unscreened
+    for _ in range(8):
+        add_sticker(store, topic="sexy boss", tags=("office", "boss"))
+    packs.run(ctx)
+    series = [p for p in store.packs() if p["pack_type"] == "series"]
+    if series:  # if it grouped at all, the title must not be the unsafe topic
+        assert "sexy" not in series[0]["title"].lower()
+
+
 def test_category_only_stickers_do_not_form_a_generic_pack(ctx, store):
     # No topic and no reaction bucket -> only the bare category is left, which is not pack-worthy.
     for _ in range(10):

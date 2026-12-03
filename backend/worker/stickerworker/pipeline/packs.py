@@ -141,7 +141,13 @@ def member_samples(members: list[Row]) -> list[str]:
 def series_name(ctx: Context, bucket: str, kind: str, rating: str, members: list[Row]) -> PackName:
     """Name a series pack from its ACTUAL members and its theme, not the whole category."""
     category = Counter(str(s["category"]) for s in members).most_common(1)[0][0] if members else bucket
+    # The topic name is derived from the model's `analysis.topic` slug, so it is the one fallback that is not a
+    # hard-coded constant: screen it like any other published title. An unsafe topic (e.g. "sexy boss",
+    # "<protected person>") would otherwise reach Discover on the offline / budget-spent / AIError paths, which
+    # all return `fallback` unscreened. If it fails, drop to the deterministic bucket/category name.
     topic_name = topic_pack_name(bucket)
+    if topic_name is not None and not safe_name(topic_name, rating, ctx.protected):
+        topic_name = None
     title, description = BUCKET_TITLES.get(bucket, ("", ""))
     if topic_name is not None:
         fallback = topic_name

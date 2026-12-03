@@ -61,7 +61,7 @@ export function PublishWaitingStickers({ onDone }: { onDone: () => void }) {
         )}
       </div>
       <p className="muted small">
-        Drafts and held stickers (including clips waiting for review) go live on Discover. Review is optional housekeeping, not a gate. {SAFETY_NOTE}
+        Draft and held pictures go live on Discover. A video sticker is never published here — open it on the Stickers page and watch the whole clip first. {SAFETY_NOTE}
       </p>
       {plan && (
         <div className="row">
