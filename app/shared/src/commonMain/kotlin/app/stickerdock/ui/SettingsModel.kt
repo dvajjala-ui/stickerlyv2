@@ -24,7 +24,7 @@ enum class SettingId(val group: SettingsGroup, val title: String, val summary: S
     WHATS_NEW(SettingsGroup.NOTIFICATIONS, "What's new", "Recent updates to StickerDock, even with notifications off."),
     WHATSAPP_SETUP(SettingsGroup.WHATSAPP, "WhatsApp and Business", "Choose where packs go, including a second WhatsApp."),
     KEYBOARD(SettingsGroup.WHATSAPP, "Keyboard settings", "Turn on the StickerDock keyboard to use stickers in a chat."),
-    KEYBOARD_TEST(SettingsGroup.WHATSAPP, "Try the keyboard", "Type in a test field. No chat is opened."),
+    KEYBOARD_TEST(SettingsGroup.WHATSAPP, "Try the keyboard", "Open your keyboard and give the stickers a go."),
     REDUCE_MOTION(SettingsGroup.ADVANCED, "Reduce motion", "Show a still image when a pack is saved."),
     DUPLICATES(SettingsGroup.ADVANCED, "Find duplicates", "Merge copies of the same sticker and keep their pack places."),
     AUTO_TAG(SettingsGroup.ADVANCED, "Words on stickers", "Read printed words on this phone so search can find them."),
