@@ -87,6 +87,12 @@ def main():
         if page.query_selector(".sheet") is None: failures.append("pack sheet did not open")
         if "pack=p1" not in page.url: failures.append(f"deep link not set: {page.url}")
         if page.query_selector(".sheet .copy") is None: failures.append("copy-link button missing")
+        opn = page.query_selector(".sheet a.open")
+        if opn is None or not (opn.get_attribute("href") or "").startswith("stickerdock://pack/"):
+            failures.append("open-in-app link missing or not the stickerdock:// scheme")
+        get = page.query_selector(".sheet a.get")
+        if get is None or ".apk" not in (get.get_attribute("href") or ""):
+            failures.append("get-the-app link missing or not an APK")
         rep = page.query_selector(".sheet a.report")
         if rep is None or not (rep.get_attribute("href") or "").startswith("mailto:"): failures.append("report link missing/not mailto")
         page.click(".sheet .close"); page.wait_for_timeout(200)  # close before interacting with the page again

@@ -106,6 +106,8 @@
   .chip.adult { background: #ffe1e1; color: #8a1c1c; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chip.adult { background: #3a1414; color: #ffb4b4; } }
   :root[data-theme="dark"] .chip.adult { background: #3a1414; color: #ffb4b4; }
+  .sheet .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 4px; }
+  .sheet .actions .btn { padding: 10px 18px; }
   .pack { cursor: pointer; text-align: left; font: inherit; color: inherit; padding: 0; }
   .pack .cover { aspect-ratio: 16/10; background: var(--line); }
   .pack .cover img { width: 100%; height: 100%; object-fit: cover; }
@@ -309,6 +311,10 @@
   const modal = document.getElementById("modal");
   function closeSheet() { modal.hidden = true; modal.innerHTML = ""; }
   function packLink(id) { return location.origin + location.pathname + "?pack=" + encodeURIComponent(id); }
+  // The Android app registers stickerdock://pack/<id> (see app/androidApp AndroidManifest). A phone without the
+  // app installed simply does nothing on that scheme, so the sheet always offers the download beside it.
+  const APP_LINK = (id) => "stickerdock://pack/" + encodeURIComponent(id);
+  const APK_URL = "https://github.com/dvajjala-ui/stickerlyv2/releases/download/latest/StickerDock-android.apk";
 
   async function openPack(id, packs, push) {
     const meta = (packs || cache.packs || []).find(p => p.id === id) || { id };
@@ -320,7 +326,9 @@
       <div class="head"><div><h2>${esc(meta.title) || "Pack"}</h2></div>
         <button class="btn ghost copy" style="padding:7px 14px">Copy link</button>
         <button class="close" aria-label="Close">✕</button></div>
-      <p class="note">${meta.sticker_count ?? 0} stickers · open this pack in the StickerDock app to add it to WhatsApp.
+      <p class="actions"><a class="btn open" href="${APP_LINK(id)}">Open in StickerDock</a>
+        <a class="btn ghost get" href="${APK_URL}">Get the app</a></p>
+      <p class="note">${meta.sticker_count ?? 0} stickers · "Open in StickerDock" adds this pack to WhatsApp. No app yet? Get it first.
         · <a class="report" href="mailto:support@stickerdock.app?subject=${encodeURIComponent("Report pack: " + (meta.title || id))}&body=${encodeURIComponent("Pack id: " + id + "\nReason: ")}">Report</a></p>
       <div id="sheetbody"><div class="spin"></div></div></div></div>`;
     const bg = modal.querySelector(".sheet-bg");
