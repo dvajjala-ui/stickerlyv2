@@ -78,7 +78,7 @@ fun DuplicatesScreen(app: AppModel, onBack: () -> Unit) {
             val removed = results.sumOf { it.removed.size }
             val thin = results.flatMap { it.thinPacks }.toSet().size
             scope.notify(snackbar, "Merged $removed cop${if (removed == 1) "y" else "ies"}" +
-                if (thin > 0) " · $thin pack(s) now under 3 stickers, so WhatsApp hides them" else "") {
+                if (thin > 0) " · $thin ${if (thin == 1) "pack" else "packs"} now have under 3 stickers, so WhatsApp hides them" else "") {
                 scope.launch { withContext(Dispatchers.Default) { results.asReversed().forEach(library::undoMerge) }; scan++ }
             }
         }
@@ -100,7 +100,7 @@ fun DuplicatesScreen(app: AppModel, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                        Text("${list.size} group(s) · ${list.sumOf { it.others.size }} extra copies",
+                        Text("${list.size} ${if (list.size == 1) "set" else "sets"} to review · ${list.sumOf { it.others.size }} extra copies",
                             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("Merging keeps the highlighted sticker — tap another to keep that one instead. It takes the " +
                             "copies' places in your packs (WhatsApp updates by itself), their favourite and their words.",

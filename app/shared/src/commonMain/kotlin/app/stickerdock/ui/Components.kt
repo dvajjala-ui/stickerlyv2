@@ -195,7 +195,7 @@ fun PackCard(
                     }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (addedTo.isNotEmpty()) Badge("In ${addedTo.joinToString(" · ")}", MaterialTheme.sd.successSoft, MaterialTheme.sd.onSuccessSoft)
-                else if (pack.count > StickerRules.MAX_PACK) Badge("Over 30", MaterialTheme.sd.warningSoft, MaterialTheme.sd.onWarningSoft)
+                else if (pack.count > StickerRules.MAX_PACK) Badge("Too big", MaterialTheme.sd.warningSoft, MaterialTheme.sd.onWarningSoft)
             }
         }
     }

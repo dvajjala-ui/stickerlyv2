@@ -73,7 +73,7 @@ import kotlinx.coroutines.CoroutineScope
 private enum class LibraryMode { STICKERS, PACKS }
 private const val PAGE = 300
 private const val KEY_SORT = "library_sort"
-private enum class KindFilter(val label: String) { ALL("All"), STATIC("Static"), ANIMATED("Animated"), FAVORITES("★ Favorites") }
+private enum class KindFilter(val label: String) { ALL("All"), STATIC("Still"), ANIMATED("Animated"), FAVORITES("★ Favourites") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -142,7 +142,7 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                     val ids = selection.toList()
                     library.deleteStickers(ids)
                     selection = emptySet()
-                    scope.notify(snackbar, "Deleted ${ids.size} sticker(s)") { library.undoDelete(ids) }
+                    scope.notify(snackbar, "Deleted ${ids.size} ${stickerWord(ids.size)}") { library.undoDelete(ids) }
                 }) { Icon(Icons.Filled.Delete, "Delete") }
                 val selected = remember(selection) { selection.mapNotNull(library::sticker) }
                 StickerMoreMenu(app, selected, scope, withFavorite = true, menuLabel = "More actions", onDone = { selection = emptySet() })
@@ -200,10 +200,10 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                     EmptyState("Your vault is empty", "To move a sticker here, open its menu in My stickers and choose Move to private vault.")
                 mode == LibraryMode.STICKERS && stickers.isEmpty() && query.isBlank() && kindFilter == KindFilter.ALL ->
                     EmptyState(
-                        "Bring your stickers home",
-                        "Choose your WhatsApp Stickers folder or open a pack file to get started.",
-                        "Import from this phone" to host::importPhoneFolder,
-                        "Import ZIP or .wastickers" to host::importArchives,
+                        "Your stickers will live here",
+                        "Browse Discover to save some, or bring in stickers you already have on this phone.",
+                        "Add from this phone" to host::importPhoneFolder,
+                        "Open a sticker file" to host::importArchives,
                     )
                 mode == LibraryMode.STICKERS -> LazyVerticalGrid(
                     GridCells.Adaptive(76.dp), state = gridState, contentPadding = PaddingValues(Spacing.md),
@@ -228,7 +228,7 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                         )
                     }
                 }
-                visiblePacks.isEmpty() -> EmptyState("No packs yet", "Open a sticker (long-press) and choose Select multiple, or import a pack.")
+                visiblePacks.isEmpty() -> EmptyState("No packs yet", "Press and hold a sticker and choose “Add to a pack”. Your packs show up here.")
                 else -> LazyColumn(contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     items(visiblePacks, key = { it.id }) { pack ->
                         val previews = remember(pack.id, pack.dataVersion) { library.packPreview(pack.id) }
@@ -244,19 +244,19 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
         Column(Modifier.padding(bottom = Spacing.xxl)) {
             Text("Add stickers", Modifier.padding(horizontal = Spacing.xxl, vertical = Spacing.sm), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             ListItem(headlineContent = { Text("Make a sticker from a photo") },
-                supportingContent = { Text("Remove the background, add a caption, save to a pack") },
+                supportingContent = { Text("Cut out the subject, add your caption, and save it") },
                 modifier = Modifier.clickableRow { showImport = false; host.createFromPhoto() })
-            ListItem(headlineContent = { Text("Make an animated sticker from a video") },
-                supportingContent = { Text("Pick 1–3 seconds of a clip, add a caption") },
+            ListItem(headlineContent = { Text("Make a moving sticker from a video") },
+                supportingContent = { Text("Pick a short moment from a clip and add a caption") },
                 modifier = Modifier.clickableRow { showImport = false; host.createFromVideo() })
-            ListItem(headlineContent = { Text("From this phone's WhatsApp") },
-                supportingContent = { Text("Choose the WhatsApp Stickers folder — packs keep their original names") },
+            ListItem(headlineContent = { Text("Bring in your WhatsApp stickers") },
+                supportingContent = { Text("Pick your WhatsApp stickers folder — packs keep their names") },
                 modifier = Modifier.clickableRow { showImport = false; host.importPhoneFolder() })
-            ListItem(headlineContent = { Text("ZIP, .wastickers or backup") },
-                supportingContent = { Text("Sticker Maker exports, StickerDock backups (v1 and v2), plain ZIPs") },
+            ListItem(headlineContent = { Text("Open a sticker file") },
+                supportingContent = { Text("A pack someone shared, or stickers you backed up before") },
                 modifier = Modifier.clickableRow { showImport = false; host.importArchives() })
-            ListItem(headlineContent = { Text("Photos and images") },
-                supportingContent = { Text("PNG, JPG and WebP become 512 × 512 stickers") },
+            ListItem(headlineContent = { Text("Use photos from this phone") },
+                supportingContent = { Text("Turn your pictures into stickers") },
                 modifier = Modifier.clickableRow { showImport = false; host.importImages() })
         }
     }
@@ -270,6 +270,9 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
 }
 
 internal fun Set<String>.toggle(id: String) = if (id in this) this - id else this + id
+
+/** "1 sticker" / "3 stickers" — keeps the developer-looking "(s)" out of copy the user reads. */
+internal fun stickerWord(count: Int) = if (count == 1) "sticker" else "stickers"
 
 internal fun Modifier.clickableRow(onClick: () -> Unit): Modifier = this.clickable(onClick = onClick)
 
@@ -310,8 +313,8 @@ fun StickerSheet(app: AppModel, item: StickerItem, onDismiss: () -> Unit, onAddT
                 StickerMoreMenu(app, listOf(item), scope, onAddToPack = onAddToPack, onSelect = onSelect, onDone = close)
             }
             OutlinedTextField(label, { label = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
-            OutlinedTextField(tags, { tags = it }, Modifier.fillMaxWidth(), label = { Text("Tags (search words, Hinglish ok)") })
-            OutlinedTextField(emojis, { emojis = it }, Modifier.fillMaxWidth(), label = { Text("Emojis for WhatsApp search (up to 3)") }, singleLine = true)
+            OutlinedTextField(tags, { tags = it }, Modifier.fillMaxWidth(), label = { Text("Search words (Hinglish ok)") })
+            OutlinedTextField(emojis, { emojis = it }, Modifier.fillMaxWidth(), label = { Text("Emojis (up to 3)") }, singleLine = true)
             if (inPacks.isNotEmpty()) Text("In: " + inPacks.joinToString { it.name }, style = MaterialTheme.typography.bodySmall)
             if (item.rating == Rating.ADULT || item.vault) Text(listOfNotNull("18+".takeIf { item.rating == Rating.ADULT },
                 "In your private vault".takeIf { item.vault }).joinToString(" · "), style = MaterialTheme.typography.labelMedium,
@@ -344,7 +347,7 @@ internal fun StickerMoreMenu(
         IconButton({ open = true }) { Icon(Icons.Filled.MoreVert, menuLabel) }
         DropdownMenu(open, { open = false }) {
             if (canShare) DropdownMenuItem({ Text(if (ids.size == 1) "Send" else "Share") }, { open = false; app.host.shareStickers(ids) })
-            if (canShare && ids.size == 1) DropdownMenuItem({ Text("Add to WhatsApp tray") }, {
+            if (canShare && ids.size == 1) DropdownMenuItem({ Text("Add to WhatsApp") }, {
                 open = false; onDone()
                 SendFirst.addToTray(app, ids.first(), scope, snackbar)
             })
@@ -389,8 +392,7 @@ internal fun StickerMoreMenu(
                     val left = library.setVault(ids, toVault)
                     vaultMove = null
                     onDone()
-                    scope.notify(snackbar, "${ids.size} sticker(s) moved ${if (toVault) "to the vault" else "out of the vault"}" +
-                        if (left.isNotEmpty()) " · left ${left.size} pack(s)" else "")
+                    scope.notify(snackbar, "${ids.size} ${stickerWord(ids.size)} moved ${if (toVault) "to the vault" else "out of the vault"}")
                 }) { Text("Move") }
             },
             dismissButton = { TextButton({ vaultMove = null }) { Text("Cancel") } })
@@ -428,7 +430,7 @@ fun AddToPackDialog(app: AppModel, stickerIds: List<String>, onDone: (String?) -
         confirmButton = {
             TextButton(enabled = newName.isNotBlank(), onClick = {
                 val created = library.autoPack(stickers.map { it.id }, newName.trim(), origin = "USER")
-                onDone("Created ${created.size} pack(s)")
+                onDone(if (created.size == 1) "Pack created" else "Created ${created.size} packs")
             }) { Text("Create pack") }
         },
         dismissButton = { TextButton({ onDone(null) }) { Text("Cancel") } },

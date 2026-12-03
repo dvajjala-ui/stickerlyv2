@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -40,6 +43,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.stickerdock.core.StickerKind
+import app.stickerdock.core.Tags
 import app.stickerdock.discover.RemotePack
 import app.stickerdock.library.StickerFilter
 import app.stickerdock.library.StickerItem
@@ -47,6 +51,7 @@ import app.stickerdock.resources.Res
 import app.stickerdock.resources.paper_reactions
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.emptyFlow
 import org.jetbrains.compose.resources.painterResource
 
 @Composable
@@ -72,17 +77,28 @@ internal fun ReactionHome(
     val results by remember(term, adult) {
         app.library.stickersFlow(StickerFilter(query = term, includeAdult = adult, limit = 9))
     }.collectAsState(emptyList())
+    // Fallback pool for forgiving search: only subscribed while a search is typed, and only read when the
+    // strict search found nothing. Kept small so the in-memory fuzzy pass stays cheap.
+    val pool by remember(adult, term.isBlank()) {
+        if (term.isBlank()) emptyFlow<List<StickerItem>>() else app.library.stickersFlow(StickerFilter(includeAdult = adult, limit = 120))
+    }.collectAsState(emptyList())
+    val fuzzy = remember(term, results, pool) {
+        if (term.isBlank() || results.isNotEmpty()) emptyList()
+        else pool.asSequence()
+            .filter { Tags.looseMatch(term, "${it.label} ${it.tags} ${it.autoTags} ${it.autoCaption}") }
+            .take(9).toList()
+    }
     val scope = rememberCoroutineScope()
-    var featured by remember { mutableStateOf<RemotePack?>(null) }
+    var packsRow by remember { mutableStateOf(emptyList<RemotePack>()) }
     var preview by remember { mutableStateOf<RemotePack?>(null) }
     LaunchedEffect(app.discover) {
         if (app.discover.configured) {
-            featured = try {
-                app.discover.packs(includeAdult = false, limit = 1).firstOrNull()
+            packsRow = try {
+                app.discover.packs(includeAdult = false, limit = 6)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                null
+                emptyList()
             }
         }
     }
@@ -102,19 +118,25 @@ internal fun ReactionHome(
             },
         )
         if (term.isNotBlank()) {
-            Text("Search results", style = MaterialTheme.typography.titleMedium)
-            if (results.isEmpty()) {
+            if (results.isNotEmpty()) {
+                Text("Search results", style = MaterialTheme.typography.titleMedium)
+                QuickStickerGrid(app, results)
+                TextButton(onLibrary) { Text("Open My stickers") }
+            } else if (fuzzy.isNotEmpty()) {
+                // Typo- and Hinglish-tolerant fallback: show the closest stickers instead of a dead end.
+                Text("Closest matches", style = MaterialTheme.typography.titleMedium)
+                QuickStickerGrid(app, fuzzy)
+                TextButton(onLibrary) { Text("Open My stickers") }
+            } else {
+                Text("Search results", style = MaterialTheme.typography.titleMedium)
                 Text("No stickers in your library match “$term”.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     TextButton(onLibrary) { Text("Open My stickers") }
                     if (app.discover.configured) TextButton(onDiscover) { Text("Browse Discover") }
                 }
-            } else {
-                QuickStickerGrid(app, results)
-                TextButton(onLibrary) { Text("Open My stickers") }
             }
         } else {
-            HomeLink("Find a reply", "Use a message or browse by tone", onFindReply, featured = true)
+            // Content first: lead with the user's own stickers to re-send, then fresh packs to open.
             val quick = recent.ifEmpty { favourites }.ifEmpty { newest }
             val quickTitle = when {
                 recent.isNotEmpty() -> "On repeat"
@@ -122,22 +144,30 @@ internal fun ReactionHome(
                 newest.isNotEmpty() -> "Recently added"
                 else -> "Your first stickers"
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(quickTitle, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                TextButton(onLibrary) { Text("My stickers") }
-            }
             if (quick.isEmpty()) {
-                HomeLink("Import images", "Make stickers from images on this phone", app.host::importImages)
+                HomeLink("Import images", "Make stickers from pictures on this phone", app.host::importImages)
             } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(quickTitle, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    TextButton(onLibrary) { Text("My stickers") }
+                }
                 QuickStickerGrid(app, quick)
             }
             if (app.discover.configured) {
-                Text("Discover", style = MaterialTheme.typography.titleMedium)
-                val pack = featured
-                if (pack == null) HomeLink("Discover sticker packs", "Browse reactions and find a new favourite", onDiscover)
-                else HomeLink(pack.title, "${pack.stickerCount} stickers", { preview = pack }, cover = pack.coverPath?.let(app.discover::imageUrl))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("New packs", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    TextButton(onDiscover) { Text("See all") }
+                }
+                if (packsRow.isEmpty()) {
+                    HomeLink("Discover sticker packs", "Browse reactions and find a new favourite", onDiscover)
+                } else {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                        items(packsRow, key = { it.id }) { pack -> DiscoverPackCard(app, pack) { preview = pack } }
+                    }
+                }
             }
-            HomeLink("WhatsApp setup", "Keyboard, Business and Dual Messenger", onWhatsApp)
+            HomeLink("Find a reply", "Match your stickers to a message", onFindReply, featured = true)
+            HomeLink("WhatsApp setup", "Add your packs to every WhatsApp", onWhatsApp)
         }
     }
     preview?.let { pack ->
@@ -167,6 +197,20 @@ private fun HomeLink(title: String, description: String, onClick: () -> Unit, fe
             }
             Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(19.dp),
                 tint = if (featured) colors.onPrimaryContainer else colors.surfaceTint)
+        }
+    }
+}
+
+/** A Discover pack as a small card: cover, name and count. Tapping opens its preview sheet. */
+@Composable
+private fun DiscoverPackCard(app: AppModel, pack: RemotePack, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = Modifier.width(150.dp)) {
+        Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            StickerTile(pack.coverPath?.let(app.discover::imageUrl) ?: "", pack.title, Modifier.fillMaxWidth(),
+                animated = pack.animated, onClick = onClick)
+            Text(pack.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${pack.stickerCount} stickers", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

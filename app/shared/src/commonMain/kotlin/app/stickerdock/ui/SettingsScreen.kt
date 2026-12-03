@@ -111,8 +111,14 @@ fun SettingsScreen(
         confirmButton = { TextButton({ askVaultBackup = false; host.exportBackupWithVault() }) { Text("Export with vault") } },
         dismissButton = { TextButton({ askVaultBackup = false }) { Text("Cancel") } })
     diagnostics?.let { text ->
-        AlertDialog({ diagnostics = null }, title = { Text("Diagnostics") },
-            text = { Text(text, Modifier.verticalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) },
+        AlertDialog({ diagnostics = null }, title = { Text("Details for support") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Text("If something isn't working, copy this and send it to us — it helps us see what's going on.",
+                        style = MaterialTheme.typography.bodyMedium)
+                    Text(text, Modifier.verticalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                }
+            },
             confirmButton = { TextButton({ clipboard.setText(AnnotatedString(text)); diagnostics = null }) { Text("Copy") } },
             dismissButton = { TextButton({ diagnostics = null }) { Text("Close") } })
     }

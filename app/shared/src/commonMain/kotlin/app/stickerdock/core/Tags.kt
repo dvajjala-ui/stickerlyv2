@@ -30,6 +30,70 @@ object Tags {
         return "%$escaped%"
     }
 
+    /**
+     * Folds a word to a forgiving canonical form so Hinglish spellings and small typos still match: letters
+     * and digits only, repeated letters collapsed (pyaar→pyar, sahiii→sahi) and a few transliteration pairs
+     * unified (ph→f, w→v, x→ks, ck→k). Deliberately conservative — it must not merge genuinely different words.
+     */
+    fun fold(word: String): String {
+        val b = StringBuilder()
+        for (ch in word.lowercase()) {
+            if (ch in 'a'..'z' || ch in '0'..'9') {
+                if (b.isEmpty() || b.last() != ch) b.append(ch)
+            }
+        }
+        var t = b.toString()
+        for ((from, to) in foldPairs) if (t.contains(from)) t = t.replace(from, to)
+        if (t.length <= 1) return t
+        val c = StringBuilder()
+        for (ch in t) if (c.isEmpty() || c.last() != ch) c.append(ch)
+        return c.toString()
+    }
+
+    private val foldPairs = listOf("ph" to "f", "w" to "v", "x" to "ks", "ck" to "k")
+
+    /**
+     * A forgiving match, used only as a fallback when the strict LIKE search finds nothing: every word of
+     * [query] must match some word of [haystack] by folded containment or a small typo (one edit, two for
+     * longer words). Keeps "no results" from being a dead end for Hinglish spellings and fat-finger typos.
+     */
+    fun looseMatch(query: String, haystack: String): Boolean {
+        val qs = foldedWords(query)
+        if (qs.isEmpty()) return false
+        val hs = foldedWords(haystack)
+        if (hs.isEmpty()) return false
+        return qs.all { q -> hs.any { h -> near(q, h) } }
+    }
+
+    private fun foldedWords(text: String): List<String> = split(text).map { fold(it) }.filter { it.isNotEmpty() }
+
+    private fun near(a: String, b: String): Boolean {
+        if (a == b) return true
+        if (a.length >= 3 && b.contains(a)) return true
+        if (b.length >= 3 && a.contains(b)) return true
+        if (a.length <= 3 || b.length <= 3) return false
+        return withinEdits(a, b, if (maxOf(a.length, b.length) >= 6) 2 else 1)
+    }
+
+    /** Bounded Levenshtein: true when [a] and [b] are within [max] single-character edits. */
+    private fun withinEdits(a: String, b: String, max: Int): Boolean {
+        if (a.length - b.length > max || b.length - a.length > max) return false
+        var prev = IntArray(b.length + 1) { it }
+        var curr = IntArray(b.length + 1)
+        for (i in 1..a.length) {
+            curr[0] = i
+            var rowMin = curr[0]
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                curr[j] = minOf(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost)
+                if (curr[j] < rowMin) rowMin = curr[j]
+            }
+            if (rowMin > max) return false
+            val tmp = prev; prev = curr; curr = tmp
+        }
+        return prev[b.length] <= max
+    }
+
     // ---------- emoji ----------
 
     /** Extracts up to [max] emoji grapheme-ish clusters (base + modifiers/ZWJ sequences). */

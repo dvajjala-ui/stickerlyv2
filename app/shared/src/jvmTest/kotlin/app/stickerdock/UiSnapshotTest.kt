@@ -33,6 +33,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import app.stickerdock.core.DeepLinkInbox
 import app.stickerdock.core.Rating
 import app.stickerdock.core.StickerKind
 import app.stickerdock.db.StickerDatabase
@@ -151,6 +152,9 @@ class UiSnapshotTest {
             back()
             action("WhatsApp setup").performScrollTo().performClick()
             onAllNodes(hasText("WhatsApp setup")).onFirst().assertIsDisplayed()
+            // The keyboard is surfaced plainly, and no raw developer commands (adb) leak into the setup screen.
+            onAllNodes(hasText("StickerDock keyboard")).onFirst().assertIsDisplayed()
+            onAllNodes(hasText("adb", substring = true)).assertCountEquals(0)
             back()
             onAllNodes(hasContentDescription("Settings") and hasClickAction()).onFirst().performClick()
             if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-04-settings-320dp")
@@ -168,6 +172,34 @@ class UiSnapshotTest {
             onAllNodes(hasText("Private vault")).onFirst().assertIsDisplayed()
             tap("Close vault")
             onAllNodes(hasText("My stickers") and !hasClickAction()).onFirst().assertIsDisplayed()
+        }
+    }
+
+    @Test fun sharedPackLinkOpensThePackOrFailsGracefully() {
+        val library = libraryWith(emptyList())
+        val added = library.addSticker(TestWebp.vp8(salt = 1), Origin.IMPORT, label = "Kya baat hai") as AddResult.Added
+        val packId = library.createPack("Office Ke Dukh", StickerKind.STATIC, remoteId = "sharedpack1")
+        library.addToPack(packId, listOf(added.id))
+        val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
+        val discover = DiscoverClient.create("", "")
+        DeepLinkInbox.pending.value?.let { DeepLinkInbox.consume(it) } // clear any link left by another test (it's a singleton)
+        runDesktopComposeUiTest(640, 1180, testTimeout = 3.minutes) {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                    StickerDockRoot(host, library, discover, dark = false)
+                }
+            }
+            onAllNodes(hasText("Find a reaction")).onFirst().assertIsDisplayed()
+            // A shared link (stickerdock://pack/<id>, or the storefront's ?pack=<id>) lands the viewer on that pack.
+            DeepLinkInbox.post("stickerdock://pack/sharedpack1")
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Office Ke Dukh")).fetchSemanticsNodes().isNotEmpty() }
+            onAllNodes(hasText("Office Ke Dukh")).onFirst().assertIsDisplayed()
+            // An unknown or taken-down id never dead-ends on the wrong pack: it returns to a home surface with a plain note.
+            DeepLinkInbox.post("stickerdock://pack/doesnotexist")
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodes(hasText("available right now", substring = true)).fetchSemanticsNodes().isNotEmpty() ||
+                    onAllNodes(hasText("Office Ke Dukh")).fetchSemanticsNodes().isEmpty()
+            }
         }
     }
 
@@ -234,6 +266,8 @@ class UiSnapshotTest {
                 waitUntil(timeoutMillis = 30_000) {
                     onAllNodes(hasText("Big feelings") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
                 }
+                // Content-first Home: fresh Discover packs surface as cards under a "New packs" header.
+                assertTrue(onAllNodes(hasText("New packs")).fetchSemanticsNodes().isNotEmpty())
                 action("Big feelings").performScrollTo().performClick()
                 tap("Save pack")
                 waitUntil(timeoutMillis = 30_000) {

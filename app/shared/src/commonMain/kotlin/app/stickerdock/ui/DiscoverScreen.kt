@@ -212,7 +212,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
                     Box {
                         IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
                         DropdownMenu(menu, { menu = false }) {
-                            DropdownMenuItem({ Text("Add to WhatsApp tray") }, {
+                            DropdownMenuItem({ Text("Add to WhatsApp") }, {
                                 menu = false; openSticker = null
                                 SendFirst.addRemoteToTray(app, sticker, scope, snackbar)
                             })
@@ -244,6 +244,8 @@ internal fun PackPreviewSheet(app: AppModel, pack: RemotePack, onDismiss: () -> 
     var items by remember { mutableStateOf(emptyList<RemoteSticker>()) }
     var saving by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var reportOpen by remember { mutableStateOf(false) }
     val saveScope = rememberCoroutineScope()
     LaunchedEffect(pack.id) { items = runCatching { client.packStickers(pack.id) }.getOrDefault(emptyList()) }
     // An 18+ pack never opens (its stickers would show unblurred) until the viewer has confirmed their age.
@@ -273,19 +275,25 @@ internal fun PackPreviewSheet(app: AppModel, pack: RemotePack, onDismiss: () -> 
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = Spacing.xl).padding(bottom = Spacing.xxl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            Text(pack.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(pack.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Box {
+                    IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem({ Text("Report") }, { menu = false; reportOpen = true })
+                    }
+                }
+            }
             pack.description?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             Button(enabled = !saving, onClick = { save(false) }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (saving) "Saving…" else "Save pack")
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(enabled = !saving, onClick = { save(true) }, modifier = Modifier.weight(1f)) {
-                    Text("Add to WhatsApp")
-                }
-                ReportButton(app, "pack", pack.id, scope, onDismiss)
+            OutlinedButton(enabled = !saving, onClick = { save(true) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Add to WhatsApp")
             }
             Text("Saved packs follow updates. Tap a sticker to share it on its own.",
                 style = MaterialTheme.typography.bodySmall)
+            if (reportOpen) ReportDialog(app, "pack", pack.id, scope, onDone = {}, onDismiss = { reportOpen = false })
             LazyVerticalGrid(GridCells.Adaptive(76.dp), Modifier.fillMaxWidth().heightIn(max = 420.dp),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 items(items, key = { it.id }) { s ->
@@ -296,13 +304,6 @@ internal fun PackPreviewSheet(app: AppModel, pack: RemotePack, onDismiss: () -> 
             }
         }
     }
-}
-
-@Composable
-private fun ReportButton(app: AppModel, type: String, id: String, scope: CoroutineScope, onDone: () -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    TextButton({ open = true }) { Text("Report") }
-    if (open) ReportDialog(app, type, id, scope, onDone, onDismiss = { open = false })
 }
 
 @Composable
