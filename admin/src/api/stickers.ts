@@ -27,6 +27,14 @@ import { chunk, friendlyMessage, matchesTerms, searchTerms, unwrap, unwrapCount 
  */
 export type StickerSettableStatus = Exclude<StickerStatus, 'taken_down' | 'held'>
 
+/** The two storage buckets a sticker's file can live in: published art, or a private clip still waiting for review. */
+export type StorageBucket = 'stickers' | 'sources'
+
+/** Where a sticker row's file lives. Private clips are in the `sources` bucket, everything else in `stickers`. */
+export function bucketFor(filePath: string): StorageBucket {
+  return isPrivateClip(filePath) ? 'sources' : 'stickers'
+}
+
 export interface StickersApi {
   list(filter: StickerFilter, page: PageReq): Promise<Page<StickerRow>>
   get(id: Uuid): Promise<StickerRow | null>
@@ -45,6 +53,19 @@ export interface StickersApi {
    * Storage files are left in place.
    */
   deleteMany(ids: Uuid[]): Promise<Uuid[]>
+  /**
+   * Permanently deletes stickers for "Start fresh". Unlike deleteMany it can delete taken-down rows, but only when
+   * `taken_down` is listed in `statuses`; a row whose status is not listed (it changed since it was read, or the
+   * owner chose to keep that status) is left alone. Never touches the `takedowns` fingerprints table. Returns the
+   * ids that were deleted. Storage files are removed separately (removeFiles).
+   */
+  purge(ids: Uuid[], statuses: StickerStatus[]): Promise<Uuid[]>
+  /**
+   * Removes stored files and returns the paths that really were removed. A path missing from the answer was not
+   * removed: it was already gone, or this account is not allowed to delete it (storage policies hide the object
+   * instead of raising an error), so callers compare and report the difference.
+   */
+  removeFiles(bucket: StorageBucket, paths: string[]): Promise<string[]>
   /**
    * Approve (publish) or reject held stickers. Only rows that are still `held` change, so a sticker
    * changed elsewhere in the meantime is reported, never overwritten. Request failures are reported
@@ -150,6 +171,18 @@ export function supabaseStickers(sb: SupabaseClient): StickersApi {
       if (!ids.length) return []
       const res = await sb.from('stickers').delete().in('id', ids).neq('status', 'taken_down').select('id')
       return ((unwrap(res, 'Delete stickers') ?? []) as { id: Uuid }[]).map((r) => r.id)
+    },
+
+    async purge(ids, statuses) {
+      if (!ids.length || !statuses.length) return []
+      const res = await sb.from('stickers').delete().in('id', ids).in('status', statuses).select('id')
+      return ((unwrap(res, 'Delete stickers') ?? []) as { id: Uuid }[]).map((r) => r.id)
+    },
+
+    async removeFiles(bucket, paths) {
+      if (!paths.length) return []
+      const res = await sb.storage.from(bucket).remove(paths)
+      return (unwrap(res, 'Delete stored files') ?? []).map((f) => f.name)
     },
 
     async reviewHeld(ids, decision) {
@@ -303,6 +336,22 @@ export function demoStickers(db: DemoDb): StickersApi {
       for (const p of db.packs) if (p.cover_sticker_id && gone.includes(p.cover_sticker_id)) p.cover_sticker_id = null // on delete set null
       for (const id of packIds) touchPackCounts(db, id) // mirrors the pack_items trigger
       return gone
+    },
+
+    async purge(ids, statuses) {
+      await delay(db)
+      const gone = db.stickers.filter((s) => ids.includes(s.id) && statuses.includes(s.status)).map((s) => s.id)
+      const packIds = new Set(db.packItems.filter((i) => gone.includes(i.sticker_id)).map((i) => i.pack_id))
+      db.stickers = db.stickers.filter((s) => !gone.includes(s.id))
+      db.packItems = db.packItems.filter((i) => !gone.includes(i.sticker_id))
+      for (const p of db.packs) if (p.cover_sticker_id && gone.includes(p.cover_sticker_id)) p.cover_sticker_id = null // on delete set null
+      for (const id of packIds) touchPackCounts(db, id) // mirrors the pack_items trigger
+      return gone
+    },
+
+    async removeFiles(bucket, paths) {
+      await delay(db)
+      return paths.filter((path) => db.objects.delete(`${bucket}/${path}`))
     },
 
     async reviewHeld(ids, decision) {
