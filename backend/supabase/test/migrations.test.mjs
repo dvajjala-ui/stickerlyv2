@@ -40,12 +40,15 @@ grant usage on schema storage to authenticated;
 grant select, insert, delete on storage.objects to authenticated;
 `
 
-async function project() {
+async function project(beforeFile) {
+  // beforeFile = { name, seed }: run seed(db) just before the migration called `name` applies, so a test can
+  // set up owner-edited rows the way a live database would look when that migration lands.
   const db = new PGlite({ extensions: { pg_trgm, pgcrypto, vector } })
   await db.exec(SUPABASE)
   const files = readdirSync(migrations).filter((f) => f.endsWith('.sql')).sort()
   assert.ok(files.length >= 3, 'expected the core, pack-version and quality-gate migrations')
   for (const file of files) {
+    if (beforeFile && file === beforeFile.name) await beforeFile.seed(db)
     try {
       await db.exec(readFileSync(join(migrations, file), 'utf8'))
     } catch (error) {
@@ -115,6 +118,32 @@ test('private clip drafts cannot publish directly and only admins can promote co
   assert.deepEqual((await db.query('delete from storage.objects where name = $1 returning name', [orphan])).rows, [{ name: orphan }])
   await db.exec('reset role')
   assert.deepEqual(await asAnon(db, 'select file_path from public.discover_stickers where id = $1', [id]), [{ file_path: livePath }])
+  await db.close()
+})
+
+test('clip-review + no-animals migration rewrites owner settings and revives parked clips', async () => {
+  const MIGRATION = '20261203000002_clip_review_and_no_animals.sql'
+  const db = await project({ name: MIGRATION, seed: async (db) => {
+    // A live database as it looked before this migration: an owner-edited recipes row (clips off), the
+    // categories row still listing animals, a GIF source parked while clips were paused, and an unrelated
+    // rejected source that must stay rejected.
+    await db.query(`update public.settings set value = '{"motion": true, "clip": false}' where key = 'recipes'`)
+    const parked = 'a'.repeat(64), other = 'b'.repeat(64)
+    await db.query(`insert into public.source_images (sha256, storage_path, mime, bytes, site, status, last_error)
+      values ($1, 'sources/a.gif', 'image/gif', 100, 'imgur', 'rejected', 'animated_paused'),
+             ($2, 'sources/b.jpg', 'image/jpeg', 100, 'imgur', 'rejected', 'policy:explicit_image')`, [parked, other])
+  } })
+  const recipes = await db.query(`select value from public.settings where key = 'recipes'`)
+  assert.deepEqual(recipes.rows[0].value, { motion: false, clip: true, clip_review: 'auto' })
+  const categories = await db.query(`select value->'enabled' as enabled from public.settings where key = 'categories'`)
+  const enabled = categories.rows[0].enabled
+  assert.ok(!enabled.includes('animals'), 'animals is removed')
+  assert.deepEqual(enabled.slice(0, 3), ['reactions', 'funny', 'hinglish'], 'the remaining order is kept')
+  assert.equal(enabled.length, 14)
+  const revived = await db.query(`select status, last_error, attempts, locked_until from public.source_images where sha256 = $1`, ['a'.repeat(64)])
+  assert.deepEqual(revived.rows[0], { status: 'screened', last_error: null, attempts: 0, locked_until: null })
+  const untouched = await db.query(`select status, last_error from public.source_images where sha256 = $1`, ['b'.repeat(64)])
+  assert.deepEqual(untouched.rows[0], { status: 'rejected', last_error: 'policy:explicit_image' })
   await db.close()
 })
 

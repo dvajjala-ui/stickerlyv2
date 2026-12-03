@@ -28,6 +28,17 @@ ADULT_LINES = ("Shaadi ke baad samjhoge", "Itna bhi mat dekho", "Non veg joke ma
 SAVAGE_LINES = ("Tu rehne de bhai", "Aukaat mein reh", "Kya bakwas hai")
 HINDI_LINES = ("हद है यार", "क्या बात है")
 _STOP = {"jpg", "jpeg", "png", "gif", "webp", "img", "image", "photo", "copy", "final", "the", "and"}
+# Deterministic situation topics from hint words, so a local run / tests exercise topic-first grouping.
+TOPIC_HINTS: tuple[tuple[frozenset[str], str], ...] = (
+    (frozenset({"office", "boss", "work", "meeting"}), "office life"),
+    (frozenset({"exam", "result", "study", "college", "school"}), "exam tension"),
+    (frozenset({"cricket", "match", "ipl"}), "cricket match"),
+    (frozenset({"shaadi", "wedding", "baraat"}), "shaadi season"),
+    (frozenset({"chai", "coffee"}), "chai break"),
+    (frozenset({"salary", "money", "broke"}), "month end broke"),
+    (frozenset({"monday"}), "monday mood"),
+    (frozenset({"holi", "diwali", "festival", "eid"}), "festival vibes"),
+)
 FULL_CROP = {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}  # pictures with text keep everything
 SUBJECT_CROP = {"x": 0.12, "y": 0.1, "w": 0.76, "h": 0.8}
 
@@ -77,9 +88,10 @@ class FakeAI:
         score = 2 if words & {"blurry", "lowscore"} else max(3, min(9, round(item.prescreen_score)))
         best = ("skip" if "skip" in words else "direct" if has_text else "cutout" if "cutout" in words else "caption")
         tag_words = [w for w in sorted(words) if len(w) > 2 and w not in _STOP and not w.isdigit()]
+        topic = next((name for keys, name in TOPIC_HINTS if words & keys), "")
         return {
             "kind": kind, "has_text": has_text, "text": item.ocr_text[:120] if has_text else "",
-            "language": "hinglish" if has_text else "none", "category": category, "mood": [mood],
+            "language": "hinglish" if has_text else "none", "category": category, "topic": topic, "mood": [mood],
             "tags": [*tag_words[:8], mood, HINGLISH_MOOD[mood], kind, category],
             "emojis": [MOOD_EMOJI[mood]],
             "description": f"{kind} picture with a {mood} vibe",

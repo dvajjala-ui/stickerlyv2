@@ -32,11 +32,29 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
 - **Note on the reference APK.** The file the owner sent as Sticker.ly is Uptodown's own store/installer app
   (package `com.uptodown`): its resources hold 285 "uptodown" strings and no sticker or WhatsApp strings. No
   Sticker.ly UI was read from it, and none of its assets would be usable anyway.
+- **All four branches are merged** into `codex/sticker-factory-pilot` and the result went to `main`.
 - **Next:**
-  - Merge each session's branch once its workflow is green, then run the suites on the merge.
   - Owner: decide whether the pack minimum drops from 8 to 6 so packs surface sooner at today's volume.
   - Owner: apply the live migrations, set `WORKER_SCHEDULE=on` with the Groq and Supabase secrets, run
     `ci-signing.ps1`, and send real screenshots of any sticker app whose layout he wants copied.
+
+## 2026-12-03 — clips that auto-publish, and no animal stickers
+
+- **Video stickers can ship without a manual gate.** Analyze now judges an animated source on a **filmstrip** —
+  up to 6 frames sampled across the clip, laid out as one numbered grid in a single vision call, safety taken from
+  the worst frame — and records `frames_analyzed` in the analysis jsonb. A new `recipes.clip_review` setting
+  (`auto` default, or `always`) lets a clip whose whole length was seen (`frames_analyzed ≥ 4`) take the normal
+  policy/gate path and publish to `stickers/`; thin or poster-only clips, and `always`, still wait in private
+  clip-review. The policy, validator and quality gate are unchanged.
+- **No animal stickers** (owner decision). `animals` leaves the default enabled categories, and
+  `policy.screen_source` rejects a plain animal source (`kind == "animal"`) with `animal_content_off` while the
+  category is off. `animals` stays a valid category an owner can switch back on.
+- **Migration** `20261203000002_clip_review_and_no_animals.sql` (additive): writes the `recipes` contract, drops
+  `animals` from `categories` in place, and revives sources parked `animated_paused` back to `screened`.
+- **Verified:** worker `pytest` 336 passed / 2 skipped (ffmpeg-guarded); PGlite migration suite 11 passed. See
+  [STATUS.md](STATUS.md#2026-12-03--clip-auto-publish-and-no-animals).
+- **Next:** topic-specific packs, trendier harvest/calendar input and caption-prompt tuning (follow-up session);
+  remove the leftover animal searches from `harvest.THEMES` / `plan.EVERGREEN` as part of that.
 
 ## 2026-12-03 — downloads in the README, stronger sourcing, review fixes
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from stickerworker.grouping import BUCKET_BY_ID, group_key, intent_signature
+from stickerworker.grouping import BUCKET_BY_ID, group_key, intent_signature, is_specific_group, topic_key
 
 
 def sticker(**over):
@@ -50,3 +50,29 @@ def test_intent_signature_separates_distinct_reactions_within_a_bucket():
     assert monday != deadline and monday.startswith("office|") and deadline.startswith("office|")
     # same matched keywords => same signature (the composer keeps both, just orders them together)
     assert intent_signature(sticker(tags=("office", "monday"), caption="Ugh")) == monday
+
+
+# --------------------------------------------------------------------- topic-first grouping (owner 2026-12-03)
+def test_topic_groups_first_and_beats_the_keyword_bucket():
+    # A sticker that carries a specific topic groups by it, even when its tags also hit a reaction bucket.
+    assert group_key(sticker(topic="monday office", tags=("office", "boss"))) == "topic:monday-office"
+    assert topic_key(sticker(topic="exam result")) == "topic:exam-result"
+
+
+def test_missing_or_empty_topic_falls_back_to_the_keyword_bucket():
+    assert topic_key(sticker()) is None
+    assert group_key(sticker(topic="", tags=("office", "boss"))) == "office"
+
+
+def test_only_a_topic_or_a_bucket_is_a_specific_group_never_a_bare_category():
+    assert is_specific_group("topic:monday-office")
+    assert is_specific_group("office")
+    assert not is_specific_group("movies")       # a bare category fallback is not pack-worthy
+    assert not is_specific_group("reactions")
+
+
+def test_intent_signature_still_spreads_reactions_inside_a_topic_pack():
+    # Two stickers in one topic but different reactions keep distinct signatures, so a topic pack rotates intents.
+    sulk = intent_signature(sticker(topic="monday office", tags=("office", "monday")))
+    rush = intent_signature(sticker(topic="monday office", tags=("office", "deadline")))
+    assert sulk != rush and sulk.startswith("office|") and rush.startswith("office|")

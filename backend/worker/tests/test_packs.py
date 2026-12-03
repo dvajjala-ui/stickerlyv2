@@ -18,12 +18,13 @@ WEBP = encode_static(compose.direct(photo(seed=9), Crop()).image)
 
 
 def add_sticker(store, *, category="office", kind="static", rating="general", quality=7, status="published",
-                tags=("office", "boss"), caption=None, trend_id=None, source_id=None, recipe="caption"):
+                tags=("office", "boss"), caption=None, trend_id=None, source_id=None, recipe="caption", topic=None):
     n = next(_counter)
     sticker_id = f"00000000-0000-4000-8000-{n:012d}"
     store.upload("stickers", f"{sticker_id}.webp", WEBP, "image/webp")
     return store.insert_sticker({
-        "id": sticker_id, "source_id": source_id, "recipe": recipe, "kind": kind, "rating": rating, "category": category,
+        "id": sticker_id, "source_id": source_id, "recipe": recipe, "kind": kind, "rating": rating,
+        "category": category, "topic": topic,
         "caption": f"Reply {n}" if caption is None else caption, "tags": list(tags), "emojis": [],
         "file_path": f"{sticker_id}.webp",
         "sha256": hashlib.sha256(sticker_id.encode()).hexdigest(), "bytes": len(WEBP), "quality": quality,
@@ -53,6 +54,37 @@ def test_series_grow_to_12_then_open_new_volumes(ctx, store):
         assert pack["cover_sticker_id"] in {m["id"] for m in members if m["quality"] == max(x["quality"]
                                                                                              for x in members)}
         assert inspect_tray(store.download("stickers", f"trays/{pack['id']}.png")) == ()
+
+
+def test_a_topic_forms_its_own_specifically_named_pack(ctx, store):
+    # Owner 2026-12-03: a specific topic groups first and names the pack after the situation, not the category.
+    for _ in range(8):
+        add_sticker(store, topic="monday office", tags=("office", "monday"))
+    packs.run(ctx)
+    series = [p for p in store.packs() if p["pack_type"] == "series"]
+    assert len(series) == 1
+    assert series[0]["series"] == "topic:monday-office"
+    assert series[0]["title"] == "Monday Office"       # situation-specific, not "Office Ke Dukh"
+    assert series[0]["status"] == "published"
+
+
+def test_category_only_stickers_do_not_form_a_generic_pack(ctx, store):
+    # No topic and no reaction bucket -> only the bare category is left, which is not pack-worthy.
+    for _ in range(10):
+        add_sticker(store, category="movies", tags=("filmy",), caption="Arre waah")
+    summary = packs.run(ctx)
+    assert summary["series_added"] == 0
+    assert [p for p in store.packs() if p["pack_type"] == "series"] == []
+
+
+def test_series_min_setting_controls_when_a_pack_publishes(ctx, store):
+    ctx.settings = parse_settings({"packs": {"series_min": 6}})
+    for _ in range(6):
+        add_sticker(store, topic="chai break", tags=("chai",))
+    packs.run(ctx)
+    series = [p for p in store.packs() if p["pack_type"] == "series"]
+    assert series and series[0]["status"] == "published"   # 6 >= the lowered series_min
+    assert series[0]["sticker_count"] == 6
 
 
 def test_never_mixes_kind_or_rating(ctx, store):

@@ -184,13 +184,28 @@ def test_quality_gate_settings_defaults_and_bounds():
     # Gate off by default (every safe sticker publishes). Owner 2026-12-03: the clip recipe is on, the fake-zoom
     # motion recipe off.
     assert parse_settings({}).quality == GateSettings(enabled=False, min_score=60, vision_judge=False, judge_band=20)
-    assert parse_settings({}).recipes == Recipes(motion=False, clip=True)
+    assert parse_settings({}).recipes == Recipes(motion=False, clip=True, clip_review="auto")
     # an explicit false turns clips off; an invalid value falls back to the default (now on)
     assert parse_settings({"recipes": {"motion": True, "clip": False}}).recipes == Recipes(motion=True, clip=False)
     assert parse_settings({"recipes": {"clip": "yes"}}).recipes == Recipes(motion=False, clip=True)
     parsed = parse_settings({"quality_gate": {"enabled": True, "min_score": 250, "vision_judge": "yes",
                                               "judge_band": -5}}).quality
     assert parsed == GateSettings(enabled=True, min_score=100, vision_judge=False, judge_band=0)
+
+
+def test_clip_review_setting_accepts_auto_or_always_only():
+    assert parse_settings({"recipes": {"clip_review": "always"}}).recipes.clip_review == "always"
+    assert parse_settings({"recipes": {"clip_review": "auto"}}).recipes.clip_review == "auto"
+    for bad in ("sometimes", "", "AUTO", 5, True, None, ["always"]):
+        assert parse_settings({"recipes": {"clip_review": bad}}).recipes.clip_review == "auto"
+
+
+def test_series_min_setting_defaults_to_8_and_is_clamped_to_whatsapp_limits():
+    assert parse_settings({}).packs.series_min == 8
+    assert parse_settings({"packs": {"series_min": 6}}).packs.series_min == 6
+    assert parse_settings({"packs": {"series_min": 1}}).packs.series_min == 3       # WhatsApp floor
+    assert parse_settings({"packs": {"series_min": 99}}).packs.series_min == 30     # WhatsApp ceiling
+    assert parse_settings({"packs": {"series_min": "many"}}).packs.series_min == 8  # invalid -> default
 
 
 def with_gate(ctx, **overrides: Any) -> None:

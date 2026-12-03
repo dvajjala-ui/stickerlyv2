@@ -36,6 +36,7 @@ def analysis_schema(categories: Sequence[str]) -> dict[str, Any]:
         "text": STRING,
         "language": _enum(vocab.LANGUAGES),
         "category": _enum(categories),
+        "topic": STRING,
         "mood": _array(STRING),
         "tags": _array(STRING),
         "emojis": _array(STRING),

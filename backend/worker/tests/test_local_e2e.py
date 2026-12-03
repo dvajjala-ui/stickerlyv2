@@ -50,14 +50,12 @@ def test_every_output_is_a_valid_whatsapp_sticker(run_dir):
         assert check.ok, (sticker["recipe"], check.problems)
         assert check.kind == sticker["kind"] and check.bytes == sticker["bytes"]
         assert len(sticker["emojis"]) <= 3
-    # Owner 2026-12-03: the clip recipe is on, so the dancing-dog GIF becomes a real animated sticker held for
-    # whole-clip review; the still sources publish. The fake-zoom `motion` recipe stays off.
+    # Owner 2026-12-03: no animal stickers. The sample's only animated sources (dancing-dog GIF, cartoon cat)
+    # are plain animals, so they are rejected and the run ships stills only. The fake-zoom `motion` recipe is off.
     assert {s["recipe"] for s in stickers} >= {"direct", "caption"}
     statics = [s for s in stickers if s["kind"] == "static"]
-    clips = [s for s in stickers if s["kind"] == "animated"]
     assert statics and all(s["status"] == "published" for s in statics)
-    assert clips and all(s["status"] == "draft" and s["file_path"].startswith(CLIP_REVIEW_PREFIX)
-                         and s["quality_signals"]["motion_origin"] == "source_clip" for s in clips)
+    assert not [s for s in stickers if s["kind"] == "animated"]  # every animated source here is an animal
     assert (out / "index.html").is_file() and report["packs"]
 
 
@@ -72,10 +70,11 @@ def test_sources_are_screened_and_policed(run_dir):
     assert {r["status"] for r in sources["office reaction person"]} == {"used"}
     assert sources["meme text funny"][0]["site"] == "example"  # sidecar metadata
     assert sources["meme text funny"][0]["source_url"] == "https://example.org/meme/1"
-    # The dancing-dog GIF now becomes a real animated clip sticker (clip recipe on), so its source is used and
-    # prescreen recorded that it actually moves.
-    assert sources["dancing dog"][0]["status"] == "used"
+    # The dancing-dog GIF still moves (clip recipe on, so prescreen judged its motion and analyze saw it), but
+    # it is a plain animal, so create rejects it — owner decision 2026-12-03, no animal stickers.
     assert sources["dancing dog"][0]["prescreen"]["motion"] is True
+    assert sources["dancing dog"][0]["status"] == "rejected"
+    assert sources["dancing dog"][0]["last_error"] == "policy:animal_content_off"
 
 
 def test_ratings_follow_the_rules(run_dir):

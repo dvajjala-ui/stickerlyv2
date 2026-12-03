@@ -118,8 +118,14 @@ def involves_minor(analysis: Analysis) -> bool:
     return analysis.minors_likely or analysis.kind == "baby" or analysis.category == "baby"
 
 
-def screen_source(analysis: Analysis, protected: Sequence[str], policy: PublishPolicy) -> Verdict:
-    """Image-level hard rules. A rejected source produces no sticker at all."""
+def screen_source(analysis: Analysis, protected: Sequence[str], policy: PublishPolicy,
+                  enabled_categories: Sequence[str] | None = None) -> Verdict:
+    """Image-level hard rules. A rejected source produces no sticker at all.
+
+    `enabled_categories` (settings.categories) adds one owner-adjustable content rule on top of the hard ones:
+    a plain animal picture or clip (kind == "animal") is rejected with `animal_content_off` while "animals" is
+    not an enabled category. None skips that rule; it never relaxes a hard reject.
+    """
     reasons: list[str] = []
     text_flags = lexical_flags(analysis.text)
     if analysis.nsfw == "explicit":
@@ -144,6 +150,8 @@ def screen_source(analysis: Analysis, protected: Sequence[str], policy: PublishP
         reasons.append("minor_unsafe")
     if analysis.nsfw == "suggestive" and not policy.adult_lane:
         reasons.append("adult_lane_off")
+    if enabled_categories is not None and analysis.kind == "animal" and "animals" not in enabled_categories:
+        reasons.append("animal_content_off")
     return Verdict(not reasons, tuple(dict.fromkeys(reasons)))
 
 

@@ -77,7 +77,9 @@ credits and license details in the intake record so takedown or attribution can 
 - `budgets.vision_per_day` (60), `text_per_day` (400), `max_new_stickers_per_day` (120) — the daily AI ceiling; with
   one Groq key paced at ~24/min this is comfortable. Raise once we confirm quota headroom.
 - `categories.enabled` — which categories the generator may use (reactions, funny, hinglish, movies, old_movies,
-  songs, memes, dark, relationship, office, festivals, animals, baby, trending, adult).
+  songs, memes, dark, relationship, office, festivals, baby, trending, adult). Owner decision 2026-12-03: `animals`
+  is removed by default; while it is off, a plain animal source (analysis kind `animal`) is rejected at create
+  (`policy:animal_content_off`). Re-adding `animals` to the list turns animal stickers back on.
 
 ## Daily volume target
 ~100 images/day collected, prescreen keeps the top slice within the vision budget, aim for 40–80 published

@@ -23,11 +23,11 @@ from datetime import timedelta
 from typing import Any
 
 from ..ai.base import AIError, PackName, PackNameRequest
-from ..grouping import BUCKET_TITLES, group_key, intent_signature
+from ..grouping import BUCKET_TITLES, TOPIC_PREFIX, group_key, intent_signature, is_specific_group
 from ..imaging.decode import decode_image
 from ..imaging.encode import EncodeError, encode_tray
 from ..lexicon import lexical_flags
-from ..naming import fallback_pack_name, volume_title
+from ..naming import fallback_pack_name, topic_pack_name, volume_title
 from ..policy import mentions_protected
 from ..settings import PackTheme
 from ..store.base import STICKERS_BUCKET, Row, StoreError
@@ -141,16 +141,24 @@ def member_samples(members: list[Row]) -> list[str]:
 def series_name(ctx: Context, bucket: str, kind: str, rating: str, members: list[Row]) -> PackName:
     """Name a series pack from its ACTUAL members and its theme, not the whole category."""
     category = Counter(str(s["category"]) for s in members).most_common(1)[0][0] if members else bucket
+    topic_name = topic_pack_name(bucket)
     title, description = BUCKET_TITLES.get(bucket, ("", ""))
-    fallback = PackName(title, description) if title else fallback_pack_name(category, kind, rating)
+    if topic_name is not None:
+        fallback = topic_name
+    elif title:
+        fallback = PackName(title, description)
+    else:
+        fallback = fallback_pack_name(category, kind, rating)
     if kind == "animated":
         fallback = PackName(f"{fallback.title} (Moving)"[:60], fallback.description)
     if rating == "adult":
         fallback = PackName(f"18+ {fallback.title}"[:60], fallback.description)
     if ctx.ai is None or ctx.ai.remaining("text") <= 0:
         return fallback
+    # Give the namer the readable situation (e.g. "monday office") rather than the raw "topic:" slug.
+    label = bucket.removeprefix(TOPIC_PREFIX).replace("-", " ") if bucket.startswith(TOPIC_PREFIX) else bucket
     try:
-        name = ctx.ai.name_pack(PackNameRequest(bucket, kind, rating, tuple(member_samples(members)[:10]), ""))
+        name = ctx.ai.name_pack(PackNameRequest(label, kind, rating, tuple(member_samples(members)[:10]), ""))
     except AIError as error:
         ctx.log(f"compose: series title fallback ({error})")
         return fallback
@@ -202,7 +210,9 @@ def grow_series(ctx: Context, packs: list[PackState], stickers: list[Row], info:
     groups: dict[tuple[str, str, str], list[Row]] = defaultdict(list)
     for sticker in stickers:
         if sticker["id"] not in in_series:
-            groups[(group_key(sticker), sticker["kind"], sticker["rating"])].append(sticker)
+            key = group_key(sticker)
+            if is_specific_group(key):  # coherence: only a topic or reaction bucket earns a pack, never a bare category
+                groups[(key, sticker["kind"], sticker["rating"])].append(sticker)
     added = 0
     for key in sorted(groups):
         bucket, kind, rating = key
@@ -354,7 +364,8 @@ def finalize(ctx: Context, packs: list[PackState], info: dict[str, Row], refresh
         fields: dict[str, Any] = {key: value for key, value in pack.metadata.items() if row.get(key) != value}
         if cover != row.get("cover_sticker_id"):
             fields["cover_sticker_id"] = cover
-        minimum = SERIES_MIN if row.get("pack_type") == "series" else DAILY_MIN
+        series_min = ctx.settings.packs.series_min
+        minimum = series_min if row.get("pack_type") == "series" else DAILY_MIN
         ready = row.get("status") == "draft" and ctx.settings.publish.auto_publish and len(published) >= minimum
         if ready and row.get("pack_type") == "daily" and not daily_may_publish(
                 row, published, active_trends or set(), daily_members):
@@ -367,7 +378,7 @@ def finalize(ctx: Context, packs: list[PackState], info: dict[str, Row], refresh
             fields["published_at"] = row.get("published_at") or iso(ctx.now())
             counts["packs_published"] += 1
         elif (row.get("status") == "published" and (row.get("series") or "").startswith(THEME_PREFIX)
-              and len(published) < SERIES_MIN):
+              and len(published) < series_min):
             fields["status"] = "draft"
         if fields:
             fields["version"] = int(row.get("version") or 1) + 1

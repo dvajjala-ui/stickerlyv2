@@ -40,6 +40,25 @@ has to move.
   - The worker's clip path has not produced a published animated sticker; that is the point of the current
     worker session, and it is unproven until a run shows one.
 
+## 2026-12-03 — clip auto-publish and no animals
+
+- **Worker:** `python -m pytest` passed 336 tests, 2 skipped (ffmpeg-guarded render tests) on this PC.
+  - [analyze tests](../backend/worker/tests/test_analyze.py): an animated source is judged from a 6-frame
+    filmstrip (portrait grid) and records `frames_analyzed`; a still records none; a short clip records its
+    smaller count; an animated source stays `animated_paused` with no vision spend while clips are off.
+  - [create tests](../backend/worker/tests/test_create.py): a fully-analyzed clip auto-publishes to the stickers
+    bucket; `clip_review = "always"` and poster-only/thin analyses stay private drafts in clip-review.
+  - [policy tests](../backend/worker/tests/test_policy.py): a plain animal source is rejected
+    (`animal_content_off`) while `animals` is off, allowed when it is on, and unaffected when no category list is
+    passed; a meme that merely mentions an animal is unaffected.
+  - [settings tests](../backend/worker/tests/test_quality.py): `clip_review` parses `auto`/`always` only.
+  - The [end-to-end run](../backend/worker/tests/test_local_e2e.py) ships stills only on the sample folder (its
+    only animated sources are animals, now rejected) and records the dog GIF as `rejected / animal_content_off`.
+- **Schema:** the [PGlite migration suite](../backend/supabase/test/migrations.test.mjs) passed 11 tests,
+  including a new one that seeds an owner-edited (clips-off) `recipes` row, the animals-listing `categories` row
+  and a parked clip, then checks `20261203000002` rewrites both settings and revives only the parked clip.
+- **Pending checks:** CI (worker + Supabase schema workflows) on push; no device check (worker-only change).
+
 ## 2026-12-03 — harvest collector, selection ranking and review fixes
 
 - **Worker:** `python -m pytest` passed 293 tests on this PC.

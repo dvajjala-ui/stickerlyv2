@@ -7,7 +7,12 @@ from __future__ import annotations
 import pytest
 
 from stickerworker.analysis import (
-    Analysis, InvalidAnalysis, normalize_analysis, normalize_batch, normalize_caption,
+    Analysis,
+    InvalidAnalysis,
+    normalize_analysis,
+    normalize_batch,
+    normalize_caption,
+    normalize_topic,
 )
 from stickerworker.settings import DEFAULT_ROWS
 
@@ -27,6 +32,27 @@ def base(**over):
 def test_valid_item_parses_to_analysis():
     a = normalize_analysis(base(), CATS)
     assert isinstance(a, Analysis) and a.kind == "reaction" and a.nsfw == "none" and a.sticker_score == 7
+
+
+@pytest.mark.parametrize("raw, expected", [
+    ("Monday Office", "monday office"),          # lowercased situation
+    ("  exam   result  ", "exam result"),        # whitespace collapsed
+    ("month end broke life stress now", "month end broke life"),  # capped at 4 words
+    ("happy", ""),                               # a bare mood is not a topic
+    ("funny", ""),
+    ("", ""),
+    (None, ""),
+    (123, ""),
+    ("the office 😂", "office"),                  # filler + emoji stripped
+])
+def test_topic_normalizes_to_a_situation_or_empty(raw, expected):
+    assert normalize_topic(raw) == expected
+
+
+def test_topic_is_parsed_into_the_analysis():
+    assert normalize_analysis(base(topic="Monday Office"), CATS).topic == "monday office"
+    assert normalize_analysis(base(topic="happy"), CATS).topic == ""     # mood dropped
+    assert normalize_analysis(base(), CATS).topic == ""                  # absent -> empty
 
 
 def test_string_booleans_are_accepted():
