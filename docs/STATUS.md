@@ -2,6 +2,31 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-03 — four sessions merged, reviewed, fixed, all suites green
+
+Everything from the four parallel sessions (app UX, Android creators, admin hands-off + Start fresh, worker
+clips + topic packs) and their review follow-ups is merged onto one branch and pushed to `main`. Local suites that
+run on this PC all pass on the merged tree:
+
+- **Worker:** `python -m pytest` 384 passed / 5 skipped.
+- **Admin:** `npm test` 230 passed (23 files); `npm run build` and `oxlint` clean.
+- **Schema:** PGlite migration tests 11 passed.
+- **Storefront:** the smoke passed on the storefront commits ([ed1c143](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/47054891324) and later).
+- **App (shared + Android):** compiled only in CI (no JDK here); the App workflow passed on each session branch and
+  on `main` after the merge. No device check — nothing has run on a phone this round.
+
+**A cross-session review (76 agents, adversarially verified) caught four confirmed bugs that existed only because the
+changes landed together; all four are fixed with tests before `main`:**
+- CRITICAL: the admin bulk-publish would have pushed a never-fully-reviewed video sticker to public Discover,
+  bypassing the worker's clip-review safety gate. Private clips are now always skipped by bulk publish.
+- CRITICAL: the Supabase sticker query omitted the new `topic` column, so topic-first packs would never build on the
+  live project. Column added.
+- Pack titles: a model-derived topic title now passes `safe_name` before it can title a published pack.
+- Pack bulk-publish no longer double-counts first-time publishes.
+
+**Not verified / owner to do:** no phone check; live DB migrations not applied; `WORKER_SCHEDULE` still off; the
+Start fresh control and live file deletion are unexercised against real Supabase (storage policies still needed).
+
 ## 2026-12-03 — Pinterest lane checked against the real Pinterest
 
 [`backend/worker/tests/test_pinterest.py`](../backend/worker/tests/test_pinterest.py), 7 tests, all passing on this

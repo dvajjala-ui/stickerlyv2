@@ -2,6 +2,25 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-03 — merged all four sessions to main, after a cross-session review
+
+- **All four session branches and their review follow-ups are merged to `main`** in one integration pass: app UX
+  (plain language, content-first Home, forgiving search, report flow, shared-pack receive), Android (reliable video
+  sticker creator, cutout touch-up brush that no longer drops paint, no dev tools in release), admin (hands-off
+  publishing, bulk publish of waiting rows, and a **Start fresh** control that wipes the catalogue after a typed
+  confirmation while keeping takedown fingerprints), worker (filmstrip clip analysis so clips auto-publish, animals
+  off, topic-first packs with Hinglish naming, a coherence gate, and an occasion calendar).
+- **The merge was reviewed by a 76-agent workflow and the findings adversarially verified.** Four confirmed bugs —
+  a clip-publish safety hole, the topic column missing from the live sticker query, an unscreened pack title, and a
+  double-counted pack publish — were fixed with tests before `main`. See STATUS.
+- **A Pinterest fetch test** was added and run live: it really fetches and decodes a pin image, and records that a
+  plain GET of a search page returns no pins (why HandNavigate drives a browser). Opt-in so CI never calls Pinterest.
+- **Catalogue wipe:** the owner asked to clear all existing stickers. It cannot be done from this PC (no live keys),
+  so the admin's **Start fresh** button does it from the panel — live counts, a typed confirmation, deletes the
+  stored files too, empties orphaned packs, and never removes the takedown fingerprints. The owner runs it.
+- **Next / owner:** apply the live migrations, set `WORKER_SCHEDULE=on` with the Groq and Supabase secrets, add the
+  storage delete policies the Start fresh control needs, run `ci-signing.ps1`, and decide the pack minimum (8 vs 6).
+
 ## 2026-12-03 — parallel sessions: app UX, Android creators, hands-off publishing, topic packs
 
 - **Owner's brief (2026-12-03).** The APK is going on sale, so it must read like a normal sticker app: easy
