@@ -58,9 +58,9 @@ class GroqAI:
 
     def _structured(self, *, purpose: str, model: str, messages: list[dict[str, Any]], schema: dict[str, Any],
                     name: str, kind: str, units: int, max_tokens: int, temperature: float,
-                    reasoning: str) -> ChatResult:
+                    reasoning: str, validate: Any = None) -> ChatResult:
         common = dict(purpose=purpose, model=model, kind=kind, units=units, max_tokens=max_tokens,
-                      temperature=temperature, extra=_reasoning(reasoning))
+                      temperature=temperature, extra=_reasoning(reasoning), validate=validate)
         try:
             return self.client.chat_json(messages=messages, schema=schema, schema_name=name, **common)
         except SchemaRejected:
@@ -83,7 +83,8 @@ class GroqAI:
             purpose="analyze", model=self.env.vision_model, name="sticker_analysis",
             messages=prompts.analyze_messages(items, categories, protected),
             schema=schemas.analysis_schema(categories), kind="vision", units=len(items),
-            max_tokens=prompts.vision_max_tokens(len(items)), temperature=0.2, reasoning=self.env.vision_reasoning)
+            max_tokens=prompts.vision_max_tokens(len(items)), temperature=0.2, reasoning=self.env.vision_reasoning,
+            validate=lambda content: normalize_batch(content, categories, len(items)))
         try:
             return normalize_batch(result.content, categories, len(items))
         except InvalidAnalysis as error:
@@ -111,10 +112,18 @@ class GroqAI:
                       temperature=0.0, messages=prompts.judge_messages(analysis, captions))
         try:
             result = self.client.chat_json(json_mode=not self._judge_plain, **common)
+        except InvalidResponse as error:
+            # json_validate_failed is billed like an HTTP-200 call, so chat_json did not refund it. Refund here so
+            # the plain retry of the same captions costs one unit, not two (P14). Other invalid responses propagate.
+            if error.code != "json_validate_failed" or self._judge_plain:
+                raise
+            self.client.budget.refund("text", 1)
+            self._judge_plain = True
+            result = self.client.chat_json(json_mode=False, **common)
         except GroqError as error:
             if error.status != 400 or self._judge_plain:
                 raise
-            self._judge_plain = True  # model rejects response_format: ask for plain JSON text
+            self._judge_plain = True  # model rejects response_format: plain JSON; chat_json already refunded this
             result = self.client.chat_json(json_mode=False, **common)
         verdicts = result.content.get("verdicts")
         allowed: dict[int, bool] = {}

@@ -21,7 +21,7 @@ from ..ai.base import TrendBrief
 from ..analysis import Analysis, Caption, InvalidAnalysis, analysis_from_row
 from ..imaging import clip, compose, cutout, motion
 from ..imaging.decode import DecodeError, decode_image, open_image, sniff_mime
-from ..imaging.encode import EncodeError, encode_animated, encode_static
+from ..imaging.encode import ANIMATED_MAX, EncodeError, encode_animated, encode_static
 from ..imaging.validate import InvalidSticker, require_valid
 from ..policy import decide, screen_source
 from ..store.base import CLIP_REVIEW_PREFIX, SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
@@ -55,9 +55,10 @@ class Draft:
 
 def quality_of(analysis: Analysis, row: Row) -> int:
     # Use the RAW prescreen quality, not the meme/text ranking bonus: that bonus only orders the analyze queue
-    # (prescreen.text_bonus), it must not lift a sticker over the publish threshold.
+    # (prescreen.text_bonus / signal_bonus), it must not lift a sticker over the publish threshold.
     prescreen = row.get("prescreen")
-    bonus = float(prescreen.get("text_bonus") or 0.0) if isinstance(prescreen, dict) else 0.0
+    bonus = (float(prescreen.get("text_bonus") or 0.0) + float(prescreen.get("signal_bonus") or 0.0)
+             if isinstance(prescreen, dict) else 0.0)
     raw = max(0.0, float(row.get("prescreen_score") or 0.0) - bonus)
     value = 0.7 * analysis.sticker_score + 0.3 * raw
     return max(0, min(10, round(value)))
@@ -112,7 +113,11 @@ def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequ
         made = compose.clip_composed(frames, None) or compose.ComposedClip([])
     if len(made.frames) < 2:
         raise clip.ClipError("clip_too_short")
-    animated = encode_animated(made.frames, [1000 // clip.FPS] * len(made.frames))
+    durations = [1000 // clip.FPS] * len(made.frames)
+    try:  # aim for < 500 KB; a dense real clip may fall back to the 1 MB ceiling the app now accepts
+        animated = encode_animated(made.frames, durations)
+    except EncodeError:
+        animated = encode_animated(made.frames, durations, limit=ANIMATED_MAX)
     with open_image(animated) as output:
         if not clip.has_visible_motion(ImageSequence.Iterator(output)):
             raise clip.ClipError("clip_motion_lost_in_render")
@@ -172,6 +177,8 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
     sha = hashlib.sha256(draft.data).hexdigest()
     if ctx.takedowns.match(sha256=sha):
         return "rejected:takedown"
+    if ctx.store.sticker_sha_exists(sha):  # P9: identical bytes already stored -> skip the upload so no file is orphaned
+        return "rejected:duplicate"
     quality = quality_of(analysis, row)
     decision = decide(analysis, draft.caption, protected=ctx.protected, policy=ctx.settings.publish,
                       quality=quality, site=str(row.get("site") or ""), judged=draft.judged, adult_floor=adult_topic(row))
@@ -228,6 +235,8 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int,
     takedown = ctx.takedowns.match(sha256=row["sha256"], phash=row.get("phash"), url=row.get("source_url"))
     if takedown:
         return {**done, "status": "taken_down", "last_error": takedown}, Counter(taken_down=1)
+    if ctx.store.has_stickers(row["id"]):  # P9: a reprocessed source already has stickers; never duplicate its variants
+        return {**done, "status": "used", "last_error": None, "attempts": 0}, Counter(already_created=1)
     verdict = screen_source(analysis, ctx.protected, ctx.settings.publish)
     if not verdict.allowed:
         return {**done, "status": "rejected", "last_error": "policy:" + ",".join(verdict.reasons)}, \

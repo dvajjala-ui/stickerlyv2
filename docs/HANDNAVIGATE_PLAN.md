@@ -72,13 +72,13 @@ PC's loopback address, so the cloud worker (GitHub Actions) can't call it direct
 flowchart LR
   T[worker: trends stage] --> P[worker: daily plan stage]
   O[owner topics in Admin] --> P
-  P -->|collection_jobs rows| Q[(Supabase)]
+  P -->|collection_queue rows| Q[(Supabase)]
   H[HandNavigate on the owner's PC] -->|claim / report every 15 s via intake function| Q
   H -->|downloads, then image uploads to intake| S[(source_images)]
   S --> W[worker: prescreen → analyze → create → compose] --> D[Discover]
 ```
 
-- **Queue:** `collection_jobs` table (topics, sources, image limit, status, progress). `claim_collection_job` hands
+- **Queue:** `collection_queue` table (topics, sources, image limit, status, progress). `claim_collection_job` hands
   out the oldest job whose sources the collector supports; a job whose collector goes quiet for 15 minutes is
   offered again (HandNavigate keys its local copy on the job id, so it resumes). `report_collection_job` records
   progress and returns `cancel_requested`. Both are service-role only.
@@ -96,7 +96,7 @@ flowchart LR
 
 | Piece | Where | Status |
 | --- | --- | --- |
-| `collection_jobs` + claim/report RPCs (migration `20261105000004`) | `stickerdock-next`, branch `handnavigate-queue` | Built; PGlite tests 5/5 |
+| `collection_queue` + claim/report RPCs (migration `20261202000002`) | `stickerdock-next`, branch `handnavigate-queue` | Built; PGlite tests 5/5 |
 | Intake function: `claim` / `report` actions + body validator | same branch | Built; validator tests 3/3; not deployed |
 | HandNavigate v2 sink `call()` → claim/report | `hand`, branch `stickerdock-v2-intake` (local) | Built; service tests 43/43, incl. a QueueBridge round trip |
 | Worker `plan` stage + `settings.collect` + store methods | `stickerdock-next`, branch `handnavigate-queue` | Drafted; **not tested yet** |

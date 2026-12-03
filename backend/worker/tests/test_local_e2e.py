@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import shutil
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,7 @@ from samples import encode, photo, write_sample_folder
 from stickerworker.cli import main
 from stickerworker.imaging.validate import inspect_sticker
 from stickerworker.store import LocalStore
+from stickerworker.store.base import CLIP_REVIEW_PREFIX, SOURCES_BUCKET, STICKERS_BUCKET
 from stickerworker.timeutil import ist_day_start, utcnow
 
 
@@ -42,14 +44,20 @@ def test_every_output_is_a_valid_whatsapp_sticker(run_dir):
     captioned = [s for s in stickers if s["recipe"] in {"caption", "cutout"}]
     assert len({(s["source_id"], s["rating"]) for s in captioned}) == len(captioned)
     for sticker in stickers:
-        check = inspect_sticker(store.download("stickers", sticker["file_path"]))
+        # Source clips sit in the private clip-review area until reviewed; everything else in the stickers bucket.
+        bucket = SOURCES_BUCKET if sticker["file_path"].startswith(CLIP_REVIEW_PREFIX) else STICKERS_BUCKET
+        check = inspect_sticker(store.download(bucket, sticker["file_path"]))
         assert check.ok, (sticker["recipe"], check.problems)
         assert check.kind == sticker["kind"] and check.bytes == sticker["bytes"]
         assert len(sticker["emojis"]) <= 3
-    # Owner 2026-11-11: animated recipes paused, quality gate off -> static stickers, all safe ones published.
+    # Owner 2026-12-03: the clip recipe is on, so the dancing-dog GIF becomes a real animated sticker held for
+    # whole-clip review; the still sources publish. The fake-zoom `motion` recipe stays off.
     assert {s["recipe"] for s in stickers} >= {"direct", "caption"}
-    assert {s["kind"] for s in stickers} == {"static"}
-    assert all(s["status"] == "published" for s in stickers)
+    statics = [s for s in stickers if s["kind"] == "static"]
+    clips = [s for s in stickers if s["kind"] == "animated"]
+    assert statics and all(s["status"] == "published" for s in statics)
+    assert clips and all(s["status"] == "draft" and s["file_path"].startswith(CLIP_REVIEW_PREFIX)
+                         and s["quality_signals"]["motion_origin"] == "source_clip" for s in clips)
     assert (out / "index.html").is_file() and report["packs"]
 
 
@@ -64,9 +72,10 @@ def test_sources_are_screened_and_policed(run_dir):
     assert {r["status"] for r in sources["office reaction person"]} == {"used"}
     assert sources["meme text funny"][0]["site"] == "example"  # sidecar metadata
     assert sources["meme text funny"][0]["source_url"] == "https://example.org/meme/1"
-    # GIF sources are parked without spending vision budget while animated recipes are paused.
-    assert sources["dancing dog"][0]["status"] == "rejected"
-    assert sources["dancing dog"][0]["last_error"] == "animated_paused"
+    # The dancing-dog GIF now becomes a real animated clip sticker (clip recipe on), so its source is used and
+    # prescreen recorded that it actually moves.
+    assert sources["dancing dog"][0]["status"] == "used"
+    assert sources["dancing dog"][0]["prescreen"]["motion"] is True
 
 
 def test_ratings_follow_the_rules(run_dir):
@@ -104,8 +113,23 @@ def test_ledger_and_runs_are_recorded(run_dir):
     assert calls and {c["provider"] for c in calls} == {"fake"}
     assert {c["purpose"] for c in calls} >= {"analyze", "caption", "judge", "pack_title"}
     runs = store.rows("worker_runs")
-    assert {r["stage"] for r in runs} == {"trends", "library", "prescreen", "analyze", "create", "compose"}
+    assert {r["stage"] for r in runs} == {"trends", "plan", "harvest", "library", "prescreen", "analyze", "create", "compose"}
     assert all(r["ok"] and r["finished_at"] for r in runs)
+
+
+def test_ai_usage_sums_billed_units_not_rows(tmp_path):
+    # P13: the daily budget seed sums billed units. A 3-image analyze batch counts 3, a normalize-failed 2-image
+    # batch (ok=False but still HTTP 200) counts 2, a quality judgement counts 1; a non-200 attempt was refunded (0).
+    store = LocalStore(tmp_path)
+    base = {"provider": "groq", "model": "m", "key_slot": 0, "status": 200, "ok": True,
+            "input_tokens": 0, "output_tokens": 0, "latency_ms": 0, "error": None}
+    store.log_ai_call({**base, "purpose": "analyze", "units": 3})
+    store.log_ai_call({**base, "purpose": "analyze", "units": 2, "ok": False, "error": "invalid_analysis"})
+    store.log_ai_call({**base, "purpose": "quality_judge", "units": 1})
+    store.log_ai_call({**base, "purpose": "caption", "units": 1})
+    store.log_ai_call({**base, "purpose": "judge", "units": 1})
+    store.log_ai_call({**base, "purpose": "analyze", "units": 4, "status": 429, "ok": False})  # refunded, not billed
+    assert store.ai_usage_since(datetime(2020, 1, 1, tzinfo=UTC)) == {"vision": 6, "text": 2}
 
 
 def test_rerun_is_idempotent(run_dir):
@@ -176,12 +200,15 @@ def test_quality_gate_holds_a_weak_sticker_and_publishes_good_ones(tmp_path):
         assert sticker["status"] == "held" and sticker["quality_score"] < 60 and not sticker["published_at"]
         assert "blurry" in sticker["quality_reasons"] and sticker["review_note"].startswith("quality_gate:")
     assert store.source(weak[0]["source_id"])["status"] == "used"
-    # With only four accepted source scenes, each format stays draft until it has eight distinct stickers.
+    # With only four accepted source scenes, every theme pack stays draft until it has eight distinct stickers.
+    # Packs are now grouped by theme/reaction (grouping.py), so a format may span more than one draft pack.
     assert not pack_members(store) & {s["id"] for s in weak}
-    animated = next(p for p in store.packs() if p["kind"] == "animated")
-    assert animated["status"] == "draft" and animated["sticker_count"] == 4
-    static = next(p for p in store.packs() if p["kind"] == "static")
-    assert static["status"] == "draft" and static["sticker_count"] == 4
+    series = [p for p in store.packs() if p["pack_type"] == "series"]
+    assert series and all(p["status"] == "draft" for p in series)
+    packed_by_kind: dict[str, int] = {}
+    for pack in series:
+        packed_by_kind[pack["kind"]] = packed_by_kind.get(pack["kind"], 0) + pack["sticker_count"]
+    assert packed_by_kind == {"static": 4, "animated": 4}
     # report.json and the gallery say why
     report = json.loads((out / "report.json").read_text(encoding="utf-8"))
     held = [s for s in report["stickers"] if s["status"] == "held"]
@@ -194,8 +221,9 @@ def test_quality_gate_holds_a_weak_sticker_and_publishes_good_ones(tmp_path):
     store.update_sticker(motion["id"], {"status": "published"})
     assert main(["run", "--stage", "compose", "--local", str(inbox), "--out", str(out)]) == 0
     assert motion["id"] in pack_members(store)
-    animated = next(p for p in store.packs() if p["kind"] == "animated")
-    assert animated["status"] == "draft" and animated["sticker_count"] == 5
+    animated = [p for p in store.packs() if p["kind"] == "animated"]
+    assert animated and all(p["status"] == "draft" for p in animated)
+    assert sum(p["sticker_count"] for p in animated) == 5  # the approved motion sticker joins its theme pack
 
 
 def test_optional_vision_judge_runs_offline_with_fake_ai(tmp_path):

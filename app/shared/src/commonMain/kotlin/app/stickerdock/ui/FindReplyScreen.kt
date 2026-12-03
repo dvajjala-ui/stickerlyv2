@@ -87,11 +87,11 @@ internal fun FindReplyScreen(app: AppModel, onBack: () -> Unit, onBrowse: () -> 
         Box(Modifier.padding(inner).consumeWindowInsets(inner).imePadding().fillMaxSize(),
             contentAlignment = Alignment.TopCenter) {
             Column(
-                Modifier.widthIn(max = ScreenWidth).fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                Modifier.widthIn(max = ScreenWidth).fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(Spacing.lg),
             ) {
                 Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLow) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         Text("Reply to a message", style = MaterialTheme.typography.titleLarge)
                         Text("Use a short excerpt. StickerDock processes it on this device.", style = MaterialTheme.typography.bodySmall)
                         OutlinedTextField(excerpt, {
@@ -99,7 +99,7 @@ internal fun FindReplyScreen(app: AppModel, onBack: () -> Unit, onBrowse: () -> 
                             confirmed = false
                         }, Modifier.fillMaxWidth(), enabled = !reading, shape = MaterialTheme.shapes.medium,
                             label = { Text("Paste a message") }, minLines = 2, maxLines = 4)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             if (app.host.canReadReplyScreenshot) OutlinedButton(
                                 enabled = !reading,
                                 onClick = {
@@ -161,7 +161,7 @@ internal fun FindReplyScreen(app: AppModel, onBack: () -> Unit, onBrowse: () -> 
                 }
                 if (draft != null) {
                     Surface(shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerLow) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(Spacing.md)) {
                             Text(draft, style = MaterialTheme.typography.bodyMedium)
                             TextButton(onClick = {
                                 clipboard.setText(AnnotatedString(draft))
@@ -195,8 +195,8 @@ private fun ReplyTonePicker(tone: ReplyTone, reduceMotion: Boolean, onSelect: (R
         }
     }
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
-        Column(Modifier.fillMaxWidth().padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(Spacing.md)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Image(painterResource(artwork), null, Modifier.size(44.dp).graphicsLayer {
                     val lift = if (reduceMotion) 0f else 1f - settle.value
                     rotationZ = -11f * lift
@@ -205,8 +205,8 @@ private fun ReplyTonePicker(tone: ReplyTone, reduceMotion: Boolean, onSelect: (R
                 Text("Pick the tone", style = MaterialTheme.typography.titleLarge)
             }
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 ReplyTone.entries.forEach { option ->
                     FilterChip(tone == option, { onSelect(option) }, { Text(option.title) }, Modifier.sizeIn(minHeight = 48.dp))
@@ -251,6 +251,6 @@ private fun ReplyStickerSuggestions(
                 TextButton(onBrowseTone) { Text("Browse by tone") }
             }
         }
-        else -> QuickStickerGrid(app, stickers, previewOnTap = true)
+        else -> QuickStickerGrid(app, stickers)
     }
 }

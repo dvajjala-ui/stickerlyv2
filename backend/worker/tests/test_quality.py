@@ -181,10 +181,13 @@ def test_duplicate_and_judge_blending():
 
 # ------------------------------------------------------------------ settings + gate decisions
 def test_quality_gate_settings_defaults_and_bounds():
-    # Owner 2026-11-11: gate off by default (every safe sticker publishes); animated recipes paused.
+    # Gate off by default (every safe sticker publishes). Owner 2026-12-03: the clip recipe is on, the fake-zoom
+    # motion recipe off.
     assert parse_settings({}).quality == GateSettings(enabled=False, min_score=60, vision_judge=False, judge_band=20)
-    assert parse_settings({}).recipes == Recipes(motion=False, clip=False)
-    assert parse_settings({"recipes": {"motion": True, "clip": "yes"}}).recipes == Recipes(motion=True, clip=False)
+    assert parse_settings({}).recipes == Recipes(motion=False, clip=True)
+    # an explicit false turns clips off; an invalid value falls back to the default (now on)
+    assert parse_settings({"recipes": {"motion": True, "clip": False}}).recipes == Recipes(motion=True, clip=False)
+    assert parse_settings({"recipes": {"clip": "yes"}}).recipes == Recipes(motion=False, clip=True)
     parsed = parse_settings({"quality_gate": {"enabled": True, "min_score": 250, "vision_judge": "yes",
                                               "judge_band": -5}}).quality
     assert parsed == GateSettings(enabled=True, min_score=100, vision_judge=False, judge_band=0)

@@ -78,8 +78,12 @@ class CreateVideoStickerActivity : ComponentActivity() {
         var lengthMs by remember { mutableLongStateOf(2_000L) }
         var caption by remember { mutableStateOf("") }
         var poster by remember { mutableStateOf<Bitmap?>(null) }
-        var result by remember { mutableStateOf<ByteArray?>(null) }
+        // An encode is tagged with the inputs it was made from, so a clip finished after the user moved on is never
+        // shown or saved for the new inputs (review A15).
+        var encoded by remember { mutableStateOf<Pair<Clip, ByteArray>?>(null) }
         var busy by remember { mutableStateOf(false) }
+        val clip = Clip(startMs, lengthMs, caption)
+        val result = encoded?.takeIf { it.first == clip }?.second
 
         LaunchedEffect(uri) {
             durationMs = withContext(Dispatchers.IO) {
@@ -94,7 +98,6 @@ class CreateVideoStickerActivity : ComponentActivity() {
             poster = withContext(Dispatchers.IO) {
                 runCatching { retrieve(uri) { r -> r.getScaledFrameAtTime(startMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST, 512, 512) } }.getOrNull()
             }
-            result = null
         }
 
         Surface(Modifier.fillMaxSize()) {
@@ -111,34 +114,36 @@ class CreateVideoStickerActivity : ComponentActivity() {
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text("Start at %.1f s of %.1f s".format(startMs / 1000f, durationMs / 1000f), style = MaterialTheme.typography.bodyMedium)
-                Slider(startMs.toFloat(), { startMs = it.toLong(); result = null }, valueRange = 0f..maxOf(0f, (durationMs - lengthMs).toFloat()))
+                Slider(startMs.toFloat(), { startMs = it.toLong() }, enabled = !busy, valueRange = 0f..maxOf(0f, (durationMs - lengthMs).toFloat()))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Whole-second options that fit, plus the full clip when it's 3 s or shorter.
                     val options = (listOf(1_000L, 2_000L, 3_000L).filter { it < durationMs } +
                         listOfNotNull(durationMs.takeIf { it in 1..3_000 })).distinct()
                     options.forEach { len ->
-                        FilterChip(lengthMs == len, { lengthMs = len; startMs = minOf(startMs, maxOf(0, durationMs - len)); result = null },
-                            { Text(if (len % 1000 == 0L) "${len / 1000} s" else "%.1f s".format(len / 1000f)) })
+                        FilterChip(lengthMs == len, { lengthMs = len; startMs = minOf(startMs, maxOf(0, durationMs - len)) },
+                            { Text(if (len % 1000 == 0L) "${len / 1000} s" else "%.1f s".format(len / 1000f)) }, enabled = !busy)
                     }
                 }
-                OutlinedTextField(caption, { caption = it.take(60); result = null }, Modifier.fillMaxWidth(), label = { Text("Caption (optional)") })
+                OutlinedTextField(caption, { caption = it.take(60) }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("Caption (optional)") })
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(enabled = !busy, onClick = {
                         busy = true
+                        val inputs = clip
                         scope.launch {
-                            result = withContext(Dispatchers.Default) { AnimatedReencoder.fromVideo(this@CreateVideoStickerActivity, uri, startMs, lengthMs, caption) }
+                            val bytes = withContext(Dispatchers.Default) { encode(uri, inputs) }
+                            encoded = bytes?.let { inputs to it }
                             busy = false
-                            if (result == null) Toast.makeText(this@CreateVideoStickerActivity, "Couldn't make this clip fit — try a shorter one", Toast.LENGTH_LONG).show()
+                            if (bytes == null) Toast.makeText(this@CreateVideoStickerActivity, "Couldn't make this clip fit — try a shorter one", Toast.LENGTH_LONG).show()
                         }
                     }) { Text("Preview") }
                     Button(enabled = !busy, onClick = {
                         busy = true
+                        val inputs = clip
+                        val previewed = result
                         scope.launch {
-                            val bytes = result ?: withContext(Dispatchers.Default) {
-                                AnimatedReencoder.fromVideo(this@CreateVideoStickerActivity, uri, startMs, lengthMs, caption)
-                            }
+                            val bytes = previewed ?: withContext(Dispatchers.Default) { encode(uri, inputs) }
                             val message = if (bytes == null) "Couldn't make this clip fit — try a shorter one"
-                                else withContext(Dispatchers.IO) { save(bytes, caption) }
+                                else withContext(Dispatchers.IO) { save(bytes, inputs.caption) }
                             busy = false
                             Toast.makeText(this@CreateVideoStickerActivity, message, Toast.LENGTH_LONG).show()
                             if (message.startsWith("Saved")) finish()
@@ -148,6 +153,12 @@ class CreateVideoStickerActivity : ComponentActivity() {
             }
         }
     }
+
+    /** The inputs one encode was made from. */
+    private data class Clip(val startMs: Long, val lengthMs: Long, val caption: String)
+
+    private fun encode(uri: Uri, clip: Clip): ByteArray? =
+        AnimatedReencoder.fromVideo(this, uri, clip.startMs, clip.lengthMs, clip.caption)
 
     /** MediaMetadataRetriever is only AutoCloseable from API 29; release explicitly for API 28. */
     private fun <T> retrieve(uri: Uri, block: (MediaMetadataRetriever) -> T): T {
@@ -169,7 +180,7 @@ class CreateVideoStickerActivity : ComponentActivity() {
             is AddResult.Duplicate -> return "You already have this sticker"
             is AddResult.Rejected -> return r.reason
         }
-        val pack = library.packs(includeAdult = true).firstOrNull { it.origin == "CREATED" && it.kind == StickerKind.ANIMATED && it.count < 30 }?.id
+        val pack = library.packs(includeAdult = app.stickerdock.android.keyboard.KeyboardData.adultEnabled(this)).firstOrNull { it.origin == "CREATED" && it.kind == StickerKind.ANIMATED && it.count < 30 }?.id
             ?: library.createPack("My animated creations", StickerKind.ANIMATED, origin = "CREATED")
         library.addToPack(pack, listOf(id))
         return "Saved to ${library.pack(pack)?.name}"

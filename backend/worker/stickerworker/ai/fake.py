@@ -42,11 +42,11 @@ class FakeAI:
     def __init__(self, ledger: Callable[[dict[str, Any]], None] | None = None) -> None:
         self._ledger = ledger
 
-    def _log(self, purpose: str) -> None:
+    def _log(self, purpose: str, units: int = 1) -> None:
         if self._ledger:
             self._ledger({"provider": "fake", "model": "fake-deterministic", "key_slot": None, "purpose": purpose,
-                          "ok": True, "status": 200, "input_tokens": 0, "output_tokens": 0, "latency_ms": 0,
-                          "error": None})
+                          "ok": True, "status": 200, "units": units, "input_tokens": 0, "output_tokens": 0,
+                          "latency_ms": 0, "error": None})
 
     def remaining(self, kind: str) -> int:
         return 1_000_000
@@ -56,7 +56,7 @@ class FakeAI:
 
     def analyze(self, items: Sequence[VisionInput], categories: Sequence[str],
                 protected: Sequence[str]) -> list[Analysis]:
-        self._log("analyze")
+        self._log("analyze", len(items))
         return [normalize_analysis(self._label(item, categories, protected), categories) for item in items]
 
     def _label(self, item: VisionInput, categories: Sequence[str], protected: Sequence[str]) -> dict[str, Any]:

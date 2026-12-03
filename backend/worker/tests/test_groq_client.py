@@ -8,8 +8,9 @@ import httpx
 import pytest
 from conftest import make_analysis
 
-from stickerworker.ai import Budget, BudgetExhausted, VisionInput
-from stickerworker.ai.groq import API_URL, GroqClient, InvalidResponse, RateLimited, RequestTooLarge, parse_duration
+from stickerworker.ai import AIInvalid, Budget, BudgetExhausted, VisionInput
+from stickerworker.ai.groq import (API_URL, MAX_RATE_RETRIES, GroqClient, InvalidResponse, RateLimited, RequestTooLarge,
+                                   parse_duration)
 from stickerworker.ai.groq_ai import GroqAI
 from stickerworker.ai.schemas import analysis_schema, caption_schema, judge_schema, pack_name_schema
 from stickerworker.analysis import Caption
@@ -80,7 +81,7 @@ def test_success_payload_and_ledger():
     assert body["max_completion_tokens"] == 1024
     assert result.content == {"captions": []} and result.key_slot == 0
     assert ledger == [{"provider": "groq", "model": "openai/gpt-oss-120b", "key_slot": 0, "purpose": "caption",
-                       "ok": True, "status": 200, "latency_ms": 0, "input_tokens": 120, "output_tokens": 40,
+                       "ok": True, "status": 200, "units": 1, "latency_ms": 0, "input_tokens": 120, "output_tokens": 40,
                        "error": None}]
     assert client.budget.used["text"] == 1
 
@@ -174,6 +175,16 @@ def test_long_cooldown_raises_rate_limited_and_refunds_budget():
     assert info.value.retry_in == pytest.approx(3600)
     assert len(requests) == 1  # the active key only
     assert client.budget.used.get("text", 0) == 0
+
+
+def test_persistent_short_429_stops_instead_of_spinning():
+    # P14: a key that keeps returning short 429s must stop the stage after a bounded number of tries, not loop
+    # forever (each wait is under max_wait_s, so _pick alone would never raise).
+    client, _, _, requests = make(lambda req, n: httpx.Response(429, headers={"retry-after": "1"}))
+    with pytest.raises(RateLimited):
+        chat(client)
+    assert len(requests) == MAX_RATE_RETRIES
+    assert client.budget.used.get("text", 0) == 0  # nothing was billed; the units were refunded
 
 
 def test_daily_request_quota_header_cools_key():
@@ -295,6 +306,30 @@ def test_vision_json_validate_failed_falls_back_to_json_object():
     assert client.budget.used["vision"] == 1  # the failed strict attempt was refunded; one image = one unit
 
 
+def test_vision_ledger_records_billed_image_units():
+    # P13: one analyze request can carry several images; the ledger row must record the image count, not 1.
+    client, ledger, _, _ = make(lambda req, n: httpx.Response(
+        200, json=ok_body({"images": [vision_item(0), vision_item(1), vision_item(2)]})))
+    ai = GroqAI(client, Env())
+    items = [VisionInput(c, f"\xff\xd8\xffjpeg-{c}".encode()) for c in "abc"]
+    assert len(ai.analyze(items, CATEGORIES, [])) == 3
+    assert client.budget.used["vision"] == 3
+    assert [(row["purpose"], row["units"], row["ok"], row["status"]) for row in ledger] == [("analyze", 3, True, 200)]
+
+
+def test_normalize_failure_marks_ledger_unusable_but_still_bills_units():
+    # P13: a batch the provider billed (HTTP 200) but that fails normalization is logged ok=False with its full
+    # image units, so the daily cap counts it. Previously this counted as 0 images and let the cap be exceeded.
+    client, ledger, _, _ = make(lambda req, n: httpx.Response(200, json=ok_body({"images": [vision_item(0)]})))
+    ai = GroqAI(client, Env())
+    items = [VisionInput("a", b"\xff\xd8\xffjpeg-a"), VisionInput("b", b"\xff\xd8\xffjpeg-b")]
+    with pytest.raises(AIInvalid):
+        ai.analyze(items, CATEGORIES, [])  # one analysis returned for two images -> normalize fails
+    assert client.budget.used["vision"] == 2  # billed, not refunded
+    assert [(row["units"], row["ok"], row["status"], row["error"]) for row in ledger] == [
+        (2, False, 200, "invalid_analysis")]
+
+
 def test_images_per_request_respects_tpm():
     client, _, _, _ = make(lambda req, n: httpx.Response(200))
     assert GroqAI(client, Env(vision_tpm=8000)).images_per_request() == 2
@@ -308,3 +343,18 @@ def test_judge_fails_closed_on_missing_verdicts():
     ai = GroqAI(client, Env())
     assert ai.judge_captions(make_analysis(), [Caption("one"), Caption("two")]) == [True, False]
     assert GroqAI(client, Env(safety_model="")).judge_captions(make_analysis(), [Caption("x")]) == [True]
+
+
+def test_judge_json_validate_failed_refunds_before_plain_retry():
+    # P14: json_validate_failed is billed (HTTP-200-style), so the plain-JSON retry of the same captions must refund
+    # the failed attempt first — one unit total, not two.
+    def handler(req, n):
+        body = json.loads(req.content)
+        if body.get("response_format", {}).get("type") == "json_object":
+            return httpx.Response(400, json={"error": {"code": "json_validate_failed"}})
+        return httpx.Response(200, json=ok_body({"verdicts": [{"index": 0, "allowed": True}]}))
+    client, _, _, requests = make(handler)
+    ai = GroqAI(client, Env())
+    assert ai.judge_captions(make_analysis(), [Caption("one")]) == [True]
+    assert len(requests) == 2
+    assert client.budget.used["text"] == 1

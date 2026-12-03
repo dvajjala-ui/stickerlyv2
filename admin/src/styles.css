@@ -2381,3 +2381,85 @@ fieldset.form {
     min-width: 96px;
   }
 }
+
+/* ---------------------------------------------------------------- bulk selection in the pack list */
+.pack-line {
+  display: flex;
+  align-items: stretch;
+  border-top: 1px solid var(--line);
+}
+.pack-line:first-child {
+  border-top: 0;
+}
+.pack-line > .pack-row {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-top: 0;
+}
+.pack-line.is-selected {
+  background: var(--paper-2);
+}
+.pack-check {
+  flex: none;
+  width: 40px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  color: transparent;
+}
+.pack-check-box {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--line-2);
+  border-radius: 6px;
+  background: var(--card);
+}
+.pack-check:hover .pack-check-box {
+  border-color: var(--ink);
+}
+.pack-check[aria-pressed='true'] .pack-check-box {
+  background: var(--volt);
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+/* ---------------------------------------------------------------- source signals and harvest yield */
+.signal-bar {
+  display: inline-block;
+  vertical-align: middle;
+  width: 90px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 3px;
+  background: var(--paper-2);
+  overflow: hidden;
+}
+.signal-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--volt-2);
+}
+.yield-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.yield-table th,
+.yield-table td {
+  padding: 6px 10px;
+  text-align: left;
+  border-top: 1px solid var(--line);
+}
+.yield-table th {
+  border-top: 0;
+  color: var(--muted);
+  font-weight: 650;
+}
+.yield-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

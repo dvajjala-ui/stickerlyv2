@@ -32,6 +32,16 @@ export interface PacksApi {
   setItems(packId: Uuid, stickerIds: Uuid[]): Promise<void>
   /** publish / unpublish (draft) / archive. A taken-down pack can't be changed here. */
   setStatus(id: Uuid, status: PackSettableStatus): Promise<Pack>
+  /**
+   * Bulk status change. Taken-down packs are never changed; `published_at` is set on first publish. Returns the
+   * ids that changed, so callers report real counts (RLS may hide some rows).
+   */
+  setStatusMany(ids: Uuid[], status: PackSettableStatus): Promise<Uuid[]>
+  /**
+   * Permanently deletes packs (their pack_items go with them; the stickers stay). Taken-down packs are kept as a
+   * record. Returns the ids that were deleted.
+   */
+  deleteMany(ids: Uuid[]): Promise<Uuid[]>
   forSticker(stickerId: Uuid): Promise<PackRef[]>
   countSince(column: 'created_at' | 'published_at', since: Iso): Promise<number>
   countLive(): Promise<number>
@@ -57,19 +67,6 @@ export function supabasePacks(sb: SupabaseClient): PacksApi {
   async function getRow(id: Uuid): Promise<PackRow | null> {
     const res = await sb.from('packs').select(PACK_SELECT).eq('id', id).maybeSingle()
     return unwrap(res, 'Load pack') as unknown as PackRow | null
-  }
-
-  /** Re-touch one item so the pack_items trigger recounts published stickers. */
-  async function recount(packId: Uuid): Promise<void> {
-    const first = await sb.from('pack_items').select('sticker_id,position').eq('pack_id', packId).limit(1)
-    const row = (unwrap(first, 'Load pack items') as { sticker_id: string; position: number }[])[0]
-    if (!row) return
-    const upd = await sb
-      .from('pack_items')
-      .update({ position: row.position })
-      .eq('pack_id', packId)
-      .eq('sticker_id', row.sticker_id)
-    unwrap(upd, 'Refresh pack count')
   }
 
   return {
@@ -137,11 +134,32 @@ export function supabasePacks(sb: SupabaseClient): PacksApi {
       if (cur.status === 'taken_down') throw new ApiError('This pack was taken down and stays down')
       const patch: Partial<Pack> = { status }
       if (status === 'published' && !cur.published_at) patch.published_at = new Date().toISOString()
+      // sticker_count is kept current by the pack_items/stickers triggers and packs_meta_version bumps the
+      // version on a status change, so no pack_items re-touch here (it only added a second bump).
       unwrap(await sb.from('packs').update(patch).eq('id', id), 'Update pack status')
-      if (status === 'published') await recount(id)
       const row = await getRow(id)
       if (!row) throw new ApiError('Pack disappeared')
       return row
+    },
+
+    async setStatusMany(ids, status) {
+      if (!ids.length) return []
+      const changed = (data: unknown) => ((data ?? []) as { id: Uuid }[]).map((r) => r.id)
+      if (status !== 'published') {
+        const res = await sb.from('packs').update({ status }).in('id', ids).neq('status', 'taken_down').select('id')
+        return changed(unwrap(res, 'Update pack status'))
+      }
+      // First publish stamps published_at; packs that were published before keep theirs.
+      const at = new Date().toISOString()
+      const first = await sb.from('packs').update({ status, published_at: at }).in('id', ids).neq('status', 'taken_down').is('published_at', null).select('id')
+      const again = await sb.from('packs').update({ status }).in('id', ids).neq('status', 'taken_down').not('published_at', 'is', null).select('id')
+      return [...changed(unwrap(first, 'Update pack status')), ...changed(unwrap(again, 'Update pack status'))]
+    },
+
+    async deleteMany(ids) {
+      if (!ids.length) return []
+      const res = await sb.from('packs').delete().in('id', ids).neq('status', 'taken_down').select('id')
+      return ((unwrap(res, 'Delete packs') ?? []) as { id: Uuid }[]).map((r) => r.id)
     },
 
     async forSticker(stickerId) {
@@ -265,13 +283,36 @@ export function demoPacks(db: DemoDb): PacksApi {
       const p = db.packs.find((x) => x.id === id)
       if (!p) throw demoError('Update pack status: not found', 'PGRST116')
       if (p.status === 'taken_down') throw new ApiError('This pack was taken down and stays down')
+      const changed = p.status !== status
       p.status = status
       p.updated_at = new Date().toISOString()
-      if (status === 'published') {
-        p.published_at ??= p.updated_at
-        touchPackCounts(db, id)
-      }
+      if (status === 'published') p.published_at ??= p.updated_at
+      if (changed) touchPackCounts(db, id) // packs_meta_version: one bump per status change
       return demoRow(db, p)
+    },
+
+    async setStatusMany(ids, status) {
+      await delay(db)
+      const at = new Date().toISOString()
+      const changed: Uuid[] = []
+      for (const p of db.packs) {
+        if (!ids.includes(p.id) || p.status === 'taken_down') continue
+        const moved = p.status !== status
+        p.status = status
+        p.updated_at = at
+        if (status === 'published') p.published_at ??= at
+        if (moved) touchPackCounts(db, p.id) // packs_meta_version: one bump per status change
+        changed.push(p.id)
+      }
+      return changed
+    },
+
+    async deleteMany(ids) {
+      await delay(db)
+      const gone = db.packs.filter((p) => ids.includes(p.id) && p.status !== 'taken_down').map((p) => p.id)
+      db.packs = db.packs.filter((p) => !gone.includes(p.id))
+      db.packItems = db.packItems.filter((i) => !gone.includes(i.pack_id)) // on delete cascade
+      return gone
     },
 
     async forSticker(stickerId) {

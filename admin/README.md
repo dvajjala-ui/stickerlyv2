@@ -136,11 +136,13 @@ Edge Function share one implementation of magic-byte sniffing, dimension probing
 
 ## Schema notes (for the backend owner)
 
-- `pack_items_changed()` recounts `packs.sticker_count` (published stickers only) only when `pack_items` rows
-  change, so publishing or taking down a sticker leaves its packs' counts stale (and `discover_packs` filters on
-  `sticker_count >= 3`). The panel works around it by re-touching one `pack_items` row per affected pack after
-  sticker status changes; a trigger on `stickers.status` would be the proper fix.
-- Pack metadata edits bump `packs.version` from the panel (the schema only bumps it on item changes).
+- Counts and versions are kept by the schema: `pack_items_changed()` recounts on item changes, migration 000002's
+  `stickers_status_recount` recounts and bumps every pack holding a sticker whose status changes, `take_down()`
+  bumps the packs itself, and `packs_meta_version` bumps on title/description/cover/kind/rating/status edits. So
+  status changes, take-downs and pack publish/unpublish write nothing extra (an extra `pack_items` re-touch only
+  added a second or third version bump). The one re-touch left is `stickers.update`: caption/tag/emoji edits
+  change what phones show but no trigger covers them.
+- Pack metadata saves set `packs.version + 1` themselves (the trigger then skips its own bump).
 - The held review (`stickers.reviewHeld`) does not re-touch `pack_items`: held stickers are never packed, and
   migration 000002's `stickers_status_recount` trigger recounts any pack that holds one. `published_at` is set by
   the `stickers_search` trigger on first publish, as for the Publish action.

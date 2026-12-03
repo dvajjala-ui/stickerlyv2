@@ -8,15 +8,19 @@ import { JsonView } from '../components/JsonView'
 import { SourceMedia, StickerImage } from '../components/Media'
 import { SearchBox } from '../components/SearchBox'
 import { Empty, ErrorNote, Kv, Pager, Pill, Spinner, StatusPill } from '../components/ui'
-import { fmtBytes, fmtDateTime, fmtDuration, safeHref, timeAgo } from '../lib/format'
+import { fmtBytes, fmtDateTime, fmtDuration, plural, safeHref, timeAgo } from '../lib/format'
 import { prepareUpload } from '../lib/media'
+import { usePageFix } from '../lib/paging'
 import { useSelection, useUrlState } from '../lib/params'
 import { categoryOptions, useReference } from '../lib/reference'
+import { COLLECTORS, collectorBadge, fmtBonus, fmtSignal, parseSignals } from '../lib/signals'
 import { isPrivateClip } from '../lib/stickerRules'
 import { useToast } from '../lib/toast'
 import { toError, useAsync } from '../lib/useAsync'
 
 const PAGE = 48
+// sources.apply skips taken-down rows and rows the worker holds a lease on (W5).
+const SKIPPED_WHY = 'busy in the worker right now (try again in a few minutes) or taken down'
 const TRI: { value: TriState; label: string }[] = [
   { value: 'any', label: 'any' },
   { value: 'yes', label: 'yes' },
@@ -166,8 +170,9 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
   const act = async (action: 'reject' | 'reanalyze') => {
     setBusy(true)
     try {
-      await api.sources.apply([id], action)
-      toast(action === 'reject' ? 'Source rejected' : 'Queued for re-analysis (status screened)')
+      const changed = await api.sources.apply([id], action)
+      if (changed.length) toast(action === 'reject' ? 'Source rejected' : 'Queued for re-analysis (status screened)')
+      else toast(`Not changed: ${SKIPPED_WHY}`, 'error')
       reload()
       onChanged()
     } catch (e) {
@@ -178,6 +183,7 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
   }
 
   const s = data?.src
+  const sig = parseSignals(s?.prescreen)
   const link = (url: string | null) => {
     const href = safeHref(url)
     return href ? (
@@ -220,7 +226,7 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
       {s && (
         <div className="detail">
           <div className="detail-media">
-            <SourceMedia src={data?.url} mime={s.mime} nsfw={s.nsfw} alt={s.description ?? 'source image'} controls />
+            <SourceMedia src={data?.url ?? null} mime={s.mime} nsfw={s.nsfw} alt={s.description ?? 'source image'} controls />
           </div>
           <div className="pill-row">
             <StatusPill status={s.status} />
@@ -242,9 +248,36 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
               ['Page URL', link(s.page_url)],
               ['Author', s.author],
               ['License', s.license ? <>{s.license} <span className="faint">(as reported, unverified)</span></> : null],
-              ['Collector', s.collector],
               ['Topic hint', s.topic_hint],
               ['Collected', fmtDateTime(s.collected_at)],
+            ]}
+          />
+
+          <h3>Ranking signals</h3>
+          <Kv
+            rows={[
+              ['Collector', <span key="col" title={collectorBadge(s.collector).title}><Pill tone={collectorBadge(s.collector).tone}>{collectorBadge(s.collector).label}</Pill></span>],
+              ['Harvest score', sig.harvest ? (
+                <span key="hs">
+                  <span className="signal-bar" aria-hidden="true"><span style={{ width: `${Math.round(Math.min(1, Math.max(0, sig.harvest.score ?? 0)) * 100)}%` }} /></span>
+                  {fmtSignal(sig.harvest.score)} <span className="faint">of 1 · 0.30 popularity, 0.30 relevance, 0.20 licence, 0.20 fit</span>
+                </span>
+              ) : <span key="hs" className="faint">not harvested (no harvest score)</span>],
+              ['Found by search', sig.harvest?.arm ?? null],
+              ['Popularity', sig.harvest ? fmtSignal(sig.harvest.popularity) : null],
+              ['Relevance', sig.harvest ? fmtSignal(sig.harvest.relevance) : null],
+              ['Licence risk', sig.harvest ? <>{fmtSignal(sig.harvest.licenseRisk)} <span className="faint">(0 safest)</span></> : null],
+              ['Sticker fit', sig.harvest ? fmtSignal(sig.harvest.fit) : null],
+              ['Signal bonus', sig.signalBonus !== null ? <>{fmtBonus(sig.signalBonus)} <span className="faint">ranking points: harvest score plus this site/topic&apos;s past yield</span></> : null],
+              ['Text bonus', sig.textBonus !== null ? fmtBonus(sig.textBonus) : null],
+              ['Prescreen score', s.prescreen_score !== null ? <>{s.prescreen_score} <span className="faint">(ranking only; the quality gate ran on the raw score)</span></> : null],
+              ['Same template as', sig.templateOf ? (
+                sig.templateOf.kind === 'unknown' || !sig.templateOf.id ? sig.templateOf.raw : (
+                  <Link key="tpl" to={sig.templateOf.kind === 'source' ? `/sources?id=${sig.templateOf.id}` : `/stickers?status=all&id=${sig.templateOf.id}`}>
+                    {sig.templateOf.kind} {sig.templateOf.id.slice(0, 8)}
+                  </Link>
+                )
+              ) : null],
             ]}
           />
 
@@ -320,6 +353,7 @@ export function Sources() {
     () => ({
       status: get('status') as SourceStatus | undefined,
       site: get('site'),
+      collector: get('collector'),
       kind: get('kind'),
       category: get('cat'),
       nsfw: get('nsfw') as Nsfw | 'unknown' | undefined,
@@ -346,6 +380,9 @@ export function Sources() {
   )
   const ids = useMemo(() => rows.map((r) => r.id), [rows])
   const sel = useSelection(ids)
+  usePageFix(offset, PAGE, list, (o) => set({ offset: o || null }))
+  /** undefined while signing, null when this file has no URL (missing object or signing failed). */
+  const tileSrc = (path: string) => urls.data?.[path] ?? (urls.loading ? undefined : null)
 
   const reloadList = list.reload
   const uploader = useUploader(useCallback(() => reloadList(), [reloadList]))
@@ -359,8 +396,13 @@ export function Sources() {
   const bulk = async (action: 'reject' | 'reanalyze') => {
     setBusy(true)
     try {
-      await api.sources.apply(sel.ids, action)
-      toast(`${sel.count} source${sel.count === 1 ? '' : 's'} ${action === 'reject' ? 'rejected' : 'queued for re-analysis'}`)
+      const changed = await api.sources.apply(sel.ids, action)
+      const skipped = sel.count - changed.length
+      toast(
+        `${plural(changed.length, 'source')} ${action === 'reject' ? 'rejected' : 'queued for re-analysis'}` +
+          (skipped ? ` · ${skipped} not changed: ${SKIPPED_WHY}` : ''),
+        skipped ? 'error' : 'ok',
+      )
       sel.clear()
       list.reload()
     } catch (e) {
@@ -370,7 +412,7 @@ export function Sources() {
     }
   }
 
-  const activeFilters = ['status', 'site', 'kind', 'cat', 'nsfw', 'minors', 'text', 'smin', 'smax', 'q'].filter((k) => params.get(k))
+  const activeFilters = ['status', 'site', 'collector', 'kind', 'cat', 'nsfw', 'minors', 'text', 'smin', 'smax', 'q'].filter((k) => params.get(k))
 
   return (
     <div className="page" onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={onPageDrop}>
@@ -404,6 +446,7 @@ export function Sources() {
         <div className="filters-grid">
           <Select label="status" value={filter.status ?? ''} options={[...SOURCE_STATUSES]} onChange={(v) => set({ status: v })} />
           <Select label="site" value={filter.site ?? ''} options={sites.data ?? []} onChange={(v) => set({ site: v })} />
+          <Select label="collector" value={filter.collector ?? ''} options={[...COLLECTORS]} onChange={(v) => set({ collector: v })} />
           <Select label="kind" value={filter.kind ?? ''} options={[...SOURCE_KINDS]} onChange={(v) => set({ kind: v })} />
           <Select label="category" value={filter.category ?? ''} options={categoryOptions(ref.categories, filter.category)} onChange={(v) => set({ cat: v })} />
           <Select label="nsfw" value={filter.nsfw ?? ''} options={[...NSFW_LEVELS, 'unknown']} onChange={(v) => set({ nsfw: v })} />
@@ -426,7 +469,8 @@ export function Sources() {
       </details>
 
       {list.error && <ErrorNote error={list.error} onRetry={list.reload} />}
-      {list.data && rows.length === 0 && <Empty title="No sources match">Try fewer filters, or upload images.</Empty>}
+      {urls.error && <ErrorNote error={urls.error} onRetry={urls.reload} />}
+      {list.data && rows.length === 0 && offset === 0 && <Empty title="No sources match">Try fewer filters, or upload images.</Empty>}
 
       <div className="tiles">
         {rows.map((r) => {
@@ -434,7 +478,7 @@ export function Sources() {
           return (
             <article key={r.id} className={`tile ${selected ? 'is-selected' : ''}`}>
               <div className="tile-media">
-                <SourceMedia src={urls.data?.[r.storage_path]} mime={r.mime} nsfw={r.nsfw} alt={r.description ?? r.site} />
+                <SourceMedia src={tileSrc(r.storage_path)} mime={r.mime} nsfw={r.nsfw} alt={r.description ?? r.site} />
               </div>
               <button
                 className="tile-check"
@@ -459,6 +503,7 @@ export function Sources() {
                   {r.site} · {timeAgo(r.collected_at)}
                 </div>
                 <div className="tile-flags">
+                  <span title={collectorBadge(r.collector).title}>{collectorBadge(r.collector).label}</span>
                   {r.kind && <span>{r.kind}</span>}
                   {r.has_text && <span title="has text">T</span>}
                   {r.nsfw && r.nsfw !== 'none' && <span className={r.nsfw === 'explicit' ? 'flag-danger' : 'flag-warn'}>{r.nsfw}</span>}

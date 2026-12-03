@@ -13,6 +13,7 @@ PROTECTED = [name for name, _ in DEFAULT_PROTECTED_PEOPLE]
 GENERAL = Caption("Kya scene hai bhai", "hinglish", "reaction", "general")
 DOUBLE = Caption("Shaadi ke baad samjhoge", "hinglish", "double_meaning", "adult")
 FLIRTY = Caption("Itna bhi mat dekho", "hinglish", "flirty", "adult")
+SPICY = Caption("Thoda aur paas aao na", "hinglish", "spicy", "adult")
 SAVAGE = Caption("Aukaat mein reh", "hinglish", "savage", "adult")
 
 
@@ -58,7 +59,7 @@ def test_minor_unsafe_sources_rejected(fields):
     assert "minor_unsafe" in result.reasons
 
 
-@pytest.mark.parametrize("caption", [DOUBLE, FLIRTY, SAVAGE, Caption("chutiya mat bano", rating="general")])
+@pytest.mark.parametrize("caption", [DOUBLE, FLIRTY, SPICY, SAVAGE, Caption("chutiya mat bano", rating="general")])
 def test_minors_never_get_adult_text(caption):
     result = verdict(make_analysis(kind="baby", category="baby", minors_likely=True), caption)
     assert result.status == "rejected"
@@ -84,6 +85,20 @@ def test_double_meaning_caption_on_cartoon_is_adult():
 def test_suggestive_cartoon_is_adult_not_general():
     result = verdict(make_analysis(kind="cartoon", category="funny", nsfw="suggestive"))
     assert (result.status, result.rating) == ("published", "adult")
+
+
+def test_spicy_enriches_the_adult_lane_but_stays_inside_the_hard_rules():
+    # A clothed cartoon: the richer "spicy" innuendo style publishes as adult humour.
+    ok = verdict(make_analysis(kind="cartoon", category="funny"), SPICY)
+    assert (ok.status, ok.rating) == ("published", "adult")
+    # Suggestive-by-nature, so it is blocked on a real person, exactly like flirty/double_meaning.
+    assert "real_person_sexualised" in verdict(make_analysis(real_person=True, category="relationship"), SPICY).reasons
+    # Never on anything where minors may appear.
+    minor = verdict(make_analysis(kind="baby", category="baby", minors_likely=True), SPICY)
+    assert minor.status == "rejected" and "minor_adult_caption" in minor.reasons
+    # Explicit words are still rejected even under a spicy label.
+    explicit = verdict(make_analysis(kind="cartoon"), Caption("lund dikha de", style="spicy", rating="adult"))
+    assert explicit.status == "rejected" and "explicit_caption" in explicit.reasons
 
 
 def test_real_person_flirty_caption_rejected_but_savage_allowed():

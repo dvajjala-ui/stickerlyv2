@@ -30,6 +30,7 @@ from .budget import Budget
 
 API_URL = "https://api.groq.com/openai/v1/chat/completions"
 IMAGE_TOKENS = 2048
+MAX_RATE_RETRIES = 5  # bound repeated short 429s so a stuck key stops the stage instead of spinning forever (P14)
 _CODE = re.compile(r"[a-z][a-z0-9_]{0,63}")
 _DURATION = re.compile(r"(\d+(?:\.\d+)?)(ms|h|m|s)")
 _UNITS = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}
@@ -159,7 +160,8 @@ class GroqClient:
     def chat_json(self, *, purpose: str, model: str, messages: list[dict[str, Any]], kind: str, units: int = 1,
                   schema: dict[str, Any] | None = None, schema_name: str = "result", json_mode: bool = True,
                   max_tokens: int = 1024, temperature: float = 0.2,
-                  extra: dict[str, Any] | None = None) -> ChatResult:
+                  extra: dict[str, Any] | None = None,
+                  validate: Callable[[dict[str, Any]], Any] | None = None) -> ChatResult:
         payload: dict[str, Any] = {"model": model, "messages": messages, "temperature": temperature,
                                    "max_completion_tokens": max_tokens}
         if schema is not None:
@@ -171,8 +173,8 @@ class GroqClient:
         self.budget.take(kind, units)
         consumed = False
         try:
-            result = self._send(payload, purpose, self.estimate(messages, units if kind == "vision" else 0,
-                                                                max_tokens))
+            result = self._send(payload, purpose, units, self.estimate(messages, units if kind == "vision" else 0,
+                                                                       max_tokens), validate)
             consumed = True
             return result
         except InvalidResponse:
@@ -231,10 +233,10 @@ class GroqClient:
             slot.cooldown_until = max(slot.cooldown_until, now + reset)
 
     def _log(self, slot: KeySlot, payload: dict[str, Any], purpose: str, started: float, *, ok: bool,
-             status: int | None, error: str | None = None, usage: dict[str, Any] | None = None) -> None:
+             status: int | None, units: int, error: str | None = None, usage: dict[str, Any] | None = None) -> None:
         usage = usage or {}
         row = {"provider": "groq", "model": payload["model"], "key_slot": slot.index, "purpose": purpose, "ok": ok,
-               "status": status, "latency_ms": int((self._clock() - started) * 1000),
+               "status": status, "units": units, "latency_ms": int((self._clock() - started) * 1000),
                "input_tokens": usage.get("prompt_tokens") if isinstance(usage.get("prompt_tokens"), int) else None,
                "output_tokens": usage.get("completion_tokens")
                if isinstance(usage.get("completion_tokens"), int) else None,
@@ -242,8 +244,10 @@ class GroqClient:
         with contextlib.suppress(Exception):  # the ledger must never break a call
             self._ledger(row)
 
-    def _send(self, payload: dict[str, Any], purpose: str, estimate: int) -> ChatResult:
+    def _send(self, payload: dict[str, Any], purpose: str, units: int, estimate: int,
+              validate: Callable[[dict[str, Any]], Any] | None = None) -> ChatResult:
         transient = 0
+        rate_hits = 0
         while True:
             slot = self._pick(estimate)
             started = self._clock()
@@ -251,7 +255,7 @@ class GroqClient:
             try:
                 response = self._http.post(API_URL, json=payload, headers={"Authorization": f"Bearer {slot.key}"})
             except httpx.TransportError as error:
-                self._log(slot, payload, purpose, started, ok=False, status=None,
+                self._log(slot, payload, purpose, started, ok=False, status=None, units=units,
                           error=f"transport:{type(error).__name__}")
                 transient += 1
                 if transient >= 3:
@@ -261,15 +265,18 @@ class GroqClient:
             self._absorb(slot, response.headers)
             status = response.status_code
             if status == 200:
-                return self._parse(slot, payload, purpose, started, response)
+                return self._parse(slot, payload, purpose, units, started, response, validate)
             code = safe_error_code(response)
-            self._log(slot, payload, purpose, started, ok=False, status=status,
+            self._log(slot, payload, purpose, started, ok=False, status=status, units=units,
                       error=f"http_{status}" + (f":{code}" if code else ""))
             if status == 429:
                 wait = (retry_after(response.headers, time.time())
                         or parse_duration(response.headers.get("x-ratelimit-reset-tokens"))
                         or parse_duration(response.headers.get("x-ratelimit-reset-requests")) or 60.0)
                 slot.cooldown_until = max(slot.cooldown_until, self._clock() + wait)
+                rate_hits += 1
+                if rate_hits >= MAX_RATE_RETRIES:
+                    raise RateLimited(wait)  # stop cleanly; the next scheduled run resumes where this one left off
                 continue
             if status in (401, 403):
                 slot.disabled = True
@@ -288,12 +295,12 @@ class GroqClient:
                 continue
             raise GroqError(code or "bad_request", status)
 
-    def _parse(self, slot: KeySlot, payload: dict[str, Any], purpose: str, started: float,
-               response: httpx.Response) -> ChatResult:
+    def _parse(self, slot: KeySlot, payload: dict[str, Any], purpose: str, units: int, started: float,
+               response: httpx.Response, validate: Callable[[dict[str, Any]], Any] | None = None) -> ChatResult:
         try:
             body = response.json()
         except ValueError:
-            self._log(slot, payload, purpose, started, ok=False, status=200, error="invalid_envelope")
+            self._log(slot, payload, purpose, started, ok=False, status=200, units=units, error="invalid_envelope")
             raise InvalidResponse("invalid_envelope", 200) from None
         usage = body.get("usage") if isinstance(body, dict) and isinstance(body.get("usage"), dict) else {}
         try:
@@ -305,12 +312,21 @@ class GroqClient:
                 raise InvalidResponse("refused", 200)
             content = parse_json_content(choice["message"].get("content"))
         except InvalidResponse as error:
-            self._log(slot, payload, purpose, started, ok=False, status=200, error=error.code, usage=usage)
+            self._log(slot, payload, purpose, started, ok=False, status=200, units=units, error=error.code, usage=usage)
             raise
         except (KeyError, IndexError, TypeError, ValueError):
-            self._log(slot, payload, purpose, started, ok=False, status=200, error="invalid_content", usage=usage)
+            self._log(slot, payload, purpose, started, ok=False, status=200, units=units, error="invalid_content",
+                      usage=usage)
             raise InvalidResponse("invalid_content", 200) from None
-        self._log(slot, payload, purpose, started, ok=True, status=200, usage=usage)
+        # HTTP 200 means the provider billed these units even if the payload is unusable (e.g. an analysis batch
+        # that fails normalization). Record ok=False so the ledger reflects that, but the units still count (P13).
+        ok, error = True, None
+        if validate is not None:
+            try:
+                validate(content)
+            except Exception:  # noqa: BLE001 - any normalization failure marks the billed call unusable
+                ok, error = False, "invalid_analysis"
+        self._log(slot, payload, purpose, started, ok=ok, status=200, units=units, error=error, usage=usage)
         return ChatResult(content, payload["model"], slot.index,
                           usage.get("prompt_tokens") if isinstance(usage.get("prompt_tokens"), int) else None,
                           usage.get("completion_tokens") if isinstance(usage.get("completion_tokens"), int) else None)

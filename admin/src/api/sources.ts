@@ -12,6 +12,7 @@ import {
   type PageReq,
   type SourceFilter,
   type SourceImage,
+  type SourceOutcome,
   type SourceStatus,
   type SourceSummary,
   type TriState,
@@ -27,10 +28,16 @@ export interface SourcesApi {
   get(id: Uuid): Promise<SourceImage | null>
   /** Signed (private bucket) URLs keyed by storage path. Cached until shortly before expiry. */
   signedUrls(paths: string[]): Promise<Record<string, string>>
-  /** reject → status rejected; reanalyze → status screened with attempts reset. Never touches taken_down rows. */
-  apply(ids: Uuid[], action: SourceAction): Promise<void>
+  /**
+   * reject → status rejected; reanalyze → status screened with attempts reset. Never touches taken_down rows,
+   * nor rows the worker holds a live lease on (it would write its result over the admin's change). Returns the
+   * ids that changed, so callers can say which were skipped.
+   */
+  apply(ids: Uuid[], action: SourceAction): Promise<Uuid[]>
   upload(file: PreparedUpload): Promise<UploadOutcome>
   sites(): Promise<string[]>
+  /** Site, collector, status and topic of the newest sources (at most 1000), for the per-site yield table. */
+  recentOutcomes(limit: number): Promise<SourceOutcome[]>
   countSince(column: 'collected_at' | 'analyzed_at', since: Iso): Promise<number>
   countByStatus(): Promise<Record<SourceStatus, number>>
 }
@@ -71,6 +78,7 @@ export function supabaseSources(sb: SupabaseClient): SourcesApi {
       let q = sb.from('source_images').select(SOURCE_LIST_COLUMNS.join(','), { count: 'exact' })
       if (f.status) q = q.eq('status', f.status)
       if (f.site) q = q.eq('site', f.site)
+      if (f.collector) q = q.eq('collector', f.collector)
       if (f.kind) q = q.eq('kind', f.kind)
       if (f.category) q = q.eq('category', f.category)
       if (f.nsfw) q = f.nsfw === 'unknown' ? q.is('nsfw', null) : q.eq('nsfw', f.nsfw)
@@ -115,9 +123,16 @@ export function supabaseSources(sb: SupabaseClient): SourcesApi {
     },
 
     async apply(ids, action) {
-      if (!ids.length) return
-      const res = await sb.from('source_images').update(actionPatch(action)).in('id', ids).neq('status', 'taken_down')
-      unwrap(res, action === 'reject' ? 'Reject sources' : 'Re-analyze sources')
+      if (!ids.length) return []
+      const res = await sb
+        .from('source_images')
+        .update(actionPatch(action))
+        .in('id', ids)
+        .neq('status', 'taken_down')
+        .or(`locked_until.is.null,locked_until.lt.${new Date().toISOString()}`) // same lease test as claim_sources
+        .select('id')
+      const rows = unwrap(res, action === 'reject' ? 'Reject sources' : 'Re-analyze sources') as { id: Uuid }[] | null
+      return (rows ?? []).map((r) => r.id)
     },
 
     async upload(f) {
@@ -147,6 +162,15 @@ export function supabaseSources(sb: SupabaseClient): SourcesApi {
       const res = await sb.from('source_images').select('site').order('collected_at', { ascending: false }).limit(1000)
       const rows = unwrap(res, 'Load sites') as { site: string }[]
       return [...new Set([...KNOWN_SITES, ...rows.map((r) => r.site)])].sort()
+    },
+
+    async recentOutcomes(limit) {
+      const res = await sb
+        .from('source_images')
+        .select('site,collector,status,topic_hint,collected_at')
+        .order('collected_at', { ascending: false })
+        .limit(Math.min(limit, 1000))
+      return unwrap(res, 'Load source outcomes') as unknown as SourceOutcome[]
     },
 
     async countSince(column, since) {
@@ -195,6 +219,7 @@ export function demoSources(db: DemoDb): SourcesApi {
         (s) =>
           (!f.status || s.status === f.status) &&
           (!f.site || s.site === f.site) &&
+          (!f.collector || s.collector === f.collector) &&
           (!f.kind || s.kind === f.kind) &&
           (!f.category || s.category === f.category) &&
           (!f.nsfw || (f.nsfw === 'unknown' ? s.nsfw === null : s.nsfw === f.nsfw)) &&
@@ -235,9 +260,13 @@ export function demoSources(db: DemoDb): SourcesApi {
       await delay(db)
       const patch = actionPatch(action)
       const at = new Date().toISOString()
+      const changed: Uuid[] = []
       for (const s of db.sources) {
-        if (ids.includes(s.id) && s.status !== 'taken_down') Object.assign(s, patch, { updated_at: at })
+        if (!ids.includes(s.id) || s.status === 'taken_down' || (s.locked_until !== null && s.locked_until >= at)) continue
+        Object.assign(s, patch, { updated_at: at })
+        changed.push(s.id)
       }
+      return changed
     },
 
     async upload(f) {
@@ -300,6 +329,14 @@ export function demoSources(db: DemoDb): SourcesApi {
 
     async sites() {
       return [...new Set([...KNOWN_SITES, ...db.sources.map((s) => s.site)])].sort()
+    },
+
+    async recentOutcomes(limit) {
+      await delay(db)
+      return [...db.sources]
+        .sort((a, b) => b.collected_at.localeCompare(a.collected_at))
+        .slice(0, Math.min(limit, 1000))
+        .map(({ site, collector, status, topic_hint, collected_at }) => ({ site, collector, status, topic_hint, collected_at }))
     },
 
     async countSince(column, since) {

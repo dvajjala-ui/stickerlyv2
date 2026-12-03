@@ -150,8 +150,8 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
         },
     ) { inner ->
         Column(Modifier.padding(inner).fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (app.vaultOpen) "Private vault" else "My stickers", style = MaterialTheme.typography.headlineMedium,
+            Row(Modifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.xs, top = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (app.vaultOpen) "Private vault" else "My stickers", style = MaterialTheme.typography.headlineLarge,
                     modifier = Modifier.weight(1f))
                 // Search results keep relevance order, so sorting only shows while browsing stickers.
                 if (mode == LibraryMode.STICKERS && query.isBlank()) Box {
@@ -168,7 +168,7 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                     }
                 }
             }
-            if (app.vaultOpen) TextButton({ app.vaultOpen = false }, modifier = Modifier.padding(start = 12.dp)) {
+            if (app.vaultOpen) TextButton({ app.vaultOpen = false }, modifier = Modifier.padding(start = Spacing.md)) {
                 Text("Close vault")
             }
             OutlinedTextField(
@@ -176,10 +176,10 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
                 trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Filled.Clear, "Clear") } },
                 placeholder = { Text("Search stickers, moods, packs", maxLines = 1) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+                shape = MaterialTheme.shapes.large,
             )
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
                 SegmentedButton(mode == LibraryMode.STICKERS, { mode = LibraryMode.STICKERS }, SegmentedButtonDefaults.itemShape(0, 2)) {
                     Text("Stickers")
                 }
@@ -187,12 +187,13 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                     Text("Packs · ${packs.size}")
                 }
             }
-            if (mode == LibraryMode.STICKERS) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (mode == LibraryMode.STICKERS) LazyRow(contentPadding = PaddingValues(horizontal = Spacing.lg), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 items(KindFilter.entries) { f -> FilterChip(kindFilter == f, { kindFilter = f }, { Text(f.label) }) }
             }
             progress?.takeUnless { app.vaultOpen }?.let { p ->
                 val key = "${p.label}-${p.added}-${p.running}"
-                if (p.running || dismissedImport != key) ImportBanner(p, onCancel = host::cancelImport, onDismiss = { dismissedImport = key })
+                if (p.running || p.paused || dismissedImport != key) ImportBanner(p, onCancel = host::cancelImport,
+                    onDismiss = { dismissedImport = key }, onResume = host::resumeImport, onFinish = host::finishImport)
             }
             when {
                 app.vaultOpen && mode == LibraryMode.STICKERS && stickers.isEmpty() && query.isBlank() && kindFilter == KindFilter.ALL ->
@@ -205,8 +206,8 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                         "Import ZIP or .wastickers" to host::importArchives,
                     )
                 mode == LibraryMode.STICKERS -> LazyVerticalGrid(
-                    GridCells.Adaptive(76.dp), state = gridState, contentPadding = PaddingValues(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                    GridCells.Adaptive(76.dp), state = gridState, contentPadding = PaddingValues(Spacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 ) {
                     items(stickers, key = { it.id }) { item ->
                         // Send-first: tap = send, ★ = favourite, long-press or ⋯ = details, selection stays for power use.
@@ -228,7 +229,7 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                     }
                 }
                 visiblePacks.isEmpty() -> EmptyState("No packs yet", "Open a sticker (long-press) and choose Select multiple, or import a pack.")
-                else -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                else -> LazyColumn(contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     items(visiblePacks, key = { it.id }) { pack ->
                         val previews = remember(pack.id, pack.dataVersion) { library.packPreview(pack.id) }
                         val addedTo = whatsApp.added[pack.id].orEmpty().mapNotNull { id -> whatsApp.targets.firstOrNull { it.id == id }?.label }
@@ -240,8 +241,8 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
     }
 
     if (showImport) ModalBottomSheet(onDismissRequest = { showImport = false }) {
-        Column(Modifier.padding(bottom = 24.dp)) {
-            Text("Add stickers", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Column(Modifier.padding(bottom = Spacing.xxl)) {
+            Text("Add stickers", Modifier.padding(horizontal = Spacing.xxl, vertical = Spacing.sm), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             ListItem(headlineContent = { Text("Make a sticker from a photo") },
                 supportingContent = { Text("Remove the background, add a caption, save to a pack") },
                 modifier = Modifier.clickableRow { showImport = false; host.createFromPhoto() })
@@ -290,14 +291,14 @@ fun StickerSheet(app: AppModel, item: StickerItem, onDismiss: () -> Unit, onAddT
         onDismiss()
     }
     ModalBottomSheet(onDismissRequest = close) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(horizontal = Spacing.xl).padding(bottom = Spacing.xxl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 StickerTile(app.model(item), item.title, Modifier.size(220.dp), animated = item.kind == StickerKind.ANIMATED, onClick = {})
             }
             if (!item.vault) {
                 Button(onClick = { SendFirst.sendLocal(app, item.id); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Send") }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
                 var fav by remember(item.id) { mutableStateOf(item.favorite) }
                 IconButton({ fav = !fav; library.setFavorite(item.id, fav) }) {
                     Icon(if (fav) Icons.Filled.Star else Icons.Outlined.Star, if (fav) "Unfavorite" else "Favorite")
@@ -401,13 +402,14 @@ fun AddToPackDialog(app: AppModel, stickerIds: List<String>, onDone: (String?) -
     val library = app.library
     val stickers = remember(stickerIds) { stickerIds.mapNotNull(library::sticker) }
     val kinds = stickers.map { it.kind }.toSet()
-    val packs = remember { library.packs(includeAdult = true, vault = app.vaultOpen).filter { it.kind in kinds } }
+    // 18+ packs only show with the 18+ setting on (the vault has its own gate) (review A16).
+    val packs = remember { library.packs(includeAdult = app.adultEnabled || app.vaultOpen, vault = app.vaultOpen).filter { it.kind in kinds } }
     var newName by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = { onDone(null) },
         title = { Text("Add ${stickers.size} to a pack") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 OutlinedTextField(newName, { newName = it }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("New pack name") }, placeholder = { Text("e.g. Office pain") })
                 if (packs.isNotEmpty()) Text("Or choose a pack", style = MaterialTheme.typography.labelLarge)

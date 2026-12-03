@@ -2,7 +2,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { clone, delay, demoError, demoUuid, type DemoDb } from './demo/db'
-import { refreshPackCounts, refreshPackCountsDemo } from './shared'
+import { refreshPackCountsDemo } from './shared'
 import type { Takedown, TargetType, Uuid } from './types'
 import { unwrap } from './util'
 
@@ -18,9 +18,9 @@ export interface TakedownsApi {
 export function supabaseTakedowns(sb: SupabaseClient): TakedownsApi {
   return {
     async takeDown(type, id, reason, reportId = null) {
+      // No pack_items re-touch afterwards: the RPC bumps the packs and stickers_status_recount recounts them.
       const res = await sb.rpc('take_down', { p_type: type, p_id: id, p_reason: reason, p_report: reportId })
       unwrap(res, 'Take down')
-      if (type === 'sticker') await refreshPackCounts(sb, [id])
     },
     async recent(limit) {
       const res = await sb.from('takedowns').select('*').order('created_at', { ascending: false }).limit(limit)

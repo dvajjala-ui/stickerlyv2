@@ -1,8 +1,10 @@
 package app.stickerdock.android
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
@@ -18,6 +20,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import app.stickerdock.android.dual.Dual
 import app.stickerdock.android.export.Exporters
+import app.stickerdock.android.imports.FolderImporter
 import app.stickerdock.android.imports.ImportWorker
 import app.stickerdock.android.keyboard.KeyboardTestActivity
 import app.stickerdock.android.keyboard.StickerMime
@@ -32,6 +35,8 @@ import app.stickerdock.host.Prefs
 import app.stickerdock.host.ReplyScreenshot
 import app.stickerdock.host.TargetKind
 import app.stickerdock.host.WhatsAppState
+import app.stickerdock.host.WhatsAppTarget
+import app.stickerdock.library.PackInfo
 import app.stickerdock.ui.SendFirst
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -92,10 +97,21 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
         addToWhatsApp(packId, missing.first())
     }
 
+    // Android 13+ hides the import progress notification until the user allows notifications (review nit).
+    private val notificationLauncher = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private fun askForNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            runCatching { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
+    }
+
     private val folderLauncher = activity.registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { activity.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             ImportWorker.folder(activity, uri)
+            askForNotifications()
             showMessage("Importing in the background — you can keep using the app")
         }
     }
@@ -104,6 +120,7 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
         if (uris.isNotEmpty()) {
             uris.forEach { runCatching { activity.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
             ImportWorker.archives(activity, uris)
+            askForNotifications()
         }
     }
 
@@ -111,6 +128,7 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
         if (uris.isNotEmpty()) {
             uris.forEach { runCatching { activity.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
             ImportWorker.shared(activity, uris)
+            askForNotifications()
         }
     }
 
@@ -157,10 +175,16 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
     override fun createFromVideo() = videoLauncher.launch(
         androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
 
+    /** Set only by [exportBackupWithVault] for the next backup; lost (so the vault stays out) if the process dies. */
+    private var backupWithVault = false
+
     private val backupLauncher = activity.registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val includeVault = backupWithVault
+        backupWithVault = false
         if (uri != null) activity.lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { Exporters.libraryBackup(activity, uri) } }
-            showMessage(result.fold({ "Backup saved ($it stickers)" }, { "Backup failed: ${it.message}" }))
+            val result = withContext(Dispatchers.IO) { runCatching { Exporters.libraryBackup(activity, uri, includeVault) } }
+            showMessage(result.fold({ "Backup saved ($it stickers${if (includeVault) ", private vault included" else ""})" },
+                { "Backup failed: ${it.message}" }))
         }
     }
 
@@ -168,8 +192,33 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
         activity.lifecycleScope.launch {
             WorkManager.getInstance(activity).getWorkInfosForUniqueWorkFlow(ImportWorker.UNIQUE).collect { infos ->
                 val info = infos.lastOrNull { !it.state.isFinished } ?: infos.lastOrNull()
-                _import.value = info?.let(::toProgress)
+                _import.value = info?.let(::toProgress) ?: withContext(Dispatchers.IO) { pausedImport() }
             }
+        }
+    }
+
+    /** A folder import that was paused (or cut short) and isn't running: its stickers wait to be packed (review A19). */
+    private fun pausedImport(): ImportProgress? {
+        val session = graph.library.activeImports().firstOrNull { it.mode == ImportWorker.MODE_FOLDER } ?: return null
+        val totals = graph.library.importTotals(session.id)
+        return ImportProgress("Import paused · ${totals.added} added so far", totals.scanned, totals.added, totals.duplicates,
+            totals.rejected, running = false, paused = true)
+    }
+
+    override fun resumeImport() {
+        val session = graph.library.activeImports().firstOrNull { it.mode == ImportWorker.MODE_FOLDER } ?: return
+        ImportWorker.folder(activity, Uri.parse(session.source))
+    }
+
+    override fun finishImport() {
+        activity.lifecycleScope.launch {
+            val packs = withContext(Dispatchers.IO) {
+                graph.library.activeImports().filter { it.mode == ImportWorker.MODE_FOLDER }.sumOf { session ->
+                    FolderImporter(activity).finish(Uri.parse(session.source), session.id)
+                }
+            }
+            _import.value = null
+            showMessage(if (packs > 0) "Import finished · $packs pack(s) made" else "Import finished")
         }
     }
 
@@ -196,8 +245,9 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
 
     private fun computeState(): WhatsAppState {
         val targets = directory.targets()
-        val packs = graph.library.packs(includeAdult = true) + graph.library.packs(includeAdult = true, vault = true)
-        val added = packs.filter { it.whatsAppReady }.associate { pack ->
+        // Only offered packs (on the shelf, 3–30 stickers, never vault) can be in WhatsApp. Asking about every ready
+        // pack cost a cross-app query per pack and WhatsApp on each resume (review A27).
+        val added = graph.library.shelfPacks().associate { pack ->
             pack.id to targets.filter { it.ready && directory.isAdded(it, pack.id) == true }.map { it.id }.toSet()
         }
         val imm = activity.getSystemService(InputMethodManager::class.java)
@@ -216,16 +266,31 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
 
     override fun addToWhatsApp(packId: String, targetId: String) {
         val target = _whatsApp.value.targets.firstOrNull { it.id == targetId } ?: return showMessage("WhatsApp not found")
-        var pack = graph.library.pack(packId) ?: return
-        if (pack.vault) return showMessage("Private vault packs stay on this phone")
+        activity.lifecycleScope.launch {
+            // Tray top-up, shelf and the pre-flight (which reads every sticker file through our provider) run off the
+            // main thread; on a slow phone they caused ANRs (review A26).
+            val prep = withContext(Dispatchers.IO) { prepareAdd(packId) }
+            if (prep.padded) showMessage(SendFirst.PADDED_NOTICE)
+            prep.message?.let(::showMessage)
+            val pack = prep.pack ?: return@launch
+            launchAdd(pack, target)
+        }
+    }
+
+    private class AddPrep(val pack: PackInfo?, val message: String? = null, val padded: Boolean = false)
+
+    private fun prepareAdd(packId: String): AddPrep {
+        var pack = graph.library.pack(packId) ?: return AddPrep(null)
+        if (pack.vault) return AddPrep(null, "Private vault packs stay on this phone")
+        var padded = false
         if (!pack.whatsAppReady) {
             // Send-first: the 3+ rule is handled invisibly — top the tray up from favourites/recents.
             val prep = graph.library.prepareTray(packId)
-            pack = graph.library.pack(packId) ?: return
-            if (!pack.whatsAppReady) return showMessage(
+            pack = graph.library.pack(packId) ?: return AddPrep(null)
+            if (!pack.whatsAppReady) return AddPrep(null,
                 if (pack.count > StickerRules.MAX_PACK) "WhatsApp fits 30 stickers in a pack — remove a few, or send them with the keyboard."
                 else SendFirst.THIN_NOTICE)
-            if (prep != null && prep.padded.isNotEmpty()) showMessage(SendFirst.PADDED_NOTICE)
+            padded = prep != null && prep.padded.isNotEmpty()
         }
         graph.library.setShelf(packId, true)
         val offered = graph.library.shelfPacks().size
@@ -233,10 +298,16 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
         val report = WhatsAppValidator(activity).validate(packId)
         if (!report.ok) {
             graph.events.record("whatsapp", "pre-flight failed for $packId: ${report.problems.take(3)}")
-            return showMessage("This pack needs a fix first: ${report.problems.first()}")
+            return AddPrep(null, "This pack needs a fix first: ${report.problems.first()}", padded)
         }
+        return AddPrep(pack, padded = padded)
+    }
+
+    private suspend fun launchAdd(pack: PackInfo, target: WhatsAppTarget) {
+        val packId = pack.id
+        val targetId = target.id
         if (target.kind == TargetKind.CLONE) {
-            val profile = Dual.companionProfiles(activity).firstOrNull { Dual.userId(it) == target.userId }
+            val profile = withContext(Dispatchers.IO) { Dual.companionProfiles(activity).firstOrNull { Dual.userId(it) == target.userId } }
                 ?: return showMessage(target.setupHint ?: "Set up Dual Messenger first")
             val pending = Dual.enqueue(activity, packId, pack.name, target.packageName)
             graph.events.record("dual", "queued $packId for user ${target.userId}; opening companion")
@@ -310,6 +381,13 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
     }
 
     override fun exportBackup() = backupLauncher.launch("StickerDock-backup.zip")
+
+    override val canExportVault: Boolean = true
+
+    override fun exportBackupWithVault() {
+        backupWithVault = true
+        runCatching { backupLauncher.launch("StickerDock-backup-with-vault.zip") }.onFailure { backupWithVault = false }
+    }
 
     override fun openKeyboardSettings() = activity.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
 

@@ -215,3 +215,92 @@ def test_theme_refills_and_demotes_the_same_pack_after_takedowns(ctx, store, mon
     (demoted,) = store.packs()
     assert (demoted["id"], demoted["status"], demoted["sticker_count"]) == (pack["id"], "draft", 7)
     assert packs.run(ctx)["packs_updated"] == 0
+
+
+def test_series_are_grouped_by_theme_not_just_category(ctx, store):
+    # One category ("funny"), two reaction themes -> two coherent packs, not one "Meme Mania".
+    for n in range(8):
+        add_sticker(store, category="funny", tags=("office", "boss"), caption=f"Boss ka drama {n}")
+    for n in range(8):
+        add_sticker(store, category="funny", tags=("chai", "charcha"), caption=f"Chai break {n}")
+    packs.run(ctx)
+    by_series = {p["series"]: p for p in store.packs() if p["pack_type"] == "series"}
+    assert set(by_series) == {"office", "chai"}
+    assert by_series["office"]["title"] == "Office Ke Dukh" and by_series["office"]["status"] == "published"
+    assert by_series["chai"]["title"] == "Chai Pe Charcha" and by_series["chai"]["status"] == "published"
+    assert by_series["office"]["sticker_count"] == 8 and by_series["chai"]["sticker_count"] == 8
+
+
+def test_prefers_the_stronger_render_of_the_same_scene(ctx, store):
+    weak = add_sticker(store, source_id="scene-1", quality=3, caption="Same scene, weak render")
+    strong = add_sticker(store, source_id="scene-1", quality=9, caption="Same scene, crisp render")
+    for n in range(7):
+        add_sticker(store, caption=f"Filler {n}")
+    packs.run(ctx)
+    (pack,) = store.packs()
+    members = {i["sticker_id"] for i in store.pack_items([pack["id"]])}
+    assert strong["id"] in members and weak["id"] not in members  # same source: the stronger render wins
+
+
+def test_distinct_reaction_intents_are_spread_across_the_pack(ctx, store):
+    monday = [add_sticker(store, tags=("office", "monday"), quality=9, caption=f"Monday pain {n}")["id"]
+              for n in range(3)]
+    deadline = [add_sticker(store, tags=("office", "deadline"), quality=9, caption=f"Deadline dread {n}")["id"]
+                for n in range(3)]
+    packs.run(ctx)
+    (pack,) = store.packs()
+    order = [i["sticker_id"] for i in sorted(store.pack_items([pack["id"]]), key=lambda i: i["position"])]
+    first_two = {"monday" if sid in monday else "deadline" for sid in order[:2]}
+    assert first_two == {"monday", "deadline"}  # distinct intents before repeating one
+
+
+def test_series_are_named_from_their_actual_members(ctx, store, monkeypatch):
+    captured = []
+    original = ctx.ai.name_pack
+
+    def spy(request):
+        captured.append(request)
+        return original(request)
+
+    monkeypatch.setattr(ctx.ai, "name_pack", spy)
+    captions = [f"Boss ne {n} baar bola" for n in range(8)]
+    for caption in captions:
+        add_sticker(store, category="funny", tags=("office", "boss"), caption=caption)
+    packs.run(ctx)
+    assert captured and captured[0].category == "office"  # named by theme bucket
+    passed = set().union(*(set(r.samples) for r in captured))
+    assert passed & set(captions)  # real member captions, not whole-category templates
+
+
+def test_stale_or_lookalike_daily_drafts_never_publish(ctx, store):
+    # Old daily drafts (from loose trend matching) once republished all at once and flooded Discover.
+    store.upsert_trends([{"title": "World Cup Final", "keywords": ["world cup"], "source": "owner", "score": 5.0,
+                          "category": "trending"},
+                         {"title": "World Cup Parade", "keywords": ["world cup"], "source": "owner", "score": 4.0,
+                          "category": "trending"}])
+    final, parade = sorted(store.rows("trends"), key=lambda t: t["title"])
+    members = [add_sticker(store, caption=f"Cup {n}", trend_id=final["id"]) for n in range(6)]
+    packs.run(ctx)
+    (first,) = [p for p in store.packs() if p["pack_type"] == "daily"]
+    assert first["status"] == "published"
+
+    # A second trend whose pack would reuse the same stickers stays a draft.
+    for sticker in members:
+        store.db.execute("update stickers set trend_id = ? where id = ?", (parade["id"], sticker["id"]))
+    store.db.commit()
+    store.db.execute("insert into packs (id, slug, title, kind, rating, category, pack_type, series, status, "
+                     "created_at, updated_at) values ('lookalike', 'lookalike', 'Parade', 'static', 'general', "
+                     "'trending', 'daily', ?, 'draft', ?, ?)", (f"trend-{parade['id']}", "2026-12-01", "2026-12-01"))
+    for i, sticker in enumerate(members):
+        store.db.execute("insert into pack_items values ('lookalike', ?, ?, '2026-12-01')", (sticker["id"], i))
+    store.db.commit()
+    summary = packs.run(ctx)
+    assert summary["daily_held"] >= 1
+    assert {p["id"]: p["status"] for p in store.packs()}["lookalike"] == "draft"
+
+    # A daily draft whose trend is no longer active stays a draft.
+    store.db.execute("update packs set status = 'draft' where id = ?", (first["id"],))
+    store.db.execute("update trends set active = 0")
+    store.db.commit()
+    packs.run(ctx)
+    assert {p["id"]: p["status"] for p in store.packs()}[first["id"]] == "draft"

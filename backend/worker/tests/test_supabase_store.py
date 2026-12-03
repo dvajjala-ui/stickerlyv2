@@ -82,13 +82,21 @@ def test_storage_upload_and_download_paths():
     assert seen[1].url.path == "/storage/v1/object/sources/upload/ab/x.jpg"
 
 
-def test_counts_parse_content_range_for_budgets():
-    store, seen = make(lambda r: httpx.Response(200, json=[], headers={"content-range": "0-0/7"}))
+def test_usage_sums_billed_units_per_call():
+    # P13: sum the units column of HTTP-200 calls, not row counts. A multi-image batch and a normalize-failed batch
+    # both bill their full image count; a legacy row without units counts as one.
+    def handler(request: httpx.Request) -> httpx.Response:
+        params = request.url.params
+        assert params["select"] == "units" and params["status"] == "eq.200" and params["at"].startswith("gte.")
+        if "analyze" in params["purpose"]:
+            assert params["purpose"] == 'in.("analyze","quality_judge")'
+            return httpx.Response(200, json=[{"units": 4}, {"units": 3}, {"units": 1}, {"units": None}])
+        assert params["purpose"] == 'in.("caption","judge","pack_title","trend")'
+        return httpx.Response(200, json=[{"units": 1}, {"units": 1}, {"units": 1}])
+    store, seen = make(handler)
     usage = store.ai_usage_since(datetime(2026, 11, 4, 18, 30, tzinfo=UTC))
-    assert usage == {"vision": 14, "text": 7}  # analysed today + failed-but-billed vision calls
-    assert all(r.headers["prefer"] == "count=exact" for r in seen)
-    text_query = seen[2].url.params
-    assert text_query["purpose"] == 'in.("caption","judge","pack_title","trend")' and text_query["status"] == "eq.200"
+    assert usage == {"vision": 9, "text": 3}  # 4 + 3 + 1 + 1 (NULL legacy row counts as one)
+    assert len(seen) == 2
 
 
 def test_insert_source_ignores_duplicates():
@@ -112,12 +120,35 @@ def test_insecure_url_refused():
         SupabaseStore("http://project.supabase.co", KEY)
 
 
-def test_judge_calls_are_billed_vision_and_keep_three_count_requests():
-    store, seen = make(lambda r: httpx.Response(200, json=[], headers={"content-range": "0-0/3"}))
-    assert store.ai_usage_since(datetime(2026, 11, 4, 18, 30, tzinfo=UTC)) == {"vision": 6, "text": 3}
-    billed = seen[1].url.params
-    assert billed["or"] == "(and(purpose.eq.analyze,ok.is.false),purpose.eq.quality_judge)"
-    assert billed["status"] == "eq.200" and len(seen) == 3
+def test_quality_judge_units_count_toward_vision():
+    # The optional quality judge spends one vision unit per sticker; it must land in the vision sum, not text.
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "analyze" in request.url.params["purpose"]:
+            return httpx.Response(200, json=[{"units": 2}, {"units": 1}, {"units": 1}])  # batch of 2 + two judgements
+        return httpx.Response(200, json=[{"units": 1}])
+    store, seen = make(handler)
+    assert store.ai_usage_since(datetime(2026, 11, 4, 18, 30, tzinfo=UTC)) == {"vision": 4, "text": 1}
+    assert "quality_judge" in seen[0].url.params["purpose"]
+
+
+def test_library_reads_the_pending_view_and_falls_back_before_migration():
+    # P12: the worker reads the server-side anti-join view; where it isn't migrated yet (404) it falls back to
+    # collected_images so the library stage keeps working (client-side de-duplication still applies).
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/rest/v1/library_pending":
+            return httpx.Response(200, json=[{"id": "a", "sha256": "x"}])
+        return httpx.Response(200, json=[{"id": "b", "sha256": "y"}])
+    store, seen = make(handler)
+    assert store.handnavigate_images(10) == [{"id": "a", "sha256": "x"}]
+    assert seen[0].url.path == "/rest/v1/library_pending"
+
+    def missing(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/rest/v1/library_pending":
+            return httpx.Response(404, json={"message": "relation public.library_pending does not exist"})
+        return httpx.Response(200, json=[{"id": "b", "sha256": "y"}])
+    store2, seen2 = make(missing)
+    assert store2.handnavigate_images(10) == [{"id": "b", "sha256": "y"}]
+    assert [r.url.path for r in seen2] == ["/rest/v1/library_pending", "/rest/v1/collected_images"]
 
 
 def test_render_fingerprints_page_through_published_and_draft_stickers():

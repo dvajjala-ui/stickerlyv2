@@ -51,7 +51,7 @@ uploads are written as previews under `--out/dry-run/`, and FakeAI is used, so n
 
 | Command | What it does |
 |---|---|
-| `run --stage all\|trends\|prescreen\|analyze\|create\|compose [--limit N] [--dry-run] [--local DIR] [--out DIR]` | Run stages (`all` runs them in that order; trends are fetched at most every 3 h). Each stage is recorded in `worker_runs`. |
+| `run --stage all\|trends\|plan\|harvest\|library\|prescreen\|analyze\|create\|compose [--limit N] [--dry-run] [--local DIR] [--out DIR]` | Run stages (`all` runs them in that order; trends are fetched at most every 3 h). Each stage is recorded in `worker_runs`. `--local` runs offline, so `harvest` skips. |
 | `intake DIR --site upload [--collector handnavigate] [--topic TEXT] [--dry-run]` | Push a folder into Supabase `source_images` (dedupe by sha256, takedown check). |
 | `source-search TOPIC [--provider all\|wikimedia\|openverse] [--media image\|video] [--limit N]` | Find candidates on Commons and Openverse using public APIs. |
 | `stage-commons TITLE --out DIR [--topic TEXT]` | Stage one selected Commons original and its provenance in a local inbox. |
@@ -87,6 +87,7 @@ Rows are JSON. `settings.py` defines the worker defaults when a setting is missi
 | `categories` | `{"enabled": [15 categories]}` | Allowed analysis categories, in order. |
 | `recipes` | `{"motion": false, "clip": false}` | Use `clip` to process GIF, animated WebP, MP4, and WebM. `motion` creates the older effects from still images. |
 | `pack_themes` | `[]` | Optional editorial lists of eligible stickers for themed series. |
+| `harvest` | `{"enabled": true, "daily_images": 30, "per_run": 6, "sources": ["imgflip", "openverse", "wikimedia"], "topics": []}` | The worker's own collector (see *Harvest*). `topics` are your searches, tried before the built-in themes. Only these three sources are accepted. |
 
 ### Try a themed pack offline
 
@@ -141,9 +142,18 @@ An approved list changes on the next compose run. An offline source clip stays i
 
 ## Stages
 
+0. **harvest** (network, no key): collects from sources we may use: Imgflip's most-captioned blank templates, and
+   CC0, PDM, CC BY and CC BY-SA images from Openverse and Wikimedia Commons. Thompson sampling over each (source, search)
+   arm's past yield picks where to look. Candidates are scored before download on popularity, relevance, licence
+   risk and shape fit, then spread across arms and capped per run and per day. Signals are stored in
+   `prescreen.harvest`. Pinterest and Reddit are excluded on purpose:
+   [sourcing and selection](../../docs/research/sourcing-and-selection.md).
 1. **prescreen** (free): decode (GIF first frame + frame count, video poster via ffmpeg), sharpness/contrast/aspect,
    64-bit pHash, near-duplicate (Hamming ≤ 8 vs recent sources/stickers), takedown fingerprints (sha256, pHash,
-   source_url → `taken_down`), optional OCR (eng+hin), `prescreen_score` 0–10.
+   source_url → `taken_down`), optional OCR (eng+hin), `prescreen_score` 0–10. A near-duplicate whose OCR words differ
+   clearly from every near match is the same template with a new joke, so it is kept (`prescreen.template_of`). The queue
+   order adds a text bonus and a signal bonus. The signal bonus combines the harvest score with the site and topic yield
+   over the last 30 days. Create subtracts both bonuses, so neither changes publish quality.
 2. **analyze** (budgeted vision): highest `prescreen_score` first. The `claim_sources` RPC orders by `collected_at`,
    so this stage claims by score with an optimistic conditional PATCH. Images are downscaled to 1024 px, EXIF stripped,
    and sent as JPEG base64. Output: kind, text, language, category, mood, tags (English + romanized Hindi), ≤3 emojis, nsfw, minors_likely,
@@ -191,11 +201,18 @@ An approved list changes on the next compose run. An offline source clip stays i
    `judge_band`) go to Groq vision, one strict-JSON call (`{score 0-10, issues[]}`) per sticker. That score is
    blended 50/50 with the local score. When `vision_per_day` is spent, or the provider fails, the judge stops for
    the rest of the run and the local score decides.
-4. **compose** builds series by category, kind and rating. Series publish at 8 stickers and open another volume at 12.
-   Automatic packs count distinct sources, files and captions. Daily drops publish at 6 and cap at 12. A daily candidate needs an assigned trend ID or a specific title or phrase
-   in its own caption, description or tags. Only published stickers qualify. The highest-quality member becomes the
-   cover, with a 96×96 tray at `stickers/trays/<pack_id>.png`. The small text model can name category series, with a
-   deterministic Hinglish fallback. Editor-authored themes supply their own titles.
+4. **compose** builds series grouped by **theme / reaction intent** (`grouping.py`), not just category, so a pack is a
+   coherent set ("Office Ke Dukh", "Chai Pe Charcha", "Cricket Josh") instead of an interchangeable "Meme Mania". The
+   group key is a deterministic, offline keyword/intent bucket over a sticker's tags + caption + category + description
+   (+ the source mood when joined); it falls back to the category when nothing matches, so old pack ids/series stay
+   backward-compatible, and `grouping.embedding_group()` is the seam where CLIP can later refine the buckets. Within a
+   pack the composer prefers the stronger render of a shared scene/source and rotates distinct reaction intents
+   (`intent_signature`) so near-duplicate reactions do not stack. Series publish at 8 stickers and open another volume at
+   12, kind and rating never mix. Automatic packs count distinct sources, files and captions. Daily drops publish at 6
+   and cap at 12. A daily candidate needs an assigned trend ID or a specific title or phrase in its own caption,
+   description or tags. Only published stickers qualify. The highest-quality member becomes the cover, with a 96×96 tray
+   at `stickers/trays/<pack_id>.png`. The small text model names a series from its **actual members** (their captions),
+   with a deterministic Hinglish/theme fallback. Editor-authored themes supply their own titles.
 5. **trends**: Google Trends IN (`trending/rss?geo=IN`) and PIB RSS. Only titles, keywords and links are kept, never
    article text or images. Tragedies and protected people are skipped. Fetched trends older than 48 h are deactivated;
    owner topics (`source=owner`) are left to the owner.
@@ -206,6 +223,10 @@ Hard rejects: explicit nudity/sex, explicit or slur text, hate, graphic violence
 fuzzy + court-order aliases such as "jhakaas", "bhidu", "big b"), a real person with suggestive imagery or a
 sexual caption, and minors with any nsfw, any adult/dark/relationship category, or any adult text.
 Adult rating applies only to adult category, suggestive cartoon art or an 18+ humour caption, never with minors.
+The 18+ humour lane (`vocab.ADULT_STYLES`) is adult *humour* only — double meaning, spicy, flirty, savage, dark — on
+clothed art, suggestive never explicit; the suggestive styles (flirty/spicy/double_meaning) never ride on a real person
+or anything where minors may appear, while savage/dark may sit on a real person (never a court-protected one). Explicit
+words, slurs, real-person sexual jokes and minor-adjacent adult text stay hard-blocked by the policy and the safety judge.
 Publish policy: published unless `auto_publish` is off, quality < `min_quality`, the site is in
 `require_review_sites`, `celebrities` is `review`, or a caption could not be judged. Any of those makes a `draft`.
 After the policy, the quality gate holds technically weak stickers (`held`). It judges how a sticker looks, not taste.
@@ -257,3 +278,53 @@ Fonts (SIL OFL 1.1, licence files alongside), downloaded from `github.com/google
 |---|---|---|
 | `Anton-Regular.ttf` | `ofl/anton/Anton-Regular.ttf` | `a4ba3a92350ebb031da0cb47630ac49eb265082ca1bc0450442f4a83ab947cab` |
 | `NotoSansDevanagari-Variable.ttf` | `ofl/notosansdevanagari/NotoSansDevanagari[wdth,wght].ttf` (renamed) | `14ec4af41f27482216d1c2229f417ff9b1425e1babb014e57d1d40d03229853e` |
+
+## Real video stickers and the video/risk harvest lanes (2026-12-03)
+
+Owner decision 2026-12-03: genuine video stickers from motion, and more image/GIF/short-video sources. The old
+`motion` recipe (a zoom/pop on a *still*) stays **off** — the owner dislikes the fake "growing image". The `clip`
+recipe is now **on by default** (`settings.recipes = {"motion": false, "clip": true}`; migration
+`20261203000001_enable_clip_recipe.sql` flips the live row additively).
+
+### How a real clip becomes an animated sticker
+
+1. **harvest** stages genuine animated material (GIF / animated WebP / MP4 / WebM), see the lanes below.
+2. **prescreen** judges the **motion**, not a poster frame. For an animated source it samples a few frames
+   (`imaging/clip.has_any_motion`, a lenient max-pixel-delta probe) and records `prescreen.motion`. A still that was
+   exported as a GIF/video (no change at all) is rejected here (`no_visible_motion`) so it never spends vision budget.
+3. **analyze** labels the poster frame (kind, category, safety, recipe).
+4. **create** runs the `clip` recipe (`pipeline/create._clip`): `imaging/clip.clip_frames` takes a 1–3 s beat,
+   resamples to 10 fps (`imaging/clip.FPS`), moves past blank/fade-in frames to a complete first frame, fits every
+   frame the same way onto the 512×512 canvas, and optionally drops a caption below. It rechecks the stricter
+   preview-size motion (`has_visible_motion`) before and after encoding, so a sticker that does not actually move is
+   dropped (`clip_no_visible_motion`). The silent animated WebP targets < 500 KB and falls back to the 1 MB ceiling
+   the app now accepts (`imaging/encode.ANIMATED_MAX`; `imaging/validate.py` accepts ≤ 1 MB, `over_1mb` above it).
+5. Source clips are not AI-generated: they go to the private `sources/clip-review/<id>.webp` as **drafts** and wait
+   for an admin to review the whole animation. `quality_signals.motion_origin = "source_clip"` records their origin.
+
+Offline check: `python -m stickerworker run --local <folder with a GIF/MP4/WebM> --out out` renders a real clip to a
+validated animated WebP (see `tests/test_render.py::test_real_gif_clip_becomes_a_moving_animated_sticker` and
+`tests/test_create.py::test_source_clip_requires_visible_motion_and_records_its_origin`). ffmpeg is used for MP4/WebM
+(system ffmpeg, else the `imageio-ffmpeg` binary); CI installs ffmpeg when the queue has media work.
+
+### Harvest lanes
+
+`settings.harvest` now carries two extra keys (read from the defaults when the live row omits them, so no migration
+is needed for them):
+
+| Key | Default | Notes |
+|---|---|---|
+| `video` | `true` | Keyless **Wikimedia Commons WebM** arm: short, credited clips for the `clip` recipe, capped at ~15 s and ~8 MB before download so only brief beats are staged. Stored under `site = "wikimedia_video"`. |
+| `risk_sources` | `["imgur"]` | The **take-risk lane** (owner accepts the ToS/takedown risk). Each source is credited as found and takedown-checked, exactly like the permitted lane. An explicit `[]` switches the lane off. |
+
+Risk-lane providers (`pipeline/harvest.py`):
+
+| Source | Reach from here | Needs | Feeds |
+|---|---|---|---|
+| `imgur` | **works** (public search JSON, keyless) | — (optional `IMGUR_CLIENT_ID`) | images + animated `.gif`/`.mp4` (clip recipe). On by default. |
+| `reddit` | **blocked** (403 for anonymous hosts) | a host Reddit will serve | images/GIFs. Ships inert, off by default — only runs where it can reach Reddit (recorded as `risk_inert_reddit`). |
+| `giphy` | not probed (keyed) | `GIPHY_API_KEY` | MP4 renditions (clip recipe). Inert and off by default (GIPHY discourages storing copies). |
+
+A provider that needs a key, or cannot reach its host, raises `RiskSourceUnavailable` and the arm is skipped
+(`risk_inert_<source>`), never crashing the run. Per-run / per-day caps, the known-URL skip and the no-download
+dry-run behaviour apply to every lane. See `docs/research/sourcing-and-selection.md`.

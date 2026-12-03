@@ -50,6 +50,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.stickerdock.android.AppGraph
+import app.stickerdock.android.imports.readBounded
+import app.stickerdock.android.keyboard.KeyboardData
 import app.stickerdock.android.media.StickerNormalizer
 import app.stickerdock.core.StickerKind
 import app.stickerdock.core.StickerRules
@@ -82,12 +84,17 @@ class CreateStickerActivity : ComponentActivity() {
         var preview by remember { mutableStateOf<Bitmap?>(null) }
         var saving by remember { mutableStateOf(false) }
         var packMenu by remember { mutableStateOf(false) }
-        val packs = remember { graph.library.packs(includeAdult = true).filter { it.kind == StickerKind.STATIC && it.count < StickerRules.MAX_PACK } }
+        // 18+ packs only show when the 18+ setting is on (review A16).
+        val packs = remember { graph.library.packs(includeAdult = KeyboardData.adultEnabled(this)).filter { it.kind == StickerKind.STATIC && it.count < StickerRules.MAX_PACK } }
         var targetPack by remember { mutableStateOf(packs.firstOrNull { it.origin == "CREATED" }) }
 
         LaunchedEffect(uri) {
+            // The picker's read grant can be gone after process death (SecurityException); never crash on it (review A2).
             source = withContext(Dispatchers.IO) {
-                contentResolver.openInputStream(uri)?.use { it.readBytes() }?.let { StickerNormalizer.decode(it, 1024) }
+                runCatching {
+                    contentResolver.openInputStream(uri)?.use { readBounded(it, StickerNormalizer.MAX_INPUT_BYTES) }
+                        ?.let { StickerNormalizer.decode(it, 1024) }
+                }.onFailure { graph.events.record("create", "couldn't open image: ${it.javaClass.simpleName}") }.getOrNull()
             }
             if (source == null) { Toast.makeText(this@CreateStickerActivity, "Couldn't open that image", Toast.LENGTH_LONG).show(); finish() }
         }
@@ -180,7 +187,7 @@ class CreateStickerActivity : ComponentActivity() {
             is AddResult.Duplicate -> return "You already have this sticker"
             is AddResult.Rejected -> return result.reason
         }
-        val target = packId ?: library.packs(includeAdult = true).firstOrNull { it.origin == "CREATED" && it.kind == StickerKind.STATIC && it.count < 30 }?.id
+        val target = packId ?: library.packs(includeAdult = KeyboardData.adultEnabled(this)).firstOrNull { it.origin == "CREATED" && it.kind == StickerKind.STATIC && it.count < 30 }?.id
             ?: library.createPack("My creations", StickerKind.STATIC, origin = "CREATED")
         library.addToPack(target, listOf(id))
         return "Saved to ${library.pack(target)?.name}"

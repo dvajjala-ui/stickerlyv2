@@ -1,6 +1,7 @@
 package app.stickerdock.ui
 
 import androidx.compose.material3.SnackbarHostState
+import app.stickerdock.discover.DiscoverSaver
 import app.stickerdock.discover.RemoteSticker
 import app.stickerdock.library.AddResult
 import app.stickerdock.library.StickerItem
@@ -31,7 +32,7 @@ object SendFirst {
             val result = runCatching { app.discover.download(sticker.filePath) }
             busy(false)
             result.fold(
-                { app.host.shareStickerBytes(it) },
+                { app.host.shareStickerBytes(DiscoverSaver.repairAnimated(it)) },
                 { scope.notify(snackbar, "Couldn't load the sticker — check your connection.") },
             )
         }
@@ -68,7 +69,8 @@ object SendFirst {
             val result = runCatching { app.saver.saveSticker(sticker) }
             val id = (result.getOrNull() as? AddResult.Added)?.id ?: (result.getOrNull() as? AddResult.Duplicate)?.id
             if (id == null) {
-                scope.notify(snackbar, "Couldn't save the sticker: ${result.exceptionOrNull()?.message ?: "try again"}")
+                val why = (result.getOrNull() as? AddResult.Rejected)?.reason ?: result.exceptionOrNull()?.message ?: "try again"
+                scope.notify(snackbar, "Couldn't save the sticker: $why")
                 return@launch
             }
             addToTray(app, id, scope, snackbar)
@@ -78,8 +80,10 @@ object SendFirst {
     private fun offerTray(app: AppModel, packId: String, scope: CoroutineScope, snackbar: SnackbarHostState) {
         val prep = app.library.prepareTray(packId)
         app.library.setShelf(packId, true)
+        // Padding can run dry (a brand-new library): never hand WhatsApp a tray it will refuse.
+        val ready = prep != null && app.library.pack(packId)?.whatsAppReady == true
         when {
-            prep == null -> scope.notify(snackbar, THIN_NOTICE)
+            !ready -> scope.notify(snackbar, THIN_NOTICE)
             prep.padded.isNotEmpty() -> {
                 scope.notify(snackbar, PADDED_NOTICE)
                 app.host.addToAllWhatsApps(packId)

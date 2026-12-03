@@ -5,12 +5,19 @@ import io
 
 import numpy as np
 import pytest
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageSequence
 from samples import cartoon, gif, photo
 
 from stickerworker.analysis import Crop
 from stickerworker.imaging import clip, compose, motion, text
-from stickerworker.imaging.encode import ANIMATED_LIMIT, STATIC_LIMIT, encode_animated, encode_static, encode_tray
+from stickerworker.imaging.encode import (
+    ANIMATED_LIMIT,
+    ANIMATED_MAX,
+    STATIC_LIMIT,
+    encode_animated,
+    encode_static,
+    encode_tray,
+)
 from stickerworker.imaging.layout import trim_borders
 from stickerworker.imaging.validate import inspect_sticker, inspect_tray
 
@@ -108,6 +115,57 @@ def test_gif_clip_is_trimmed_resampled_and_valid():
     result = inspect_sticker(encoded)
     assert result.ok, result.problems
     assert result.duration_ms <= 3000
+
+
+def test_real_gif_clip_becomes_a_moving_animated_sticker():
+    # A genuine multi-frame GIF -> a silent 512x512 animated WebP that actually moves in the encoded output.
+    frames = clip.clip_frames(gif(frames=24, size=400), "image/gif")
+    assert len(frames) >= 2 and clip.has_visible_motion(frames)
+    made = compose.clip_composed(frames, "Dance time")
+    assert made is not None and len(made.frames) >= 2
+    encoded = encode_animated(made.frames, [1000 // clip.FPS] * len(made.frames))
+    result = inspect_sticker(encoded)
+    assert result.ok, result.problems
+    assert result.kind == "animated" and result.frames >= 2 and (result.width, result.height) == (512, 512)
+    assert result.duration_ms <= 10_000 and len(encoded) <= ANIMATED_MAX
+    with Image.open(io.BytesIO(encoded)) as out:  # motion survives encoding, it is not a poster-frame still
+        assert clip.has_visible_motion(ImageSequence.Iterator(out))
+
+
+def test_motion_gate_is_two_tier_lenient_in_prescreen_strict_at_render():
+    base = photo(360, 360, seed=12)
+    tiny = base.copy()
+    ImageDraw.Draw(tiny).rectangle((2, 2, 6, 6), fill="black")  # a few changed pixels, invisible at preview size
+    frozen = base.copy()
+    assert clip.has_any_motion([base, tiny]) and not clip.has_visible_motion([base, tiny])
+    assert not clip.has_any_motion([base, frozen])  # identical frames: no motion at all
+
+
+def test_animated_validator_accepts_up_to_1mb_and_rejects_above():
+    rng = np.random.default_rng(9)
+    frames = [Image.fromarray(rng.integers(0, 256, (512, 512, 3), dtype=np.uint8)).convert("RGBA") for _ in range(8)]
+    big = _webp(frames[0], save_all=True, append_images=frames[1:], duration=[100] * 8, loop=0, lossless=True)
+    assert len(big) > ANIMATED_MAX and "over_1mb" in inspect_sticker(big).problems
+    pair = _webp(frames[0], save_all=True, append_images=[frames[1]], duration=[100, 100], loop=0, quality=80)
+    assert len(pair) <= ANIMATED_MAX and "over_1mb" not in inspect_sticker(pair).problems
+
+
+@pytest.mark.skipif(not clip.ffmpeg_available(), reason="ffmpeg not installed")
+def test_real_webm_clip_via_ffmpeg_moves(tmp_path):
+    import subprocess
+
+    source = tmp_path / "clip.webm"
+    subprocess.run([clip.ffmpeg_exe(), "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
+                    "testsrc=duration=3:size=320x240:rate=20", "-c:v", "libvpx-vp9", str(source)],
+                   check=True, timeout=120)
+    frames = clip.clip_frames(source.read_bytes(), "video/webm")
+    assert 2 <= len(frames) <= 30 and clip.has_visible_motion(frames)
+    made = compose.clip_composed(frames, None)
+    assert made is not None
+    encoded = encode_animated(made.frames, [1000 // clip.FPS] * len(made.frames))
+    assert inspect_sticker(encoded).ok
+    # prescreen's deterministic probe sees the motion too, straight from the encoded bytes
+    assert clip.source_has_motion(source.read_bytes(), "video/webm")
 
 
 @pytest.mark.skipif(not clip.ffmpeg_available(), reason="ffmpeg not installed")

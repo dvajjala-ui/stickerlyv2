@@ -1,10 +1,9 @@
 package app.stickerdock.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,8 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -37,11 +34,15 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.stickerdock.core.WhatsNew
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Settings, grouped as the design brief asks: Account, Privacy, Notifications, WhatsApp setup and Advanced.
+ * What appears in each group comes from [SettingsLayout] (unit-tested); this file only draws the rows.
+ */
 @Composable
 fun SettingsScreen(
     app: AppModel,
@@ -49,60 +50,49 @@ fun SettingsScreen(
     onOpenDuplicates: () -> Unit,
     onOpenWhatsApp: () -> Unit,
     onOpenVault: () -> Unit,
+    onOpenWhatsNew: () -> Unit = {},
 ) {
     val host = app.host
     var askAge by remember { mutableStateOf(false) }
     var askVault by remember { mutableStateOf(false) }
+    var askVaultBackup by remember { mutableStateOf(false) }
     var diagnostics by remember { mutableStateOf<String?>(null) }
+    var digest by remember { mutableStateOf(host.prefs.getBoolean(SettingsLayout.KEY_NOTIFY_DIGEST, SettingsLayout.NOTIFY_DEFAULT)) }
+    val unread = WhatsNew.unreadCount(host.prefs.getString(WhatsNew.KEY_SEEN))
     val clipboard = LocalClipboardManager.current
+    val sections = SettingsLayout.sections(app.vaultOpen, host.canExportVault, host.canAutoTag)
     Scaffold(topBar = { PaperAppBar("Settings", onBack = onBack) }) { inner ->
         Box(Modifier.padding(inner).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(
-                Modifier.widthIn(max = ScreenWidth).fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(13.dp),
+                Modifier.widthIn(max = ScreenWidth).fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
-                SettingsPanel("Your library", featured = true) {
-                    Text("Keep a ZIP copy of your stickers and packs. The private vault stays on this phone.",
-                        color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TextButton(host::exportBackup) { Text("Export backup", color = MaterialTheme.colorScheme.onPrimaryContainer) }
-                        TextButton(host::importArchives) { Text("Restore backup", color = MaterialTheme.colorScheme.onPrimaryContainer) }
+                sections.forEach { section ->
+                    SectionHeader(section.group.title, subtitle = section.group.intro)
+                    PaperCard(spacing = Spacing.xs) {
+                        section.rows.forEachIndexed { index, id ->
+                            if (index > 0) HorizontalDivider(Modifier.padding(vertical = Spacing.xs))
+                            when (id) {
+                                SettingId.BACKUP_EXPORT -> ActionRow(id, onClick = host::exportBackup)
+                                SettingId.BACKUP_RESTORE -> ActionRow(id, onClick = host::importArchives)
+                                SettingId.BACKUP_VAULT -> ActionRow(id) { askVaultBackup = true }
+                                SettingId.ADULT -> SwitchRow(id, app.adultEnabled) { on -> if (on) askAge = true else app.setAdult(false) }
+                                SettingId.VAULT -> SwitchRow(id, app.vaultOpen) { on -> if (on) askVault = true else app.vaultOpen = false }
+                                SettingId.NOTIFY_DIGEST -> SwitchRow(id, digest) { on ->
+                                    digest = on
+                                    host.prefs.putBoolean(SettingsLayout.KEY_NOTIFY_DIGEST, on)
+                                }
+                                SettingId.WHATS_NEW -> ActionRow(id, badge = if (unread > 0) "$unread new" else null, onClick = onOpenWhatsNew)
+                                SettingId.WHATSAPP_SETUP -> ActionRow(id, onClick = onOpenWhatsApp)
+                                SettingId.KEYBOARD -> ActionRow(id, onClick = host::openKeyboardSettings)
+                                SettingId.KEYBOARD_TEST -> ActionRow(id, onClick = host::openKeyboardTest)
+                                SettingId.REDUCE_MOTION -> SwitchRow(id, app.reduceMotion, app::setReducedMotion)
+                                SettingId.DUPLICATES -> ActionRow(id, onClick = onOpenDuplicates)
+                                SettingId.AUTO_TAG -> AutoTagRow(app)
+                                SettingId.DIAGNOSTICS -> ActionRow(id) { diagnostics = host.diagnostics() }
+                            }
+                        }
                     }
-                }
-                SettingsPanel("Privacy") {
-                    SettingRow("18+ stickers", "Show adult humour in Discover and your library.", app.adultEnabled) { on ->
-                        if (on) askAge = true else app.setAdult(false)
-                    }
-                    HorizontalDivider()
-                    SettingRow("Private vault", "Keep sensitive stickers in a separate library on this phone.", app.vaultOpen) { on ->
-                        if (on) askVault = true else app.vaultOpen = false
-                    }
-                }
-                SettingsPanel("WhatsApp and keyboard") {
-                    Text("Choose where your packs go, or set up the keyboard to use stickers from a chat.",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TextButton(onOpenWhatsApp) { Text("WhatsApp setup") }
-                        TextButton(host::openKeyboardSettings) { Text("Keyboard settings") }
-                        TextButton(host::openKeyboardTest) { Text("Test field") }
-                    }
-                }
-                SettingsPanel("Motion") {
-                    SettingRow("Reduce motion", "Show a still image when a pack is saved.", app.reduceMotion, app::setReducedMotion)
-                }
-                SettingsPanel("Library tools") {
-                    Text("Merge copies of the same sticker and keep their pack places.",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onOpenDuplicates) { Text("Find duplicates") }
-                    if (host.canAutoTag) {
-                        HorizontalDivider()
-                        AutoTagRow(app)
-                    }
-                }
-                SettingsPanel("Diagnostics") {
-                    Text("See detected WhatsApp installs, profiles, keyboard and recent integration events.",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton({ diagnostics = host.diagnostics() }) { Text("Show diagnostics") }
                 }
                 Text("StickerDock ${host.appVersion}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -113,26 +103,18 @@ fun SettingsScreen(
         text = { Text("Vault stickers can be explicit — they're yours, stay on this phone, and are never shared or synced.") },
         confirmButton = { TextButton({ app.vaultOpen = true; askVault = false; onOpenVault() }) { Text("Open vault") } },
         dismissButton = { TextButton({ askVault = false }) { Text("Cancel") } })
+    if (askVaultBackup) AlertDialog({ askVaultBackup = false }, title = { Text("Include the private vault?") },
+        text = {
+            Text("This backup will also hold your vault stickers, so you can move them to a new phone. Anyone who " +
+                "gets the file can open them. Keep it somewhere private.")
+        },
+        confirmButton = { TextButton({ askVaultBackup = false; host.exportBackupWithVault() }) { Text("Export with vault") } },
+        dismissButton = { TextButton({ askVaultBackup = false }) { Text("Cancel") } })
     diagnostics?.let { text ->
         AlertDialog({ diagnostics = null }, title = { Text("Diagnostics") },
             text = { Text(text, Modifier.verticalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) },
             confirmButton = { TextButton({ clipboard.setText(AnnotatedString(text)); diagnostics = null }) { Text("Copy") } },
             dismissButton = { TextButton({ diagnostics = null }) { Text("Close") } })
-    }
-}
-
-@Composable
-private fun SettingsPanel(title: String, featured: Boolean = false, content: @Composable () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = if (featured) colors.primaryContainer else colors.surfaceContainerLow),
-    ) {
-        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge,
-                color = if (featured) colors.onPrimaryContainer else colors.onSurface)
-            content()
-        }
     }
 }
 
@@ -146,8 +128,8 @@ private fun AutoTagRow(app: AppModel) {
             progress = withContext(Dispatchers.Default) { app.library.autoTagProgress() }
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text("Words on stickers", fontWeight = FontWeight.SemiBold)
+    Column(Modifier.padding(vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(SettingId.AUTO_TAG.title, fontWeight = FontWeight.SemiBold)
         Text(
             if (progress.remaining == 0) "Read on all ${progress.total} stickers, so search finds them by their text."
             else "Read on ${progress.done} of ${progress.total}. The phone reads the rest in the background (on device, " +
@@ -157,16 +139,35 @@ private fun AutoTagRow(app: AppModel) {
     }
 }
 
+/** A tappable row: plain title, one-sentence summary, optional "N new" badge. */
 @Composable
-private fun SettingRow(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun ActionRow(id: SettingId, badge: String? = null, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().sizeIn(minHeight = 48.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange),
+        Modifier.fillMaxWidth().sizeIn(minHeight = 48.dp).clickable(role = Role.Button, onClick = onClick).padding(vertical = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(id.title, fontWeight = FontWeight.SemiBold)
+            Text(id.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (badge != null) Badge(badge, MaterialTheme.sd.accentSoft, MaterialTheme.sd.onAccentSoft)
+    }
+}
+
+/** A switch row. The in-context [SettingId.detail] explanation sits under the summary. */
+@Composable
+private fun SwitchRow(id: SettingId, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().sizeIn(minHeight = 48.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(id.title, fontWeight = FontWeight.SemiBold)
+            Text(id.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            id.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         Switch(checked, onCheckedChange = null)
     }

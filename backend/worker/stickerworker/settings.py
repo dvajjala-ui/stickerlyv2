@@ -20,9 +20,27 @@ DEFAULT_ROWS: dict[str, Any] = {
                                "dark", "relationship", "office", "festivals", "animals", "baby",
                                "trending", "adult"]},
     "quality_gate": {"enabled": False, "min_score": 60, "vision_judge": False, "judge_band": 20},
-    "recipes": {"motion": False, "clip": False},
+    # Owner decision 2026-12-03: real video stickers. `clip` turns genuine GIF/MP4/WebM motion into animated
+    # stickers (not the old `motion` zoom-on-a-still, which the owner dislikes and stays off).
+    "recipes": {"motion": False, "clip": True},
     "pack_themes": [],
+    # Off until HandNavigate is pointed at this project (migration 20261202000002 seeds the same row).
+    "collect": {"enabled": False, "daily_images": 100, "job_size": 25, "topics_per_job": 3,
+                "sources": ["pinterest", "reddit", "imgflip", "flickr"], "owner_topics": []},
+    # The worker's own collector (pipeline/harvest.py): permitted sources only, ranked before download.
+    # `video` adds the keyless Wikimedia Commons WebM arm (short clips for the `clip` recipe). `risk_sources`
+    # is the take-risk lane (owner decision 2026-12-03): extra image/GIF/video providers that the permitted
+    # lane excludes. Each is credited and takedown-checked; any provider that needs an API key stays inert until
+    # the key is set via env. `video`/`risk_sources` are read from defaults when the live `harvest` row omits them.
+    "harvest": {"enabled": True, "daily_images": 30, "per_run": 6, "sources": ["imgflip", "openverse", "wikimedia"],
+                "topics": [], "video": True, "risk_sources": ["imgur"]},
 }
+
+HARVEST_SOURCES = ("imgflip", "openverse", "wikimedia")
+# Take-risk lane providers (owner accepts the ToS/takedown risk). `imgur` is reachable keyless; `reddit` ships
+# as an adapter but is blocked without the right access/host (needs-review); `giphy` needs GIPHY_API_KEY (inert
+# until set). See docs/research/sourcing-and-selection.md and pipeline/harvest.py.
+RISK_SOURCES = ("imgur", "reddit", "giphy")
 
 # Mirrors the migration seed; the database table is authoritative in production.
 DEFAULT_PROTECTED_PEOPLE: tuple[tuple[str, str], ...] = (
@@ -72,14 +90,14 @@ class QualityGate:
 
 @dataclass(frozen=True)
 class Recipes:
-    """Animated recipe kill-switch (owner decision 2026-11-11).
+    """Animated recipe switches.
 
-    `motion` = zoom/pop/typewriter variants of a static sticker; `clip` = GIF/video sources turned into
-    animated stickers. Both paused: they produced non-functional "growing image" animations. Re-enable
-    here (or in the settings table) once real video stickers are built.
+    `clip` turns genuine GIF/MP4/WebM motion into animated stickers (owner decision 2026-12-03: real video
+    stickers, on by default). `motion` = the old zoom/pop/typewriter variants of a *static* sticker; it stays
+    off because the owner dislikes the fake "growing image" zoom.
     """
     motion: bool = False
-    clip: bool = False
+    clip: bool = True
 
 
 @dataclass(frozen=True)
@@ -92,6 +110,35 @@ class PackTheme:
 
 
 @dataclass(frozen=True)
+class Collect:
+    """Daily HandNavigate plan: up to `daily_images` per IST day, in jobs of `job_size` images and
+    `topics_per_job` topics, searched on `sources`. `owner_topics` come first, then fresh trends."""
+    enabled: bool = False
+    daily_images: int = 100
+    job_size: int = 25
+    topics_per_job: int = 3
+    sources: tuple[str, ...] = ("pinterest", "reddit", "imgflip", "flickr")
+    owner_topics: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Harvest:
+    """The worker's own collector: up to `daily_images` per IST day, `per_run` per run, from `sources`
+    (imgflip, openverse, wikimedia). `topics` are the owner's searches, tried before the built-in themes.
+
+    `video` adds the keyless Wikimedia Commons WebM arm (short clips for the `clip` recipe). `risk_sources`
+    is the take-risk lane (imgur/reddit/giphy); a provider that needs an API key stays inert until it is set.
+    """
+    enabled: bool = True
+    daily_images: int = 30
+    per_run: int = 6
+    sources: tuple[str, ...] = ("imgflip", "openverse", "wikimedia")
+    topics: tuple[str, ...] = ()
+    video: bool = True
+    risk_sources: tuple[str, ...] = ("imgur",)
+
+
+@dataclass(frozen=True)
 class Settings:
     publish: PublishPolicy
     budgets: Budgets
@@ -99,6 +146,8 @@ class Settings:
     quality: QualityGate = QualityGate()
     recipes: Recipes = Recipes()
     pack_themes: tuple[PackTheme, ...] = ()
+    collect: Collect = Collect()
+    harvest: Harvest = Harvest()
 
 
 def _int(value: Any, default: int, low: int = 0, high: int = 1_000_000) -> int:
@@ -147,6 +196,10 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
     gate = raw_gate if isinstance(raw_gate, Mapping) else {}
     raw_recipes = rows.get("recipes")
     recipes = raw_recipes if isinstance(raw_recipes, Mapping) else {}
+    raw_collect = rows.get("collect")
+    collect = raw_collect if isinstance(raw_collect, Mapping) else {}
+    raw_harvest = rows.get("harvest")
+    harvest = raw_harvest if isinstance(raw_harvest, Mapping) else {}
     defaults = DEFAULT_ROWS
     sites = policy.get("require_review_sites")
     celebrities = policy.get("celebrities")
@@ -181,4 +234,45 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             clip=_bool(recipes.get("clip"), defaults["recipes"]["clip"]),
         ),
         pack_themes=_pack_themes(rows.get("pack_themes"), enabled),
+        collect=Collect(
+            enabled=_bool(collect.get("enabled"), False),
+            daily_images=_int(collect.get("daily_images"), defaults["collect"]["daily_images"], 0, 500),
+            job_size=_int(collect.get("job_size"), defaults["collect"]["job_size"], 1, 100),
+            topics_per_job=_int(collect.get("topics_per_job"), defaults["collect"]["topics_per_job"], 1, 10),
+            sources=_slugs(collect.get("sources"), tuple(defaults["collect"]["sources"]), 8),
+            owner_topics=_topics(collect.get("owner_topics")),
+        ),
+        harvest=Harvest(
+            enabled=_bool(harvest.get("enabled"), defaults["harvest"]["enabled"]),
+            daily_images=_int(harvest.get("daily_images"), defaults["harvest"]["daily_images"], 0, 200),
+            per_run=_int(harvest.get("per_run"), defaults["harvest"]["per_run"], 1, 30),
+            sources=tuple(s for s in _slugs(harvest.get("sources"), tuple(defaults["harvest"]["sources"]), 8)
+                          if s in HARVEST_SOURCES),
+            topics=_topics(harvest.get("topics")),
+            video=_bool(harvest.get("video"), defaults["harvest"]["video"]),
+            risk_sources=_risk_sources(harvest.get("risk_sources"),
+                                       tuple(defaults["harvest"]["risk_sources"])),
+        ),
     )
+
+
+def _risk_sources(value: Any, default: tuple[str, ...]) -> tuple[str, ...]:
+    """Known risk-lane providers in order. An explicit list (even empty) is honoured so the owner can switch
+    the lane off; a missing or invalid value falls back to the default."""
+    if not isinstance(value, list):
+        return default
+    return tuple(dict.fromkeys(s for s in (str(v).strip().lower() for v in value) if s in RISK_SOURCES))
+
+
+def _slugs(value: Any, default: tuple[str, ...], limit: int) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        return default
+    found = tuple(dict.fromkeys(s for s in (str(v).strip().lower() for v in value) if s and s.replace("-", "").isalnum()))
+    return found[:limit] or default
+
+
+def _topics(value: Any) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        return ()
+    cleaned = (" ".join(str(v).split())[:80] for v in value)
+    return tuple(dict.fromkeys(t for t in cleaned if len(t) >= 3))[:40]

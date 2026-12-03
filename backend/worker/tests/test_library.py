@@ -38,7 +38,8 @@ def test_new_images_are_queued_once_with_their_provenance(ctx, store):
     assert row["topic_hint"] == "hinglish memes" and row["license"] == "reference_only" and row["status"] == "new"
     assert row["width"] == 400 and row["page_url"].startswith("https://in.pinterest.com/")
     assert store.download(SOURCES_BUCKET, row["storage_path"]) == store.download("handnavigate-images", f"pinterest/hinglish_memes/{sha}.png")
-    assert library.run(ctx)["already_queued"] == 1, "a second run queues nothing new"
+    second = library.run(ctx)
+    assert second.get("queued", 0) == 0 and second["seen"] == 0, "a queued row is anti-joined out, not re-read (P12)"
 
 
 def test_changed_or_missing_bytes_are_not_queued(ctx, store):
@@ -67,7 +68,7 @@ def test_images_from_a_switched_off_topic_are_not_queued_until_it_is_back_on(ctx
     generic = add(store, png((10, 120, 250)), topic="travel")
     store.set_collection_topic("travel", False)
     first = library.run(ctx)
-    assert first["queued"] == 1 and first["skipped_topic_off"] == 1
+    assert first["queued"] == 1 and first["seen"] == 1  # the switched-off topic is filtered out server-side (P12)
     assert store.existing_sha256([meme, generic]) == {meme}  # nothing downloaded or queued for 'travel'
     store.set_collection_topic("travel", True)
     assert library.run(ctx)["queued"] == 1, "switching the topic back on imports its images"
@@ -91,3 +92,13 @@ def test_image_url_takedown_is_matched_in_library(ctx, store):
     out = library.run(ctx)
     assert out.get("skipped_takedown") == 1 and out.get("queued", 0) == 0
     assert store.existing_sha256([sha]) == set()  # never queued
+
+
+def test_a_backlog_larger_than_one_run_drains(ctx, store):
+    # P12: already-queued rows must not eat the window. After a first batch is queued, the next run reaches the
+    # older pending images instead of re-reading the newest ones it just imported (the old newest-200 bug).
+    shas = [add(store, png((30 + i * 40, 60, 90)), topic="memes") for i in range(5)]
+    assert library.run(ctx, limit=3)["queued"] == 3
+    assert library.run(ctx, limit=3)["queued"] == 2  # the remaining backlog, not the three already queued
+    assert store.existing_sha256(shas) == set(shas)
+    assert library.run(ctx, limit=3)["seen"] == 0  # fully drained

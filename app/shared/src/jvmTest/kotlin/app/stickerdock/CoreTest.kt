@@ -58,6 +58,15 @@ class CoreTest {
         assertEquals("Frames must last at least 8 ms", StickerRules.problem(StickerKind.ANIMATED, fast, 1000))
     }
 
+    @Test fun singleFrameAnimationIsNotAnAnimatedSticker() {
+        // Review A8: WhatsApp rejects the whole animated pack over one of these.
+        val one = TestWebp.animated(frames = 1, frameMs = 100)
+        val info = assertNotNull(Webp.inspect(one))
+        assertTrue(info.animated); assertEquals(1, info.frames)
+        assertEquals("An animated sticker needs at least 2 frames", StickerRules.problem(StickerKind.ANIMATED, info, one.size))
+        assertNull(StickerRules.problem(StickerKind.ANIMATED, Webp.inspect(TestWebp.animated(frames = 2)), 1000))
+    }
+
     @Test fun rejectsTruncatedAndGarbage() {
         assertNull(Webp.inspect(ByteArray(40)))
         val good = TestWebp.vp8()

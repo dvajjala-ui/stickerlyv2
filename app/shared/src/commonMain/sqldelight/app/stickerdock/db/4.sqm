@@ -1,0 +1,12 @@
+-- v5: Discover sticker ids a followed pack has already offered, so updates only bring new ones and never return
+-- stickers the user removed or deleted (review A7). Existing followed packs start from what they hold now.
+CREATE TABLE remote_offer (
+    pack_id TEXT NOT NULL REFERENCES pack(id) ON DELETE CASCADE,
+    remote_sticker_id TEXT NOT NULL,
+    PRIMARY KEY (pack_id, remote_sticker_id)
+);
+INSERT OR IGNORE INTO remote_offer(pack_id, remote_sticker_id)
+SELECT pi.pack_id, s.origin_ref FROM pack_item pi
+JOIN pack p ON p.id = pi.pack_id
+JOIN sticker s ON s.id = pi.sticker_id
+WHERE p.remote_id IS NOT NULL AND s.origin = 'DISCOVER' AND s.origin_ref IS NOT NULL;

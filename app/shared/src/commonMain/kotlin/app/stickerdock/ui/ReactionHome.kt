@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -88,13 +87,13 @@ internal fun ReactionHome(
         }
     }
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.lg, vertical = Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         Text("Find a reaction", style = MaterialTheme.typography.headlineLarge)
         OutlinedTextField(
             value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
-            singleLine = true, shape = RoundedCornerShape(28.dp),
+            singleLine = true, shape = MaterialTheme.shapes.large,
             label = { Text("Search my stickers") },
             placeholder = { Text("Try “arre yaar” or “chai”", maxLines = 1) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
@@ -106,7 +105,7 @@ internal fun ReactionHome(
             Text("Search results", style = MaterialTheme.typography.titleMedium)
             if (results.isEmpty()) {
                 Text("No stickers in your library match “$term”.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     TextButton(onLibrary) { Text("Open My stickers") }
                     if (app.discover.configured) TextButton(onDiscover) { Text("Browse Discover") }
                 }
@@ -154,7 +153,7 @@ private fun HomeLink(title: String, description: String, onClick: () -> Unit, fe
         onClick, modifier = Modifier.fillMaxWidth().sizeIn(minHeight = 56.dp),
         colors = CardDefaults.cardColors(containerColor = if (featured) colors.primaryContainer else colors.surfaceContainerLow),
     ) {
-        Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+        Row(Modifier.padding(Spacing.md), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             if (featured) {
                 Image(painterResource(Res.drawable.paper_reactions), null, Modifier.size(48.dp), contentScale = ContentScale.Fit)
             } else if (cover != null) {
@@ -178,9 +177,9 @@ internal fun QuickStickerGrid(app: AppModel, stickers: List<StickerItem>, previe
     val snackbar = LocalSnackbar.current
     var preview by remember { mutableStateOf<StickerItem?>(null) }
     var addToPack by remember { mutableStateOf<String?>(null) }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         stickers.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 row.forEach { sticker ->
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         StickerTile(app.model(sticker), sticker.title, Modifier.fillMaxWidth(),
@@ -188,7 +187,7 @@ internal fun QuickStickerGrid(app: AppModel, stickers: List<StickerItem>, previe
                             onClick = {
                                 if (previewOnTap) preview = sticker else SendFirst.sendLocal(app, sticker.id)
                             }, onLongClick = { preview = sticker })
-                        Text(sticker.title, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium,
+                        Text(sticker.title, Modifier.padding(top = Spacing.xs), style = MaterialTheme.typography.labelMedium,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }

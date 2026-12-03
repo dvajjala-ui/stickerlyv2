@@ -36,7 +36,8 @@ function Meter({ label, used, limit, hint }: { label: string; used: number; limi
 }
 
 export function Overview() {
-  const [now] = useState(() => new Date())
+  // Re-read on Refresh/Retry so a page left open past midnight (IST) counts the new day, not yesterday.
+  const [now, setNow] = useState(() => new Date())
   const since = istDayStart(now).toISOString()
   const { data, error, loading, reload } = useAsync(async () => {
     const [newSources, analyzed, created, published, packsToday, packsLive, openReports, pipeline, usage, settings, runs] =
@@ -67,6 +68,10 @@ export function Overview() {
       ]
     : []
   const budgets = data?.settings.budgets
+  const refresh = () => {
+    setNow(new Date())
+    reload()
+  }
 
   return (
     <div className="page">
@@ -75,11 +80,11 @@ export function Overview() {
         <span className="muted">{fmtDay(istDate(now))} · IST</span>
         <div className="spacer" />
         {loading && <Spinner />}
-        <button className="btn btn-sm" onClick={reload}>
+        <button className="btn btn-sm" onClick={refresh}>
           <Icon name="refresh" size={14} /> Refresh
         </button>
       </div>
-      {error && <ErrorNote error={error} onRetry={reload} />}
+      {error && <ErrorNote error={error} onRetry={refresh} />}
 
       <div className="stats">
         {tiles.map((t) => (

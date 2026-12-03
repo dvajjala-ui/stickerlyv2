@@ -68,8 +68,8 @@ class LocalStickerSource(private val context: Context) : StickerSource {
             val graph = AppGraph.get(context)
             val pack = graph.library.pack(packId) ?: return null
             if (pack.vault) return null
-            val cover = pack.trayStickerId?.takeIf { graph.library.isInPack(packId, it) }
-                ?: graph.library.packPreview(packId).firstOrNull()?.id ?: return null
+            // Never a deleted sticker (review A9).
+            val cover = graph.library.coverId(packId) ?: return null
             return TrayMaker.cached(File(context.filesDir, "trays"), packId, pack.dataVersion) { graph.files.read(cover) }
         }
     }

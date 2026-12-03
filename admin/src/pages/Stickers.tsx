@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
 import { REPORT_REASONS, type HeldDecision, type HeldReviewOutcome, type Rating, type StickerFilter, type StickerKind, type StickerPatch, type StickerRow, type StickerSort, type StickerStatus } from '../api/types'
+import { BulkConfirm } from '../components/BulkConfirm'
 import { EmojiInput, ChipsInput } from '../components/ChipsInput'
 import { Drawer } from '../components/Drawer'
 import { Icon } from '../components/Icon'
@@ -9,8 +10,10 @@ import { StickerImage } from '../components/Media'
 import { GateReasonsLine, GateScoreFlag, GateScorePill, HeldNote, QualitySection } from '../components/Quality'
 import { SearchBox } from '../components/SearchBox'
 import { Empty, ErrorNote, Field, IssueList, Kv, Pager, Pill, Segmented, Spinner, StatusPill, Toggle } from '../components/ui'
+import { bulkReport, canOfferAllMatching, collectAll, confirmText, needsConfirm, pastTense, runBatches, statusFor, type BatchOutcome } from '../lib/bulk'
 import { checkEmojis } from '../lib/emoji'
 import { fmtBytes, fmtDateTime, plural, safeHref, timeAgo } from '../lib/format'
+import { usePageFix } from '../lib/paging'
 import { useSelection, useUrlState } from '../lib/params'
 import { heldReviewReport, type ReviewNotice } from '../lib/quality'
 import { categoryOptions, useReference } from '../lib/reference'
@@ -92,11 +95,19 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
   const [loadedClip, setLoadedClip] = useState<string | null>(null)
   const [reviewedClip, setReviewedClip] = useState<string | null>(null)
   const [failedClip, setFailedClip] = useState<string | null>(null)
-  const { data, error, loading, reload } = useAsync(async () => {
-    const [s, packs] = await Promise.all([api.stickers.get(id), api.packs.forSticker(id)])
+  // Edits belong to one sticker: switching (near-duplicate link) starts clean. A reload keeps them.
+  const [draftFor, setDraftFor] = useState(id)
+  if (draftFor !== id) {
+    setDraftFor(id)
     setDraft(null)
+  }
+  const { data: last, error, loading, reload } = useAsync(async () => {
+    const [s, packs] = await Promise.all([api.stickers.get(id), api.packs.forSticker(id)])
     return s ? { s, packs } : null
   }, [id])
+  // While the next sticker loads, the previous one's data is still held: never show it or act on it.
+  const data = last && last.s.id !== id ? undefined : last
+  const locked = busy || loading
 
   const s = data?.s
   const privateClip = isPrivateClip(s?.file_path)
@@ -121,6 +132,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
     setBusy(true)
     try {
       await fn()
+      setDraft(null) // saved (or superseded by the action); the reload shows the stored values
       toast(what)
       reload()
       onChanged()
@@ -164,7 +176,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
           <>
             <button
               className="btn btn-primary"
-              disabled={!dirty || busy || !emojiCheck.ok || ratingChangeInPacks}
+              disabled={!dirty || locked || !emojiCheck.ok || ratingChangeInPacks}
               title={ratingChangeInPacks ? 'Move it out of the differently-rated pack first (packs never mix 18+ and general)' : undefined}
               onClick={() => void save()}
             >
@@ -174,41 +186,41 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
               <>
                 <button
                   className="btn btn-volt"
-                  disabled={busy || !ref.ready || errorsOf(issues).length > 0}
+                  disabled={locked || !ref.ready || errorsOf(issues).length > 0}
                   onClick={() => void review('approve')}
                   title={!ref.ready ? 'Loading publish rules…' : errorsOf(issues)[0]?.message ?? 'Publish it; the next compose run packs it'}
                 >
                   Approve
                 </button>
-                <button className="btn btn-danger-outline" disabled={busy} onClick={() => void review('reject')}>
+                <button className="btn btn-danger-outline" disabled={locked} onClick={() => void review('reject')}>
                   Reject
                 </button>
               </>
             )}
             {clipRevision && (
               <button className="btn btn-volt"
-                disabled={busy || dirty || !ref.ready || clipErrors.length > 0 || !previewUrl || loadedClip !== clipRevision || reviewedClip !== clipRevision}
+                disabled={locked || dirty || !ref.ready || clipErrors.length > 0 || !previewUrl || loadedClip !== clipRevision || reviewedClip !== clipRevision}
                 onClick={() => void run('Reviewed clip published', () => api.stickers.approveClip(s))}>
                 Publish reviewed clip
               </button>
             )}
             {!privateClip && s.status !== 'published' && s.status !== 'held' && (
-              <button className="btn btn-volt" disabled={busy || !ref.ready || errorsOf(issues).length > 0} onClick={() => void publish()} title={!ref.ready ? 'Loading publish rules…' : errorsOf(issues)[0]?.message}>
+              <button className="btn btn-volt" disabled={locked || !ref.ready || errorsOf(issues).length > 0} onClick={() => void publish()} title={!ref.ready ? 'Loading publish rules…' : errorsOf(issues)[0]?.message}>
                 Publish
               </button>
             )}
             {s.status === 'published' && (
-              <button className="btn" disabled={busy} onClick={() => void run('Moved back to draft', () => api.stickers.setStatus([id], 'draft'))}>
+              <button className="btn" disabled={locked} onClick={() => void run('Moved back to draft', () => api.stickers.setStatus([id], 'draft'))}>
                 Unpublish
               </button>
             )}
             {s.status !== 'rejected' && s.status !== 'held' && (
-              <button className="btn btn-danger-outline" disabled={busy} onClick={() => void run('Rejected', () => api.stickers.setStatus([id], 'rejected'))}>
+              <button className="btn btn-danger-outline" disabled={locked} onClick={() => void run('Rejected', () => api.stickers.setStatus([id], 'rejected'))}>
                 Reject
               </button>
             )}
             {s.status === 'rejected' && (
-              <button className="btn" disabled={busy} onClick={() => void run('Moved back to draft', () => api.stickers.setStatus([id], 'draft'))}>
+              <button className="btn" disabled={locked} onClick={() => void run('Moved back to draft', () => api.stickers.setStatus([id], 'draft'))}>
                 Back to draft
               </button>
             )}
@@ -218,7 +230,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
     >
       {loading && !data && <Spinner label="Loading…" />}
       {error && <ErrorNote error={error} onRetry={reload} />}
-      {data === null && <Empty title="Sticker not found" />}
+      {data === null && !loading && <Empty title="Sticker not found" />}
       {s && form && (
         <div className="detail">
           <div className="sticker-hero">
@@ -338,7 +350,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
                     </option>
                   ))}
                 </select>
-                <button className="btn btn-danger" disabled={busy} onClick={() => void run('Taken down · fingerprint recorded', () => api.takedowns.takeDown('sticker', id, `admin:${reason}`))}>
+                <button className="btn btn-danger" disabled={locked} onClick={() => void run('Taken down · fingerprint recorded', () => api.takedowns.takeDown('sticker', id, `admin:${reason}`))}>
                   <Icon name="shield" size={15} /> Take down
                 </button>
               </div>
@@ -373,6 +385,10 @@ export function Stickers() {
   const [notice, setNotice] = useState<ReviewNotice | null>(null)
   // A pending approve/reject confirmation is tied to the exact selection it was asked for.
   const [confirm, setConfirm] = useState<{ decision: HeldDecision; key: string } | null>(null)
+  // "Select all N matching": every row the current filter matches (up to the cap), tied to that filter.
+  const [scope, setScope] = useState<{ key: string; rows: StickerRow[]; total: number; truncated: boolean } | null>(null)
+  // A pending delete / large publish confirmation, tied to the exact target it was asked for.
+  const [pending, setPending] = useState<{ action: 'publish' | 'delete'; key: string } | null>(null)
 
   const tab = (get('status') as StickerStatus | 'all' | undefined) ?? 'draft'
   const filter: StickerFilter = useMemo(
@@ -392,15 +408,26 @@ export function Stickers() {
   const rows = useMemo(() => list.data?.rows ?? [], [list.data])
   const ids = useMemo(() => rows.map((r) => r.id), [rows])
   const sel = useSelection(ids)
+  usePageFix(offset, PAGE, list, (o) => set({ offset: o || null }))
   const selectedRows = rows.filter((r) => sel.selected.has(r.id))
   const selKey = [...sel.selected].sort().join(',')
-  const confirming = tab === 'held' && confirm?.key === selKey ? confirm.decision : null
+  const filterKey = JSON.stringify(filter)
+  // The all-matching scope holds only while the whole page is still selected under the same filter.
+  const pageSelected = rows.length > 0 && sel.count === rows.length
+  const matchAll = scope && scope.key === filterKey && pageSelected ? scope : null
+  if (scope && !matchAll) setScope(null)
+  /** What every bulk action works on: all matching rows, or the selected ones on this page. */
+  const target: StickerRow[] = matchAll ? matchAll.rows : selectedRows
+  const targetKey = matchAll ? `all:${filterKey}:${matchAll.rows.length}` : selKey
+  const confirming = tab === 'held' && confirm?.key === targetKey ? confirm.decision : null
+  const pendingAction = pending?.key === targetKey ? pending.action : null
   // Any change of selection (or tab) cancels a pending confirm for good, so it can't come back by itself.
   if (confirm && !confirming) setConfirm(null)
+  if (pending && !pendingAction) setPending(null)
   const ruleBlocked = (r: StickerRow) => reasonsText(r, ref.protectedNames)
 
-  const finish = (msg: string) => {
-    toast(msg)
+  const finish = (msg: string, tone: 'ok' | 'error' = 'ok') => {
+    toast(msg, tone)
     sel.clear()
     list.reload()
   }
@@ -418,19 +445,20 @@ export function Stickers() {
     bulk(async () => {
       const ok: string[] = []
       const bad: { caption: string; reasons: string[] }[] = []
-      for (const r of selectedRows) {
+      for (const r of target) {
         const reasons = ruleBlocked(r)
         if (reasons.length) bad.push({ caption: r.caption ?? r.id.slice(0, 8), reasons })
         else ok.push(r.id)
       }
-      if (ok.length) await api.stickers.setStatus(ok, 'published')
+      const out = await runBatches(ok, (batch) => api.stickers.setStatus(batch, statusFor('sticker', 'publish')))
+      const report = bulkReport(pastTense('publish'), ok.length, out, bad.length ? { count: bad.length, why: 'break a publish rule (see list)' } : null)
       setNotice(bad.length ? { title: `Not published (${bad.length})`, items: bad } : null)
-      finish(`Published ${ok.length}${bad.length ? ` · skipped ${bad.length} (see list)` : ''}`)
+      finish(report.message, report.tone)
     })
   /** Held tab: approve (publish) or reject the selection, after the confirm step. */
   const reviewSelected = (decision: HeldDecision) =>
     bulk(async () => {
-      const picked = selectedRows
+      const picked = target
       // Approving publishes, so the panel's publish rules apply; those stickers are never sent.
       const blocked = decision === 'approve' ? picked.map((r) => ({ id: r.id, reasons: ruleBlocked(r) })).filter((b) => b.reasons.length) : []
       const send = picked.filter((r) => !blocked.some((b) => b.id === r.id)).map((r) => r.id)
@@ -442,16 +470,54 @@ export function Stickers() {
       sel.clear()
       list.reload()
     })
-  const setSelected = (status: 'rejected' | 'draft') =>
+  /** Archive (rejected: off Discover, kept) or move back to draft. Reversible, so no confirm step. */
+  const moveSelected = (action: 'archive' | 'draft') =>
     bulk(async () => {
-      await api.stickers.setStatus(sel.ids, status)
-      finish(`${sel.count} moved to ${status}`)
+      const status = statusFor('sticker', action)
+      const out = await runBatches(target.map((r) => r.id), (batch) => api.stickers.setStatus(batch, status))
+      const report = bulkReport(action === 'archive' ? 'Archived (rejected)' : pastTense(action), target.length, out)
+      finish(report.message, report.tone)
     })
+  /** Permanent. Only reached through the confirm step; taken-down stickers are skipped by the API. */
+  const deleteSelected = () =>
+    bulk(async () => {
+      const out: BatchOutcome = await runBatches(target.map((r) => r.id), (batch) => api.stickers.deleteMany(batch))
+      const report = bulkReport(pastTense('delete'), target.length, out)
+      finish(report.message, report.tone)
+    })
+  /** Collects every row the filter matches (not just this page) for the bulk actions. */
+  const selectAllMatching = () =>
+    bulk(async () => {
+      const all = await collectAll((o, limit) => api.stickers.list(filter, { offset: o, limit }))
+      setScope({ key: filterKey, rows: all.rows, total: all.total, truncated: all.truncated })
+    })
+  const runPending = (action: 'publish' | 'delete') => {
+    setPending(null)
+    return action === 'delete' ? deleteSelected() : publishSelected()
+  }
   const takeDownSelected = () =>
     bulk(async () => {
-      for (const r of selectedRows) await api.takedowns.takeDown('sticker', r.id, `admin:${takedownReason}`)
+      // Already taken down (e.g. by an earlier, partly failed run): calling take_down again would record its
+      // fingerprints twice, so a retry only sends the rest.
+      const todo = target.filter((r) => r.status !== 'taken_down')
+      const failed: ReviewNotice['items'] = []
+      for (const r of todo) {
+        try {
+          await api.takedowns.takeDown('sticker', r.id, `admin:${takedownReason}`)
+        } catch (e) {
+          failed.push({ caption: r.caption ?? r.id.slice(0, 8), reasons: [toError(e).message] })
+        }
+      }
+      const done = todo.length - failed.length
+      setNotice(failed.length ? { title: `Not taken down (${failed.length})`, items: failed } : null)
+      list.reload() // whatever happened, show what is down now
+      if (failed.length) {
+        toast(`${done} taken down · ${failed.length} failed (see list); retry sends only those`, 'error')
+        return // keep the selection and reason for the retry
+      }
       setTakedownReason('')
-      finish(`${selectedRows.length} taken down · fingerprints recorded`)
+      sel.clear()
+      toast(`${done} taken down · fingerprints recorded`)
     })
 
   const activeFilters = ['cat', 'rating', 'kind', 'q'].filter((k) => params.get(k))
@@ -463,6 +529,11 @@ export function Stickers() {
         <span className="muted">{list.data ? `${list.data.total} shown` : ''}</span>
         <div className="spacer" />
         {list.loading && <Spinner />}
+        {rows.length > 0 && sel.count === 0 && (
+          <button className="btn btn-sm" onClick={sel.selectAll}>
+            Select page
+          </button>
+        )}
       </div>
 
       <div className="tabs" role="tablist">
@@ -544,7 +615,7 @@ export function Stickers() {
         </div>
       )}
       {list.error && <ErrorNote error={list.error} onRetry={list.reload} />}
-      {list.data && rows.length === 0 && (
+      {list.data && rows.length === 0 && offset === 0 && (
         <Empty title={tab === 'held' ? 'Nothing held' : 'No stickers here'}>
           {tab === 'draft' ? 'The review queue is empty.' : tab === 'held' ? 'Stickers the quality gate scores below the minimum wait here.' : 'Try another tab or filter.'}
         </Empty>
@@ -605,45 +676,67 @@ export function Stickers() {
       {sel.count > 0 && (
         <div className="bulkbar" role="region" aria-label="Selection actions">
           <span>
-            <strong>{sel.count}</strong> selected
+            <strong>{target.length}</strong> selected
+            {matchAll && <span className="faint"> · all {matchAll.total} matching{matchAll.truncated ? `, first ${matchAll.rows.length} only` : ''}</span>}
           </span>
           <button className="btn btn-sm" onClick={sel.selectAll}>
             All on page
           </button>
+          {!matchAll && canOfferAllMatching(sel.count, rows.length, list.data?.total ?? 0) && (
+            <button className="btn btn-sm" disabled={busy} onClick={() => void selectAllMatching()}>
+              Select all {list.data?.total} matching
+            </button>
+          )}
           <div className="spacer" />
           {confirming ? (
             <HeldConfirm
               decision={confirming}
-              count={sel.count}
-              blocked={confirming === 'approve' ? selectedRows.filter((r) => ruleBlocked(r).length > 0).length : 0}
+              count={target.length}
+              blocked={confirming === 'approve' ? target.filter((r) => ruleBlocked(r).length > 0).length : 0}
               busy={busy}
               onConfirm={() => void reviewSelected(confirming)}
               onCancel={() => setConfirm(null)}
+            />
+          ) : pendingAction ? (
+            <BulkConfirm
+              text={confirmText('sticker', pendingAction, target.length)}
+              label={`${pendingAction === 'delete' ? 'Delete' : 'Publish'} ${target.length}`}
+              danger={pendingAction === 'delete'}
+              busy={busy}
+              onConfirm={() => void runPending(pendingAction)}
+              onCancel={() => setPending(null)}
             />
           ) : (
             <>
               {tab === 'held' ? (
                 <>
-                  <button className="btn btn-sm btn-volt" disabled={busy || !ref.ready} onClick={() => setConfirm({ decision: 'approve', key: selKey })}>
+                  <button className="btn btn-sm btn-volt" disabled={busy || !ref.ready} onClick={() => setConfirm({ decision: 'approve', key: targetKey })}>
                     Approve selected
                   </button>
-                  <button className="btn btn-sm btn-danger-outline" disabled={busy} onClick={() => setConfirm({ decision: 'reject', key: selKey })}>
+                  <button className="btn btn-sm btn-danger-outline" disabled={busy} onClick={() => setConfirm({ decision: 'reject', key: targetKey })}>
                     Reject selected
                   </button>
                 </>
               ) : (
                 <>
-                  <button className="btn btn-sm btn-volt" disabled={busy || !ref.ready} onClick={() => void publishSelected()}>
+                  <button
+                    className="btn btn-sm btn-volt"
+                    disabled={busy || !ref.ready}
+                    onClick={() => (needsConfirm('publish', target.length) ? setPending({ action: 'publish', key: targetKey }) : void publishSelected())}
+                  >
                     Publish
                   </button>
-                  <button className="btn btn-sm" disabled={busy} onClick={() => void setSelected('draft')}>
+                  <button className="btn btn-sm" disabled={busy} onClick={() => void moveSelected('draft')}>
                     To draft
                   </button>
-                  <button className="btn btn-sm btn-danger-outline" disabled={busy} onClick={() => void setSelected('rejected')}>
-                    Reject
+                  <button className="btn btn-sm btn-danger-outline" disabled={busy} onClick={() => void moveSelected('archive')} title="Sets the status to rejected: off Discover, still stored, can go back to draft">
+                    Archive
                   </button>
                 </>
               )}
+              <button className="btn btn-sm btn-danger-outline" disabled={busy} onClick={() => setPending({ action: 'delete', key: targetKey })} title="Permanent. Asks to confirm first">
+                <Icon name="trash" size={14} /> Delete…
+              </button>
               <select className="select select-sm" value={takedownReason} onChange={(e) => setTakedownReason(e.target.value)} aria-label="Takedown reason">
                 <option value="">Take down…</option>
                 {REPORT_REASONS.map((r) => (
@@ -654,7 +747,7 @@ export function Stickers() {
               </select>
               {takedownReason && (
                 <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => void takeDownSelected()}>
-                  Take down {sel.count}
+                  Take down {target.length}
                 </button>
               )}
             </>

@@ -23,5 +23,12 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install playwright==1.57.0
-      - run: python -m playwright install --with-deps chromium
+      # The browser download/apt step flakes on shared runners; retry so a transient failure doesn't fail the run.
+      - name: Install Chromium
+        run: |
+          for i in 1 2 3; do
+            python -m playwright install --with-deps chromium && exit 0
+            echo "playwright install attempt $i failed; retrying in 15s" && sleep 15
+          done
+          exit 1
       - run: python site/smoke.py

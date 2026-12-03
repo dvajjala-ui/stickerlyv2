@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>StickerDock — Hinglish WhatsApp sticker packs</title>
 <meta name="description" content="Fresh Hinglish & Bollywood reaction sticker packs for WhatsApp — reactions, memes, movies, songs and daily moods. Free, updated daily.">
-<meta name="theme-color" content="#15150f">
+<meta name="theme-color" content="#241b11">
 <meta property="og:title" content="StickerDock — Hinglish WhatsApp stickers">
 <meta property="og:description" content="Fresh Hinglish & Bollywood reaction sticker packs for WhatsApp. Free, updated daily.">
 <meta property="og:type" content="website">
@@ -16,27 +16,30 @@
 <meta name="twitter:title" content="StickerDock — Hinglish WhatsApp stickers">
 <meta name="twitter:description" content="Fresh Hinglish & Bollywood reaction sticker packs for WhatsApp. Free, updated daily.">
 <meta name="twitter:image" content="og.png">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2315150f'/%3E%3Crect x='7' y='7' width='8' height='8' rx='2.5' fill='%23c8f135'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23241b11'/%3E%3Crect x='7' y='7' width='8' height='8' rx='2.5' fill='%23e04a28'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=DM+Sans:wght@400;500;600;700&display=swap">
 <script>try{var _t=localStorage.getItem("sd-theme");if(_t==="dark"||_t==="light")document.documentElement.setAttribute("data-theme",_t);}catch(e){}</script>
 <style>
-  /* Identity: ink + volt-lime. Layout: hero → sticky search/filter bar → tabbed grid; pack opens a bottom sheet. */
+  /* Sticker Press identity (matches the app): cream paper, ink, vermilion accent. Layout: hero → sticky
+     search/filter bar → tabbed grid; pack opens a bottom sheet. */
   :root {
-    --bg: #faf7ef; --panel: #ffffff; --ink: #15150f; --muted: #6b6a5e; --line: #e7e2d4;
-    --volt: #c8f135; --volt-ink: #1a1e00;
-    --shadow: 0 1px 2px rgba(20,20,15,.06), 0 8px 24px rgba(20,20,15,.08);
-    --display: "Bricolage Grotesque", "Hanken Grotesk", system-ui, sans-serif;
-    --body: "Hanken Grotesk", system-ui, -apple-system, sans-serif;
+    --bg: #fbf4e7; --panel: #fffbf3; --ink: #2c2217; --muted: #7c6e58; --line: #e1d0b2;
+    --volt: #e04a28; --volt-ink: #fff7ef;
+    --shadow: 0 1px 2px rgba(36,27,17,.07), 0 8px 24px rgba(36,27,17,.10);
+    --display: "Fraunces", "Hanken Grotesk", Georgia, serif;
+    --body: "DM Sans", system-ui, -apple-system, sans-serif;
   }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-    --bg: #121109; --panel: #1d1b12; --ink: #f3efe2; --muted: #a09d8c; --line: #322f22;
+    --bg: #201a12; --panel: #2f271d; --ink: #f3e9d7; --muted: #c6b7a0; --line: #42372a;
+    --volt: #ff8a66; --volt-ink: #511806;
     --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 30px rgba(0,0,0,.45); color-scheme: dark; } }
   :root[data-theme="dark"] {
-    --bg: #121109; --panel: #1d1b12; --ink: #f3efe2; --muted: #a09d8c; --line: #322f22;
+    --bg: #201a12; --panel: #2f271d; --ink: #f3e9d7; --muted: #c6b7a0; --line: #42372a;
+    --volt: #ff8a66; --volt-ink: #511806;
     --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 30px rgba(0,0,0,.45); color-scheme: dark; }
   * { box-sizing: border-box; }
   html, body { margin: 0; }
@@ -99,7 +102,7 @@
   .row2 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .chip { font-size: .64rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: var(--line); color: var(--muted); }
   .chip.volt { background: var(--volt); color: var(--volt-ink); }
-  .chip.new { background: #15150f; color: #c8f135; } /* fixed badge: dark pill + lime reads on both themes */
+  .chip.new { background: #241b11; color: #ff8a66; } /* dark pill + coral reads on both themes */
   .chip.adult { background: #ffe1e1; color: #8a1c1c; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chip.adult { background: #3a1414; color: #ffb4b4; } }
   :root[data-theme="dark"] .chip.adult { background: #3a1414; color: #ffb4b4; }

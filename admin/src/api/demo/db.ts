@@ -1,17 +1,18 @@
 // In-memory tables for demo mode. The demo implementations in each api/<table>.ts module read
 // and write these arrays and mimic the schema's triggers and RPCs.
 
-import type {
-  Pack,
-  ProtectedPerson,
-  Report,
-  SettingKey,
-  SettingValues,
-  SourceImage,
-  Sticker,
-  Takedown,
-  Trend,
-  WorkerRun,
+import {
+  DEFAULT_SETTINGS,
+  type Pack,
+  type ProtectedPerson,
+  type Report,
+  type SettingKey,
+  type SettingValues,
+  type SourceImage,
+  type Sticker,
+  type Takedown,
+  type Trend,
+  type WorkerRun,
 } from '../types'
 import { ApiError } from '../util'
 
@@ -72,6 +73,8 @@ export function emptyDemoDb(latencyMs = 0): DemoDb {
       quality_gate: { value: { enabled: true, min_score: 60, vision_judge: false, judge_band: 20 }, updated_at: at },
       pack_themes: { value: [], updated_at: at },
       recipes: { value: { clip: false, motion: false }, updated_at: at },
+      harvest: { value: structuredClone(DEFAULT_SETTINGS.harvest), updated_at: at },
+      collect: { value: structuredClone(DEFAULT_SETTINGS.collect), updated_at: at },
     },
     protectedPeople: [],
     aiCalls: [],

@@ -19,6 +19,9 @@ Two core capabilities, nothing else until they work end to end:
   report/takedown flow that also blocks re-ingestion.
 - New Supabase project (separate from v1). Keys live only in local `.env` / CI secrets.
 - Device testing on the owner's Galaxy S24 Ultra over USB debugging.
+- (2026-12-03) Keep collecting from Pinterest through HandNavigate. The owner accepts the risk that this conflicts
+  with Pinterest's developer rules (docs/research/sourcing-and-selection.md). Source credit and the takedown flow
+  stay mandatory. The worker's own `harvest` stage uses only permitted sources.
 
 ## Hard rules (not owner-adjustable)
 - Never publish sexually explicit material (nudity, sex acts). Never sexualise a real,

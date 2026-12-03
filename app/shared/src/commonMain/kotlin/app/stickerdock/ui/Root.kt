@@ -1,29 +1,17 @@
 package app.stickerdock.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -33,6 +21,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,17 +34,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import app.stickerdock.core.DeepLink
+import app.stickerdock.core.DeepLinkInbox
+import app.stickerdock.core.Rating
 import app.stickerdock.discover.DiscoverClient
+import app.stickerdock.discover.RemotePack
 import app.stickerdock.discover.DiscoverSaver
 import app.stickerdock.host.HostActions
 import app.stickerdock.library.Library
 import app.stickerdock.library.StickerItem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -65,6 +61,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class PackRoute(val id: String)
 @Serializable object SettingsRoute
 @Serializable object DuplicatesRoute
+@Serializable object WhatsNewRoute
 
 /** UI-wide state and services. */
 class AppModel(val host: HostActions, val library: Library, val discover: DiscoverClient) {
@@ -125,7 +122,27 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
             tab = target
             nav.navigate(HomeRoute) { popUpTo<WelcomeRoute> { inclusive = true } }
         }
-        CompositionLocalProvider(LocalSnackbar provides snackbar) {
+        // Share links (stickerdock://pack/<id>, or the storefront's ?pack=<id>) arrive through DeepLinkInbox.
+        val link by DeepLinkInbox.pending.collectAsState()
+        var linkedPack by remember { mutableStateOf<RemotePack?>(null) }
+        val showHome: (HomeTab) -> Unit = { target ->
+            tab = target
+            if (!nav.popBackStack<HomeRoute>(inclusive = false)) enter(target)
+        }
+        LaunchedEffect(link) {
+            val pack = link as? DeepLink.Pack ?: return@LaunchedEffect
+            DeepLinkInbox.consume(pack)
+            val fallback = if (discover.configured) HomeTab.DISCOVER else HomeTab.LIBRARY
+            val local = library.packByRemote(pack.id)?.takeIf { it.rating != Rating.ADULT || app.adultEnabled }
+            if (local != null) { openPack(local.id); return@LaunchedEffect }
+            val remote = if (!discover.configured) null else withContext(Dispatchers.Default) {
+                try { discover.pack(pack.id) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
+            }
+            showHome(fallback)
+            if (remote == null) scope.notify(snackbar, "That pack isn't available right now. Here's Discover.")
+            else linkedPack = remote
+        }
+        CompositionLocalProvider(LocalSnackbar provides snackbar, LocalReduceMotion provides app.reduceMotion) {
             NavHost(nav, startDestination = startDestination) {
                 composable<WelcomeRoute> {
                     PaperWelcome(
@@ -175,16 +192,25 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
                     }
                 }
                 composable<PackRoute> { entry ->
-                    PackScreen(app, entry.toRoute<PackRoute>().id, onBack = goBack)
+                    // Deleting a pack both pops and makes the pack vanish (which pops again); only pop while this pack
+                    // is still on top, or Home is popped too and the screen goes blank (review A18).
+                    PackScreen(app, entry.toRoute<PackRoute>().id, onBack = {
+                        if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack()
+                    })
                 }
                 composable<SettingsRoute> {
                     SettingsScreen(app, onBack = goBack, onOpenDuplicates = { nav.navigate(DuplicatesRoute) },
-                        onOpenWhatsApp = openWhatsApp, onOpenVault = {
+                        onOpenWhatsApp = openWhatsApp, onOpenWhatsNew = { nav.navigate(WhatsNewRoute) }, onOpenVault = {
                             tab = HomeTab.LIBRARY
                             nav.popBackStack<HomeRoute>(inclusive = false)
                         })
                 }
                 composable<DuplicatesRoute> { DuplicatesScreen(app, onBack = goBack) }
+                composable<WhatsNewRoute> { WhatsNewScreen(app, onBack = goBack) }
+            }
+            linkedPack?.let { pack ->
+                PackPreviewSheet(app, pack, onDismiss = { linkedPack = null }, scope = scope,
+                    onSaved = { localId -> linkedPack = null; scope.notify(snackbar, "Pack saved"); openPack(localId) })
             }
         }
     }
@@ -192,7 +218,6 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
 
 private enum class HomeTab(val label: String) { HOME("Home"), DISCOVER("Discover"), LIBRARY("My stickers") }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeScreen(
     app: AppModel,
@@ -208,12 +233,6 @@ private fun HomeScreen(
     val snackbar = LocalSnackbar.current
     val scope = rememberCoroutineScope()
     val tabs = rememberSaveableStateHolder()
-    var createOpen by rememberSaveable { mutableStateOf(false) }
-    val itemColors = NavigationBarItemDefaults.colors(
-        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        selectedTextColor = MaterialTheme.colorScheme.onSurface,
-    )
     Scaffold(
         topBar = { PaperAppBar("StickerDock", onSettings = onOpenSettings) },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -231,17 +250,13 @@ private fun HomeScreen(
                             }, contentDescription = null)
                         },
                         label = { Text(item.label) },
-                        colors = itemColors,
-                    )
-                    if (item == HomeTab.DISCOVER) NavigationBarItem(
-                        selected = false,
-                        onClick = { createOpen = true },
-                        icon = {
-                            Icon(Icons.Filled.AddCircle, contentDescription = null,
-                                modifier = Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)
-                        },
-                        label = { Text("Create") },
-                        colors = itemColors,
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
                     )
                 }
             }
@@ -258,44 +273,6 @@ private fun HomeScreen(
                     HomeTab.DISCOVER -> DiscoverScreen(app, content, onPackSaved, scope)
                     HomeTab.LIBRARY -> LibraryScreen(app, content, onOpenPack, scope, if (inVault) 0 else packsRequest)
                 }
-            }
-        }
-    }
-    if (createOpen) CreateSheet(
-        onDismiss = { createOpen = false },
-        onPhoto = { createOpen = false; app.host.createFromPhoto() },
-        onVideo = { createOpen = false; app.host.createFromVideo() },
-        onImport = { createOpen = false; app.host.importImages() },
-    )
-}
-
-/** The Create entry: photo or video into a sticker, or a straight image import. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CreateSheet(onDismiss: () -> Unit, onPhoto: () -> Unit, onVideo: () -> Unit, onImport: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Make a sticker", style = MaterialTheme.typography.titleLarge)
-            CreateOption("Photo sticker", "Cut out the subject, outline it, add a caption",
-                Icons.Filled.Create, onPhoto)
-            CreateOption("Video sticker", "Turn a short video or GIF into an animated sticker",
-                Icons.Filled.PlayArrow, onVideo)
-            CreateOption("Import images", "Bring in pictures and ready stickers from this phone",
-                Icons.Filled.AddCircle, onImport)
-        }
-    }
-}
-
-@Composable
-private fun CreateOption(title: String, description: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(icon, null, Modifier.size(26.dp), tint = colors.primary)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
         }
     }

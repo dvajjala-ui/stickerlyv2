@@ -67,9 +67,9 @@ import kotlinx.coroutines.withContext
 private const val DISCOVER_PAGE = 60
 
 private val CATEGORIES = listOf(
-    null to "Trending", "reactions" to "Reactions", "memes" to "Memes", "funny" to "Funny", "hinglish" to "Hinglish",
-    "movies" to "Movies", "songs" to "Songs", "office" to "Office", "relationship" to "Relationship",
-    "festivals" to "Festivals", "baby" to "Cute", "dark" to "Dark", "adult" to "18+",
+    null to "Trending", "reactions" to "Reactions", "funny" to "Funny", "hinglish" to "Hinglish", "movies" to "Movies",
+    "relationship" to "Relationship", "office" to "Office", "festivals" to "Festivals", "animals" to "Animals",
+    "baby" to "Cute", "dark" to "Dark", "adult" to "18+",
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -91,6 +91,8 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
     var openSticker by remember { mutableStateOf<RemoteSticker?>(null) }
     var openPack by remember { mutableStateOf<RemotePack?>(null) }
     var askAge by remember { mutableStateOf(false) }
+    // What the user was doing when the 18+ gate appeared; it runs once they confirm, so the gate costs no extra tap.
+    var afterAge by remember { mutableStateOf<(() -> Unit)?>(null) }
     var sending by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableStateOf(0) }
     var pulling by remember { mutableStateOf(false) }
@@ -120,25 +122,23 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
     LaunchedEffect(pager, nearEnd, feed.items.size) { if (nearEnd) pager.loadMore() }
 
     PullToRefreshBox(pulling, onRefresh = { pulling = true; refreshKey++ }, modifier = modifier.fillMaxSize()) {
-    LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.fillMaxSize(), state = grid, contentPadding = PaddingValues(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.fillMaxSize(), state = grid, contentPadding = PaddingValues(Spacing.md),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Text("Discover", style = MaterialTheme.typography.headlineLarge)
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(28.dp),
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = MaterialTheme.shapes.large,
                     leadingIcon = { Icon(Icons.Filled.Search, null) }, placeholder = { Text("Search reactions, moods, moments…") })
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     items(CATEGORIES) { (key, label) ->
                         FilterChip(category == key, {
                             if (key == "adult" && !adult) askAge = true else category = key
                         }, { Text(label) })
                     }
                 }
-                if (feed.loading && feed.items.isEmpty() && !pulling) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (feed.error != null && feed.items.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Couldn't load Discover. Check your connection.", Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
-                    TextButton({ scope.launch { pager.retry() } }) { Text("Retry") }
-                }
+                if (feed.loading && feed.items.isEmpty() && !pulling) LoadingState("Loading fresh stickers…")
+                if (feed.error != null && feed.items.isEmpty())
+                    InlineError("Couldn't load Discover. Check your connection.") { scope.launch { pager.retry() } }
                 if (feed.loaded && feed.error == null && feed.items.isEmpty() && !feed.loading) Text(
                     if (search.isNotBlank()) "No stickers match “$search” yet." else "Nothing here yet — new stickers arrive every day.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -147,38 +147,37 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
         if (packs.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 SectionTitle("Packs", Modifier.padding(start = 0.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     items(packs, key = { it.id }) { pack ->
-                        Card(onClick = { openPack = pack }, modifier = Modifier.size(width = 160.dp, height = 212.dp),
-                            colors = androidx.compose.material3.CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Card(onClick = { openPack = pack }, modifier = Modifier.size(width = 150.dp, height = 190.dp)) {
+                            Column(Modifier.padding(Spacing.md)) {
                                 StickerTile(pack.coverPath?.let(client::imageUrl) ?: "", pack.title, Modifier.fillMaxWidth(),
                                     animated = pack.animated, blurred = pack.adult && !adult, onClick = { openPack = pack })
-                                Text(pack.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1)
-                                Text("${pack.stickerCount} stickers${if (pack.adult) " · 18+" else ""}",
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(pack.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text("${pack.stickerCount} stickers", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
                 }
-                SectionTitle("Stickers", Modifier.padding(start = 0.dp, top = 8.dp))
+                SectionTitle("Stickers", Modifier.padding(start = 0.dp, top = Spacing.sm))
             }
         }
         items(feed.items, key = { it.id }) { sticker ->
             // Send-first: tap = send, ★ = save, long-press = preview.
             StickerTile(client.imageUrl(sticker.filePath), sticker.caption ?: "Sticker", animated = sticker.animated,
                 blurred = sticker.adult && !adult, sendHint = true,
-                onSave = { if (sticker.adult && !adult) askAge = true else SendFirst.saveRemote(app, sticker, scope, snackbar) },
+                onSave = {
+                    if (sticker.adult && !adult) { afterAge = { SendFirst.saveRemote(app, sticker, scope, snackbar) }; askAge = true }
+                    else SendFirst.saveRemote(app, sticker, scope, snackbar)
+                },
                 onClick = {
-                    if (sticker.adult && !adult) askAge = true
+                    if (sticker.adult && !adult) { afterAge = { SendFirst.sendRemote(app, sticker, scope, snackbar) { sending = it } }; askAge = true }
                     else if (!sending) SendFirst.sendRemote(app, sticker, scope, snackbar) { sending = it }
                 },
                 onLongClick = { if (sticker.adult && !adult) askAge = true else openSticker = sticker })
         }
         if (feed.items.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "feed-footer") {
-            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().padding(vertical = Spacing.md), contentAlignment = Alignment.Center) {
                 when {
                     feed.error != null -> TextButton({ scope.launch { pager.retry() } }) { Text("Couldn't load more · Retry") }
                     feed.loading -> CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
@@ -194,7 +193,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
         ModalBottomSheet(onDismissRequest = { openSticker = null }) {
             var menu by remember { mutableStateOf(false) }
             var report by remember { mutableStateOf(false) }
-            Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(horizontal = Spacing.xl).padding(bottom = Spacing.xxl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     StickerTile(client.imageUrl(sticker.filePath), sticker.caption ?: "", Modifier.size(220.dp), animated = sticker.animated, onClick = {})
                 }
@@ -207,7 +206,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
                     openSticker = null
                     SendFirst.sendRemote(app, sticker, scope, snackbar) { sending = it }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Send") }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton({ SendFirst.saveRemote(app, sticker, scope, snackbar) }) { Text("Save") }
                     Box {
                         IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
@@ -227,7 +226,13 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
     openPack?.let { pack ->
         PackPreviewSheet(app, pack, onDismiss = { openPack = null }, onSaved = { localId -> openPack = null; onPackSaved(localId) }, scope = scope)
     }
-    if (askAge) AgeGateDialog(onConfirm = { app.setAdult(true); askAge = false; category = "adult" }, onDismiss = { askAge = false })
+    if (askAge) AgeGateDialog(
+        onConfirm = {
+            app.setAdult(true); askAge = false
+            val resume = afterAge; afterAge = null
+            if (resume != null) resume() else category = "adult"
+        },
+        onDismiss = { askAge = false; afterAge = null })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -240,6 +245,11 @@ internal fun PackPreviewSheet(app: AppModel, pack: RemotePack, onDismiss: () -> 
     var sending by remember { mutableStateOf(false) }
     val saveScope = rememberCoroutineScope()
     LaunchedEffect(pack.id) { items = runCatching { client.packStickers(pack.id) }.getOrDefault(emptyList()) }
+    // An 18+ pack never opens (its stickers would show unblurred) until the viewer has confirmed their age.
+    if (pack.adult && !app.adultEnabled) {
+        AgeGateDialog(onConfirm = { app.setAdult(true) }, onDismiss = onDismiss)
+        return
+    }
     fun save(addToWhatsApp: Boolean) {
         if (saving) return
         saving = true
@@ -261,13 +271,13 @@ internal fun PackPreviewSheet(app: AppModel, pack: RemotePack, onDismiss: () -> 
         }
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(horizontal = Spacing.xl).padding(bottom = Spacing.xxl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Text(pack.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             pack.description?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             Button(enabled = !saving, onClick = { save(false) }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (saving) "Saving…" else "Save pack")
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(enabled = !saving, onClick = { save(true) }, modifier = Modifier.weight(1f)) {
                     Text("Add to WhatsApp")
                 }
@@ -276,7 +286,7 @@ internal fun PackPreviewSheet(app: AppModel, pack: RemotePack, onDismiss: () -> 
             Text("Saved packs follow updates. Tap a sticker to share it on its own.",
                 style = MaterialTheme.typography.bodySmall)
             LazyVerticalGrid(GridCells.Adaptive(76.dp), Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 items(items, key = { it.id }) { s ->
                     StickerTile(client.imageUrl(s.filePath), s.caption ?: "", animated = s.animated, sendHint = true,
                         onSave = { SendFirst.saveRemote(app, s, scope, snackbar) },

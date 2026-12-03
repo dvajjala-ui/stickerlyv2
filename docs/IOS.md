@@ -149,6 +149,21 @@ Run the `StickerDock` scheme on an iPhone simulator. For a device, set your team
 Kotlin/Native links the Compose framework inside that daemon, so on a Mac (and in CI) put
 `org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g` in `~/.gradle/gradle.properties` if the link runs out of memory.
 
+## Install the latest build on an iPhone
+
+Every push to `main` builds an unsigned device `.ipa` in `.github/workflows/release.yml` and attaches it to the
+rolling [`latest` release](https://github.com/dvajjala-ui/stickerlyv2/releases/tag/latest) as
+`StickerDock-ios-unsigned.ipa`. iOS only runs signed apps, so the file needs signing on the way in:
+
+1. Install [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) on a PC or Mac. Both sign with your own
+   Apple ID; a free ID allows 3 apps, and each install lasts 7 days before it needs a refresh.
+2. Download the `.ipa` from the README link, connect the iPhone, and sideload it with your Apple ID.
+3. On the iPhone, trust the developer profile (Settings → General → VPN & Device Management) and turn on Developer Mode
+   if iOS asks.
+
+TestFlight replaces all of this once there is an Apple Developer account (below). The release build is untested on
+a device until someone does these steps, so treat it as a preview.
+
 ## Needs a Mac and an Apple developer account
 
 - Signing and provisioning (team id, the `app.stickerdock` bundle id), running on an iPhone.
