@@ -197,6 +197,18 @@ def test_unjudged_caption_is_draft_but_direct_is_not():
     assert verdict(make_analysis(), None, judged=False).status == "published"
 
 
+def test_plain_animal_content_follows_the_categories_setting():
+    # Owner decision 2026-12-03: no animal stickers. A plain animal source is rejected while "animals" is off,
+    # allowed when it is on, and never touched when no category list is given (None).
+    animal = make_analysis(kind="animal", category="reactions", tags=("dog", "puppy", "golden retriever"))
+    assert screen_source(animal, PROTECTED, policy(), ("reactions", "funny")).reasons == ("animal_content_off",)
+    assert screen_source(animal, PROTECTED, policy(), ("reactions", "animals")).allowed
+    assert screen_source(animal, PROTECTED, policy()).allowed
+    # The rule is about the source kind, not its tags: a meme that merely mentions a dog is unaffected.
+    meme = make_analysis(kind="meme", has_text=True, text="monday mood", tags=("dog", "office"))
+    assert screen_source(meme, PROTECTED, policy(), ("reactions", "funny")).allowed
+
+
 def test_screen_source_is_pure_and_repeatable():
     analysis = make_analysis(nsfw="explicit", hate_or_slur=True)
     first = screen_source(analysis, PROTECTED, policy())

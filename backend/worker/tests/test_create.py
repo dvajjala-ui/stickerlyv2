@@ -60,7 +60,7 @@ def test_source_clip_requires_visible_motion_and_records_its_origin(ctx, store, 
     data = io.BytesIO()
     frame.save(data, format="GIF", save_all=True, append_images=[almost_same], duration=160, loop=0)
     (inbox / "near_still.gif").write_bytes(data.getvalue())
-    ctx.settings = parse_settings({"recipes": {"clip": True, "motion": False}})
+    # Defaults now: clip on, clip_review "auto" — a clip whose whole length was safety-checked publishes.
     assert intake_folder(store, inbox)["inserted"] == 2
     ok, _ = run_stages(ctx, "all", offline=True, local=True)
     assert ok
@@ -70,11 +70,15 @@ def test_source_clip_requires_visible_motion_and_records_its_origin(ctx, store, 
     (sticker,) = store.rows("stickers")
     assert sticker["quality_signals"]["motion_origin"] == "source_clip"
     assert sticker["recipe"] == "caption"
-    assert sticker["status"] == "draft" and "clip_review_required" in sticker["review_note"]
-    assert sticker["file_path"].startswith(CLIP_REVIEW_PREFIX)
+    # Analyze saw a filmstrip of the clip (>= MIN_CLIP_FRAMES_ANALYZED), so it auto-publishes to the stickers
+    # bucket instead of private review.
+    assert sources["cartoon reaction"]["analysis"]["frames_analyzed"] >= create.MIN_CLIP_FRAMES_ANALYZED
+    assert sticker["status"] == "published"
+    assert not sticker["file_path"].startswith(CLIP_REVIEW_PREFIX)
+    assert "clip_review_required" not in (sticker["review_note"] or "")
     with pytest.raises(StoreError):
-        store.download(STICKERS_BUCKET, sticker["file_path"])
-    animation = require_valid(store.download(SOURCES_BUCKET, sticker["file_path"]), "animated")
+        store.download(SOURCES_BUCKET, CLIP_REVIEW_PREFIX + sticker["file_path"])
+    animation = require_valid(store.download(STICKERS_BUCKET, sticker["file_path"]), "animated")
     assert animation.frames >= 2 and animation.duration_ms <= 3000
 
 
@@ -127,6 +131,64 @@ def add_analyzed_with_analysis(store, seed: int) -> str:
                                "site": "upload", "status": "analyzed", "prescreen_score": 6.0,
                                "analysis": make_analysis().to_json()})
     return row["id"]
+
+
+def animated_clip_bytes() -> bytes:
+    from stickerworker.imaging import clip, compose
+    from stickerworker.imaging.encode import encode_animated
+    frames = clip.clip_frames(gif(), "image/gif")
+    made = compose.clip_composed(frames, None)
+    durations = [1000 // clip.FPS] * len(made.frames)
+    return encode_animated(made.frames, durations)
+
+
+def add_analyzed_clip(store, seed: int, *, frames_analyzed: int | None) -> str:
+    data = gif()
+    sha = hashlib.sha256(data + str(seed).encode()).hexdigest()
+    path = f"upload/{sha[:2]}/{sha}.gif"
+    store.upload("sources", path, data, "image/gif")
+    stored = make_analysis().to_json()
+    if frames_analyzed is not None:
+        stored["frames_analyzed"] = frames_analyzed
+    row = store.insert_source({"sha256": sha, "storage_path": path, "mime": "image/gif", "bytes": len(data),
+                               "frames": 16, "site": "upload", "status": "analyzed", "prescreen_score": 6.0,
+                               "analysis": stored})
+    return row["id"]
+
+
+def test_clip_fully_analyzed_needs_a_filmstrip_not_just_a_poster():
+    assert create.clip_fully_analyzed({"analysis": {"frames_analyzed": create.MIN_CLIP_FRAMES_ANALYZED}})
+    assert not create.clip_fully_analyzed({"analysis": {"frames_analyzed": 3}})
+    assert not create.clip_fully_analyzed({"analysis": {}})          # poster-only (old rows)
+    assert not create.clip_fully_analyzed({"analysis": {"frames_analyzed": True}})  # bool is not a count
+    assert not create.clip_fully_analyzed({})
+
+
+def test_clip_review_always_keeps_every_source_clip_in_private_review(ctx, store):
+    ctx.settings = parse_settings({"recipes": {"clip": True, "clip_review": "always"}})
+    row = store.source(add_analyzed_clip(store, 71, frames_analyzed=6))
+    analysis = analysis_from_row(row, ctx.settings.categories)
+    draft = create.Draft("direct", "animated", animated_clip_bytes(), ai_generated=False)
+    status = create.publish_draft(ctx, row, analysis, draft, [], QualityGate(ctx))
+    assert status == "draft"
+    (sticker,) = store.rows("stickers")
+    assert sticker["file_path"].startswith(CLIP_REVIEW_PREFIX)
+    assert "clip_review_required" in sticker["review_note"]
+    assert sticker["quality_signals"]["motion_origin"] == "source_clip"
+    require_valid(store.download(SOURCES_BUCKET, sticker["file_path"]), "animated")
+
+
+@pytest.mark.parametrize("frames_analyzed", [None, 3])
+def test_poster_only_or_thin_clip_analysis_still_requires_review(ctx, store, frames_analyzed):
+    # clip_review is "auto" by default, but a clip judged on fewer than MIN_CLIP_FRAMES_ANALYZED frames (or an
+    # old poster-only analysis) was not fully safety-checked, so it stays a private draft.
+    row = store.source(add_analyzed_clip(store, 72, frames_analyzed=frames_analyzed))
+    analysis = analysis_from_row(row, ctx.settings.categories)
+    draft = create.Draft("direct", "animated", animated_clip_bytes(), ai_generated=False)
+    assert create.publish_draft(ctx, row, analysis, draft, [], QualityGate(ctx)) == "draft"
+    (sticker,) = store.rows("stickers")
+    assert sticker["file_path"].startswith(CLIP_REVIEW_PREFIX)
+    assert "clip_review_required" in sticker["review_note"]
 
 
 def test_reprocessing_a_source_does_not_duplicate_its_stickers(ctx, store):

@@ -29,7 +29,8 @@ stickers, ads and paywalls (the top complaints about Sticker.ly in its reviews).
 - **Individual stickers are first-class** in Discover (trending feed + search); **packs are built from them**:
   growing series packs per category (new stickers flow into WhatsApp automatically for followers), daily trend drops.
 - Categories: trending, reactions, funny, hinglish, movies, old movies, songs, memes, dark, relationship, office,
-  festivals, animals, cute/baby, 18+.
+  festivals, cute/baby, 18+. (Owner decision 2026-12-03: no animal stickers — "animals" is off by default and a
+  plain animal source is rejected while it stays off.)
 - Admin panel (separate web service): sources with searchable AI metadata, sticker/pack review, reports/takedown,
   trends, budgets, policy.
 

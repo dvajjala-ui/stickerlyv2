@@ -84,8 +84,8 @@ Rows are JSON. `settings.py` defines the worker defaults when a setting is missi
 | `publish_policy` | `{"auto_publish": true, "min_quality": 6, "adult_lane": true, "celebrities": "publish", "require_review_sites": []}` | See *Content policy*. `min_quality` (0–10) uses the AI sticker score; below it a sticker is a `draft`. |
 | `budgets` | `{"vision_per_day": 60, "text_per_day": 400, "image_gen_per_day": 0, "max_new_stickers_per_day": 120}` | Daily caps (IST). Held stickers count towards `max_new_stickers_per_day`. |
 | `quality_gate` | `{"enabled": false, "min_score": 60, "vision_judge": false, "judge_band": 20}` | `min_score` 0–100: below it a sticker that would publish is `held`. `enabled: false` records scores but never holds. `vision_judge` asks Groq vision about stickers scoring within `judge_band` of `min_score` (`100` = every sticker without a hard problem). It costs one `vision_per_day` image per sticker. Keep it off on the free tier (~60 images a day). |
-| `categories` | `{"enabled": [15 categories]}` | Allowed analysis categories, in order. |
-| `recipes` | `{"motion": false, "clip": false}` | Use `clip` to process GIF, animated WebP, MP4, and WebM. `motion` creates the older effects from still images. |
+| `categories` | `{"enabled": [14 categories]}` | Allowed analysis categories, in order. `animals` is off by default (owner decision 2026-12-03): a plain animal source is rejected at create (`animal_content_off`) while it stays off. |
+| `recipes` | `{"motion": false, "clip": true, "clip_review": "auto"}` | `clip` processes GIF, animated WebP, MP4, and WebM. `motion` creates the older effects from still images (off). `clip_review`: `auto` lets a clip whose whole length was safety-checked (a filmstrip, see *analyze*) publish like any sticker; `always` keeps every source clip in private review. |
 | `pack_themes` | `[]` | Optional editorial lists of eligible stickers for themed series. |
 | `harvest` | `{"enabled": true, "daily_images": 30, "per_run": 6, "sources": ["imgflip", "openverse", "wikimedia"], "topics": []}` | The worker's own collector (see *Harvest*). `topics` are your searches, tried before the built-in themes. Only these three sources are accepted. |
 
@@ -159,6 +159,9 @@ An approved list changes on the next compose run. An offline source clip stays i
    and sent as JPEG base64. Output: kind, text, language, category, mood, tags (English + romanized Hindi), ≤3 emojis, nsfw, minors_likely,
    real_person, public_figure, violence_or_gore (`none|mild|graphic`), hate_or_slur, sticker_score, best_recipe, crop,
    caption ideas and a proposed incoming chat line for the reaction. Safety fields are mandatory.
+   With clips on, an animated source is judged on a **filmstrip**: up to 6 frames sampled evenly across the clip,
+   laid out as one numbered grid and sent in a single vision call. Safety fields report the worst frame, and the
+   grid's frame count is stored in the analysis jsonb as `frames_analyzed` so create knows the whole clip was seen.
 3. **create**: `policy.screen_source`, then recipes:
    * *direct*: a meme with text, cropped to subject + text (crops that would cut text are ignored, flat borders trimmed). No overlay.
    * *caption*: the text model ranks short replies that fit the visible reaction and proposed chat line. It only sees trends
@@ -173,8 +176,11 @@ An approved list changes on the next compose run. An offline source clip stays i
      again in the encoded WebP. `quality_signals.motion_origin` records `source_clip` or `still_effect` on animated outputs.
    Every output is checked by `imaging/validate.py`: 512×512 WebP, static ≤ 100 KB, animated ≤ 500 KB, frames ≥ 8 ms,
    ≤ 10 s, complete first frame. Then `policy.decide` sets status/rating. The quality gate (below) may turn
-   `published` into `held`. Source clips use `sources/clip-review/<id>.webp` and stay drafts until the admin reviews
-   every part of the animation. Other outputs use `stickers/<id>.webp`. Each row carries sha256, the source pHash (so
+   `published` into `held`. A source clip whose whole length was safety-checked (`recipes.clip_review = "auto"` and
+   analyze saw a filmstrip of ≥ `MIN_CLIP_FRAMES_ANALYZED` frames) takes the normal path and may publish to
+   `stickers/<id>.webp`. Otherwise — `clip_review = "always"`, or an analysis that only saw the poster frame — it
+   goes to `sources/clip-review/<id>.webp` and stays a draft until the admin reviews every part of the animation.
+   Other outputs use `stickers/<id>.webp`. Each row carries sha256, the source pHash (so
    takedowns block re-ingest of the picture), the visible-area `render_phash`, tags, emojis, credit
    `{site,url,author,license}` when available, quality, `quality_score`/`quality_reasons`/`quality_signals` and `ai_generated`.
    `ai_generated` is false only for as-found direct/clip stickers.
@@ -234,9 +240,9 @@ After the policy, the quality gate holds technically weak stickers (`held`). It 
 ## Find and stage source material
 
 ```powershell
-python -m stickerworker source-search "red panda" --limit 5
-python -m stickerworker source-search "red panda" --media video
-python -m stickerworker stage-commons 'File:Red Panda (24986761703).jpg' --out demo-in --topic 'animal reactions'
+python -m stickerworker source-search "holi celebration" --limit 5
+python -m stickerworker source-search "cricket celebration" --media video
+python -m stickerworker stage-commons 'File:Holi Celebration 2013.jpg' --out demo-in --topic 'holi reactions'
 python -m stickerworker run --local demo-in --out out
 ```
 
@@ -283,8 +289,9 @@ Fonts (SIL OFL 1.1, licence files alongside), downloaded from `github.com/google
 
 Owner decision 2026-12-03: genuine video stickers from motion, and more image/GIF/short-video sources. The old
 `motion` recipe (a zoom/pop on a *still*) stays **off** — the owner dislikes the fake "growing image". The `clip`
-recipe is now **on by default** (`settings.recipes = {"motion": false, "clip": true}`; migration
-`20261203000001_enable_clip_recipe.sql` flips the live row additively).
+recipe is now **on by default** (`settings.recipes = {"motion": false, "clip": true, "clip_review": "auto"}`;
+migration `20261203000001_enable_clip_recipe.sql` turns clips on and `20261203000002_clip_review_and_no_animals.sql`
+adds `clip_review` and removes `animals`, both additively).
 
 ### How a real clip becomes an animated sticker
 
@@ -292,15 +299,19 @@ recipe is now **on by default** (`settings.recipes = {"motion": false, "clip": t
 2. **prescreen** judges the **motion**, not a poster frame. For an animated source it samples a few frames
    (`imaging/clip.has_any_motion`, a lenient max-pixel-delta probe) and records `prescreen.motion`. A still that was
    exported as a GIF/video (no change at all) is rejected here (`no_visible_motion`) so it never spends vision budget.
-3. **analyze** labels the poster frame (kind, category, safety, recipe).
+3. **analyze** labels a **filmstrip** of the clip (up to 6 frames sampled in time order, one vision call): kind,
+   category, recipe, and safety over the worst frame. It stores `frames_analyzed` in the analysis jsonb.
 4. **create** runs the `clip` recipe (`pipeline/create._clip`): `imaging/clip.clip_frames` takes a 1–3 s beat,
    resamples to 10 fps (`imaging/clip.FPS`), moves past blank/fade-in frames to a complete first frame, fits every
    frame the same way onto the 512×512 canvas, and optionally drops a caption below. It rechecks the stricter
    preview-size motion (`has_visible_motion`) before and after encoding, so a sticker that does not actually move is
    dropped (`clip_no_visible_motion`). The silent animated WebP targets < 500 KB and falls back to the 1 MB ceiling
    the app now accepts (`imaging/encode.ANIMATED_MAX`; `imaging/validate.py` accepts ≤ 1 MB, `over_1mb` above it).
-5. Source clips are not AI-generated: they go to the private `sources/clip-review/<id>.webp` as **drafts** and wait
-   for an admin to review the whole animation. `quality_signals.motion_origin = "source_clip"` records their origin.
+5. Source clips are not AI-generated; `quality_signals.motion_origin = "source_clip"` records their origin. With
+   `clip_review = "auto"` (default), a clip whose whole length was safety-checked in step 3 (`frames_analyzed ≥
+   MIN_CLIP_FRAMES_ANALYZED`) takes the normal policy/gate path and may publish to `stickers/<id>.webp`. A clip
+   seen only as a poster frame, a thin clip, or any clip when `clip_review = "always"`, instead goes to the
+   private `sources/clip-review/<id>.webp` as a **draft** and waits for an admin to review the whole animation.
 
 Offline check: `python -m stickerworker run --local <folder with a GIF/MP4/WebM> --out out` renders a real clip to a
 validated animated WebP (see `tests/test_render.py::test_real_gif_clip_becomes_a_moving_animated_sticker` and

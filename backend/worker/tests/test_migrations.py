@@ -17,10 +17,12 @@ GATE_MIGRATION = MIGRATIONS / "20261105000003_quality_gate.sql"
 OWNER_MIGRATION = MIGRATIONS / "20261111000001_publish_all_safe_pause_animated.sql"
 RATING_GUARD_MIGRATION = MIGRATIONS / "20261111000002_pack_rating_guard.sql"
 CLIP_MIGRATION = MIGRATIONS / "20261203000001_enable_clip_recipe.sql"
+CLIP_REVIEW_MIGRATION = MIGRATIONS / "20261203000002_clip_review_and_no_animals.sql"
 # Seeds as shipped on their date; later migrations / the live DEFAULT_ROWS supersede them, but an applied
 # migration file is immutable, so its historical value is pinned here.
 GATE_SEED_2026_11_05 = {"enabled": True, "min_score": 60, "vision_judge": False, "judge_band": 20}
 RECIPES_SEED_2026_11_11 = {"motion": False, "clip": False}  # clip turned on later by the 2026-12-03 migration
+RECIPES_SEED_2026_12_03 = {"motion": False, "clip": True}   # clip_review added by the later same-day migration
 HARVEST_SEED_2026_12_02 = {"enabled": True, "daily_images": 30, "per_run": 6,
                            "sources": ["imgflip", "openverse", "wikimedia"], "topics": []}
 
@@ -95,9 +97,30 @@ def test_clip_migration_enables_real_video_stickers_additively():
         assert destructive not in code
     assert "jsonb_set(value, '{clip}', 'true'::jsonb)" in sql  # flips the live row, motion untouched
     assert "jsonb_set" in code and "{motion}" not in code
-    seed = re.search(r"\('recipes',\s*'(\{[^']*\})'\)", sql)  # and seeds a fresh database with the new default
-    assert seed and json.loads(seed.group(1)) == DEFAULT_ROWS["recipes"] == {"motion": False, "clip": True}
+    seed = re.search(r"\('recipes',\s*'(\{[^']*\})'\)", sql)  # and seeds a fresh database with that day's default
+    assert seed and json.loads(seed.group(1)) == RECIPES_SEED_2026_12_03
     assert "on conflict (key) do nothing" in code
+
+
+def test_clip_review_and_no_animals_migration_updates_settings_and_revives_parked_sources():
+    names = sorted(p.name for p in MIGRATIONS.glob("*.sql"))
+    assert names.index(CLIP_REVIEW_MIGRATION.name) > names.index(CLIP_MIGRATION.name)
+    sql = CLIP_REVIEW_MIGRATION.read_text(encoding="utf-8")
+    code = "\n".join(line.split("--")[0] for line in sql.lower().splitlines())
+    for destructive in ("drop table", "drop column", "drop view", "drop function", "truncate", "alter column"):
+        assert destructive not in code
+    # recipes seed == the live default (clip on, motion off, clip_review auto) and categories seed == the live default.
+    recipes = re.search(r"\('recipes',\s*'(\{[^']*\})'\)", sql)
+    assert recipes and json.loads(recipes.group(1)) == DEFAULT_ROWS["recipes"] == {
+        "motion": False, "clip": True, "clip_review": "auto"}
+    categories = re.search(r"\('categories',\s*'(\{.*?\})'\)", sql)
+    assert categories and json.loads(categories.group(1)) == DEFAULT_ROWS["categories"]
+    assert "animals" not in categories.group(1)
+    # Both settings rows upsert in place (so an owner-edited row is updated, not skipped).
+    assert code.count("on conflict (key) do update") == 2
+    # The parked GIF/video sources come back for analysis.
+    assert re.search(r"update\s+public\.source_images\s+set\s+status\s*=\s*'screened'", code)
+    assert "last_error = 'animated_paused'" in code
 
 
 def test_harvest_migration_seeds_the_worker_defaults_without_overwriting():

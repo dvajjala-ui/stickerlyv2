@@ -2,13 +2,16 @@
 from __future__ import annotations
 
 import hashlib
+import io
 
 from conftest import make_analysis
-from samples import encode, photo
+from PIL import Image
+from samples import encode, gif, photo
 
 from stickerworker.ai.base import AIUnavailable
 from stickerworker.ai.groq import RequestTooLarge
 from stickerworker.pipeline import analyze
+from stickerworker.settings import parse_settings
 
 
 class StubAI:
@@ -19,6 +22,7 @@ class StubAI:
         self.max_images = max_images
         self.fail = fail
         self.batches: list[list[str]] = []
+        self.inputs: list = []
 
     def remaining(self, kind):
         return self._remaining
@@ -28,6 +32,7 @@ class StubAI:
 
     def analyze(self, items, categories, protected):
         self.batches.append([item.ref for item in items])
+        self.inputs.extend(items)
         if self.fail is not None:
             raise self.fail
         if len(items) > self.max_images:
@@ -42,6 +47,16 @@ def add_source(store, seed: int, score: float, data: bytes | None = None) -> str
     store.upload("sources", path, data, "image/jpeg")
     row = store.insert_source({"sha256": sha, "storage_path": path, "mime": "image/jpeg", "bytes": len(data),
                                "site": "upload", "status": "screened", "prescreen_score": score})
+    return row["id"]
+
+
+def add_gif_source(store, seed: int, score: float, *, frames: int = 16) -> str:
+    data = gif(frames=frames)
+    sha = hashlib.sha256(data + str(seed).encode()).hexdigest()
+    path = f"upload/{sha[:2]}/{sha}.gif"
+    store.upload("sources", path, data, "image/gif")
+    row = store.insert_source({"sha256": sha, "storage_path": path, "mime": "image/gif", "bytes": len(data),
+                               "frames": frames, "site": "upload", "status": "screened", "prescreen_score": score})
     return row["id"]
 
 
@@ -132,6 +147,47 @@ def test_repeated_download_failures_eventually_fail_the_row(ctx, store):
         analyze.run(ctx, 10)
     row = store.source(bad)
     assert row["status"] == "failed" and row["last_error"].startswith("prepare:")
+
+
+def test_animated_sources_are_analyzed_from_a_filmstrip_when_clips_are_on(ctx, store):
+    clip_id = add_gif_source(store, 60, 9.0)         # animated: judged on a filmstrip grid
+    still_id = add_source(store, 61, 5.0)            # still: a single frame, no filmstrip
+    ctx.ai = StubAI()
+    analyze.run(ctx, 10)
+    clip_row, still_row = store.source(clip_id), store.source(still_id)
+    # The whole-clip frame count is recorded in the analysis jsonb so create can let it auto-publish.
+    assert clip_row["analysis"]["frames_analyzed"] == analyze.FILMSTRIP_FRAMES
+    assert "frames_analyzed" not in still_row["analysis"]
+    inputs = {item.ref: item for item in ctx.ai.inputs}
+    with Image.open(io.BytesIO(inputs[clip_id].jpeg)) as grid:
+        strip_shape = grid.size
+    with Image.open(io.BytesIO(inputs[still_id].jpeg)) as flat:
+        still_shape = flat.size
+    # 6 frames in 2 columns x 3 rows is taller than wide; the single still is a landscape photo.
+    assert strip_shape[1] > strip_shape[0]
+    assert still_shape[0] > still_shape[1]
+
+
+def test_short_clips_record_how_few_frames_the_model_saw(ctx, store):
+    short_id = add_gif_source(store, 62, 9.0, frames=2)
+    ctx.ai = StubAI()
+    analyze.run(ctx, 10)
+    row = store.source(short_id)
+    frames = row["analysis"]["frames_analyzed"]
+    # A short clip is seen in fewer frames than the full filmstrip; the exact count is what create reads.
+    assert frames == len(analyze.sample_clip_frames(store.download("sources", row["storage_path"]), "image/gif"))
+    assert 2 <= frames < analyze.FILMSTRIP_FRAMES
+
+
+def test_animated_sources_stay_parked_while_clips_are_off(ctx, store):
+    parked = add_gif_source(store, 63, 9.0)
+    ctx.settings = parse_settings({"recipes": {"clip": False}})
+    ctx.ai = StubAI()
+    summary = analyze.run(ctx, 10)
+    assert ctx.ai.batches == []  # no vision budget spent on a GIF while clips are off
+    assert summary.get("animated_paused") == 1
+    row = store.source(parked)
+    assert row["status"] == "rejected" and row["last_error"] == "animated_paused"
 
 
 def test_analyze_success_resets_attempts_for_the_create_stage(ctx, store):

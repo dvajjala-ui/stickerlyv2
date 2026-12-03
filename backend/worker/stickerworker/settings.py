@@ -16,13 +16,16 @@ DEFAULT_ROWS: dict[str, Any] = {
                        "celebrities": "publish", "require_review_sites": []},
     "budgets": {"vision_per_day": 60, "text_per_day": 400, "image_gen_per_day": 0,
                 "max_new_stickers_per_day": 120},
+    # Owner decision 2026-12-03: no animal stickers. "animals" is still a valid category an owner can switch
+    # back on; while it is off, policy.screen_source rejects plain animal sources (`animal_content_off`).
     "categories": {"enabled": ["reactions", "funny", "hinglish", "movies", "old_movies", "songs", "memes",
-                               "dark", "relationship", "office", "festivals", "animals", "baby",
-                               "trending", "adult"]},
+                               "dark", "relationship", "office", "festivals", "baby", "trending", "adult"]},
     "quality_gate": {"enabled": False, "min_score": 60, "vision_judge": False, "judge_band": 20},
     # Owner decision 2026-12-03: real video stickers. `clip` turns genuine GIF/MP4/WebM motion into animated
-    # stickers (not the old `motion` zoom-on-a-still, which the owner dislikes and stays off).
-    "recipes": {"motion": False, "clip": True},
+    # stickers (not the old `motion` zoom-on-a-still, which the owner dislikes and stays off). `clip_review`
+    # "auto" lets a clip whose whole length was safety-checked publish like any sticker; "always" keeps every
+    # source clip in private review (migration 20261203000002 writes the same row).
+    "recipes": {"motion": False, "clip": True, "clip_review": "auto"},
     "pack_themes": [],
     # Off until HandNavigate is pointed at this project (migration 20261202000002 seeds the same row).
     "collect": {"enabled": False, "daily_images": 100, "job_size": 25, "topics_per_job": 3,
@@ -55,6 +58,7 @@ DEFAULT_PROTECTED_PEOPLE: tuple[tuple[str, str], ...] = (
 )
 
 CELEBRITY_MODES = ("publish", "review", "block")
+CLIP_REVIEW_MODES = ("auto", "always")
 
 
 @dataclass(frozen=True)
@@ -95,9 +99,15 @@ class Recipes:
     `clip` turns genuine GIF/MP4/WebM motion into animated stickers (owner decision 2026-12-03: real video
     stickers, on by default). `motion` = the old zoom/pop/typewriter variants of a *static* sticker; it stays
     off because the owner dislikes the fake "growing image" zoom.
+
+    `clip_review` decides where a finished source clip goes. "auto": a clip whose vision analysis saw a
+    filmstrip of at least `create.MIN_CLIP_FRAMES_ANALYZED` frames takes the normal policy/gate path and can
+    publish; a clip analysed from its poster frame alone still waits in private review. "always": every source
+    clip is a private draft until an admin has watched the whole animation.
     """
     motion: bool = False
     clip: bool = True
+    clip_review: str = "auto"
 
 
 @dataclass(frozen=True)
@@ -158,6 +168,10 @@ def _int(value: Any, default: int, low: int = 0, high: int = 1_000_000) -> int:
 
 def _bool(value: Any, default: bool) -> bool:
     return value if isinstance(value, bool) else default
+
+
+def _choice(value: Any, allowed: tuple[str, ...], default: str) -> str:
+    return value if isinstance(value, str) and value in allowed else default
 
 
 def _pack_themes(value: Any, categories: tuple[str, ...]) -> tuple[PackTheme, ...]:
@@ -232,6 +246,7 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
         recipes=Recipes(
             motion=_bool(recipes.get("motion"), defaults["recipes"]["motion"]),
             clip=_bool(recipes.get("clip"), defaults["recipes"]["clip"]),
+            clip_review=_choice(recipes.get("clip_review"), CLIP_REVIEW_MODES, defaults["recipes"]["clip_review"]),
         ),
         pack_themes=_pack_themes(rows.get("pack_themes"), enabled),
         collect=Collect(

@@ -39,6 +39,10 @@ STICKER_CACHE_SECONDS = 31_536_000
 CREATED = ("published", "draft", "held")
 CAPTION_LOOKBACK = timedelta(days=2)
 CAPTION_HISTORY_LIMIT = 250
+# A source clip may auto-publish only when vision safety saw a filmstrip of at least this many frames
+# (recorded by analyze as analysis.frames_analyzed). Fewer than this, or a poster-only analysis, keeps it in
+# private review. Keep in step with analyze.FILMSTRIP_FRAMES.
+MIN_CLIP_FRAMES_ANALYZED = 4
 
 
 @dataclass
@@ -167,6 +171,13 @@ def render(ctx: Context, row: Row, analysis: Analysis, plan: Plan, data: bytes,
     return drafts
 
 
+def clip_fully_analyzed(row: Row) -> bool:
+    """True when vision safety judged a filmstrip of the clip (analyze.frames_analyzed), not just the poster frame."""
+    stored = row.get("analysis")
+    frames = stored.get("frames_analyzed") if isinstance(stored, dict) else None
+    return isinstance(frames, int) and not isinstance(frames, bool) and frames >= MIN_CLIP_FRAMES_ANALYZED
+
+
 def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, trends: Sequence[TrendBrief],
                   gate: QualityGate, history: CaptionHistory | None = None) -> str:
     """Validate, decide, score, upload and insert one sticker. Returns its status or 'rejected:<why>'."""
@@ -196,7 +207,9 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
     sticker_id = str(uuid.uuid4())
     path = f"{sticker_id}.webp"
     bucket, cache_seconds = STICKERS_BUCKET, STICKER_CACHE_SECONDS
-    if source_clip:
+    if source_clip and not (ctx.settings.recipes.clip_review == "auto" and clip_fully_analyzed(row)):
+        # clip_review == "always", or an analysis that only saw the poster frame (old rows, thin clips): the
+        # whole animation still needs a human look, so keep it a private draft in the sources bucket.
         status = "draft"
         review.append("clip_review_required")
         path = CLIP_REVIEW_PREFIX + path
@@ -237,7 +250,7 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int,
         return {**done, "status": "taken_down", "last_error": takedown}, Counter(taken_down=1)
     if ctx.store.has_stickers(row["id"]):  # P9: a reprocessed source already has stickers; never duplicate its variants
         return {**done, "status": "used", "last_error": None, "attempts": 0}, Counter(already_created=1)
-    verdict = screen_source(analysis, ctx.protected, ctx.settings.publish)
+    verdict = screen_source(analysis, ctx.protected, ctx.settings.publish, ctx.settings.categories)
     if not verdict.allowed:
         return {**done, "status": "rejected", "last_error": "policy:" + ",".join(verdict.reasons)}, \
             Counter(rejected=1)
