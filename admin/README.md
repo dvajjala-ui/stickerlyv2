@@ -91,7 +91,7 @@ Afterwards add the deployed URL to Supabase's redirect URLs (step 3 above). The 
 | Packs | list by type/status; editor with ordered stickers (drag, ↑/↓, ★ cover, remove), add-by-search limited to the pack's kind and rating, live rule checks, publish / unpublish / archive, version shown |
 | Reports | open queue oldest first, grouped per target with preview, reason, age; **Take down** is one click (`take_down` RPC: removes it everywhere, records fingerprints, closes the reports) or Dismiss |
 | Trends | topics per IST day; enable/disable; add owner topics (`source = 'owner'`) |
-| Settings | `publish_policy`, `quality_gate` (on/off, minimum score 0–100, vision judge with its budget warning, judge band 0–100 with the score range it covers; whole numbers only), `budgets`, enabled `categories`, `protected_people` |
+| Settings | `publish_policy`, `quality_gate` (on/off, minimum score 0–100, vision judge with its budget warning, judge band 0–100 with the score range it covers; whole numbers only), `budgets`, enabled `categories`, `recipes` (animated recipes), `pack_themes`, `protected_people` (see Generation scope below) |
 
 ### Themed packs and animated clips
 
@@ -99,11 +99,31 @@ Afterwards add the deployed URL to Supabase's redirect URLs (step 3 above). The 
   that category. Search and select independently for each format. The worker counts distinct sources, captions and files
   and uses the first twelve eligible stickers in the selected order. With auto-publish on, each format goes live at eight.
   Saving an empty selection withdraws that theme's membership on the next compose run.
-- **Settings → Animated clips** enables processing for genuine GIF, animated WebP, MP4 and WebM sources. The worker keeps
-  the output private. In **Stickers → Animated drafts**, open the preview and watch the whole animation before confirming
-  the content-policy check. **Publish reviewed clip** checks that the bytes match the reviewed draft and makes the approved
-  copy available to Discover. The original stays private. Edit and save any metadata before confirming the review.
-  Use **Re-analyze** in Sources to pick up older clips that were rejected while animated sources were paused.
+- **Settings → Animated recipes** edits the `recipes` row, always saved as `{"motion", "clip", "clip_review"}`. See
+  *Generation scope* below. Clips the worker holds for review wait in **Stickers → Animated drafts**: open the preview
+  and watch the whole animation before confirming the content-policy check. **Publish reviewed clip** checks that the
+  bytes match the reviewed draft and makes the approved copy available to Discover. The original stays private. Edit and
+  save any metadata before confirming the review. Use **Re-analyze** in Sources to pick up older clips that were rejected
+  while animated sources were paused.
+
+### Generation scope
+
+Two Settings cards decide what the worker makes. Both are saved to the `settings` table and picked up on the worker's next
+run. Neither can weaken the content-safety hard rules; those live in the worker's `policy.py`, not in settings.
+
+- **Categories** (`categories` = `{"enabled": [...]}`): a checklist of trending, reactions, funny, hinglish, movies,
+  old_movies, songs, memes, dark, relationship, office, festivals, baby, adult, animals. Saving writes only the checked
+  ones, in that catalog order, whatever order they were ticked (a custom category added under the list follows the catalog
+  ones). At least one must stay enabled, otherwise Save is blocked. With **animals** off, plain animal pictures are
+  rejected at creation; this is the default in new installs.
+- **Animated recipes** (`recipes` = `{"motion": bool, "clip": bool, "clip_review": "auto"|"always"}`):
+  - **Video stickers (GIF/MP4/WebM sources)** (`clip`): on by default.
+  - **Clip review** (`clip_review`): *auto* publishes clips that pass multi-frame safety analysis; *always* sends every
+    clip to the manual review queue. An unknown stored value shows (and saves) as *auto*.
+  - **Still-image effects, pop / shake / zoom** (`motion`): off by default; paused for looking cheap.
+
+  A stored row from before `clip_review` existed (only `clip` and `motion`) reads as `auto`, and the next save writes all
+  three keys. The helpers are in `src/lib/generationScope.ts`.
 
 ### Rules the panel enforces
 

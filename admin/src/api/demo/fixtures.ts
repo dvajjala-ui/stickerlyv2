@@ -24,6 +24,7 @@ import type {
   WorkerRun,
 } from '../types'
 import { DEFAULT_SETTINGS } from '../types'
+import { CATEGORY_CATALOG } from '../../lib/generationScope'
 import { mulberry32, sourceArt, stickerArt, type ArtFlaw } from './art'
 import { emptyDemoDb, touchPackCounts, type DemoDb } from './db'
 
@@ -253,10 +254,11 @@ export function seedDemoDb(opts: SeedOptions = {}): DemoDb {
   db.settings = {
     publish_policy: { value: structuredClone(DEFAULT_SETTINGS.publish_policy), updated_at: iso(when(72)) },
     budgets: { value: structuredClone(DEFAULT_SETTINGS.budgets), updated_at: iso(when(72)) },
-    categories: { value: structuredClone(DEFAULT_SETTINGS.categories), updated_at: iso(when(72)) },
+    // Animals unchecked, as on the owner's install: plain animal pictures are rejected at creation.
+    categories: { value: { enabled: CATEGORY_CATALOG.filter((c) => c !== 'animals') }, updated_at: iso(when(72)) },
     quality_gate: { value: structuredClone(DEFAULT_SETTINGS.quality_gate), updated_at: iso(when(30)) },
     pack_themes: { value: [], updated_at: iso(when(30)) },
-    recipes: { value: structuredClone(DEFAULT_SETTINGS.recipes), updated_at: iso(when(30)) },
+    recipes: { value: { motion: false, clip: true, clip_review: 'auto' }, updated_at: iso(when(30)) },
     harvest: { value: structuredClone(DEFAULT_SETTINGS.harvest), updated_at: iso(when(30)) },
     collect: { value: structuredClone(DEFAULT_SETTINGS.collect), updated_at: iso(when(30)) },
   }
