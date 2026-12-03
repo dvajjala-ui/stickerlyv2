@@ -15,7 +15,9 @@ permissions:
 
 jobs:
   smoke:
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.57 only knows the dependency list for images up to 24.04, and the Install Chromium
+    # step failed on every attempt under ubuntu-latest. Move this together with the playwright pin below.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
