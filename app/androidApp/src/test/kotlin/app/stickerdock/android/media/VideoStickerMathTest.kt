@@ -92,9 +92,10 @@ class VideoStickerMathTest {
         val floored = VideoStickerMath.nextEncode(state, lastSize = 900_000, maxBytes = 500_000, keptFrames = 2)!!
         assertEquals(VideoStickerMath.MIN_QUALITY, floored.quality)
 
-        // At the floor with more than two frames: shorten by trimming trailing frames.
-        state = VideoStickerMath.Encode(quality = VideoStickerMath.MIN_QUALITY, step = 1, frameCap = 20)
-        val trimmed = VideoStickerMath.nextEncode(state, lastSize = 900_000, maxBytes = 500_000, keptFrames = 20)!!
+        // At the floor, with the frame rate already halved down to a few frames: shorten by trimming
+        // trailing frames rather than halving again (which would drop below a loop).
+        state = VideoStickerMath.Encode(quality = VideoStickerMath.MIN_QUALITY, step = 5, frameCap = 20)
+        val trimmed = VideoStickerMath.nextEncode(state, lastSize = 900_000, maxBytes = 500_000, keptFrames = 3)!!
         assertTrue("frame cap shrinks", trimmed.frameCap < 20)
         assertTrue("at least two frames remain", trimmed.frameCap >= 2)
 
