@@ -1,12 +1,15 @@
 """Recipe planning and caption sourcing."""
 from __future__ import annotations
 
+import json
+
 import pytest
 from conftest import make_analysis
 
 from stickerworker.ai.base import AIUnavailable, CaptionRequest
+from stickerworker.ai.prompts import caption_messages
 from stickerworker.analysis import Caption
-from stickerworker.pipeline.captions import choose, get_captions
+from stickerworker.pipeline.captions import choose, get_captions, weak_caption
 from stickerworker.pipeline.recipes import plan_recipes
 
 
@@ -112,6 +115,41 @@ def test_without_ai_falls_back_to_caption_ideas(ctx):
     found = get_captions(ctx, make_analysis(caption_ideas=("Sach mein?", "Arre waah")), [])
     assert found.origin == "ideas" and found.captions[0].text == "Sach mein?"
     assert found.judged is False  # nobody judged them: they become drafts
+
+
+# Live Discover lines the owner flagged as generic/explainer (2026-12-03): none of them is a sendable reply.
+@pytest.mark.parametrize("line, reason", [
+    ("Kya hua, boss? Mood off hai?", "weak_opener"),
+    ("Chai ki thandi, dog ki nind", "describes_picture"),
+    ("Ullu ka eye contact, boss!", "describes_picture"),
+    ("Kuch bhi nahi, bas dekho.", "filler"),
+    ("Me when the chai is cold", "weak_opener"),
+    ("Ye toh bilkul wahi scene hai jo kal hua tha", "too_long"),
+])
+def test_flagged_generic_lines_are_dropped(line, reason):
+    assert weak_caption(line) == reason
+
+
+@pytest.mark.parametrize("line", ["Aaj mujhse baat mat karna", "Chai ke bina system down", "Main kuch nahi bolunga",
+                                  "Bas kar pagle rulayega kya", "Sach mein?"])
+def test_short_send_as_reply_lines_pass_the_craft_gate(line):
+    assert weak_caption(line) is None
+
+
+def test_craft_gate_runs_on_writer_output(ctx, monkeypatch):
+    spy = SpyAI()
+    ctx.ai = spy
+    lines = ["Ullu ka eye contact, boss!", "Kya hua, boss? Mood off hai?", "Main sab dekh raha hoon"]
+    monkeypatch.setattr(spy, "write_captions", lambda request: [Caption(line) for line in lines])
+    found = get_captions(ctx, make_analysis(), [])
+    assert [c.text for c in found.captions] == ["Main sab dekh raha hoon"]
+
+
+def test_caption_request_carries_the_topic(ctx):
+    spy = SpyAI()
+    ctx.ai = spy
+    get_captions(ctx, make_analysis(topic="exam result"), [])
+    assert json.loads(caption_messages(spy.requests[0])[1]["content"])["topic"] == "exam result"
 
 
 def test_writer_can_choose_to_keep_a_reaction_caption_free(ctx, monkeypatch):

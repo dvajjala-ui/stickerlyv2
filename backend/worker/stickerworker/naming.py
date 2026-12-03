@@ -1,8 +1,11 @@
 """Deterministic, Hinglish-friendly pack names used when the AI is unavailable."""
 from __future__ import annotations
 
+import zlib
+
 from .ai.base import PackName
 from .grouping import BUCKET_TITLES, TOPIC_PREFIX
+from .textutil import tokens
 
 CATEGORY_TITLES = {
     "reactions": "Reaction Dhamaka",
@@ -23,18 +26,39 @@ CATEGORY_TITLES = {
 }
 
 
+# Pack-title rules (research: docs/research/pack-curation-india.md, adopted as defaults 2026-12-03): a specific hook
+# plus one Hinglish word, 2-5 words, never a generic catch-all word. An AI title that breaks them falls back.
+TITLE_MIN_WORDS = 2
+TITLE_MAX_WORDS = 5
+TITLE_MAX_CHARS = 40
+GENERIC_TITLE_WORDS = frozenset({"funny", "best", "mix", "pack", "packs", "cool", "collection", "memes", "meme",
+                                 "stickers", "sticker", "random", "misc"})
+# Hinglish tails for a topic's offline name, picked by a stable hash so a topic always gets the same one.
+TOPIC_TAILS = ("Ka Scene", "Wali Feeling", "Wale Reactions")
+
+
+def title_ok(title: str) -> bool:
+    """A pack title the namer may use: 2-5 words, <= 40 characters, no generic catch-all word."""
+    core = title.removeprefix("18+ ").removesuffix(" (Moving)").strip()
+    words = tokens(core)
+    return (TITLE_MIN_WORDS <= len(words) <= TITLE_MAX_WORDS and len(core) <= TITLE_MAX_CHARS
+            and not GENERIC_TITLE_WORDS.intersection(words))
+
+
 def topic_pack_name(bucket: str) -> PackName | None:
     """A specific fallback name for a topic bucket (grouping.TOPIC_PREFIX + slug), or None if it is not one.
 
-    The AI namer (packs.series_name) is preferred; this keeps even the offline/no-key path topic-specific
-    ("Monday Office" rather than a generic "Reaction Dhamaka")."""
+    The AI namer (packs.series_name) is preferred; this keeps even the offline/no-key path topic-specific and in
+    the Hinglish voice ("Monday Office Ka Scene" rather than a generic "Reaction Dhamaka")."""
     if not bucket.startswith(TOPIC_PREFIX):
         return None
-    words = [w for w in bucket.removeprefix(TOPIC_PREFIX).split("-") if w]
+    slug = bucket.removeprefix(TOPIC_PREFIX)
+    words = [w for w in slug.split("-") if w]
     if not words:
         return None
-    title = " ".join(w.capitalize() for w in words[:4])[:60]
-    return PackName(title, f"{title} ke liye fresh reaction stickers"[:120])
+    tail = TOPIC_TAILS[zlib.crc32(slug.encode("utf-8")) % len(TOPIC_TAILS)]
+    title = f"{' '.join(w.capitalize() for w in words[:3])} {tail}"[:TITLE_MAX_CHARS]
+    return PackName(title, f"Jab baat {' '.join(words)} ki ho, yahi bhejo"[:120])
 
 
 def fallback_pack_name(category: str, kind: str, rating: str, trend: str = "") -> PackName:

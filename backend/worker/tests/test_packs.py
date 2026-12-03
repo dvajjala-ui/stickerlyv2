@@ -4,8 +4,10 @@ from __future__ import annotations
 import hashlib
 import itertools
 
+import pytest
 from samples import photo
 
+from stickerworker.ai.base import PackName
 from stickerworker.analysis import Crop
 from stickerworker.imaging import compose
 from stickerworker.imaging.encode import encode_static
@@ -64,7 +66,7 @@ def test_a_topic_forms_its_own_specifically_named_pack(ctx, store):
     series = [p for p in store.packs() if p["pack_type"] == "series"]
     assert len(series) == 1
     assert series[0]["series"] == "topic:monday-office"
-    assert series[0]["title"] == "Monday Office"       # situation-specific, not "Office Ke Dukh"
+    assert series[0]["title"] == "Monday Office Wali Feeling"   # situation + Hinglish tail, not "Office Ke Dukh"
     assert series[0]["status"] == "published"
 
 
@@ -78,6 +80,38 @@ def test_an_unsafe_topic_never_becomes_a_published_pack_title(ctx, store):
     series = [p for p in store.packs() if p["pack_type"] == "series"]
     if series:  # if it grouped at all, the title must not be the unsafe topic
         assert "sexy" not in series[0]["title"].lower()
+
+
+def test_an_incoherent_bucket_is_refused_and_its_members_stay_in_the_pool(ctx, store, monkeypatch):
+    # The namer is the coherence check: if the members do not share one situation, no pack is built.
+    monkeypatch.setattr(ctx.ai, "name_pack", lambda request: PackName("", "", coherent=False))
+    for n in range(8):
+        add_sticker(store, topic="random stuff", tags=("misc",), caption=f"Line {n}")
+    summary = packs.run(ctx)
+    assert summary["series_added"] == 0 and summary["packs_created"] == 0
+    # Once the namer accepts the group (better members, or a re-grouping), the same stickers form a pack.
+    monkeypatch.setattr(ctx.ai, "name_pack", lambda request: PackName("Random Stuff Ka Scene", "Yahi bhejo"))
+    assert packs.run(ctx)["series_added"] == 8
+
+
+@pytest.mark.parametrize("ai_title", ["Funny Memes", "Best Office Pack", "Reaction",
+                                      "Ek Bahut Lamba Naam Jo Kabhi Khatam Nahi Hota"])
+def test_a_generic_or_misshapen_ai_title_falls_back_to_the_topic_name(ctx, store, monkeypatch, ai_title):
+    monkeypatch.setattr(ctx.ai, "name_pack", lambda request: PackName(ai_title, "desc"))
+    for _ in range(8):
+        add_sticker(store, topic="monday office", tags=("office", "monday"))
+    packs.run(ctx)
+    (series,) = [p for p in store.packs() if p["pack_type"] == "series"]
+    assert series["title"] == "Monday Office Wali Feeling"
+
+
+def test_a_good_ai_title_is_kept(ctx, store, monkeypatch):
+    monkeypatch.setattr(ctx.ai, "name_pack", lambda request: PackName("Monday Ka Matam", "Hafte ki shuruaat"))
+    for _ in range(8):
+        add_sticker(store, topic="monday office", tags=("office", "monday"))
+    packs.run(ctx)
+    (series,) = [p for p in store.packs() if p["pack_type"] == "series"]
+    assert series["title"] == "Monday Ka Matam"
 
 
 def test_category_only_stickers_do_not_form_a_generic_pack(ctx, store):

@@ -12,6 +12,7 @@ Research notes and implementation plans, started 7 Nov 2026.
 | [architecture-and-patterns.md](architecture-and-patterns.md) | the whole system: stack, data flow, the patterns/logic/reasons per component (app, admin, worker, collector), and the top problems→solutions |
 | [watermark-handling.md](watermark-handling.md) | detecting & removing watermarks/handles on collected images (open-source tools, pipeline fit, rights caveat) |
 | [animated-stickers.md](animated-stickers.md) | real animated stickers vs the current synthetic "bounce"; WhatsApp animated-WebP limits; using GIF/video sources well |
+| [competitor-teardown.md](competitor-teardown.md) | Sticker.ly APK teardown (arch, backend, features, monetisation, mod-malware flag), the exact WhatsApp export contract + limits, and what's legally reusable from 5 open-source repos |
 | [deduplication.md](deduplication.md) | the dedupe tool's gaps (app + worker), better near-duplicate detection/clustering, keep-best, review UX |
 | [app-breakdowns/](app-breakdowns/) | supplied App Breakdown transcripts for future UI/UX research, including onboarding, navigation, motion, trust, feedback and retention patterns |
 

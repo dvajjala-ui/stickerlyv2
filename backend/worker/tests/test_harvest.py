@@ -198,6 +198,19 @@ def test_harvest_searches_drop_children_slurs_and_protected_people(ctx):
     assert not any(word in topic for topic in topics for word in ("baby", "kids", ctx.protected[0].lower()))
 
 
+def test_harvest_searches_include_seasonal_occasions_and_no_animals(ctx, monkeypatch):
+    from datetime import UTC, datetime
+
+    from stickerworker.pipeline.occasions import OCCASIONS
+    monkeypatch.setattr(ctx, "now", lambda: datetime(2027, 3, 22, 12, tzinfo=UTC))  # Holi 2027
+    configure(ctx, topics=("chai time",))
+    topics = harvest.searches(ctx)
+    holi = {s for o in OCCASIONS if o.id == "holi" for s in o.searches}
+    assert holi & set(topics)  # the seasonal occasion feeds the harvest searches
+    assert "chai time" in topics  # owner topic still comes first
+    assert not any(animal in topic for topic in topics for animal in ("cat", "dog", "owl", "puppy", "parrot"))
+
+
 def test_harvest_settings_parse_and_reject_unknown_sources():
     parsed = parse_settings({"harvest": {"enabled": True, "daily_images": 999, "per_run": 0,
                                          "sources": ["imgflip", "pinterest", "openverse"], "topics": ["Chai"]}})

@@ -44,9 +44,10 @@ from ..imaging.decode import EXTENSIONS, IMAGE_MIMES, VIDEO_MIMES, DecodeError, 
 from ..lexicon import lexical_flags
 from ..store.base import SOURCES_BUCKET, Row, StoreError
 from ..textutil import clean_text
-from ..timeutil import parse_iso
+from ..timeutil import ist_day, parse_iso
 from .context import Context
 from .intake import MAX_BYTES, probe
+from .occasions import occasion_searches
 from .selection import OutcomeStats, rank_percentiles, relevance, spread, thompson_order
 from .source_search import SourceSearchError, _https, _json, client, search_commons
 
@@ -74,16 +75,13 @@ class RiskSourceUnavailable(SourceSearchError):
     """A take-risk provider cannot run from here: it needs an API key, or its host is unreachable/blocked.
     The adapter still ships and its setting stays, but the arm is skipped (inert) rather than erroring."""
 
-# Searches that tend to give sticker-able bases on CC/public-domain sources: expressive animals, festivals, chai,
-# cricket and office life. The owner's settings.harvest.topics come first.
+# Searches that tend to give sticker-able bases on CC/public-domain sources: human reactions, festivals, chai,
+# cricket and office life. The owner's settings.harvest.topics come first, then date-aware occasions (occasions.py).
 # Reaction/expression-first: a sticker needs one clear feeling at thumbnail size, so searches name an
 # expression or a reaction, not an object or a scene (a cassette-tape or rangoli photo is correctly skipped by
-# the model). Expressive animal faces work on the CC image sources; the reaction phrases work on the meme sources
-# (imgur). The bandit then shifts the budget to whichever actually becomes stickers.
+# the model). The bandit then shifts the budget to whichever actually becomes stickers.
+# No animal searches (owner 2026-12-03: no animal stickers); the create stage also rejects animal content.
 THEMES: tuple[str, ...] = (
-    # expressive animals (CC image sources do these well)
-    "surprised cat", "cat yawning", "grumpy cat face", "dog side eye", "puppy head tilt", "monkey face",
-    "goat screaming", "owl staring", "shocked parrot", "sleepy dog",
     # reaction expressions (meme sources do these well)
     "facepalm reaction", "eye roll", "shocked face", "crying laughing", "mind blown", "confused face",
     "awkward smile", "disappointed face", "angry reaction", "clapping hands", "shrug", "thumbs up reaction",
@@ -351,7 +349,7 @@ def searches(ctx: Context) -> list[str]:
     protected = [name.lower() for name in ctx.protected if name]
     seen: set[str] = set()
     out: list[str] = []
-    for topic in (*ctx.settings.harvest.topics, *THEMES):
+    for topic in (*ctx.settings.harvest.topics, *occasion_searches(ist_day(ctx.now())), *THEMES):
         key = " ".join(topic.lower().split())
         if (not key or key in seen or lexical_flags(key) & {"explicit", "slur"} or CHILD_WORDS & set(key.split())
                 or any(name in key for name in protected)):

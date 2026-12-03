@@ -69,7 +69,7 @@ def caption_schema() -> dict[str, Any]:
 
 
 def pack_name_schema() -> dict[str, Any]:
-    return strict_object({"title": STRING, "description": STRING})
+    return strict_object({"coherent": BOOLEAN, "title": STRING, "description": STRING})
 
 
 JUDGE_REASONS = ("ok", "sexual", "slur", "real_person", "minor", "defamation", "tragedy", "violence", "other")

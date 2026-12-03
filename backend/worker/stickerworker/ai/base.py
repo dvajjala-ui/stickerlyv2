@@ -59,6 +59,9 @@ class PackNameRequest:
 class PackName:
     title: str
     description: str
+    # False when the namer judged the members do not share one situation; the composer then does not build
+    # the pack and the members stay in the pool (pipeline/packs.series_name).
+    coherent: bool = True
 
 
 @dataclass(frozen=True)

@@ -146,6 +146,8 @@ class GroqAI:
             purpose="pack_title", model=self.env.small_text_model, name="pack_name",
             messages=prompts.pack_messages(request), schema=schemas.pack_name_schema(), kind="text", units=1,
             max_tokens=600, temperature=0.9, reasoning=self.env.text_reasoning)
+        if result.content.get("coherent") is False:  # members do not share one situation: no pack
+            return PackName("", "", coherent=False)
         title = clean_text(strip_emoji(clean_text(result.content.get("title"), 80)).strip("\"'“”"), 40)
         description = clean_text(strip_emoji(clean_text(result.content.get("description"), 200)), 120)
         if not title:
