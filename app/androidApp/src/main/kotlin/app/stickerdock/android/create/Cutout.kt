@@ -13,6 +13,8 @@ import kotlin.coroutines.resumeWithException
 object Cutout {
     /** What a cutout attempt produced, so the creator can tell the user what to do next. */
     sealed interface Result {
+        /** [bitmap] is the subject at the source's own size (non-subject pixels transparent), so the touch-up
+         *  brush can line it up with the original photo to paint parts back in. Trim it with [trim] for framing. */
         data class Found(val bitmap: Bitmap) : Result
         /** The photo has no clear subject to lift out. */
         data object NoSubject : Result
@@ -37,7 +39,7 @@ object Cutout {
         } catch (e: Exception) {
             return Result.NoSubject
         }
-        return foreground?.let { Result.Found(trim(it)) } ?: Result.NoSubject
+        return foreground?.let { Result.Found(it) } ?: Result.NoSubject
     }
 
     /** Crops fully transparent borders so the subject fills the sticker. */
