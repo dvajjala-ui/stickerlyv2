@@ -99,7 +99,7 @@ describe('quality_gate settings', () => {
   const ok: QualityGate = DEFAULT_SETTINGS.quality_gate
 
   it('accepts the migration seed and whole scores from 0 to 100', () => {
-    expect(ok).toEqual({ enabled: true, min_score: 60, vision_judge: false, judge_band: 20 })
+    expect(ok).toEqual({ enabled: false, min_score: 60, vision_judge: false, judge_band: 20 })
     expect(qualityGateError(ok)).toBeNull()
     expect(qualityGateError({ ...ok, min_score: 0, judge_band: 100 })).toBeNull()
     expect(qualityGateError({ ...ok, min_score: 100, judge_band: 0 })).toBeNull()
@@ -115,7 +115,7 @@ describe('quality_gate settings', () => {
   it('reads a stored row the way the worker does (defaults for junk, clamped numbers)', () => {
     expect(effectiveQualityGate(undefined)).toEqual(ok)
     expect(effectiveQualityGate({ min_score: 150, judge_band: -3, enabled: 'no', vision_judge: true })).toEqual({
-      enabled: true, min_score: 100, vision_judge: true, judge_band: 0,
+      enabled: false, min_score: 100, vision_judge: true, judge_band: 0,
     })
     expect(effectiveQualityGate({ min_score: '70', judge_band: 12.9 })).toMatchObject({ min_score: 60, judge_band: 12 })
   })

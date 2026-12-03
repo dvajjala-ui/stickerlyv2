@@ -4,6 +4,7 @@ import { api } from '../api'
 import { PACK_STATUSES, PACK_TYPES, type PackFilter, type PackRow, type PackStatus, type PackType } from '../api/types'
 import { BulkConfirm } from '../components/BulkConfirm'
 import { Icon } from '../components/Icon'
+import { PublishWaitingPacks } from '../components/PublishWaiting'
 import { StickerImage } from '../components/Media'
 import { SearchBox } from '../components/SearchBox'
 import { Empty, ErrorNote, Pager, Pill, Spinner, StatusPill } from '../components/ui'
@@ -135,6 +136,8 @@ export function Packs() {
           </select>
         </label>
       </div>
+
+      <PublishWaitingPacks onDone={list.reload} />
 
       {list.error && <ErrorNote error={list.error} onRetry={list.reload} />}
       {list.data && rows.length === 0 && offset === 0 && <Empty title="No packs match">Create one with “New pack”.</Empty>}

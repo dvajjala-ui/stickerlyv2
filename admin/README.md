@@ -86,8 +86,8 @@ Afterwards add the deployed URL to Supabase's redirect URLs (step 3 above). The 
 | --- | --- |
 | Overview | today (IST) counts, AI calls vs `settings.budgets`, source pipeline by status, last `worker_runs` |
 | Sources | grid with signed-URL thumbnails; filters (status, site, kind, category, nsfw, minors, has_text, score), search over `search_text`; drawer with original, provenance, AI fields + raw `analysis`/`prescreen` JSON; reject / re-analyze (→ `screened`, attempts reset); drag-and-drop upload (SHA-256 in the browser, magic-byte check, dedupe and takedown check before upload, row with `site=upload`, `collector=admin`). Explicit images stay blurred until clicked. |
-| Stickers | tabs by status (Drafts, **Held**, Published, Rejected, Taken down, All), filters, search, sort (newest, published, quality, gate score lowest first, size); multi-select (shift-click ranges) → publish / to draft / reject / take down; drawer editor for caption, tags, 1–3 emojis, category, rating, AI-generated label, review note; credit, packs containing it, WhatsApp size badge. Tiles and the drawer show the quality gate score (green at or above the minimum, amber below it, red when a hard problem caps it) and readable reasons; the drawer adds the vision judge's verdict, a link to the sticker a near-duplicate repeats, the render pHash and the raw `quality_signals` (collapsed) |
-| Stickers → Held | the worker's quality gate queue: stickers the policy would publish but that scored below `quality_gate.min_score`. Newest first (the `stickers_held` index order). **Approve selected** publishes, **Reject selected** rejects; both ask to confirm in the selection bar, and any change of selection cancels the confirm. Approving applies the publish rules below (blocked stickers are skipped). Only rows still `held` change (`… where status = 'held'`, 50 ids per request), so a sticker changed elsewhere is reported, never overwritten. Every sticker that did not change is listed with why (publish rule, no longer held, or the request error) |
+| Stickers | tabs by status (**Needs a look** = drafts, **Held for a look**, Published, Rejected, Taken down, All), filters, search, sort (newest, published, quality, gate score lowest first, size); multi-select (shift-click ranges) → publish / to draft / reject / take down; drawer editor for caption, tags, 1–3 emojis, category, rating, AI-generated label, review note; credit, packs containing it, WhatsApp size badge. Tiles and the drawer show the quality gate score (green at or above the minimum, amber below it, red when a hard problem caps it) and readable reasons; the drawer adds the vision judge's verdict, a link to the sticker a near-duplicate repeats, the render pHash and the raw `quality_signals` (collapsed) |
+| Stickers → Held for a look | the worker's quality gate queue: stickers the policy would publish but that scored below `quality_gate.min_score`. Newest first (the `stickers_held` index order). **Approve selected** publishes, **Reject selected** rejects; both ask to confirm in the selection bar, and any change of selection cancels the confirm. Approving applies the publish rules below (blocked stickers are skipped). Only rows still `held` change (`… where status = 'held'`, 50 ids per request), so a sticker changed elsewhere is reported, never overwritten. Every sticker that did not change is listed with why (publish rule, no longer held, or the request error) |
 | Packs | list by type/status; editor with ordered stickers (drag, ↑/↓, ★ cover, remove), add-by-search limited to the pack's kind and rating, live rule checks, publish / unpublish / archive, version shown |
 | Reports | open queue oldest first, grouped per target with preview, reason, age; **Take down** is one click (`take_down` RPC: removes it everywhere, records fingerprints, closes the reports) or Dismiss |
 | Trends | topics per IST day; enable/disable; add owner topics (`source = 'owner'`) |
@@ -124,6 +124,31 @@ run. Neither can weaken the content-safety hard rules; those live in the worker'
 
   A stored row from before `clip_review` existed (only `clip` and `motion`) reads as `auto`, and the next save writes all
   three keys. The helpers are in `src/lib/generationScope.ts`.
+
+### Publishing mode and bulk publish
+
+The owner's decision (docs/ROADMAP_2026-12-03.md): approval friction keeps Discover empty, so review is an optional tool,
+not a wall. In the UI the Stickers tabs read **Needs a look** (drafts) and **Held for a look**; the held action is
+**Publish anyway**.
+
+- **Settings → Publishing mode** switches the whole pipeline in one action, writing only existing rows
+  (`src/lib/publishingMode.ts`, tested). It lists which settings are currently out of line and asks before writing.
+  - *Hands-off*: `publish_policy` `auto_publish: true`, `min_quality: 0`, `celebrities: "publish"`,
+    `require_review_sites: []`; `quality_gate.enabled: false`; `recipes.clip_review: "auto"`. Other fields are kept.
+  - *Review*: `auto_publish: false`, `min_quality: 6`, `celebrities: "review"`, `quality_gate.enabled: true`,
+    `clip_review: "always"`. The site list is left as it is.
+  - New installs already are hands-off: `DEFAULT_SETTINGS` mirrors the worker's `DEFAULT_ROWS` (the worker is authoritative;
+    only `categories` differs, without "animals"). The demo install is in review mode so there is something to show.
+- **Stickers → Needs a look / Held for a look → Publish all waiting…** collects every `draft` and `held` sticker
+  (`src/lib/bulkPublish.ts`), shows the exact count, and publishes through the existing single-row paths: `setStatus`
+  for drafts, `reviewHeld` for held rows, `approveClip` for private clips (one at a time). Rows stamped
+  `review_note = 'bulk-archived-2026-12-03'` (also as one token of a comma-joined note) are never published. Rows that break a
+  publish rule (explicit source, child in 18+, protected person, emoji, size) are listed and skipped; held private clips need the
+  drawer. A summary reports published, archived, skipped, unchanged and failed counts.
+- **Packs → Publish draft packs** does the same for `draft` packs with at least 3 live stickers (publish stickers first). Archived
+  and taken-down packs are never listed.
+- `rejected` and `taken_down` stickers are never touched by these controls. The content-safety hard rules live in the
+  worker's `policy.py`; nothing here can weaken them, and the UI says so next to the controls.
 
 ### Rules the panel enforces
 
