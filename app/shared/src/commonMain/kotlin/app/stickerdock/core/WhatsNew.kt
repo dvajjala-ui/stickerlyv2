@@ -12,15 +12,15 @@ object WhatsNew {
     const val KEY_SEEN = "whats_new_seen"
 
     val entries: List<UpdateEntry> = listOf(
-        UpdateEntry("2026-12-03-settings", "3 Dec 2026", "Clearer Settings, share links and this list",
-            "Settings is grouped into Account, Privacy, Notifications, WhatsApp setup and Advanced. Links to a pack " +
-                "(stickerdock://pack/...) open that pack. Updates now also appear here."),
-        UpdateEntry("2026-12-03-paper", "3 Dec 2026", "Sticker Press look",
-            "A warm paper design across every screen, with an ink-and-vermilion palette and larger touch targets."),
-        UpdateEntry("2026-12-03-send", "3 Dec 2026", "Send first",
-            "Tap a sticker to send it straight away. Tap the star to keep it. Animated stickers keep their motion."),
-        UpdateEntry("2026-12-02-reply", "2 Dec 2026", "Find a reply",
-            "Pick a message or a tone and get matching stickers from your own library. Matching stays on the phone."),
+        UpdateEntry("2026-12-03-settings", "3 Dec 2026", "Tidier settings",
+            "Settings are now sorted into clear groups, so everything is easier to find. Open a pack someone shared " +
+                "with you by tapping their link. Recent changes show up here too."),
+        UpdateEntry("2026-12-03-paper", "3 Dec 2026", "A fresh new look",
+            "A warm, friendly design across the whole app, with bigger buttons that are easier to tap."),
+        UpdateEntry("2026-12-03-send", "3 Dec 2026", "Tap to send",
+            "Tap any sticker to send it right away. Tap the star to keep it. Moving stickers stay animated."),
+        UpdateEntry("2026-12-02-reply", "2 Dec 2026", "Find the right reply",
+            "Paste a message or pick a mood and get matching stickers from your own collection. It all stays on your phone."),
     )
 
     /** How many entries are newer than the last one the person saw. */

@@ -89,10 +89,10 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
                                     else "New stickers from Discover will arrive in this pack")
                             })
                         if (!current.vault) DropdownMenuItem({ Text("Refresh in WhatsApp") }, { menu = false; library.bump(packId); scope.notify(snackbar, "WhatsApp will reload this pack") })
-                        if (current.onShelf && !current.vault) DropdownMenuItem({ Text("Stop offering to WhatsApp") }, {
+                        if (current.onShelf && !current.vault) DropdownMenuItem({ Text("Remove from WhatsApp") }, {
                             menu = false
                             library.setShelf(packId, false)
-                            scope.notify(snackbar, "No longer offered to WhatsApp. If WhatsApp still lists it, delete it there.") {
+                            scope.notify(snackbar, "Removed from WhatsApp. If it still shows in WhatsApp, delete it there.") {
                                 library.setShelf(packId, true)
                             }
                         })
@@ -146,7 +146,7 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
         dismissButton = { TextButton({ confirmDelete = false }) { Text("Cancel") } })
     if (picking) StickerPicker(app, packId, current.kind, current.vault, stickers.mapTo(HashSet()) { it.id }, onDone = { added ->
         picking = false
-        if (added > 0) scope.notify(snackbar, "Added $added sticker(s)")
+        if (added > 0) scope.notify(snackbar, "Added $added ${stickerWord(added)}")
     })
 }
 
@@ -179,8 +179,8 @@ private fun WhatsAppAddCard(app: AppModel, packId: String, count: Int, ready: Bo
             "Tap Add — we'll top the pack up with your recent stickers so WhatsApp accepts it.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (ready && overLimit != null) Text(
-            "You already offer $overLimit packs to WhatsApp, the most its guidelines allow per app. This one may not " +
-                "show up — remove one you rarely use in the WhatsApp tab first.",
+            "WhatsApp already has $overLimit packs from StickerDock, about as many as it will show. This one may not " +
+                "appear — remove one you rarely use from the WhatsApp tab first.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         val missing = targets.count { it.ready && it.id !in added }
         if (ready && missing > 1) Button({ host.addToAllWhatsApps(packId) }, Modifier.fillMaxWidth()) {

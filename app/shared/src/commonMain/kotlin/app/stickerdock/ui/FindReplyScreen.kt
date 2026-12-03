@@ -93,7 +93,7 @@ internal fun FindReplyScreen(app: AppModel, onBack: () -> Unit, onBrowse: () -> 
                 Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLow) {
                     Column(Modifier.fillMaxWidth().padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         Text("Reply to a message", style = MaterialTheme.typography.titleLarge)
-                        Text("Use a short excerpt. StickerDock processes it on this device.", style = MaterialTheme.typography.bodySmall)
+                        Text("Paste a message and we'll suggest stickers. It stays on your phone.", style = MaterialTheme.typography.bodySmall)
                         OutlinedTextField(excerpt, {
                             excerpt = it.take(MESSAGE_LIMIT)
                             confirmed = false
@@ -115,7 +115,7 @@ internal fun FindReplyScreen(app: AppModel, onBack: () -> Unit, onBrowse: () -> 
                                                     confirmed = false
                                                 }
                                                 ReplyScreenshot.ModelUnavailable ->
-                                                    notice = "Text recognition is unavailable. Try again later or paste a message."
+                                                    notice = "Can't read the text right now. Try again later, or paste the message instead."
                                                 ReplyScreenshot.Unreadable ->
                                                     notice = "Couldn’t read that image. Try another screenshot or paste a message."
                                                 null -> Unit

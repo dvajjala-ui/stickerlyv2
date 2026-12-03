@@ -212,7 +212,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
                     Box {
                         IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
                         DropdownMenu(menu, { menu = false }) {
-                            DropdownMenuItem({ Text("Add to WhatsApp tray") }, {
+                            DropdownMenuItem({ Text("Add to WhatsApp") }, {
                                 menu = false; openSticker = null
                                 SendFirst.addRemoteToTray(app, sticker, scope, snackbar)
                             })

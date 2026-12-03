@@ -6,7 +6,7 @@ enum class SettingsGroup(val title: String, val intro: String) {
     PRIVACY("Privacy", "Choose what you see and what stays on this phone."),
     NOTIFICATIONS("Notifications", "Off until you turn them on. Updates are always listed in the app."),
     WHATSAPP("WhatsApp setup", "Choose where your packs go and set up the keyboard."),
-    ADVANCED("Advanced", "Motion, library tools and troubleshooting."),
+    ADVANCED("Advanced", "Motion, library tools and app details."),
 }
 
 /** Every setting row. Each is reachable from exactly one group. */
@@ -28,7 +28,7 @@ enum class SettingId(val group: SettingsGroup, val title: String, val summary: S
     REDUCE_MOTION(SettingsGroup.ADVANCED, "Reduce motion", "Show a still image when a pack is saved."),
     DUPLICATES(SettingsGroup.ADVANCED, "Find duplicates", "Merge copies of the same sticker and keep their pack places."),
     AUTO_TAG(SettingsGroup.ADVANCED, "Words on stickers", "Read printed words on this phone so search can find them."),
-    DIAGNOSTICS(SettingsGroup.ADVANCED, "Diagnostics", "Technical details for troubleshooting."),
+    DIAGNOSTICS(SettingsGroup.ADVANCED, "Report a problem", "See app details you can copy and send us if something isn't working."),
 }
 
 data class SettingsSection(val group: SettingsGroup, val rows: List<SettingId>)

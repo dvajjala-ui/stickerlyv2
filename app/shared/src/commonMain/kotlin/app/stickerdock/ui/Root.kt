@@ -317,11 +317,11 @@ private fun CreateSheet(onDismiss: () -> Unit, onPhoto: () -> Unit, onVideo: () 
         Column(Modifier.padding(horizontal = Spacing.xl).padding(bottom = Spacing.xxl),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Text("Make a sticker", style = MaterialTheme.typography.titleLarge)
-            CreateOption("Photo sticker", "Cut out the subject, outline it, add a caption",
+            CreateOption("Photo sticker", "Cut out the person or object and add your caption",
                 Icons.Filled.Create, onPhoto)
-            CreateOption("Video sticker", "Turn a short video or GIF into an animated sticker",
+            CreateOption("Video sticker", "Turn a short video or GIF into a moving sticker",
                 Icons.Filled.PlayArrow, onVideo)
-            CreateOption("Import images", "Bring in pictures and ready stickers from this phone",
+            CreateOption("Import images", "Bring in pictures and stickers from this phone",
                 Icons.Filled.AddCircle, onImport)
         }
     }

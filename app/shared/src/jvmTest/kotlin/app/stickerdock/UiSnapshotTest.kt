@@ -151,6 +151,9 @@ class UiSnapshotTest {
             back()
             action("WhatsApp setup").performScrollTo().performClick()
             onAllNodes(hasText("WhatsApp setup")).onFirst().assertIsDisplayed()
+            // The keyboard is surfaced plainly, and no raw developer commands (adb) leak into the setup screen.
+            onAllNodes(hasText("StickerDock keyboard")).onFirst().assertIsDisplayed()
+            onAllNodes(hasText("adb", substring = true)).assertCountEquals(0)
             back()
             onAllNodes(hasContentDescription("Settings") and hasClickAction()).onFirst().performClick()
             if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-04-settings-320dp")
@@ -234,6 +237,8 @@ class UiSnapshotTest {
                 waitUntil(timeoutMillis = 30_000) {
                     onAllNodes(hasText("Big feelings") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
                 }
+                // Content-first Home: fresh Discover packs surface as cards under a "New packs" header.
+                assertTrue(onAllNodes(hasText("New packs")).fetchSemanticsNodes().isNotEmpty())
                 action("Big feelings").performScrollTo().performClick()
                 tap("Save pack")
                 waitUntil(timeoutMillis = 30_000) {
