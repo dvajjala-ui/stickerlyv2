@@ -23,12 +23,19 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install playwright==1.57.0
-      # The browser download/apt step flakes on shared runners; retry so a transient failure doesn't fail the run.
+      # The browser cache skips the ~150 MB download on most runs, so only the apt half can flake.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-1.57.0-${{ runner.os }}
+      # The download/apt step flakes on shared runners. Stale apt lists are the usual cause (mirror 404s),
+      # which identical retries never fix — refresh the lists before every attempt, then retry.
       - name: Install Chromium
         run: |
           for i in 1 2 3; do
+            sudo apt-get update -qq || true
             python -m playwright install --with-deps chromium && exit 0
-            echo "playwright install attempt $i failed; retrying in 15s" && sleep 15
+            echo "playwright install attempt $i failed; retrying in 20s" && sleep 20
           done
           exit 1
       - run: python site/smoke.py
