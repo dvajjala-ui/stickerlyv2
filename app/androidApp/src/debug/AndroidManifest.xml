@@ -26,10 +26,13 @@
             android:exported="true"
             android:showWhenLocked="true"
             tools:replace="android:exported" />
+        <!-- Debug/QA builds only: a plain field that logs what a keyboard commits, for on-device keyboard
+             checks without touching any messaging app. Declared here so it is absent from release. -->
         <activity
             android:name=".keyboard.KeyboardTestActivity"
             android:exported="true"
+            android:label="Keyboard test"
             android:showWhenLocked="true"
-            tools:replace="android:exported" />
+            android:windowSoftInputMode="stateVisible|adjustResize" />
     </application>
 </manifest>

@@ -1,6 +1,7 @@
 package app.stickerdock.android.create
 
 import android.graphics.Bitmap
+import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
@@ -10,17 +11,33 @@ import kotlin.coroutines.resumeWithException
 
 /** On-device subject cutout (ML Kit; the model downloads once through Google Play services). */
 object Cutout {
+    /** What a cutout attempt produced, so the creator can tell the user what to do next. */
+    sealed interface Result {
+        data class Found(val bitmap: Bitmap) : Result
+        /** The photo has no clear subject to lift out. */
+        data object NoSubject : Result
+        /** The on-device model is still downloading; trying again shortly works. */
+        data object ModelDownloading : Result
+    }
+
     private val segmenter by lazy {
         SubjectSegmentation.getClient(SubjectSegmenterOptions.Builder().enableForegroundBitmap().build())
     }
 
-    suspend fun subject(source: Bitmap): Bitmap? {
-        val foreground = suspendCancellableCoroutine<Bitmap?> { cont ->
-            segmenter.process(InputImage.fromBitmap(source, 0))
-                .addOnSuccessListener { cont.resume(it.foregroundBitmap) }
-                .addOnFailureListener { cont.resumeWithException(it) }
-        } ?: return null
-        return trim(foreground)
+    suspend fun subject(source: Bitmap): Result {
+        val foreground = try {
+            suspendCancellableCoroutine<Bitmap?> { cont ->
+                segmenter.process(InputImage.fromBitmap(source, 0))
+                    .addOnSuccessListener { cont.resume(it.foregroundBitmap) }
+                    .addOnFailureListener { cont.resumeWithException(it) }
+            }
+        } catch (e: MlKitException) {
+            // The segmentation model ships through Play services and downloads on first use.
+            return if (e.errorCode == MlKitException.UNAVAILABLE) Result.ModelDownloading else Result.NoSubject
+        } catch (e: Exception) {
+            return Result.NoSubject
+        }
+        return foreground?.let { Result.Found(trim(it)) } ?: Result.NoSubject
     }
 
     /** Crops fully transparent borders so the subject fills the sticker. */

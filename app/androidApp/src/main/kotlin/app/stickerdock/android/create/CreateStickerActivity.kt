@@ -129,13 +129,17 @@ class CreateStickerActivity : ComponentActivity() {
                         useCutout = on
                         if (on && cutout == null && source != null) scope.launch {
                             cutoutBusy = true
-                            cutout = runCatching { withContext(Dispatchers.Default) { Cutout.subject(source!!) } }
-                                .onFailure { graph.events.record("create", "cutout failed: ${it.javaClass.name}: ${it.message}") }
-                                .getOrNull()
+                            val outcome = withContext(Dispatchers.Default) { Cutout.subject(source!!) }
+                            cutout = (outcome as? Cutout.Result.Found)?.bitmap
                             cutoutBusy = false
                             if (cutout == null) {
                                 useCutout = false
-                                Toast.makeText(this@CreateStickerActivity, "Couldn't find a subject — try another photo", Toast.LENGTH_LONG).show()
+                                val message = when (outcome) {
+                                    Cutout.Result.ModelDownloading -> "Still setting up background removal — try again in a moment."
+                                    else -> "Couldn't find a subject in this photo — try another one."
+                                }
+                                graph.events.record("create", "cutout: ${outcome::class.simpleName}")
+                                Toast.makeText(this@CreateStickerActivity, message, Toast.LENGTH_LONG).show()
                             }
                         }
                     }, enabled = !cutoutBusy)
