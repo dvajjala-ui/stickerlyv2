@@ -2,6 +2,23 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-03 — storefront smoke green again; admin generation scope merged
+
+- **Storefront:** the [smoke run for `ed1c143`](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/47054891324)
+  passed, which is the first green Storefront run since the site restyle on 2026-12-02. It loads the real page in
+  headless Chromium and checks packs, the NEW badge, the 18+ toggle, search, the empty state, the pack sheet, the
+  `?pack=` deep link, the copy button, tabs, theme persistence and the content pages, failing on any console error.
+- **Admin generation scope** (categories checklist without animals, animated-recipes card with the clip review
+  choice) merged as `28d81d9`. [Admin web CI](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/47053806705)
+  passed on the merge, and `npm test` passed 186 tests in 19 files on this PC.
+- **The rest of the branch** was last verified on `949847d`: App, iOS app, Admin web, Supabase schema and Sticker
+  worker all green.
+- **Not verified:**
+  - Nothing from the four sessions running today is merged or verified yet.
+  - No phone check of any kind — no device has been connected in this round of work.
+  - The worker's clip path has not produced a published animated sticker; that is the point of the current
+    worker session, and it is unproven until a run shows one.
+
 ## 2026-12-03 — harvest collector, selection ranking and review fixes
 
 - **Worker:** `python -m pytest` passed 293 tests on this PC.

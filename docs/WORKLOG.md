@@ -2,6 +2,35 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-03 — parallel sessions: app UX, Android creators, hands-off publishing, topic packs
+
+- **Owner's brief (2026-12-03).** The APK is going on sale, so it must read like a normal sticker app: easy
+  navigation, nothing developer-facing, working video stickers, no animal stickers, topic-specific packs, and no
+  approval wall between a generated sticker and Discover.
+- **Four sessions are working in parallel**, each on its own branch and owning one area:
+  - `claude/app-ux-consumer-8c0d63` — consumer pass over every shared screen: plain language, two-tap send,
+    one obvious Add to WhatsApp, no internal terms (owns `app/shared/**`).
+  - `claude/android-release-polish-689513` — video sticker creator correctness against WhatsApp's limits, photo
+    creator, and removing debug surfaces from the release build (owns `app/androidApp/**`).
+  - `claude/admin-hands-off-publishing` — align the admin defaults to the worker's, a one-action publishing mode,
+    and bulk publish for the drafts already held back (owns `admin/**`).
+  - `claude/video-stickers-topics-f81809` — filmstrip multi-frame analysis so clips can auto-publish, animals off,
+    then topic grouping, pack naming and trendier caption prompts (owns `backend/**`).
+- **Storefront CI fixed.** The smoke's fixtures carried fixed November dates, so the page's 48-hour NEW badge stopped
+  appearing; and the restyle's Google Fonts link, stubbed as JSON, made Chromium log a console error the test counts
+  as a failure. Fixtures are now dated relative to the run and fonts are stubbed as CSS.
+- **Desk research** on competing sticker apps in
+  [sticker-app-ux-2026.md](research/app-breakdowns/sticker-app-ux-2026.md) — partial, and tagged claim by claim.
+  The headline finding: a broken "Add to WhatsApp" is the leading app's single biggest complaint.
+- **Note on the reference APK.** The file the owner sent as Sticker.ly is Uptodown's own store/installer app
+  (package `com.uptodown`): its resources hold 285 "uptodown" strings and no sticker or WhatsApp strings. No
+  Sticker.ly UI was read from it, and none of its assets would be usable anyway.
+- **Next:**
+  - Merge each session's branch once its workflow is green, then run the suites on the merge.
+  - Owner: decide whether the pack minimum drops from 8 to 6 so packs surface sooner at today's volume.
+  - Owner: apply the live migrations, set `WORKER_SCHEDULE=on` with the Groq and Supabase secrets, run
+    `ci-signing.ps1`, and send real screenshots of any sticker app whose layout he wants copied.
+
 ## 2026-12-03 — downloads in the README, stronger sourcing, review fixes
 
 - **Rolling release.** Every push to `main` builds the APK and an unsigned iPhone `.ipa` and publishes them on the
