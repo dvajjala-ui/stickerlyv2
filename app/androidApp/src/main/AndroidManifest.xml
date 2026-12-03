@@ -105,14 +105,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Plain field that logs what a keyboard commits; used for on-device keyboard checks
-             without touching any messaging app. -->
-        <activity
-            android:name=".keyboard.KeyboardTestActivity"
-            android:exported="false"
-            android:label="Keyboard test"
-            android:windowSoftInputMode="stateVisible|adjustResize" />
-
         <service
             android:name=".keyboard.StickerKeyboardService"
             android:exported="true"

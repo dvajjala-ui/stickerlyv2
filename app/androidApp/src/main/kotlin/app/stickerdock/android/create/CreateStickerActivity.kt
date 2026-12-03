@@ -78,6 +78,10 @@ class CreateStickerActivity : ComponentActivity() {
         val scope = rememberCoroutineScope()
         var source by remember { mutableStateOf<Bitmap?>(null) }
         var cutout by remember { mutableStateOf<Bitmap?>(null) }
+        // The subject at the photo's own size (untrimmed), kept so the touch-up brush can line it up with the
+        // original photo; [cutout] is this trimmed for framing.
+        var rawForeground by remember { mutableStateOf<Bitmap?>(null) }
+        var touchUp by remember { mutableStateOf(false) }
         var useCutout by remember { mutableStateOf(false) }
         var cutoutBusy by remember { mutableStateOf(false) }
         var recipe by remember { mutableStateOf(CreateRecipe()) }
@@ -105,6 +109,21 @@ class CreateStickerActivity : ComponentActivity() {
             preview = withContext(Dispatchers.Default) { StickerComposer.render(s, recipe) }
         }
 
+        // Full-screen touch-up over the cutout; returns an edited subject (or keeps the original on cancel).
+        val foregroundForEdit = rawForeground
+        val sourceForEdit = source
+        if (touchUp && foregroundForEdit != null && sourceForEdit != null) {
+            TouchUpEditor(sourceForEdit, foregroundForEdit,
+                onDone = { edited ->
+                    touchUp = false
+                    useCutout = true
+                    rawForeground = edited
+                    scope.launch { cutout = withContext(Dispatchers.Default) { Cutout.trim(edited) } }
+                },
+                onCancel = { touchUp = false })
+            return
+        }
+
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -129,16 +148,25 @@ class CreateStickerActivity : ComponentActivity() {
                         useCutout = on
                         if (on && cutout == null && source != null) scope.launch {
                             cutoutBusy = true
-                            cutout = runCatching { withContext(Dispatchers.Default) { Cutout.subject(source!!) } }
-                                .onFailure { graph.events.record("create", "cutout failed: ${it.javaClass.name}: ${it.message}") }
-                                .getOrNull()
+                            val outcome = withContext(Dispatchers.Default) { Cutout.subject(source!!) }
+                            val found = (outcome as? Cutout.Result.Found)?.bitmap
+                            rawForeground = found
+                            cutout = found?.let { withContext(Dispatchers.Default) { Cutout.trim(it) } }
                             cutoutBusy = false
                             if (cutout == null) {
                                 useCutout = false
-                                Toast.makeText(this@CreateStickerActivity, "Couldn't find a subject — try another photo", Toast.LENGTH_LONG).show()
+                                val message = when (outcome) {
+                                    Cutout.Result.ModelDownloading -> "Still setting up background removal — try again in a moment."
+                                    else -> "Couldn't find a subject in this photo — try another one."
+                                }
+                                graph.events.record("create", "cutout: ${outcome::class.simpleName}")
+                                Toast.makeText(this@CreateStickerActivity, message, Toast.LENGTH_LONG).show()
                             }
                         }
                     }, enabled = !cutoutBusy)
+                }
+                if (useCutout && rawForeground != null && !cutoutBusy) {
+                    OutlinedButton({ touchUp = true }, Modifier.fillMaxWidth()) { Text("Touch up cutout (erase / bring back)") }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("White outline", Modifier.weight(1f))

@@ -22,7 +22,6 @@ import app.stickerdock.android.dual.Dual
 import app.stickerdock.android.export.Exporters
 import app.stickerdock.android.imports.FolderImporter
 import app.stickerdock.android.imports.ImportWorker
-import app.stickerdock.android.keyboard.KeyboardTestActivity
 import app.stickerdock.android.keyboard.StickerMime
 import app.stickerdock.android.tags.ScreenshotText
 import app.stickerdock.android.whatsapp.WhatsAppDirectory
@@ -393,7 +392,14 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
 
     override fun pickKeyboard() = activity.getSystemService(InputMethodManager::class.java).showInputMethodPicker()
 
-    override fun openKeyboardTest() = activity.startActivity(Intent(activity, KeyboardTestActivity::class.java))
+    /**
+     * The sticker-test field is a developer tool and ships only in debug/QA builds. In a normal release it is
+     * absent, so fall back to the system keyboard switcher — the real way a user tries the keyboard in a chat.
+     */
+    override fun openKeyboardTest() {
+        val debugField = Intent().setClassName(activity, "app.stickerdock.android.keyboard.KeyboardTestActivity")
+        runCatching { activity.startActivity(debugField) }.onFailure { pickKeyboard() }
+    }
 
     override fun showMessage(text: String) = Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
 

@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import app.stickerdock.android.AppGraph
 import app.stickerdock.android.media.AnimatedReencoder
 import app.stickerdock.android.media.StickerNormalizer
+import app.stickerdock.android.media.VideoStickerMath
 import app.stickerdock.core.StickerKind
 import app.stickerdock.library.AddResult
 import app.stickerdock.library.Origin
@@ -75,7 +76,7 @@ class CreateVideoStickerActivity : ComponentActivity() {
         val scope = rememberCoroutineScope()
         var durationMs by remember { mutableLongStateOf(0L) }
         var startMs by remember { mutableLongStateOf(0L) }
-        var lengthMs by remember { mutableLongStateOf(2_000L) }
+        var lengthMs by remember { mutableLongStateOf(VideoStickerMath.defaultLength(0L)) }
         var caption by remember { mutableStateOf("") }
         var poster by remember { mutableStateOf<Bitmap?>(null) }
         // An encode is tagged with the inputs it was made from, so a clip finished after the user moved on is never
@@ -89,8 +90,9 @@ class CreateVideoStickerActivity : ComponentActivity() {
             durationMs = withContext(Dispatchers.IO) {
                 runCatching { retrieve(uri) { r -> r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L } }.getOrDefault(0L)
             }
-            if (durationMs <= 0) { Toast.makeText(this@CreateVideoStickerActivity, "Couldn't read that video", Toast.LENGTH_LONG).show(); finish() }
-            lengthMs = minOf(lengthMs, durationMs)
+            if (durationMs <= 0) { Toast.makeText(this@CreateVideoStickerActivity, "This video couldn't be opened. Try another one.", Toast.LENGTH_LONG).show(); finish() }
+            lengthMs = VideoStickerMath.clampLength(VideoStickerMath.defaultLength(durationMs), durationMs)
+            startMs = VideoStickerMath.clampStart(startMs, lengthMs, durationMs)
         }
         LaunchedEffect(startMs, durationMs) {
             if (durationMs <= 0) return@LaunchedEffect
@@ -112,15 +114,18 @@ class CreateVideoStickerActivity : ComponentActivity() {
                         else -> Text("Loading…")
                     }
                 }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (busy) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text("Making your sticker…", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Text("Start at %.1f s of %.1f s".format(startMs / 1000f, durationMs / 1000f), style = MaterialTheme.typography.bodyMedium)
-                Slider(startMs.toFloat(), { startMs = it.toLong() }, enabled = !busy, valueRange = 0f..maxOf(0f, (durationMs - lengthMs).toFloat()))
+                Slider(startMs.toFloat(), { startMs = it.toLong() },
+                    enabled = !busy && VideoStickerMath.canMoveStart(lengthMs, durationMs),
+                    valueRange = 0f..maxOf(0f, (durationMs - lengthMs).toFloat()))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Whole-second options that fit, plus the full clip when it's 3 s or shorter.
-                    val options = (listOf(1_000L, 2_000L, 3_000L).filter { it < durationMs } +
-                        listOfNotNull(durationMs.takeIf { it in 1..3_000 })).distinct()
-                    options.forEach { len ->
-                        FilterChip(lengthMs == len, { lengthMs = len; startMs = minOf(startMs, maxOf(0, durationMs - len)) },
+                    VideoStickerMath.lengthOptions(durationMs).forEach { len ->
+                        FilterChip(lengthMs == len, { lengthMs = len; startMs = VideoStickerMath.clampStart(startMs, len, durationMs) },
                             { Text(if (len % 1000 == 0L) "${len / 1000} s" else "%.1f s".format(len / 1000f)) }, enabled = !busy)
                     }
                 }
@@ -130,10 +135,11 @@ class CreateVideoStickerActivity : ComponentActivity() {
                         busy = true
                         val inputs = clip
                         scope.launch {
-                            val bytes = withContext(Dispatchers.Default) { encode(uri, inputs) }
-                            encoded = bytes?.let { inputs to it }
+                            val outcome = withContext(Dispatchers.Default) { encode(uri, inputs) }
+                            encoded = (outcome as? AnimatedReencoder.VideoResult.Success)?.let { inputs to it.bytes }
                             busy = false
-                            if (bytes == null) Toast.makeText(this@CreateVideoStickerActivity, "Couldn't make this clip fit — try a shorter one", Toast.LENGTH_LONG).show()
+                            if (outcome !is AnimatedReencoder.VideoResult.Success)
+                                Toast.makeText(this@CreateVideoStickerActivity, failureMessage(outcome), Toast.LENGTH_LONG).show()
                         }
                     }) { Text("Preview") }
                     Button(enabled = !busy, onClick = {
@@ -141,9 +147,11 @@ class CreateVideoStickerActivity : ComponentActivity() {
                         val inputs = clip
                         val previewed = result
                         scope.launch {
-                            val bytes = previewed ?: withContext(Dispatchers.Default) { encode(uri, inputs) }
-                            val message = if (bytes == null) "Couldn't make this clip fit — try a shorter one"
-                                else withContext(Dispatchers.IO) { save(bytes, inputs.caption) }
+                            val message = if (previewed != null) withContext(Dispatchers.IO) { save(previewed, inputs.caption) }
+                            else when (val outcome = withContext(Dispatchers.Default) { encode(uri, inputs) }) {
+                                is AnimatedReencoder.VideoResult.Success -> withContext(Dispatchers.IO) { save(outcome.bytes, inputs.caption) }
+                                else -> failureMessage(outcome)
+                            }
                             busy = false
                             Toast.makeText(this@CreateVideoStickerActivity, message, Toast.LENGTH_LONG).show()
                             if (message.startsWith("Saved")) finish()
@@ -157,8 +165,16 @@ class CreateVideoStickerActivity : ComponentActivity() {
     /** The inputs one encode was made from. */
     private data class Clip(val startMs: Long, val lengthMs: Long, val caption: String)
 
-    private fun encode(uri: Uri, clip: Clip): ByteArray? =
+    private fun encode(uri: Uri, clip: Clip): AnimatedReencoder.VideoResult =
         AnimatedReencoder.fromVideo(this, uri, clip.startMs, clip.lengthMs, clip.caption)
+
+    /** A plain next step for each way a video can fail to become a sticker. */
+    private fun failureMessage(result: AnimatedReencoder.VideoResult): String = when (result) {
+        is AnimatedReencoder.VideoResult.Success -> "Saved"
+        AnimatedReencoder.VideoResult.CantRead -> "This video couldn't be opened. Try another one."
+        AnimatedReencoder.VideoResult.NoMotion -> "Pick a part of the video where something moves."
+        AnimatedReencoder.VideoResult.TooHeavy -> "This part is too busy to shrink. Try a shorter section."
+    }
 
     /** MediaMetadataRetriever is only AutoCloseable from API 29; release explicitly for API 28. */
     private fun <T> retrieve(uri: Uri, block: (MediaMetadataRetriever) -> T): T {
