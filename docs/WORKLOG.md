@@ -24,6 +24,10 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
   sheet has an **Open in StickerDock** button on the `stickerdock://pack/<id>` scheme the Android manifest already
   registers, with the APK download beside it. `core/DeepLink.kt` already parsed both that scheme and the web
   `?pack=` form, so only the receiving screen is left (handed to the app session).
+- **Pinterest lane tested against the real thing.** A new test file fetches a pin image from the CDN, decodes it and
+  runs it through the collector's path with its credit intact; it also pins down that a plain GET of a search page
+  returns no pins, which is why HandNavigate drives a browser. The live tests are opt-in
+  (`STICKERDOCK_LIVE_PINTEREST=1`) so CI never calls Pinterest.
 - **Store listing copy** drafted in [PLAY_STORE_LAUNCH.md](PLAY_STORE_LAUNCH.md) — name, short and full description,
   and what not to claim while the catalogue is empty.
 - **Desk research** on competing sticker apps in

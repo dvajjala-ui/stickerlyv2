@@ -2,6 +2,24 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-03 — Pinterest lane checked against the real Pinterest
+
+[`backend/worker/tests/test_pinterest.py`](../backend/worker/tests/test_pinterest.py), 7 tests, all passing on this
+PC with `STICKERDOCK_LIVE_PINTEREST=1` (4 offline, 3 live; the live ones are skipped by default so CI never calls
+Pinterest).
+
+- **A real image was fetched from Pinterest's CDN**: 44,409 bytes, served as `image/png`, sniffed as PNG from its
+  bytes and decoded. It then went through the collector's path into `source_images` with its pin page and image
+  URL kept, which is the credit the owner promised.
+- **A plain HTTP GET of a Pinterest search page returns no pins** — the page is a JavaScript shell. This is the
+  evidence for why collection goes through HandNavigate driving a real browser rather than a fetch. The test
+  asserts it, so if Pinterest ever starts server-rendering results we find out.
+- The same pin is queued once however often the stage runs, and a pin whose fingerprint is on the takedown list is
+  refused rather than re-ingested.
+- `harvest`, the worker's own collector, still cannot be pointed at Pinterest even when the settings name it.
+
+Not covered: HandNavigate itself is a separate program and is not exercised here.
+
 ## 2026-12-03 — live Discover catalogue: 0 packs, 10 static stickers
 
 Read-only check of the public catalogue endpoints (`discover_packs`, `discover_stickers`) with the publishable key,
