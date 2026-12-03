@@ -385,6 +385,10 @@ export interface HarvestSetting {
   sources: string[]
   /** The owner's own searches, tried before the built-in themes. */
   topics: string[]
+  /** Wikimedia Commons short clips for the clip recipe. Read from the worker's defaults when a row omits it. */
+  video?: boolean
+  /** Take-risk lane providers (imgur | reddit | giphy). Not edited here; stored values are preserved on save. */
+  risk_sources?: string[]
 }
 
 /** settings.collect (the daily plan that queues HandNavigate jobs). */
@@ -413,9 +417,11 @@ export interface SettingsBundle extends SettingValues {
   updated_at: Partial<Record<SettingKey, Iso>>
 }
 
-/** Seed values from the migration; used when a row is missing. */
+/**
+ * Used when a row is missing. Mirrors DEFAULT_ROWS in backend/worker/stickerworker/settings.py, which is authoritative:
+ * a fresh install publishes every safe sticker with no quality hold. Only `categories` differs on purpose (no "animals"). */
 export const DEFAULT_SETTINGS: SettingValues = {
-  publish_policy: { auto_publish: true, min_quality: 6, adult_lane: true, celebrities: 'publish', require_review_sites: [] },
+  publish_policy: { auto_publish: true, min_quality: 0, adult_lane: true, celebrities: 'publish', require_review_sites: [] },
   budgets: { vision_per_day: 60, text_per_day: 400, image_gen_per_day: 0, max_new_stickers_per_day: 120 },
   categories: {
     enabled: [
@@ -423,11 +429,11 @@ export const DEFAULT_SETTINGS: SettingValues = {
       'office', 'festivals', 'baby', 'adult',
     ],
   },
-  quality_gate: { enabled: true, min_score: 60, vision_judge: false, judge_band: 20 },
+  quality_gate: { enabled: false, min_score: 60, vision_judge: false, judge_band: 20 },
   pack_themes: [],
   recipes: { motion: false, clip: true, clip_review: 'auto' },
   // Mirrors the migrations: harvest runs by default, the HandNavigate plan stays off until pointed at this project.
-  harvest: { enabled: true, daily_images: 30, per_run: 6, sources: ['imgflip', 'openverse', 'wikimedia'], topics: [] },
+  harvest: { enabled: true, daily_images: 30, per_run: 6, sources: ['imgflip', 'openverse', 'wikimedia'], topics: [], video: true, risk_sources: ['imgur'] },
   collect: { enabled: false, daily_images: 100, job_size: 25, topics_per_job: 3, sources: ['pinterest', 'reddit', 'imgflip', 'flickr'], owner_topics: [] },
 }
 

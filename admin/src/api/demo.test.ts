@@ -347,7 +347,7 @@ describe('trends, settings, auth (demo)', () => {
     await api.settings.save('budgets', { ...s.budgets, vision_per_day: 99 })
     expect((await api.settings.load()).budgets.vision_per_day).toBe(99)
     const merged = mergeSettings([{ key: 'publish_policy', value: { auto_publish: false }, updated_at: NOW.toISOString() }])
-    expect(merged.publish_policy).toMatchObject({ auto_publish: false, min_quality: 6, celebrities: 'publish' })
+    expect(merged.publish_policy).toMatchObject({ auto_publish: false, min_quality: 0, celebrities: 'publish' })
     expect(merged.budgets.text_per_day).toBe(400)
   })
 

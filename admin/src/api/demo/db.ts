@@ -62,7 +62,7 @@ export function emptyDemoDb(latencyMs = 0): DemoDb {
     trends: [],
     settings: {
       publish_policy: {
-        value: { auto_publish: true, min_quality: 6, adult_lane: true, celebrities: 'publish', require_review_sites: [] },
+        value: structuredClone(DEFAULT_SETTINGS.publish_policy),
         updated_at: at,
       },
       budgets: {
@@ -70,7 +70,7 @@ export function emptyDemoDb(latencyMs = 0): DemoDb {
         updated_at: at,
       },
       categories: { value: { enabled: ['reactions', 'funny'] }, updated_at: at },
-      quality_gate: { value: { enabled: true, min_score: 60, vision_judge: false, judge_band: 20 }, updated_at: at },
+      quality_gate: { value: structuredClone(DEFAULT_SETTINGS.quality_gate), updated_at: at },
       pack_themes: { value: [], updated_at: at },
       recipes: { value: { motion: false, clip: true, clip_review: 'auto' }, updated_at: at },
       harvest: { value: structuredClone(DEFAULT_SETTINGS.harvest), updated_at: at },

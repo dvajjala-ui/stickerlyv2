@@ -5,8 +5,9 @@ import { type Budgets, type CategoriesSetting, type Iso, type ProtectedPerson, t
 import { ChipsInput } from '../components/ChipsInput'
 import { Icon } from '../components/Icon'
 import { PackThemesEditor } from '../components/PackThemesEditor'
-import { ErrorNote, Field, Segmented, Spinner, Toggle } from '../components/ui'
+import { ErrorNote, Field, Pill, Segmented, Spinner, Toggle } from '../components/ui'
 import { fmtDateTime } from '../lib/format'
+import { PUBLISHING_ROW_KEYS, SAFETY_NOTE, applyMode, changedRows, currentMode, modeChanges, showValue, type PublishingMode, type PublishingRows } from '../lib/publishingMode'
 import { CLIP_REVIEW_OPTIONS, categoriesError, categoriesPayload, categoryRows, normalizeClipReview, recipesPayload } from '../lib/generationScope'
 import { judgeRange, qualityGateError } from '../lib/quality'
 import { invalidateReference } from '../lib/reference'
@@ -72,6 +73,80 @@ function Card({ title, sub, at, dirty, busy, onSave, onReset, invalid, children 
   )
 }
 
+const MODE_TEXT: Record<PublishingMode, { title: string; blurb: string }> = {
+  hands_off: { title: 'hands-off', blurb: 'Every sticker that passes the safety rules goes live on its own. Nothing waits for approval.' },
+  review: { title: 'review', blurb: 'Nothing goes live until someone looks: auto-publish off, quality hold on, celebrities and clips checked first.' },
+}
+
+/** One-action preset over publish_policy, quality_gate and recipes. Writes only those existing rows. */
+function PublishingModeCard({ s, onApplied }: { s: SettingsBundle; onApplied: () => Promise<void> }) {
+  const toast = useToast()
+  const [pending, setPending] = useState<PublishingMode | null>(null)
+  const [busy, setBusy] = useState(false)
+  const rows: PublishingRows = { publish_policy: s.publish_policy, quality_gate: s.quality_gate, recipes: s.recipes }
+  const mode = currentMode(rows)
+  const outOfLine = modeChanges(rows, 'hands_off')
+  const apply = async (target: PublishingMode) => {
+    setBusy(true)
+    const next = applyMode(rows, target)
+    try {
+      for (const key of changedRows(rows, next)) {
+        // recipes keeps its insert-or-version-check semantics, like the Animated recipes card.
+        const version = key === 'recipes' ? s.updated_at.recipes ?? null : undefined
+        await api.settings.save(key, next[key] as never, version)
+      }
+      invalidateReference()
+      toast(`Switched to ${MODE_TEXT[target].title} mode. The worker picks this up on its next run`)
+    } catch (e) {
+      toast(toError(e).message, 'error')
+    } finally {
+      setPending(null)
+      await onApplied() // show what is actually stored, whatever happened
+      setBusy(false)
+    }
+  }
+  const preview = pending ? modeChanges(rows, pending) : []
+  return (
+    <section className="card form" aria-label="Publishing mode">
+      <div className="row-between">
+        <h2>Publishing mode</h2>
+        <Pill tone={mode === 'hands_off' ? 'volt' : 'neutral'}>{mode === 'mixed' ? 'custom mix' : `${MODE_TEXT[mode].title} mode`}</Pill>
+      </div>
+      <p className="muted small">
+        {MODE_TEXT.hands_off.blurb} Review is an optional tool: stickers it holds can be published anyway at any time from Stickers.
+      </p>
+      {mode !== 'hands_off' && outOfLine.length > 0 && (
+        <div className="note note-warn">
+          <strong>These settings hold stickers back:</strong>
+          <ul>
+            {outOfLine.map((c) => (
+              <li key={`${c.row}.${c.field}`}>{c.label}: {showValue(c.from)} (hands-off: {showValue(c.to)})</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {mode === 'hands_off' && <p className="note note-ok">Everything is in hands-off mode.</p>}
+      {pending ? (
+        <div className="row">
+          <span className="bulk-confirm" role="alert">
+            {preview.length === 0 ? `Already in ${MODE_TEXT[pending].title} mode.` : `Switch to ${MODE_TEXT[pending].title} mode? This changes ${preview.length} ${preview.length === 1 ? 'setting' : 'settings'}: ${preview.map((c) => `${c.label} ${showValue(c.from)} → ${showValue(c.to)}`).join('; ')}.`}
+          </span>
+          {preview.length > 0 && (
+            <button className="btn btn-primary" disabled={busy} onClick={() => void apply(pending)}>Switch</button>
+          )}
+          <button className="btn" disabled={busy} onClick={() => setPending(null)} autoFocus>{preview.length ? 'Cancel' : 'Close'}</button>
+        </div>
+      ) : (
+        <div className="row">
+          <button className="btn btn-primary" disabled={busy || mode === 'hands_off'} onClick={() => setPending('hands_off')}>Switch to hands-off mode</button>
+          <button className="btn" disabled={busy || mode === 'review'} onClick={() => setPending('review')}>Switch to review mode</button>
+        </div>
+      )}
+      <p className="muted small">{SAFETY_NOTE} The mode writes only {PUBLISHING_ROW_KEYS.join(', ')}; review mode leaves “sites that always need review” as it is.</p>
+    </section>
+  )
+}
+
 function PolicyCard({ s }: { s: SettingsBundle }) {
   const sec = useSection('publish_policy', s.publish_policy, s.updated_at.publish_policy)
   const v = sec.value
@@ -129,7 +204,7 @@ function QualityGateCard({ s }: { s: SettingsBundle }) {
         <>
           The worker scores every sticker it makes from 0 to 100 (blur, tiny subject, caption contrast, near-duplicates, animation
           timing). One the publish policy would publish but that scores below the minimum is held for review in{' '}
-          <Link to="/stickers?status=held">Stickers → Held</Link>.
+          <Link to="/stickers?status=held">Stickers → Held for a look</Link>.
         </>
       }
       at={sec.at}
@@ -345,6 +420,13 @@ function ProtectedCard({ initial }: { initial: ProtectedPerson[] }) {
 
 export function Settings() {
   const loaded = useAsync(() => Promise.all([api.settings.load(), api.protectedPeople.list()]), [])
+  // Applying a mode rewrites three rows: reload them and remount the cards that show them.
+  const [epoch, setEpoch] = useState(0)
+  const applied = async () => {
+    const fresh = await api.settings.load()
+    loaded.setData((prev) => [fresh, prev?.[1] ?? []])
+    setEpoch((e) => e + 1)
+  }
   return (
     <div className="page">
       <div className="page-head">
@@ -355,11 +437,12 @@ export function Settings() {
       {loaded.error && <ErrorNote error={loaded.error} onRetry={loaded.reload} />}
       {loaded.data && (
         <div className="settings-grid">
-          <PolicyCard s={loaded.data[0]} />
-          <QualityGateCard s={loaded.data[0]} />
+          <PublishingModeCard s={loaded.data[0]} onApplied={applied} />
+          <PolicyCard key={`p${epoch}`} s={loaded.data[0]} />
+          <QualityGateCard key={`q${epoch}`} s={loaded.data[0]} />
           <BudgetsCard s={loaded.data[0]} />
           <CategoriesCard s={loaded.data[0]} />
-          <AnimatedRecipesCard s={loaded.data[0]} />
+          <AnimatedRecipesCard key={`r${epoch}`} s={loaded.data[0]} />
           <PackThemesCard s={loaded.data[0]} />
           <ProtectedCard initial={loaded.data[1]} />
         </div>

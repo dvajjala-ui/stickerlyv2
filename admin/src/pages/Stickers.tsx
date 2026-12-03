@@ -6,6 +6,7 @@ import { BulkConfirm } from '../components/BulkConfirm'
 import { EmojiInput, ChipsInput } from '../components/ChipsInput'
 import { Drawer } from '../components/Drawer'
 import { Icon } from '../components/Icon'
+import { PublishWaitingStickers } from '../components/PublishWaiting'
 import { StickerImage } from '../components/Media'
 import { GateReasonsLine, GateScoreFlag, GateScorePill, HeldNote, QualitySection } from '../components/Quality'
 import { SearchBox } from '../components/SearchBox'
@@ -23,8 +24,8 @@ import { toError, useAsync } from '../lib/useAsync'
 
 const PAGE = 60
 const TABS: { value: StickerStatus | 'all'; label: string }[] = [
-  { value: 'draft', label: 'Drafts' },
-  { value: 'held', label: 'Held' },
+  { value: 'draft', label: 'Needs a look' },
+  { value: 'held', label: 'Held for a look' },
   { value: 'published', label: 'Published' },
   { value: 'rejected', label: 'Rejected' },
   { value: 'taken_down', label: 'Taken down' },
@@ -67,14 +68,14 @@ function HeldConfirm({ decision, count, blocked, busy, onConfirm, onCancel }: {
   const they = count === 1 ? 'It' : 'They'
   const text =
     decision === 'approve'
-      ? `Approve ${plural(count, 'held sticker')}? ${they} go${count === 1 ? 'es' : ''} live on Discover now and the next compose run packs ${count === 1 ? 'it' : 'them'}.` +
+      ? `Publish ${plural(count, 'held sticker')} anyway? ${they} go${count === 1 ? 'es' : ''} live on Discover now and the next compose run packs ${count === 1 ? 'it' : 'them'}.` +
         (blocked ? ` ${blocked} ${blocked === 1 ? 'breaks' : 'break'} a publish rule and will be skipped.` : '')
       : `Reject ${plural(count, 'held sticker')}? ${they} stay${count === 1 ? 's' : ''} stored, off Discover.`
   return (
     <>
       <span className="bulk-confirm">{text}</span>
       <button className={`btn btn-sm ${decision === 'approve' ? 'btn-volt' : 'btn-danger'}`} disabled={busy} onClick={onConfirm}>
-        {decision === 'approve' ? 'Approve' : 'Reject'} {count}
+        {decision === 'approve' ? 'Publish anyway' : 'Reject'} {count}
       </button>
       {/* Focus lands on the safe choice. */}
       <button className="btn btn-sm" disabled={busy} onClick={onCancel} autoFocus>
@@ -150,7 +151,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
     })
   // Held stickers go through the guarded review, so one changed elsewhere is never overwritten.
   const review = (decision: HeldDecision) =>
-    run(decision === 'approve' ? 'Approved · live on Discover; the next compose run packs it' : 'Rejected', async () => {
+    run(decision === 'approve' ? 'Published · live on Discover; the next compose run packs it' : 'Rejected', async () => {
       if (dirty) await api.stickers.update(id, draft ?? {})
       const out = await api.stickers.reviewHeld([id], decision)
       if (out.failed.length) throw new Error(out.failed[0].message)
@@ -190,7 +191,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
                   onClick={() => void review('approve')}
                   title={!ref.ready ? 'Loading publish rules…' : errorsOf(issues)[0]?.message ?? 'Publish it; the next compose run packs it'}
                 >
-                  Approve
+                  Publish anyway
                 </button>
                 <button className="btn btn-danger-outline" disabled={locked} onClick={() => void review('reject')}>
                   Reject
@@ -590,10 +591,12 @@ export function Stickers() {
         )}
       </div>
 
+      {(tab === 'draft' || tab === 'held') && <PublishWaitingStickers onDone={list.reload} />}
+
       {tab === 'held' && (
         <p className="muted small">
           The content policy would publish these, but the worker's quality gate scored them below the minimum ({ref.minScore}/100,
-          see <Link to="/settings">Settings</Link>). Approve publishes them and the next compose run packs them; Reject keeps them
+          see <Link to="/settings">Settings</Link>). Publishing is optional housekeeping: “Publish anyway” sends them live and the next compose run packs them; Reject keeps them
           off Discover. Hard problems (tiny subject, unreadable caption, near-duplicate…) cap the score at 35.
         </p>
       )}
@@ -617,7 +620,7 @@ export function Stickers() {
       {list.error && <ErrorNote error={list.error} onRetry={list.reload} />}
       {list.data && rows.length === 0 && offset === 0 && (
         <Empty title={tab === 'held' ? 'Nothing held' : 'No stickers here'}>
-          {tab === 'draft' ? 'The review queue is empty.' : tab === 'held' ? 'Stickers the quality gate scores below the minimum wait here.' : 'Try another tab or filter.'}
+          {tab === 'draft' ? 'Nothing needs a look.' : tab === 'held' ? 'Stickers the quality gate scores below the minimum wait here.' : 'Try another tab or filter.'}
         </Empty>
       )}
 
@@ -711,7 +714,7 @@ export function Stickers() {
               {tab === 'held' ? (
                 <>
                   <button className="btn btn-sm btn-volt" disabled={busy || !ref.ready} onClick={() => setConfirm({ decision: 'approve', key: targetKey })}>
-                    Approve selected
+                    Publish selected anyway
                   </button>
                   <button className="btn btn-sm btn-danger-outline" disabled={busy} onClick={() => setConfirm({ decision: 'reject', key: targetKey })}>
                     Reject selected
