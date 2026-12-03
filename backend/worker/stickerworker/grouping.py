@@ -110,6 +110,44 @@ def _matched(bucket: Bucket, bag: frozenset[str], joined: str) -> tuple[str, ...
     return tuple(hits)
 
 
+TOPIC_PREFIX = "topic:"
+
+
+def topic_key(row: MappingRow) -> str | None:
+    """The specific situation/occasion this sticker is for (analyze's `topic`, slugged), or None.
+
+    This is the owner's "topic-specific, not generic" signal (owner decision 2026-12-03). A sticker that
+    carries a topic groups by it first, so a pack is "Monday Office" rather than a broad "Office Ke Dukh".
+    """
+    topic = row.get("topic")
+    if not isinstance(topic, str):
+        return None
+    slug = "-".join(tokens(topic))
+    return TOPIC_PREFIX + slug if slug else None
+
+
+def is_specific_group(key: str) -> bool:
+    """True when a group key is a real topic or reaction/theme bucket, not a bare category fallback.
+
+    The composer only builds a series pack from a specific group (owner decision 2026-12-03: topic-specific
+    packs, not generic category bundles). Stickers that fall back to their category stay unpacked singles
+    until they earn a topic or a reaction bucket.
+    """
+    return key.startswith(TOPIC_PREFIX) or key in BUCKET_BY_ID
+
+
+def keyword_bucket(row: MappingRow, mood: Sequence[str] = ()) -> Bucket | None:
+    """The best-matching reaction/theme bucket, or None. Deterministic: most hits wins, ties on BUCKETS order."""
+    bag, joined = _bag(row, mood)
+    best: Bucket | None = None
+    best_score = 0
+    for bucket in BUCKETS:
+        score = len(_matched(bucket, bag, joined))
+        if score > best_score:
+            best, best_score = bucket, score
+    return best
+
+
 def embedding_group(row: MappingRow, mood: Sequence[str] = ()) -> str | None:
     """Seam for a future CLIP/embedding clusterer. Returns a bucket id, or None to fall back.
 
@@ -120,24 +158,21 @@ def embedding_group(row: MappingRow, mood: Sequence[str] = ()) -> str | None:
 
 
 def group_key(row: MappingRow, mood: Sequence[str] = ()) -> str:
-    """The theme bucket id for a sticker, or its category when nothing matches.
+    """The grouping id for a sticker: its specific topic first, then a reaction/theme bucket, then category.
 
-    Deterministic: the bucket with the most keyword/phrase hits wins; ties break on BUCKETS order.
-    Falling back to the category keeps old category-only behaviour for un-themed stickers, so pack
-    ids/series stay backward-compatible.
+    Topic-first (owner decision 2026-12-03) makes packs situation-specific. When a sticker has no topic the
+    keyword buckets keep the older behaviour, and the category is the final fallback, so old pack ids/series
+    stay backward-compatible.
     """
     hinted = embedding_group(row, mood)
     if hinted and hinted in BUCKET_BY_ID:
         return hinted
-    bag, joined = _bag(row, mood)
-    best: Bucket | None = None
-    best_score = 0
-    for bucket in BUCKETS:
-        score = len(_matched(bucket, bag, joined))
-        if score > best_score:
-            best, best_score = bucket, score
-    if best is not None:
-        return best.id
+    topic = topic_key(row)
+    if topic is not None:
+        return topic
+    bucket = keyword_bucket(row, mood)
+    if bucket is not None:
+        return bucket.id
     category = row.get("category")
     return str(category) if category else "other"
 
@@ -145,15 +180,14 @@ def group_key(row: MappingRow, mood: Sequence[str] = ()) -> str:
 def intent_signature(row: MappingRow, mood: Sequence[str] = ()) -> str:
     """A finer reaction signature used to spread distinct intents across a pack.
 
-    Two stickers that hit the same bucket keywords express the same reaction; the composer
-    rotates one per signature so a pack covers distinct intents before repeating. Distinct
-    captions are never dropped, only ordered. This is the deterministic stand-in for the finer
-    clustering CLIP embeddings would give.
+    Independent of how the pack was grouped: even inside a topic pack, the composer rotates one sticker per
+    reaction intent (from the keyword buckets) before repeating one, so a topic pack covers distinct reactions
+    rather than 20 of the same. Distinct captions are never dropped, only ordered.
     """
-    key = group_key(row, mood)
-    bucket = BUCKET_BY_ID.get(key)
+    bucket = keyword_bucket(row, mood)
     if bucket is None:
+        key = group_key(row, mood)
         return key
     bag, joined = _bag(row, mood)
     matched = _matched(bucket, bag, joined)
-    return key + "|" + ",".join(sorted(matched))
+    return bucket.id + "|" + ",".join(sorted(matched))

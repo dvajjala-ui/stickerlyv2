@@ -16,6 +16,11 @@ from .textutil import clean_tag, clean_text, emoji_list, strip_emoji, tidy_capti
 
 _FILLER_STOP = frozenset({"the", "and", "with", "for", "from", "this", "that", "his", "her", "are", "picture",
                           "image", "photo", "showing", "shows"})
+# A topic must be a *situation or occasion*, not a bare feeling. A one-word mood is dropped so grouping never
+# builds a "happy" pack; it falls back to the keyword/reaction buckets instead.
+_TOPIC_MOODS = frozenset({"happy", "sad", "angry", "shocked", "excited", "funny", "reaction", "reactions",
+                          "sarcastic", "scared", "surprised", "confused", "bored", "mood", "meme", "cute",
+                          "khush", "gussa", "udaas", "hairan", "josh"})
 
 
 class InvalidAnalysis(ValueError):
@@ -74,6 +79,7 @@ class Analysis:
     crop: Crop = Crop()
     caption_ideas: tuple[str, ...] = ()
     reply_context: str = ""
+    topic: str = ""  # the specific situation/occasion this reaction is for ("monday office", "exam result")
 
     def to_json(self) -> dict[str, Any]:
         data = asdict(self)
@@ -122,6 +128,18 @@ def _strings(value: Any, limit: int, size: int) -> list[str]:
     if not isinstance(value, list):
         return []
     return [text for text in (clean_text(v, size) for v in value[: limit * 3]) if text][:limit * 2]
+
+
+def normalize_topic(value: Any) -> str:
+    """A short situation/occasion label (≤4 words). A non-string, bare mood, number or empty value becomes ""
+    so grouping falls back to the reaction buckets instead of building a generic feelings pack."""
+    if not isinstance(value, str):
+        return ""
+    text = clean_text(strip_emoji(clean_text(value, 60)), 40).lower()
+    words = [w for w in tokens(text) if w not in _FILLER_STOP and not w.isdigit()]
+    if not words or (len(words) == 1 and words[0] in _TOPIC_MOODS):
+        return ""
+    return " ".join(words[:4])
 
 
 def normalize_analysis(item: Any, categories: Sequence[str]) -> Analysis:
@@ -175,6 +193,7 @@ def normalize_analysis(item: Any, categories: Sequence[str]) -> Analysis:
         crop=Crop.parse(item.get("crop")),
         caption_ideas=tuple(i for i in ideas if i),
         reply_context=clean_text(item.get("reply_context"), 120) if isinstance(item.get("reply_context"), str) else "",
+        topic=normalize_topic(item.get("topic")),
     )
 
 

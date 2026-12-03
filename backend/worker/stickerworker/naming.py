@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .ai.base import PackName
-from .grouping import BUCKET_TITLES
+from .grouping import BUCKET_TITLES, TOPIC_PREFIX
 
 CATEGORY_TITLES = {
     "reactions": "Reaction Dhamaka",
@@ -21,6 +21,20 @@ CATEGORY_TITLES = {
     "trending": "Aaj Ka Trend",
     "adult": "Non-Veg Jokes",
 }
+
+
+def topic_pack_name(bucket: str) -> PackName | None:
+    """A specific fallback name for a topic bucket (grouping.TOPIC_PREFIX + slug), or None if it is not one.
+
+    The AI namer (packs.series_name) is preferred; this keeps even the offline/no-key path topic-specific
+    ("Monday Office" rather than a generic "Reaction Dhamaka")."""
+    if not bucket.startswith(TOPIC_PREFIX):
+        return None
+    words = [w for w in bucket.removeprefix(TOPIC_PREFIX).split("-") if w]
+    if not words:
+        return None
+    title = " ".join(w.capitalize() for w in words[:4])[:60]
+    return PackName(title, f"{title} ke liye fresh reaction stickers"[:120])
 
 
 def fallback_pack_name(category: str, kind: str, rating: str, trend: str = "") -> PackName:

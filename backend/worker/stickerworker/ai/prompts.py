@@ -18,6 +18,7 @@ Return JSON only: {"images":[...]} with one object per picture, in order; "image
 - kind: meme|reaction|scene|cartoon|text_post|animal|baby|couple|other. A blank meme template (a known meme picture with empty space and no joke text) is meme.
 - has_text/text: visible words transcribed exactly ("" if none); ignore watermarks, @handles and site names. language: en|hi|hinglish|other|none.
 - category: one of allowed_categories. mood: 1-3 words.
+- topic: the specific situation or occasion this reaction is for, 1-4 words in romanized Hinglish or English — a moment people share, not a feeling (e.g. "monday office", "exam result", "month end broke", "cricket match", "shaadi season", "wifi down"). "" if there is no clear situation. Never a bare mood like "happy" or "funny".
 - tags: 5-15 lowercase words people would search, mixing English and romanized Hinglish as typed (gussa, angry, boss, office, kya scene, bas kar). emojis: up to 3.
 - description: one factual line naming the gesture, expression or object that carries the reaction. Never guess who an ordinary person is.
 - reply_context: the chat message someone else sent that this picture answers, max 12 words, written as that message (e.g. "Kal se gym pakka"), or "" if unclear.

@@ -26,6 +26,9 @@ DEFAULT_ROWS: dict[str, Any] = {
     # "auto" lets a clip whose whole length was safety-checked publish like any sticker; "always" keeps every
     # source clip in private review (migration 20261203000002 writes the same row).
     "recipes": {"motion": False, "clip": True, "clip_review": "auto"},
+    # Pack composition. `series_min` is how many stickers a series pack needs before it publishes (owner chose 8).
+    # At low volume a lower value surfaces packs sooner; WhatsApp allows 3-30 per pack.
+    "packs": {"series_min": 8},
     "pack_themes": [],
     # Off until HandNavigate is pointed at this project (migration 20261202000002 seeds the same row).
     "collect": {"enabled": False, "daily_images": 100, "job_size": 25, "topics_per_job": 3,
@@ -111,6 +114,13 @@ class Recipes:
 
 
 @dataclass(frozen=True)
+class Packs:
+    """Pack composition knobs. `series_min` (3-30) is the sticker count a series pack reaches before it publishes.
+    Default 8 (owner decision 2026-11-11). Lower it to surface packs sooner at low volume."""
+    series_min: int = 8
+
+
+@dataclass(frozen=True)
 class PackTheme:
     id: str
     category: str
@@ -155,6 +165,7 @@ class Settings:
     categories: tuple[str, ...]
     quality: QualityGate = QualityGate()
     recipes: Recipes = Recipes()
+    packs: Packs = Packs()
     pack_themes: tuple[PackTheme, ...] = ()
     collect: Collect = Collect()
     harvest: Harvest = Harvest()
@@ -214,6 +225,8 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
     collect = raw_collect if isinstance(raw_collect, Mapping) else {}
     raw_harvest = rows.get("harvest")
     harvest = raw_harvest if isinstance(raw_harvest, Mapping) else {}
+    raw_packs = rows.get("packs")
+    packs = raw_packs if isinstance(raw_packs, Mapping) else {}
     defaults = DEFAULT_ROWS
     sites = policy.get("require_review_sites")
     celebrities = policy.get("celebrities")
@@ -248,6 +261,7 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             clip=_bool(recipes.get("clip"), defaults["recipes"]["clip"]),
             clip_review=_choice(recipes.get("clip_review"), CLIP_REVIEW_MODES, defaults["recipes"]["clip_review"]),
         ),
+        packs=Packs(series_min=_int(packs.get("series_min"), defaults["packs"]["series_min"], 3, 30)),
         pack_themes=_pack_themes(rows.get("pack_themes"), enabled),
         collect=Collect(
             enabled=_bool(collect.get("enabled"), False),

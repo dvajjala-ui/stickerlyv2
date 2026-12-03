@@ -200,6 +200,14 @@ def test_clip_review_setting_accepts_auto_or_always_only():
         assert parse_settings({"recipes": {"clip_review": bad}}).recipes.clip_review == "auto"
 
 
+def test_series_min_setting_defaults_to_8_and_is_clamped_to_whatsapp_limits():
+    assert parse_settings({}).packs.series_min == 8
+    assert parse_settings({"packs": {"series_min": 6}}).packs.series_min == 6
+    assert parse_settings({"packs": {"series_min": 1}}).packs.series_min == 3       # WhatsApp floor
+    assert parse_settings({"packs": {"series_min": 99}}).packs.series_min == 30     # WhatsApp ceiling
+    assert parse_settings({"packs": {"series_min": "many"}}).packs.series_min == 8  # invalid -> default
+
+
 def with_gate(ctx, **overrides: Any) -> None:
     ctx.settings = dataclasses.replace(ctx.settings, quality=dataclasses.replace(ctx.settings.quality, **overrides))
 
