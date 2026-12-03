@@ -106,7 +106,7 @@ def main():
         page2.goto(base + "?pack=p1", wait_until="networkidle"); page2.wait_for_timeout(500)
         if page2.query_selector(".sheet") is None: failures.append("?pack= deep link did not open sheet on load")
         # 8) Content pages load with no JS errors and a heading, and link back home
-        for name in ("privacy.html", "support.html", "about.html"):
+        for name in ("privacy.html", "support.html", "about.html", "terms.html"):
             pg = browser.new_page(); pg.route("**/*", route)
             pg.goto(f"http://127.0.0.1:{port}/{name}", wait_until="networkidle"); pg.wait_for_timeout(150)
             if pg.query_selector("h1") is None: failures.append(f"{name}: no <h1>")

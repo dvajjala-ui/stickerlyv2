@@ -17,8 +17,10 @@ Our target user won't enable "install from unknown sources". No Play listing = n
   can't update the app).
 - ⚠ **App Bundle (.aab)** — Play requires AAB, not APK. Confirm `:androidApp:bundleRelease` works (we build APK today).
 - ⚠ **targetSdk** must meet Play's current minimum (Play requires a recent targetSdk each year) — verify.
-- ⚠ **minSdk 28** is fine, but the **missing Android-version guards (review A1)** must be fixed first — the app is
-  currently broken on Android 9–12 (WhatsApp detection dead, creator crash). **Blocker for a wide launch.**
+- ✅ **Android-version guards (review A1)** fixed on 2026-11-11 (SDK_INT 33 guard plus a legacy flag, and a lossy-WebP
+  compatibility value), so WhatsApp detection and the photo creator no longer die on Android 9–12. Compiled in CI
+  only; **never run on a physical Android 9–12 phone**, so treat it as fixed-but-unproven.
+- ⚠ **minSdk 28** is fine in itself.
 - ✅ 512×512 sticker rules, WhatsApp provider contract (verified in review).
 
 ## Store listing assets (need to create)
@@ -27,9 +29,40 @@ Our target user won't enable "install from unknown sources". No Play listing = n
 - A short promo video (optional, helps).
 - Category: Communication / Entertainment. Tags: stickers, WhatsApp, Hinglish, memes.
 
+## Store listing copy (draft — edit the voice, don't ship it unread)
+
+- **App name (30 chars max):** `StickerDock: Hinglish Stickers` (30). Alternative if that reads long:
+  `StickerDock — Sticker Maker` (27). Do not put "WhatsApp" in the name; WhatsApp's own repository README forbids it.
+- **Short description (80 chars max):**
+  `Hinglish sticker packs that land. Make your own, add to WhatsApp in one tap.` (76)
+- **Full description (opening, the part people actually read):**
+
+  > Stickers that sound like you, not like a translation.
+  >
+  > StickerDock is a sticker app built for how India chats. Fresh Hinglish reaction packs land every day — office
+  > moods, Monday, exam week, family group energy, the whole drama. Find one, tap, send.
+  >
+  > **Make your own in seconds.** Pick a photo, let it cut out the subject, add a caption, send. Turn a short video or
+  > GIF into a moving sticker. No account, no sign-up, nothing to fill in.
+  >
+  > **Works with both your WhatsApps.** Personal and Business, or a cloned second WhatsApp — one library reaches all
+  > of them, and stays in sync.
+  >
+  > **Your stuff stays yours.** Your library lives on your phone. The private vault never leaves the device. No ads in
+  > the way, no login, no tracking.
+  >
+  > Not affiliated with WhatsApp or Meta. Works with WhatsApp through Android's official sticker interface.
+
+- **What to avoid in the listing:** the words pipeline, recipe, Discover feed, provider, AI-generated-at-scale; any
+  WhatsApp or competitor logo; any claim about pack counts we can't currently back (today the live catalogue has
+  **0 packs and 10 stickers** — see STATUS.md — so wait for real content before promising "thousands").
+- **Screenshots:** take them from the real app once the UX pass lands. Order: a chat with a sticker being sent →
+  Discover with real packs → the create flow mid-cutout → the one-tap add to WhatsApp → My stickers.
+
 ## Policy & compliance (the parts people miss)
 - **Privacy policy URL** — ready at `site/privacy.html` (host it; replace the placeholder contact). Required.
-- **Terms of Service** — not written yet; add a simple one (`site/terms.html`) before production.
+- ✅ **Terms of use** — written at `site/terms.html` (3 Dec 2026), linked from the storefront footer and covered by the
+  storefront smoke. Replace the placeholder contact before publishing, same as on the privacy page.
 - **Data safety form** — declare honestly: no account, no personal data collected by the app; Discover fetches are
   standard network. We don't collect contacts/location/camera. This is easy for us *because* the app is privacy-light —
   a selling point.
