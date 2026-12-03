@@ -66,10 +66,11 @@ import kotlinx.coroutines.withContext
 
 private const val DISCOVER_PAGE = 60
 
+// Owner decision 2026-12-03: no animal lane — the worker no longer makes plain animal stickers.
 private val CATEGORIES = listOf(
-    null to "Trending", "reactions" to "Reactions", "funny" to "Funny", "hinglish" to "Hinglish", "movies" to "Movies",
-    "relationship" to "Relationship", "office" to "Office", "festivals" to "Festivals", "animals" to "Animals",
-    "baby" to "Cute", "dark" to "Dark", "adult" to "18+",
+    null to "Trending", "reactions" to "Reactions", "memes" to "Memes", "funny" to "Funny", "hinglish" to "Hinglish",
+    "movies" to "Movies", "songs" to "Songs", "office" to "Office", "relationship" to "Relationship",
+    "festivals" to "Festivals", "baby" to "Cute", "dark" to "Dark", "adult" to "18+",
 )
 
 @OptIn(ExperimentalMaterial3Api::class)

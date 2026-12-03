@@ -1,17 +1,26 @@
 package app.stickerdock.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -19,6 +28,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -218,6 +229,7 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
 
 private enum class HomeTab(val label: String) { HOME("Home"), DISCOVER("Discover"), LIBRARY("My stickers") }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeScreen(
     app: AppModel,
@@ -233,6 +245,14 @@ private fun HomeScreen(
     val snackbar = LocalSnackbar.current
     val scope = rememberCoroutineScope()
     val tabs = rememberSaveableStateHolder()
+    var createOpen by rememberSaveable { mutableStateOf(false) }
+    val itemColors = NavigationBarItemDefaults.colors(
+        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        selectedTextColor = MaterialTheme.colorScheme.primary,
+        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     Scaffold(
         topBar = { PaperAppBar("StickerDock", onSettings = onOpenSettings) },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -250,13 +270,18 @@ private fun HomeScreen(
                             }, contentDescription = null)
                         },
                         label = { Text(item.label) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
+                        colors = itemColors,
+                    )
+                    // Sticker.ly-style create entry: between Discover and the library, accent-coloured.
+                    if (item == HomeTab.DISCOVER) NavigationBarItem(
+                        selected = false,
+                        onClick = { createOpen = true },
+                        icon = {
+                            Icon(Icons.Filled.AddCircle, contentDescription = null,
+                                modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
+                        },
+                        label = { Text("Create") },
+                        colors = itemColors,
                     )
                 }
             }
@@ -273,6 +298,44 @@ private fun HomeScreen(
                     HomeTab.DISCOVER -> DiscoverScreen(app, content, onPackSaved, scope)
                     HomeTab.LIBRARY -> LibraryScreen(app, content, onOpenPack, scope, if (inVault) 0 else packsRequest)
                 }
+            }
+        }
+    }
+    if (createOpen) CreateSheet(
+        onDismiss = { createOpen = false },
+        onPhoto = { createOpen = false; app.host.createFromPhoto() },
+        onVideo = { createOpen = false; app.host.createFromVideo() },
+        onImport = { createOpen = false; app.host.importImages() },
+    )
+}
+
+/** The Create entry: a photo or a short video becomes a sticker, or import pictures as they are. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CreateSheet(onDismiss: () -> Unit, onPhoto: () -> Unit, onVideo: () -> Unit, onImport: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = Spacing.xl).padding(bottom = Spacing.xxl),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            Text("Make a sticker", style = MaterialTheme.typography.titleLarge)
+            CreateOption("Photo sticker", "Cut out the subject, outline it, add a caption",
+                Icons.Filled.Create, onPhoto)
+            CreateOption("Video sticker", "Turn a short video or GIF into an animated sticker",
+                Icons.Filled.PlayArrow, onVideo)
+            CreateOption("Import images", "Bring in pictures and ready stickers from this phone",
+                Icons.Filled.AddCircle, onImport)
+        }
+    }
+}
+
+@Composable
+private fun CreateOption(title: String, description: String, icon: ImageVector, onClick: () -> Unit) {
+    PaperCard(onClick = onClick, spacing = Spacing.xs) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            Icon(icon, null, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.primary)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(description, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
