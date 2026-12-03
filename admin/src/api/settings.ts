@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { clone, delay, type DemoDb } from './demo/db'
 import { DEFAULT_SETTINGS, type Iso, type PackTheme, type SettingKey, type SettingValues, type SettingsBundle } from './types'
 import { unwrap } from './util'
+import { readRecipes } from '../lib/generationScope'
 
 export interface SettingsApi {
   load(): Promise<SettingsBundle>
@@ -33,6 +34,8 @@ export function mergeSettings(rows: { key: string; value: unknown; updated_at: I
     out.updated_at[key] = r.updated_at
     if (key === 'pack_themes') {
       if (Array.isArray(r.value)) out.pack_themes = r.value.filter(isPackTheme).map((t) => ({ ...t, description: t.description ?? '' }))
+    } else if (key === 'recipes') {
+      out.recipes = readRecipes(r.value, DEFAULT_SETTINGS.recipes)
     } else {
       Object.assign(out[key], r.value)
     }

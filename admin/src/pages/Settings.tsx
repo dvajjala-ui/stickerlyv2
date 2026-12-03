@@ -1,12 +1,13 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '../api'
 import { Link } from 'react-router'
-import { DEFAULT_SETTINGS, type Budgets, type CategoriesSetting, type Iso, type ProtectedPerson, type PublishPolicy, type QualityGate, type SettingKey, type SettingValues, type SettingsBundle } from '../api/types'
+import { type Budgets, type CategoriesSetting, type Iso, type ProtectedPerson, type PublishPolicy, type QualityGate, type RecipesSetting, type SettingKey, type SettingValues, type SettingsBundle } from '../api/types'
 import { ChipsInput } from '../components/ChipsInput'
 import { Icon } from '../components/Icon'
 import { PackThemesEditor } from '../components/PackThemesEditor'
 import { ErrorNote, Field, Segmented, Spinner, Toggle } from '../components/ui'
 import { fmtDateTime } from '../lib/format'
+import { CLIP_REVIEW_OPTIONS, categoriesError, categoriesPayload, categoryRows, normalizeClipReview, recipesPayload } from '../lib/generationScope'
 import { judgeRange, qualityGateError } from '../lib/quality'
 import { invalidateReference } from '../lib/reference'
 import { useToast } from '../lib/toast'
@@ -191,9 +192,10 @@ function CategoriesCard({ s }: { s: SettingsBundle }) {
   const sec = useSection('categories', s.categories, s.updated_at.categories)
   const [custom, setCustom] = useState('')
   const enabled = sec.value.enabled
-  const known = [...new Set([...DEFAULT_SETTINGS.categories.enabled, ...s.categories.enabled, ...enabled])]
-  const setEnabled = (list: string[]) => sec.setValue({ enabled: list } satisfies CategoriesSetting)
-  const toggle = (c: string, on: boolean) => setEnabled(on ? known.filter((k) => k === c || enabled.includes(k)) : enabled.filter((x) => x !== c))
+  // Catalog order first, then anything else stored (custom categories) so it stays visible.
+  const known = categoryRows(s.categories.enabled, enabled)
+  const setEnabled = (list: string[]) => sec.setValue(categoriesPayload(list) satisfies CategoriesSetting)
+  const toggle = (c: string, on: boolean) => setEnabled(on ? [...enabled, c] : enabled.filter((x) => x !== c))
   const addCustom = (e: FormEvent) => {
     e.preventDefault()
     const c = custom.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
@@ -201,7 +203,8 @@ function CategoriesCard({ s }: { s: SettingsBundle }) {
     setCustom('')
   }
   return (
-    <Card title="Categories" sub="What the worker may make and the app may show. Disabling one hides it from new stickers; existing stickers keep theirs." at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset} invalid={enabled.length === 0 ? 'Enable at least one category' : null}>
+    <Card title="Categories" sub="What the worker may make and the app may show. Disabling one hides it from new stickers; existing stickers keep theirs." at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset} invalid={categoriesError(enabled)}>
+      <p className="muted small">With “animals” off, plain animal pictures are rejected at creation.</p>
       <div className="check-grid">
         {known.map((c) => (
           <label key={c} className={`check ${enabled.includes(c) ? 'is-on' : ''}`}>
@@ -233,14 +236,26 @@ function PackThemesCard({ s }: { s: SettingsBundle }) {
   )
 }
 
-function AnimatedClipsCard({ s }: { s: SettingsBundle }) {
-  const sec = useSection('recipes', s.recipes, s.updated_at.recipes)
+function AnimatedRecipesCard({ s }: { s: SettingsBundle }) {
+  const sec = useSection('recipes', recipesPayload(s.recipes), s.updated_at.recipes)
+  const v = sec.value
+  // Every edit goes through recipesPayload so the saved row always carries motion, clip and clip_review.
+  const set = (patch: Partial<RecipesSetting>) => sec.setValue(recipesPayload({ ...v, ...patch }))
   return (
-    <Card title="Animated clips"
-      sub={<>Render eligible GIFs and videos as short animated stickers. Review them in <Link to="/stickers?status=draft&kind=animated">Stickers → Animated drafts</Link> before publishing.</>}
+    <Card title="Animated recipes"
+      sub={<>Which animated stickers the worker makes. Clips waiting for review are in <Link to="/stickers?status=draft&kind=animated">Stickers → Animated drafts</Link>. The hard content rules apply either way.</>}
       at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset}>
-      <Toggle checked={sec.value.clip === true} disabled={sec.busy} label="Process animated sources"
-        onChange={(clip) => sec.setValue({ ...sec.value, clip })} />
+      <Toggle checked={v.clip} disabled={sec.busy} label="Video stickers (GIF/MP4/WebM sources)"
+        onChange={(clip) => set({ clip })} />
+      <Field label="Clip review" hint="“Always” sends every clip to Stickers → Animated drafts, even ones that passed the safety analysis.">
+        <select className="select" value={v.clip_review} disabled={sec.busy}
+          onChange={(e) => set({ clip_review: normalizeClipReview(e.target.value) })}>
+          {CLIP_REVIEW_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      </Field>
+      <Toggle checked={v.motion} disabled={sec.busy} label="Still-image effects (pop / shake / zoom)"
+        onChange={(motion) => set({ motion })} />
+      <p className="muted small">Off by default: these effects were paused for looking cheap.</p>
     </Card>
   )
 }
@@ -344,7 +359,7 @@ export function Settings() {
           <QualityGateCard s={loaded.data[0]} />
           <BudgetsCard s={loaded.data[0]} />
           <CategoriesCard s={loaded.data[0]} />
-          <AnimatedClipsCard s={loaded.data[0]} />
+          <AnimatedRecipesCard s={loaded.data[0]} />
           <PackThemesCard s={loaded.data[0]} />
           <ProtectedCard initial={loaded.data[1]} />
         </div>

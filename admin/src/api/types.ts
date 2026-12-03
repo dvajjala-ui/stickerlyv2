@@ -352,9 +352,14 @@ export interface PackTheme {
   sticker_ids: Uuid[]
 }
 
+/** auto: clips that passed multi-frame safety analysis publish themselves; always: every clip waits for review. */
+export type ClipReview = 'auto' | 'always'
+
+/** settings.recipes. Saved with all three keys every time. */
 export interface RecipesSetting {
-  clip: boolean
   motion: boolean
+  clip: boolean
+  clip_review: ClipReview
 }
 
 /** settings.quality_gate (worker stage 3). Scores and the band are whole numbers 0–100. */
@@ -414,13 +419,13 @@ export const DEFAULT_SETTINGS: SettingValues = {
   budgets: { vision_per_day: 60, text_per_day: 400, image_gen_per_day: 0, max_new_stickers_per_day: 120 },
   categories: {
     enabled: [
-      'reactions', 'funny', 'hinglish', 'movies', 'old_movies', 'songs', 'memes', 'dark', 'relationship', 'office',
-      'festivals', 'animals', 'baby', 'trending', 'adult',
+      'trending', 'reactions', 'funny', 'hinglish', 'movies', 'old_movies', 'songs', 'memes', 'dark', 'relationship',
+      'office', 'festivals', 'baby', 'adult',
     ],
   },
   quality_gate: { enabled: true, min_score: 60, vision_judge: false, judge_band: 20 },
   pack_themes: [],
-  recipes: { clip: false, motion: false },
+  recipes: { motion: false, clip: true, clip_review: 'auto' },
   // Mirrors the migrations: harvest runs by default, the HandNavigate plan stays off until pointed at this project.
   harvest: { enabled: true, daily_images: 30, per_run: 6, sources: ['imgflip', 'openverse', 'wikimedia'], topics: [] },
   collect: { enabled: false, daily_images: 100, job_size: 25, topics_per_job: 3, sources: ['pinterest', 'reddit', 'imgflip', 'flickr'], owner_topics: [] },
