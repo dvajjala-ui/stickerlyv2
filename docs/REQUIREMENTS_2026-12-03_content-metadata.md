@@ -15,6 +15,8 @@ says so plainly rather than quietly encoding it — those rules are marked "not 
 | **Content-driven sticker creation** from that metadata | **Kept** — §2. |
 | "Use 100% of downloaded images / no shield" | **Adjusted** — see §3. We keep more of what we collect by tagging and recaptioning it well, **not** by removing screening. Publishing every scraped image unscreened would push explicit, illegal, or infringing material straight to users. The screen stays. |
 | Build stickers around **real actors** | **Constrained** — §6. Real, identifiable people are a personality-rights and hard-rule risk in India; the court-protected blocklist and "never sexualise a real person" stay. Actor *reactions* are usable only within those limits. |
+| **Remove the safety screen entirely** ("no shield", publish 100%) | **Declined** — §7. Not an adjustable setting: auto-scraping the open web and publishing it unscreened guarantees distributing illegal material (CSAM, non-consensual, infringing). The screen does not get removed. |
+| **Make it an explicit adult app** ("like Reddit, both humour and explicit") | **Split** — §7. An 18+ *humour* app is buildable now. An explicit app is a different build (users upload their *own* content, with the legal floors kept). Auto-scraped explicit is not buildable. |
 
 ## Goal
 Get more usable stickers out of each safe image we collect, by understanding each image richly at collection time
@@ -78,6 +80,38 @@ forbids sexualising a real identifiable person and publishing anything that show
 - a recognisable real face defaults to not-usable for a published sticker; the `celebrities` setting can only make
   it *more* cautious (review/block), never force-publish past a policy rejection;
 - "actor reactions" are usable only as generic, non-sexual, non-infringing reactions that clear policy.
+
+## 7. "An adult app like Reddit" — what is buildable, and the legal floor
+An 18+ app is a real, sellable category, and this can be one. But "like Reddit" actually makes the point: Reddit —
+and every other platform that carries adult content — does **not** run with the screen off. They are legally
+required to scan for and remove certain things, and they do. An "is this adult?" image filter is **not** that
+screen; it tells you a picture is explicit, not whether it is legal to publish. The floors that stay on, whatever
+the app's rating:
+- **Child sexual abuse material (CSAM).** Detecting that an image is explicit does not tell you the subject is an
+  adult — so an adult-content filter passes CSAM straight through. This is criminal law, reported to authorities,
+  not a content setting. It cannot be removed, relaxed, or skipped.
+- **Non-consensual intimate images** (revenge porn) and sexualised real people without their consent.
+- **Infringing copies** — the copyright problem below.
+
+So the screen is not "removed to 100%". For an adult app it **changes shape**: the clothed/humour filter can open up
+to explicit *for content the app is allowed to carry*, while the CSAM / consent / rights screens stay on. Two shapes
+that are actually buildable:
+- **18+ humour app** (clothed, spicy, savage, age-gated): buildable now, from our own generated or licensed art.
+- **Explicit app with user-uploaded content**: a different product — people post their **own** content, behind age
+  verification, with a CSAM scan, an "I own this and everyone in it consented" attestation at upload, moderation,
+  and a fast takedown flow. That model removes the copyright and consent problems *at the source*, because the
+  uploader owns what they post — which an auto-scrape-from-Pinterest model never can.
+
+The one design that is off the table in every shape: automatically pulling images off the open web and publishing
+them explicit with no screening. That is the single design that guarantees distributing illegal material, and both
+`AGENTS.md`'s hard rules and the law forbid it.
+
+## Copyright — the honest version
+There is no trick that makes republishing someone else's images stop being a copyright problem; tagging them better
+does not create a licence. "Avoid the copyright issue" means carrying content you have the rights to: **licensed**
+stock, **openly-licensed** (CC) images, **original AI-generated** art, or **user-uploaded own** content. Scraped
+Pinterest and actor images are exactly the material that draws strikes — the fix is to stop sourcing from there for
+anything published, not to find a safe way to launder it.
 
 ## Non-negotiable constraints (from AGENTS.md — not owner-adjustable)
 - Never publish sexually explicit material (nudity, sex acts).
