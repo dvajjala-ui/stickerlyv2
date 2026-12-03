@@ -77,9 +77,9 @@ class BrushMathTest {
 
     @Test fun undoHistoryIsBoundedAndPopsTheNewest() {
         var history = emptyList<Int>()
-        repeat(BrushMath.UNDO_LIMIT + 10) { history = BrushMath.pushStroke(history, it) }
+        repeat(BrushMath.UNDO_LIMIT + 10) { history = BrushMath.advance(history, it).history }
         assertEquals(BrushMath.UNDO_LIMIT, history.size)
-        // The oldest strokes were dropped; the newest is last.
+        // The oldest strokes fell off the undo history; the newest is last.
         assertEquals(BrushMath.UNDO_LIMIT + 9, history.last())
 
         val after = BrushMath.undo(history)
@@ -87,5 +87,24 @@ class BrushMathTest {
         assertEquals(history[history.size - 2], after.last())
         // Undo on empty is a no-op, never a crash.
         assertTrue(BrushMath.undo(emptyList<Int>()).isEmpty())
+    }
+
+    @Test fun belowTheLimitNothingIsFlushed() {
+        val history = (0 until BrushMath.UNDO_LIMIT - 1).toList()
+        val advanced = BrushMath.advance(history, 99)
+        assertNull("nothing should be flushed while there is room", advanced.flushed)
+        assertEquals(BrushMath.UNDO_LIMIT, advanced.history.size)
+        assertEquals(99, advanced.history.last())
+    }
+
+    @Test fun overflowStrokeIsFlushedNotDropped() {
+        // Fill the history to the cap, then add one more.
+        val full = (0 until BrushMath.UNDO_LIMIT).toList()
+        val advanced = BrushMath.advance(full, 999)
+        // The oldest stroke is handed back so the caller can bake it in permanently — never silently lost.
+        assertEquals(0, advanced.flushed)
+        assertEquals(BrushMath.UNDO_LIMIT, advanced.history.size)
+        assertEquals(1, advanced.history.first())
+        assertEquals(999, advanced.history.last())
     }
 }

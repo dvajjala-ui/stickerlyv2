@@ -93,7 +93,8 @@ object VideoStickerMath {
             ratio >= 0.7 && current.quality > 40 ->
                 current.copy(quality = max(40, (current.quality * ratio).toInt() - 5))
             // Enough frames to drop one in two and still keep a loop: halve the rate, reset quality mid-range.
-            keptFrames / (current.step * 2) >= 2 ->
+            // [keptFrames] is already the decimated count, so halving it (not dividing by step again) is the test.
+            keptFrames / 2 >= 2 ->
                 current.copy(step = max(current.step + 1, ceil(current.step / ratio).toInt()), quality = 55)
             // Quality to the floor.
             current.quality > MIN_QUALITY -> current.copy(quality = MIN_QUALITY)

@@ -115,10 +115,15 @@ class CreateStickerActivity : ComponentActivity() {
         if (touchUp && foregroundForEdit != null && sourceForEdit != null) {
             TouchUpEditor(sourceForEdit, foregroundForEdit,
                 onDone = { edited ->
-                    touchUp = false
-                    useCutout = true
-                    rawForeground = edited
-                    scope.launch { cutout = withContext(Dispatchers.Default) { Cutout.trim(edited) } }
+                    // Trim first, then apply the new cutout and leave the editor together, so the main screen
+                    // never briefly shows — or a quick Save never uses — the pre-touch-up cutout.
+                    scope.launch {
+                        val trimmed = withContext(Dispatchers.Default) { Cutout.trim(edited) }
+                        rawForeground = edited
+                        cutout = trimmed
+                        useCutout = true
+                        touchUp = false
+                    }
                 },
                 onCancel = { touchUp = false })
             return
