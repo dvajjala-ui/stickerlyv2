@@ -19,6 +19,13 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
 - **Storefront CI fixed.** The smoke's fixtures carried fixed November dates, so the page's 48-hour NEW badge stopped
   appearing; and the restyle's Google Fonts link, stubbed as JSON, made Chromium log a console error the test counts
   as a failure. Fixtures are now dated relative to the run and fonts are stubbed as CSS.
+- **Storefront, two gaps closed.** [Terms of use](../site/terms.html) was the one Play Store production requirement
+  with nothing written for it; it is now written and linked. And a shared pack link finally does something: the pack
+  sheet has an **Open in StickerDock** button on the `stickerdock://pack/<id>` scheme the Android manifest already
+  registers, with the APK download beside it. `core/DeepLink.kt` already parsed both that scheme and the web
+  `?pack=` form, so only the receiving screen is left (handed to the app session).
+- **Store listing copy** drafted in [PLAY_STORE_LAUNCH.md](PLAY_STORE_LAUNCH.md) — name, short and full description,
+  and what not to claim while the catalogue is empty.
 - **Desk research** on competing sticker apps in
   [sticker-app-ux-2026.md](research/app-breakdowns/sticker-app-ux-2026.md) — partial, and tagged claim by claim.
   The headline finding: a broken "Add to WhatsApp" is the leading app's single biggest complaint.

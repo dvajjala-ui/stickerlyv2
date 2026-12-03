@@ -24,6 +24,11 @@ has to move.
   passed, which is the first green Storefront run since the site restyle on 2026-12-02. It loads the real page in
   headless Chromium and checks packs, the NEW badge, the 18+ toggle, search, the empty state, the pack sheet, the
   `?pack=` deep link, the copy button, tabs, theme persistence and the content pages, failing on any console error.
+- **Storefront, two later runs also green:** [`0499b8a`](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/47090794706)
+  (Terms page, now loaded by the smoke alongside the other content pages) and
+  [`b1a442c`](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/47091064860) (the pack sheet's Open-in-app and
+  download links, both asserted by the smoke). The `stickerdock://` link is verified only as far as the markup —
+  that it actually opens the app needs a phone.
 - **Admin generation scope** (categories checklist without animals, animated-recipes card with the clip review
   choice) merged as `28d81d9`. [Admin web CI](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/47053806705)
   passed on the merge, and `npm test` passed 186 tests in 19 files on this PC.
