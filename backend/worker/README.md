@@ -81,7 +81,8 @@ Rows are JSON. `settings.py` defines the worker defaults when a setting is missi
 
 | Key | Default | Notes |
 |---|---|---|
-| `publish_policy` | `{"auto_publish": true, "min_quality": 6, "adult_lane": true, "celebrities": "publish", "require_review_sites": []}` | See *Content policy*. `min_quality` (0–10) uses the AI sticker score; below it a sticker is a `draft`. |
+| `publish_policy` | `{"auto_publish": true, "min_quality": 0, "adult_lane": true, "celebrities": "publish", "require_review_sites": []}` | See *Content policy*. Hands-off by default: every sticker that passes `policy.py` publishes. `min_quality` (0–10) uses the AI sticker score; below it a sticker is a `draft` (a missing or invalid value means 0). |
+| `moderation` | `{"auto_hide_reports": 5}` | Read by the database, not the worker: a published sticker/pack with open reports from this many distinct reporters is set to `hidden` until an admin restores it (`0` = off). Compose leaves a hidden pack alone. See `docs/COMMUNITY_MODERATION.md`. |
 | `budgets` | `{"vision_per_day": 60, "text_per_day": 400, "image_gen_per_day": 0, "max_new_stickers_per_day": 120}` | Daily caps (IST). Held stickers count towards `max_new_stickers_per_day`. |
 | `quality_gate` | `{"enabled": false, "min_score": 60, "vision_judge": false, "judge_band": 20}` | `min_score` 0–100: below it a sticker that would publish is `held`. `enabled: false` records scores but never holds. `vision_judge` asks Groq vision about stickers scoring within `judge_band` of `min_score` (`100` = every sticker without a hard problem). It costs one `vision_per_day` image per sticker. Keep it off on the free tier (~60 images a day). |
 | `categories` | `{"enabled": [14 categories]}` | Allowed analysis categories, in order. `animals` is off by default (owner decision 2026-12-03): a plain animal source is rejected at create (`animal_content_off`) while it stays off. |

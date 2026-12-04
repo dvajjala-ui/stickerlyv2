@@ -22,10 +22,10 @@ import {
 import { chunk, friendlyMessage, matchesTerms, searchTerms, unwrap, unwrapCount } from './util'
 
 /**
- * Statuses an admin can set directly. `taken_down` goes through the take_down RPC only, and
- * `held` is set by the worker's quality gate only.
+ * Statuses an admin can set directly. `taken_down` goes through the take_down RPC only,
+ * `held` is set by the worker's quality gate only, and `hidden` by community reports only (restore: api.reports.restore).
  */
-export type StickerSettableStatus = Exclude<StickerStatus, 'taken_down' | 'held'>
+export type StickerSettableStatus = Exclude<StickerStatus, 'taken_down' | 'held' | 'hidden'>
 
 /** The two storage buckets a sticker's file can live in: published art, or a private clip still waiting for review. */
 export type StorageBucket = 'stickers' | 'sources'

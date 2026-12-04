@@ -7,7 +7,7 @@ from conftest import make_analysis, policy
 from stickerworker.analysis import Caption
 from stickerworker.lexicon import lexical_flags
 from stickerworker.policy import decide, mentions_protected, name_matches, rate, screen_source
-from stickerworker.settings import DEFAULT_PROTECTED_PEOPLE
+from stickerworker.settings import DEFAULT_PROTECTED_PEOPLE, parse_settings
 
 PROTECTED = [name for name, _ in DEFAULT_PROTECTED_PEOPLE]
 GENERAL = Caption("Kya scene hai bhai", "hinglish", "reaction", "general")
@@ -190,6 +190,24 @@ def test_review_gates_make_drafts(kwargs, reason):
     result = verdict(make_analysis(), GENERAL, **kwargs)
     assert result.status == "draft"
     assert reason in result.reasons
+
+
+@pytest.mark.parametrize("rows", [
+    {},                                                       # no settings rows at all
+    {"publish_policy": {"auto_publish": True}},               # an older/partial row without min_quality
+    {"publish_policy": {"min_quality": "six"}},               # an invalid value
+])
+def test_hands_off_publishing_is_the_default_but_the_hard_rules_still_reject(rows):
+    """Community moderation (2026-12-04): no default holds a safe sticker for review; the safety screen is unchanged."""
+    settings = parse_settings(rows)
+    assert settings.publish.auto_publish and settings.publish.min_quality == 0
+    assert settings.publish.celebrities == "publish" and not settings.publish.require_review_sites
+    assert not settings.quality.enabled and settings.recipes.clip_review == "auto"
+    safe = decide(make_analysis(), GENERAL, protected=PROTECTED, policy=settings.publish, quality=0, site="pinterest")
+    assert safe.status == "published" and safe.reasons == ()
+    explicit = decide(make_analysis(nsfw="explicit"), GENERAL, protected=PROTECTED, policy=settings.publish,
+                      quality=10, site="pinterest")
+    assert explicit.status == "rejected" and "explicit_image" in explicit.reasons
 
 
 def test_unjudged_caption_is_draft_but_direct_is_not():

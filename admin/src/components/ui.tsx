@@ -23,6 +23,7 @@ const STATUS_TONE: Record<string, Tone> = {
   taken_down: 'danger',
   draft: 'warn',
   held: 'warn',
+  hidden: 'danger',
   published: 'ok',
   archived: 'neutral',
   open: 'danger',

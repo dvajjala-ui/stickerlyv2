@@ -16,8 +16,8 @@ import {
 
 describe('held status constants', () => {
   it('match the quality gate migration', () => {
-    // stickers_status_check in 20261105000003_quality_gate.sql
-    expect([...STICKER_STATUSES].sort()).toEqual(['draft', 'held', 'published', 'rejected', 'taken_down'])
+    // stickers_status_check in 20261105000003_quality_gate.sql, widened by 20261204000001_community_moderation.sql
+    expect([...STICKER_STATUSES].sort()).toEqual(['draft', 'held', 'hidden', 'published', 'rejected', 'taken_down'])
     expect(HELD_DECISION_STATUS).toEqual({ approve: 'published', reject: 'rejected' })
   })
 

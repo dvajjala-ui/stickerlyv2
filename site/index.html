@@ -224,6 +224,7 @@
 
 <div id="modal" hidden></div>
 
+<script src="contact.js"></script>
 <script>
   const SUPABASE_URL = "https://kyvowdxtwazxhsdjajpm.supabase.co";
   const KEY = "sb_publishable_hibpCfAaAFRgMc24KVWiCg_hpm8Zw1b";
@@ -315,6 +316,11 @@
   // app installed simply does nothing on that scheme, so the sheet always offers the download beside it.
   const APP_LINK = (id) => "stickerdock://pack/" + encodeURIComponent(id);
   const APK_URL = "https://github.com/dvajjala-ui/stickerlyv2/releases/download/latest/StickerDock-android.apk";
+  // Report link: email when site/contact.js has an address, otherwise the terms' takedown section (use the app).
+  const CONTACT = window.StickerDockContact || { email: "", mailto: () => "" };
+  const reportLink = (meta, id) => CONTACT.email
+    ? `<a class="report" href="${esc(CONTACT.mailto("Report pack: " + (meta.title || id), "Pack id: " + id + "\nReason: "))}">Report</a>`
+    : `<a class="report" href="terms.html#report" title="Use the Report button on this pack in the app">Report</a>`;
 
   async function openPack(id, packs, push) {
     const meta = (packs || cache.packs || []).find(p => p.id === id) || { id };
@@ -329,7 +335,7 @@
       <p class="actions"><a class="btn open" href="${APP_LINK(id)}">Open in StickerDock</a>
         <a class="btn ghost get" href="${APK_URL}">Get the app</a></p>
       <p class="note">${meta.sticker_count ?? 0} stickers · "Open in StickerDock" adds this pack to WhatsApp. No app yet? Get it first.
-        · <a class="report" href="mailto:support@stickerdock.app?subject=${encodeURIComponent("Report pack: " + (meta.title || id))}&body=${encodeURIComponent("Pack id: " + id + "\nReason: ")}">Report</a></p>
+        · ${reportLink(meta, id)}</p>
       <div id="sheetbody"><div class="spin"></div></div></div></div>`;
     const bg = modal.querySelector(".sheet-bg");
     const shut = () => { if (new URLSearchParams(location.search).get("pack")) { try { history.pushState({}, "", location.pathname); } catch {} } closeSheet(); };

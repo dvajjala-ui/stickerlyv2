@@ -30,7 +30,7 @@ describe('counting', () => {
 
   it('counts every status and states the total exactly', () => {
     const plan = planWipe(sample(), FULL_SCOPE)
-    expect(plan.all).toEqual({ published: 2, draft: 1, held: 1, archived: 2, rejected: 1, taken_down: 2 })
+    expect(plan.all).toEqual({ published: 2, draft: 1, held: 1, hidden: 0, archived: 2, rejected: 1, taken_down: 2 })
     expect(sumCounts(plan.all)).toBe(9)
   })
 })
@@ -41,7 +41,7 @@ describe('selection', () => {
     const plan = planWipe(rows, FULL_SCOPE)
     expect(plan.selected.map((r) => r.id)).toEqual(rows.map((r) => r.id))
     expect(sumCounts(plan.keeping)).toBe(0)
-    expect(plan.statuses).toEqual(['published', 'draft', 'held', 'rejected', 'taken_down'])
+    expect(plan.statuses).toEqual(['published', 'draft', 'held', 'hidden', 'rejected', 'taken_down'])
   })
 
   it('never selects rejected rows when they are kept, and nothing else changes', () => {
@@ -63,7 +63,7 @@ describe('selection', () => {
     const plan = planWipe(sample(), { keepRejected: true, keepTakenDown: true })
     expect(new Set(plan.selected.map((r) => r.status))).toEqual(new Set(['published', 'draft', 'held']))
     expect(plan.deleting.archived).toBe(2)
-    expect(statusesToDelete({ keepRejected: true, keepTakenDown: true })).toEqual(['published', 'draft', 'held'])
+    expect(statusesToDelete({ keepRejected: true, keepTakenDown: true })).toEqual(['published', 'draft', 'held', 'hidden'])
     expect(sumCounts(plan.deleting) + sumCounts(plan.keeping)).toBe(sumCounts(plan.all))
   })
 

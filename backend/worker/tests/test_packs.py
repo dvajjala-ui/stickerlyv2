@@ -175,6 +175,30 @@ def test_taken_down_stickers_are_pruned_and_versions_bump(ctx, store):
     assert stickers[0]["id"] not in remaining
 
 
+def test_report_hidden_packs_are_left_alone_and_hidden_stickers_leave_packs(ctx, store):
+    """Community moderation: a pack the reports hid is frozen (never grown, pruned or republished by compose);
+    a sticker the reports hid is not public, so it leaves its pack like any unpublished sticker."""
+    first = [add_sticker(store) for _ in range(8)]
+    packs.run(ctx)
+    (pack,) = store.packs()
+    assert pack["status"] == "published"
+    store.update_pack(pack["id"], {"status": "hidden"})          # what the reports trigger does in Postgres
+    store.update_sticker(first[0]["id"], {"status": "hidden"})
+    for _ in range(4):
+        add_sticker(store)
+    packs.run(ctx)
+    hidden = next(p for p in store.packs() if p["id"] == pack["id"])
+    assert hidden["status"] == "hidden"
+    assert {i["sticker_id"] for i in store.pack_items([pack["id"]])} == {s["id"] for s in first}
+    (fresh,) = [p for p in store.packs() if p["id"] != pack["id"]]
+    assert fresh["volume"] == 2 and fresh["status"] == "draft" and fresh["sticker_count"] == 4
+    store.update_pack(pack["id"], {"status": "published"})       # an admin restores it
+    packs.run(ctx)
+    restored = next(p for p in store.packs() if p["id"] == pack["id"])
+    assert restored["status"] == "published"
+    assert first[0]["id"] not in {i["sticker_id"] for i in store.pack_items([pack["id"]])}
+
+
 def test_positions_stay_unique_after_pruning(ctx, store):
     stickers = [add_sticker(store) for _ in range(5)]
     packs.run(ctx)

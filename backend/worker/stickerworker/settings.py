@@ -236,7 +236,7 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
     return Settings(
         publish=PublishPolicy(
             auto_publish=_bool(policy.get("auto_publish"), True),
-            min_quality=_int(policy.get("min_quality"), 6, 0, 10),
+            min_quality=_int(policy.get("min_quality"), defaults["publish_policy"]["min_quality"], 0, 10),
             adult_lane=_bool(policy.get("adult_lane"), True),
             celebrities=celebrities if celebrities in CELEBRITY_MODES else "publish",
             require_review_sites=frozenset(str(s).strip().lower() for s in sites if str(s).strip())

@@ -15,12 +15,13 @@ import { hasArchiveNote } from './bulkPublish'
 import { plural } from './format'
 
 /** What the owner sees in the counts. `archived` is a draft/held sticker stamped by the 2026-12-03 catalogue archive. */
-export type WipeBucket = 'published' | 'draft' | 'held' | 'archived' | 'rejected' | 'taken_down'
-export const WIPE_BUCKETS: readonly WipeBucket[] = ['published', 'draft', 'held', 'archived', 'rejected', 'taken_down']
+export type WipeBucket = 'published' | 'draft' | 'held' | 'hidden' | 'archived' | 'rejected' | 'taken_down'
+export const WIPE_BUCKETS: readonly WipeBucket[] = ['published', 'draft', 'held', 'hidden', 'archived', 'rejected', 'taken_down']
 export const BUCKET_LABEL: Record<WipeBucket, string> = {
   published: 'Published',
   draft: 'Draft',
   held: 'Held',
+  hidden: 'Hidden by reports',
   archived: 'Archived',
   rejected: 'Rejected',
   taken_down: 'Taken down',
@@ -43,7 +44,7 @@ export interface WipeScope {
 export const FULL_SCOPE: WipeScope = { keepRejected: false, keepTakenDown: false }
 
 export type BucketCounts = Record<WipeBucket, number>
-const emptyCounts = (): BucketCounts => ({ published: 0, draft: 0, held: 0, archived: 0, rejected: 0, taken_down: 0 })
+const emptyCounts = (): BucketCounts => ({ published: 0, draft: 0, held: 0, hidden: 0, archived: 0, rejected: 0, taken_down: 0 })
 export const sumCounts = (c: BucketCounts): number => WIPE_BUCKETS.reduce((n, b) => n + c[b], 0)
 
 export function bucketOf(row: Pick<WipeRow, 'status' | 'review_note'>): WipeBucket {
@@ -53,7 +54,7 @@ export function bucketOf(row: Pick<WipeRow, 'status' | 'review_note'>): WipeBuck
 
 /** The statuses a run may delete. This list is also sent with every delete, so a row that changed to a kept status is skipped. */
 export function statusesToDelete(scope: WipeScope): StickerStatus[] {
-  const out: StickerStatus[] = ['published', 'draft', 'held']
+  const out: StickerStatus[] = ['published', 'draft', 'held', 'hidden']
   if (!scope.keepRejected) out.push('rejected')
   if (!scope.keepTakenDown) out.push('taken_down')
   return out

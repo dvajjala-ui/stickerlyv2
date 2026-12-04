@@ -14,12 +14,13 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=DM+Sans:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="page.css">
+<script src="contact.js" defer></script>
 </head>
 <body>
 <header class="topbar"><div class="wrap"><a class="brand" href="index.html"><span class="dot"></span>StickerDock</a></div></header>
 <main class="wrap">
   <h1>Privacy policy</h1>
-  <p class="updated">Last updated 7 November 2026</p>
+  <p class="updated">Last updated 4 December 2026</p>
 
   <p class="lead">StickerDock is built to keep your stickers on your phone and in your control. We don't run user
   accounts, we don't sell data, and we don't track you across apps. This page explains exactly what happens to your
@@ -40,6 +41,9 @@
       public, read-only key. Browsing Discover does not require an account and does not identify you.</li>
     <li>Standard technical information (such as your IP address and app version) is handled by our hosting provider to
       deliver those requests, as with any website. We don't use it to build a profile of you.</li>
+    <li>When you <strong>report</strong> a sticker or pack, we keep the report (the reason and anything you type) and a
+      one-way code made from your connection and that item, so one person can't count twice towards hiding it. The
+      code can't be turned back into your IP address and doesn't link your reports on different items.</li>
   </ul>
 
   <h2>WhatsApp</h2>
@@ -58,15 +62,17 @@
   setting. We design against sexual content involving minors and remove reported material.</p>
 
   <h2>Content and takedowns</h2>
-  <p>Discover packs are curated. If you believe a published sticker infringes your rights or shouldn't be there, email
-  us (below) with the pack and a short description and we'll review and remove it.</p>
+  <p>Discover is moderated by reports: anything several people report is hidden until we review it. If you believe a
+  published sticker infringes your rights or shouldn't be there, use the Report button in the app or the contact
+  below, with the sticker or pack and a short description, and we'll review and remove it.</p>
 
   <h2>Changes</h2>
   <p>If this policy changes materially, we'll update the date above and note it in the app's release notes.</p>
 
   <h2>Contact</h2>
-  <div class="card">Questions or takedown requests: <span class="mono" id="contact">support&#64;stickerdock.app</span>
-    <br><span class="updated" style="margin:0">(Replace with your preferred contact before publishing.)</span></div>
+  <div class="card" id="contact">Questions or takedown requests:
+    <span data-contact data-subject="Takedown request">use the <strong>Report</strong> button in the app — open the
+    sticker or pack, then tap Report.</span></div>
 
   <a class="back" href="index.html">← Back to StickerDock</a>
 </main>

@@ -19,7 +19,8 @@ import type {
 } from './types'
 import { ApiError, matchesTerms, randomSuffix, searchTerms, slugify, unwrap, unwrapCount } from './util'
 
-export type PackSettableStatus = Exclude<PackStatus, 'taken_down'>
+/** `taken_down` goes through the take_down RPC, `hidden` is set by community reports only (restore: api.reports.restore). */
+export type PackSettableStatus = Exclude<PackStatus, 'taken_down' | 'hidden'>
 
 /** One membership row: which sticker sits in which pack. */
 export interface PackLink {

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
+import { distinctReporters } from '../api/reports'
 import type { PackRow, Report, ReportStatus, StickerRow } from '../api/types'
 import { Icon } from '../components/Icon'
 import { StickerImage } from '../components/Media'
@@ -62,7 +63,7 @@ export function Reports() {
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const queue = useAsync(() => loadQueue(status), [status])
 
-  const resolve = async (g: Group, action: 'takedown' | 'dismiss' | 'close') => {
+  const resolve = async (g: Group, action: 'takedown' | 'dismiss' | 'close' | 'restore') => {
     setBusyKey(g.key)
     try {
       if (action === 'takedown') {
@@ -74,6 +75,13 @@ export function Reports() {
       } else if (action === 'close') {
         await api.reports.resolveTarget(g.id, 'actioned')
         toast('Reports closed')
+      } else if (action === 'restore') {
+        const restored = await api.reports.restore(g.type, g.id)
+        toast(restored ? `Restored to Discover · ${g.reports.length} report${g.reports.length === 1 ? '' : 's'} dismissed` : 'It was no longer hidden; nothing changed')
+        if (!restored) {
+          queue.reload()
+          return
+        }
       } else {
         await api.reports.dismiss(g.reports.map((r) => r.id))
         toast('Dismissed')
@@ -116,7 +124,8 @@ export function Reports() {
       {status === 'open' && (
         <p className="muted small">
           Oldest first. Indian IT Rules expect fast action on complaints, so a takedown is one click: it removes the item
-          everywhere, records its fingerprint so it can't be collected again, and closes every report about it.
+          everywhere, records its fingerprint so it can't be collected again, and closes every report about it. Items
+          marked <strong>auto-hidden</strong> were taken off Discover by community reports: take them down, or restore them.
         </p>
       )}
       {queue.error && <ErrorNote error={queue.error} onRetry={queue.reload} />}
@@ -128,6 +137,7 @@ export function Reports() {
           const hours = ageHours(oldest)
           const targetStatus = g.sticker?.status ?? g.pack?.status
           const alreadyDown = targetStatus === 'taken_down'
+          const autoHidden = targetStatus === 'hidden'
           const busy = busyKey === g.key
           const urgent = g.reports.some((r) => URGENT.has(r.reason))
           return (
@@ -158,6 +168,11 @@ export function Reports() {
                   )}
                   {!g.sticker && !g.pack && <span className="faint">target no longer exists</span>}
                   {targetStatus && <StatusPill status={targetStatus} />}
+                  {autoHidden && (
+                    <Pill tone="danger" title="Hidden from Discover automatically once enough different people reported it (settings row moderation.auto_hide_reports, default 5)">
+                      auto-hidden · {distinctReporters(g.reports)} reporter{distinctReporters(g.reports) === 1 ? '' : 's'}
+                    </Pill>
+                  )}
                   {g.sticker?.rating === 'adult' || g.pack?.rating === 'adult' ? <Pill tone="danger">18+</Pill> : null}
                   {status === 'open' && (
                     <Pill tone={slaTone(hours)} title={`Oldest report ${fmtDateTime(oldest)}`}>
@@ -189,9 +204,16 @@ export function Reports() {
                       <Icon name="shield" size={15} /> Take down
                     </button>
                   )}
-                  <button className="btn btn-ghost" disabled={busy} onClick={() => void resolve(g, 'dismiss')}>
-                    Dismiss
-                  </button>
+                  {autoHidden ? (
+                    <button className="btn" disabled={busy} onClick={() => void resolve(g, 'restore')}
+                      title="Put it back on Discover and dismiss these reports; it takes fresh reports to hide it again">
+                      <Icon name="refresh" size={15} /> Restore
+                    </button>
+                  ) : (
+                    <button className="btn btn-ghost" disabled={busy} onClick={() => void resolve(g, 'dismiss')}>
+                      Dismiss
+                    </button>
+                  )}
                 </div>
               )}
             </article>

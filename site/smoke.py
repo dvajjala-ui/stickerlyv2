@@ -93,8 +93,12 @@ def main():
         get = page.query_selector(".sheet a.get")
         if get is None or ".apk" not in (get.get_attribute("href") or ""):
             failures.append("get-the-app link missing or not an APK")
+        # Report: a mail link when site/contact.js sets an address, else the terms' takedown section (use the app).
+        email = page.evaluate("(window.StickerDockContact || {}).email || ''")
         rep = page.query_selector(".sheet a.report")
-        if rep is None or not (rep.get_attribute("href") or "").startswith("mailto:"): failures.append("report link missing/not mailto")
+        want = "mailto:" + email if email else "terms.html#report"
+        if rep is None or not (rep.get_attribute("href") or "").startswith(want):
+            failures.append(f"report link missing or not {want!r}")
         page.click(".sheet .close"); page.wait_for_timeout(200)  # close before interacting with the page again
         if page.query_selector(".sheet") is not None: failures.append("sheet did not close")
         # 6) Stickers tab
@@ -117,6 +121,14 @@ def main():
             pg.goto(f"http://127.0.0.1:{port}/{name}", wait_until="networkidle"); pg.wait_for_timeout(150)
             if pg.query_selector("h1") is None: failures.append(f"{name}: no <h1>")
             if pg.query_selector('a[href="index.html"]') is None: failures.append(f"{name}: no link home")
+            if name != "about.html":  # every contact spot comes from site/contact.js: a mail link, or the in-app fallback
+                spot = pg.query_selector("[data-contact]")
+                text = spot.inner_text() if spot else ""
+                link = pg.query_selector("[data-contact] a[href^='mailto:']")
+                if spot is None or "Report button in the app" not in text:
+                    failures.append(f"{name}: contact spot missing or without the in-app Report fallback")
+                elif bool(email) != (link is not None):
+                    failures.append(f"{name}: contact link does not match site/contact.js")
             pg.close()
         browser.close()
     httpd.shutdown()

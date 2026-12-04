@@ -42,7 +42,8 @@ DAILY_MIN = 6
 DAILY_MAX_OVERLAP = 0.5  # share of a daily pack's stickers already in other published daily packs
 TREND_WINDOW = timedelta(hours=48)
 MANAGED_TYPES = ("series", "daily")
-FROZEN_STATUSES = ("taken_down", "archived")
+# `hidden` = auto-hidden by community reports; compose leaves it exactly as it is until an admin restores it.
+FROZEN_STATUSES = ("taken_down", "archived", "hidden")
 THEME_PREFIX = "theme:"
 
 

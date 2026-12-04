@@ -234,7 +234,7 @@ class SupabaseStore:
 
     def sticker_counts(self) -> dict[str, int]:
         return {s: self._count("stickers", {"status": f"eq.{s}"})
-                for s in ("published", "held", "draft", "rejected", "taken_down")}
+                for s in ("published", "held", "hidden", "draft", "rejected", "taken_down")}
 
     def published_stickers(self, limit: int = 5000) -> list[Row]:
         # `topic` (migration 20261203000003) must be in the select: grouping.topic_key reads it to build the

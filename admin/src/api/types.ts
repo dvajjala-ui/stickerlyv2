@@ -117,8 +117,11 @@ export type UploadOutcome =
 /**
  * `held` = the content policy would publish it, but the worker's quality gate scored it below
  * settings.quality_gate.min_score. Only the worker sets it; an admin approves (→ published) or rejects.
+ * `hidden` = community moderation (20261204000001): unpublished automatically once enough distinct people reported
+ * it (settings.moderation.auto_hide_reports). Only the database sets it; an admin restores it (→ published) or
+ * takes it down, from Reports.
  */
-export const STICKER_STATUSES = ['draft', 'held', 'published', 'rejected', 'taken_down'] as const
+export const STICKER_STATUSES = ['draft', 'held', 'published', 'hidden', 'rejected', 'taken_down'] as const
 export type StickerStatus = (typeof STICKER_STATUSES)[number]
 export type StickerKind = 'static' | 'animated'
 export type Rating = 'general' | 'adult'
@@ -223,7 +226,8 @@ export interface HeldReviewOutcome {
 
 export const PACK_TYPES = ['daily', 'series', 'situation', 'trend', 'manual'] as const
 export type PackType = (typeof PACK_TYPES)[number]
-export const PACK_STATUSES = ['draft', 'published', 'archived', 'taken_down'] as const
+/** `hidden`: unpublished automatically by community reports, like a hidden sticker (see STICKER_STATUSES). */
+export const PACK_STATUSES = ['draft', 'published', 'archived', 'hidden', 'taken_down'] as const
 export type PackStatus = (typeof PACK_STATUSES)[number]
 
 export interface Pack {
@@ -286,6 +290,11 @@ export interface Report {
   status: ReportStatus
   created_at: Iso
   resolved_at: Iso | null
+  /**
+   * Opaque per-target hash of who reported (20261204000001); null when the report carried no identity. Only used to
+   * count distinct reporters, the same way the auto-hide trigger does. Absent before that migration is applied.
+   */
+  reporter?: string | null
 }
 
 export interface Takedown {

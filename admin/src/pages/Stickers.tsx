@@ -28,6 +28,7 @@ const TABS: { value: StickerStatus | 'all'; label: string }[] = [
   { value: 'draft', label: 'Needs a look' },
   { value: 'held', label: 'Held for a look' },
   { value: 'published', label: 'Published' },
+  { value: 'hidden', label: 'Hidden by reports' },
   { value: 'rejected', label: 'Rejected' },
   { value: 'taken_down', label: 'Taken down' },
   { value: 'all', label: 'All' },
@@ -287,6 +288,11 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
           </>}
           <IssueList issues={issues} empty={s.status === 'published' ? 'Live on Discover' : 'Ready to publish'} />
           {s.status === 'taken_down' && <div className="note note-danger">Taken down{s.review_note ? `: ${s.review_note}` : ''}. Editing is disabled.</div>}
+          {s.status === 'hidden' && (
+            <div className="note note-warn">
+              Hidden from Discover automatically after community reports. Restore it or take it down from <Link to="/reports">Reports</Link>.
+            </div>
+          )}
 
           <fieldset className="form" disabled={s.status === 'taken_down' || busy}>
             <Field label="Caption" hint="Shown under the sticker and used for search">
