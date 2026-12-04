@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The StickerDock sticker on its own (no ground), outlined so it reads on paper and on ink. Empty states. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="56dp" android:height="56dp" android:viewportWidth="56" android:viewportHeight="56">
+    <path android:fillColor="#FFD9FF6A" android:strokeColor="#FF12130F" android:strokeWidth="2.4" android:strokeLineJoin="round"
+        android:pathData="M12,4h32a8,8 0 0 1 8,8v20l-20,20h-20a8,8 0 0 1 -8,-8v-32a8,8 0 0 1 8,-8z" />
+    <path android:fillColor="#FFFFFFFF" android:strokeColor="#FF12130F" android:strokeWidth="2.4" android:strokeLineJoin="round"
+        android:pathData="M52,32l-20,20v-12a8,8 0 0 1 8,-8z" />
+    <path android:fillColor="#FF12130F"
+        android:pathData="M17,22a4,4 0 1 0 8,0a4,4 0 1 0 -8,0zM31,22a4,4 0 1 0 8,0a4,4 0 1 0 -8,0z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FF12130F" android:strokeWidth="3.2"
+        android:strokeLineCap="round" android:pathData="M18,32q8,7 16,0" />
+</vector>

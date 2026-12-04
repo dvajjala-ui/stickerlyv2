@@ -3,10 +3,11 @@ package app.stickerdock.ui
 /** The Settings groups from the design brief, in display order. */
 enum class SettingsGroup(val title: String, val intro: String) {
     ACCOUNT("Account", "Your stickers live on this phone. No sign-in is needed."),
+    APPEARANCE("Appearance", "Light, dark, or match your phone."),
     PRIVACY("Privacy", "Choose what you see and what stays on this phone."),
     NOTIFICATIONS("Notifications", "Off until you turn them on. Updates are always listed in the app."),
     WHATSAPP("WhatsApp setup", "Choose where your packs go and set up the keyboard."),
-    ADVANCED("Advanced", "Motion, library tools and app details."),
+    ADVANCED("Advanced", "Library tools and app details."),
 }
 
 /** Every setting row. Each is reachable from exactly one group. */
@@ -25,7 +26,8 @@ enum class SettingId(val group: SettingsGroup, val title: String, val summary: S
     WHATSAPP_SETUP(SettingsGroup.WHATSAPP, "WhatsApp and Business", "Choose where packs go, including a second WhatsApp."),
     KEYBOARD(SettingsGroup.WHATSAPP, "Keyboard settings", "Turn on the StickerDock keyboard to use stickers in a chat."),
     KEYBOARD_TEST(SettingsGroup.WHATSAPP, "Try the keyboard", "Open your keyboard and give the stickers a go."),
-    REDUCE_MOTION(SettingsGroup.ADVANCED, "Reduce motion", "Show a still image when a pack is saved."),
+    THEME(SettingsGroup.APPEARANCE, "Theme", "Choose light, dark, or follow your phone."),
+    REDUCE_MOTION(SettingsGroup.APPEARANCE, "Reduce motion", "Show a still image when a pack is saved."),
     DUPLICATES(SettingsGroup.ADVANCED, "Find duplicates", "Merge copies of the same sticker and keep their pack places."),
     AUTO_TAG(SettingsGroup.ADVANCED, "Words on stickers", "Read printed words on this phone so search can find them."),
     DIAGNOSTICS(SettingsGroup.ADVANCED, "Report a problem", "See app details you can copy and send us if something isn't working."),

@@ -23,6 +23,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
@@ -83,16 +84,14 @@ class UiSnapshotTest {
     // Each test gets the runner's one-minute budget, so the tour is split in two.
     @Test fun libraryWhatsAppAndDiscover() = app { _ ->
         settle(); shot("00-welcome-dark")
-        tap("Explore stickers"); settle(); shot("00-home-dark")
-        tap("My stickers"); settle(); shot("01-library")
+        tap("Let's go"); settle(); shot("00-home-dark")
+        tab("Mine"); settle(); shot("01-library")
         tap("Packs"); settle(); shot("02-packs")
         tap("Cricket"); settle(); shot("03-pack")
         step { onAllNodes(hasText("Back") or hasContentDescription("Back")).onFirst().performClick() }; settle(1)
-        tap("Home"); settle(1)
-        tap("WhatsApp setup"); settle(); shot("04-whatsapp")
+        tab("WhatsApp"); settle(); shot("04-whatsapp")
         step { scrollList().performScrollToIndex(5) }; settle(1); shot("05-whatsapp-shelf")
-        back(); settle(1)
-        tap("Discover"); settle(seconds = 3); shot("06-discover")
+        tab("Discover"); settle(seconds = 3); shot("06-discover")
         // Scroll in steps so each page load can finish, then jump to the last item (footer).
         listOf(40, 61, 100).forEach { step { scrollList().performScrollToIndex(it) }; settle(seconds = 3) }
         shot("07-discover-page3")
@@ -102,8 +101,8 @@ class UiSnapshotTest {
 
     @Test fun sortSettingsAndDuplicates() = app { _ ->
         settle(1)
-        tap("Explore stickers"); settle(1)
-        tap("My stickers"); settle(1)
+        tap("Let's go"); settle(1)
+        tab("Mine"); settle(1)
         tap("Newest"); settle(1); shot("09-sort-menu")
         tap("Most used"); settle(1)
         onAllNodes(hasContentDescription("Settings") and hasClickAction()).onFirst().performClick(); settle(1); shot("10-settings")
@@ -125,19 +124,22 @@ class UiSnapshotTest {
         val library = libraryWith(emptyList())
         val host = FakeHost()
         val discover = DiscoverClient.create("", "")
+        clearLinkInbox()
         runDesktopComposeUiTest(640, 1180, testTimeout = 3.minutes) {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(2f)) {
                     StickerDockRoot(host, library, discover, dark = false)
                 }
             }
-            action("Explore stickers").assertIsDisplayed()
+            action("Let's go").assertIsDisplayed()
             if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-01-welcome-320dp")
-            tap("Explore stickers")
-            onAllNodes(hasText("Find a reaction")).onFirst().assertIsDisplayed()
+            tap("Let's go")
+            homeSearch().assertIsDisplayed()
             assertTrue(host.prefs.getBoolean(AppModel.KEY_WELCOME))
             if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-02-home-320dp")
-            action("Import images").performScrollTo().performClick()
+            // The centre Create button opens the maker sheet; "as they are" imports pictures without editing.
+            onAllNodes(hasContentDescription("Make a sticker") and hasClickAction()).onFirst().performClick()
+            tap("Use pictures as they are")
             assertEquals(1, host.imageImports)
             action("Find a reply").performScrollTo().performClick()
             if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("reply-entry-320dp")
@@ -150,12 +152,10 @@ class UiSnapshotTest {
             action("Clear message").performScrollTo().performClick()
             onAllNodes(hasText("Copy reply") and hasClickAction()).assertCountEquals(0)
             back()
-            action("WhatsApp setup").performScrollTo().performClick()
-            onAllNodes(hasText("WhatsApp setup")).onFirst().assertIsDisplayed()
+            tab("WhatsApp")
             // The keyboard is surfaced plainly, and no raw developer commands (adb) leak into the setup screen.
             onAllNodes(hasText("StickerDock keyboard")).onFirst().assertIsDisplayed()
             onAllNodes(hasText("adb", substring = true)).assertCountEquals(0)
-            back()
             onAllNodes(hasContentDescription("Settings") and hasClickAction()).onFirst().performClick()
             if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-04-settings-320dp")
             action("Reduce motion").performScrollTo().performClick()
@@ -182,14 +182,14 @@ class UiSnapshotTest {
         library.addToPack(packId, listOf(added.id))
         val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
         val discover = DiscoverClient.create("", "")
-        DeepLinkInbox.pending.value?.let { DeepLinkInbox.consume(it) } // clear any link left by another test (it's a singleton)
+        clearLinkInbox()
         runDesktopComposeUiTest(640, 1180, testTimeout = 3.minutes) {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(2f)) {
                     StickerDockRoot(host, library, discover, dark = false)
                 }
             }
-            onAllNodes(hasText("Find a reaction")).onFirst().assertIsDisplayed()
+            homeSearch().assertIsDisplayed()
             // A shared link (stickerdock://pack/<id>, or the storefront's ?pack=<id>) lands the viewer on that pack.
             DeepLinkInbox.post("stickerdock://pack/sharedpack1")
             waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Office Ke Dukh")).fetchSemanticsNodes().isNotEmpty() }
@@ -213,13 +213,17 @@ class UiSnapshotTest {
             prefs.putBoolean(AppModel.KEY_ADULT, true)
         }
         val discover = DiscoverClient.create("", "")
+        clearLinkInbox()
         runDesktopComposeUiTest(640, 1180, testTimeout = 3.minutes) {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(2f)) {
                     StickerDockRoot(host, library, discover, dark = true)
                 }
             }
-            onAllNodes(hasText("Recently added")).onFirst().performScrollTo().assertIsDisplayed()
+            // The library loads off the main thread; Home swaps its start card for the "Just added" strip when it lands.
+            runCatching { waitUntil(timeoutMillis = 30_000) { onAllNodes(hasText("Just added")).fetchSemanticsNodes().isNotEmpty() } }
+                .onFailure { File("build/debug-tree.txt").writeText(onAllNodes(isRoot()).onFirst().printToString(maxDepth = 40)); throw it }
+            onAllNodes(hasText("Just added")).onFirst().performScrollTo().assertIsDisplayed()
             action("Find a reply").performScrollTo().performClick()
             tap("Choose screenshot")
             tap("Can we move the call to tomorrow?")
@@ -257,7 +261,8 @@ class UiSnapshotTest {
         server.start()
         try {
             val discover = DiscoverClient.create("http://127.0.0.1:${server.address.port}", "dev")
-            runDesktopComposeUiTest(640, 1180, testTimeout = 3.minutes) {
+            clearLinkInbox()
+        runDesktopComposeUiTest(640, 1180, testTimeout = 3.minutes) {
                 setContent {
                     CompositionLocalProvider(LocalDensity provides Density(2f)) {
                         StickerDockRoot(host, library, discover, dark = false)
@@ -266,10 +271,10 @@ class UiSnapshotTest {
                 waitUntil(timeoutMillis = 30_000) {
                     onAllNodes(hasText("Big feelings") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
                 }
-                // Content-first Home: fresh Discover packs surface as cards under a "New packs" header.
-                assertTrue(onAllNodes(hasText("New packs")).fetchSemanticsNodes().isNotEmpty())
+                // Content-first Home: fresh Discover packs surface as cards under a "Fresh packs" header.
+                assertTrue(onAllNodes(hasText("Fresh packs")).fetchSemanticsNodes().isNotEmpty())
                 action("Big feelings").performScrollTo().performClick()
-                tap("Save pack")
+                tap("Save only")
                 waitUntil(timeoutMillis = 30_000) {
                     onAllNodes(hasText("Pack saved")).fetchSemanticsNodes().isNotEmpty()
                 }
@@ -277,7 +282,7 @@ class UiSnapshotTest {
                 assertEquals(3, library.packStickers(saved.id).size)
                 assertTrue(host.prefs.getBoolean(AppModel.KEY_PACK_CELEBRATION))
                 if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-05-first-pack-320dp")
-                tap("View in My stickers")
+                tap("See all my packs")
                 action("Big feelings").assertIsDisplayed()
             }
         } finally {
@@ -350,11 +355,19 @@ class UiSnapshotTest {
         }
     }
 
+    /** The link inbox is a process-wide singleton: a link one test leaves behind would open in the next test's app. */
+    private fun clearLinkInbox() { DeepLinkInbox.pending.value?.let { DeepLinkInbox.consume(it) } }
+
     private fun ComposeUiTest.scrollList() = onAllNodes(hasScrollAction()).onFirst()
 
     private fun ComposeUiTest.action(text: String) = onAllNodes(hasText(text, substring = true) and hasClickAction()).onFirst()
 
     private fun ComposeUiTest.tap(text: String) = action(text).performClick()
+
+    /** A bottom-bar tab, by its exact label ("WhatsApp" must not match the "From WhatsApp" button). */
+    private fun ComposeUiTest.tab(label: String) = onAllNodes(hasText(label) and hasClickAction()).onFirst().performClick()
+
+    private fun ComposeUiTest.homeSearch() = onAllNodes(hasText("Search your stickers", substring = true)).onFirst()
 
     private fun ComposeUiTest.back() = onAllNodes(hasContentDescription("Back") and hasClickAction()).onFirst().performClick()
 

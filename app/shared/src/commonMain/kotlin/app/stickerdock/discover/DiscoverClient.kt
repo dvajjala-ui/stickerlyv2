@@ -101,10 +101,19 @@ class DiscoverClient private constructor(private val base: String, private val a
             if (category != null) parameter("category", "eq.$category")
         }.body()
 
-    suspend fun packs(includeAdult: Boolean, limit: Int = 40): List<RemotePack> =
+    /**
+     * Published packs, newest first. [category] filters; [query] matches the title (case-insensitive substring through
+     * PostgREST's `ilike`, with its wildcard and list characters stripped from what the user typed).
+     */
+    suspend fun packs(includeAdult: Boolean, limit: Int = 40, category: String? = null, offset: Int = 0,
+                      query: String? = null): List<RemotePack> =
         client().get("$base/rest/v1/discover_packs") {
-            parameter("select", "*"); parameter("order", "updated_at.desc"); parameter("limit", limit)
+            parameter("select", "*"); parameter("order", "updated_at.desc")
+            parameter("limit", limit); if (offset > 0) parameter("offset", offset)
             if (!includeAdult) parameter("rating", "eq.general")
+            if (category != null) parameter("category", "eq.$category")
+            val words = query?.let(::titleFilter)
+            if (!words.isNullOrEmpty()) parameter("title", "ilike.*$words*")
         }.body()
 
     suspend fun pack(id: String): RemotePack? =
@@ -265,3 +274,8 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
         return packId
     }
 }
+
+/** What a typed pack search may put into a PostgREST `ilike` filter: words only, single-spaced. */
+internal fun titleFilter(text: String): String =
+    text.map { if (it.isLetterOrDigit() || it == ' ' || it == '-' || it == '!' || it == '?') it else ' ' }
+        .joinToString("").trim().split(' ').filter { it.isNotEmpty() }.joinToString(" ")

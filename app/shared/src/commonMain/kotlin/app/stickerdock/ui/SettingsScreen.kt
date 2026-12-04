@@ -61,11 +61,11 @@ fun SettingsScreen(
     val unread = WhatsNew.unreadCount(host.prefs.getString(WhatsNew.KEY_SEEN))
     val clipboard = LocalClipboardManager.current
     val sections = SettingsLayout.sections(app.vaultOpen, host.canExportVault, host.canAutoTag)
-    Scaffold(topBar = { PaperAppBar("Settings", onBack = onBack) }) { inner ->
+    Scaffold(topBar = { PaperAppBar("Settings", onBack = onBack) }, containerColor = MaterialTheme.colorScheme.background) { inner ->
         Box(Modifier.padding(inner).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier.widthIn(max = ScreenWidth).fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.lg),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
                 sections.forEach { section ->
                     SectionHeader(section.group.title, subtitle = section.group.intro)
@@ -86,6 +86,7 @@ fun SettingsScreen(
                                 SettingId.WHATSAPP_SETUP -> ActionRow(id, onClick = onOpenWhatsApp)
                                 SettingId.KEYBOARD -> ActionRow(id, onClick = host::openKeyboardSettings)
                                 SettingId.KEYBOARD_TEST -> ActionRow(id, onClick = host::openKeyboardTest)
+                                SettingId.THEME -> ThemeRow(app)
                                 SettingId.REDUCE_MOTION -> SwitchRow(id, app.reduceMotion, app::setReducedMotion)
                                 SettingId.DUPLICATES -> ActionRow(id, onClick = onOpenDuplicates)
                                 SettingId.AUTO_TAG -> AutoTagRow(app)
@@ -121,6 +122,15 @@ fun SettingsScreen(
             },
             confirmButton = { TextButton({ clipboard.setText(AnnotatedString(text)); diagnostics = null }) { Text("Copy") } },
             dismissButton = { TextButton({ diagnostics = null }) { Text("Close") } })
+    }
+}
+
+/** Match phone / Light / Dark, applied instantly. */
+@Composable
+private fun ThemeRow(app: AppModel) {
+    Column(Modifier.padding(vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Text(SettingId.THEME.title, fontWeight = FontWeight.SemiBold)
+        PillTabs(ThemeMode.entries, app.themeMode, { it.label }, app::setTheme)
     }
 }
 

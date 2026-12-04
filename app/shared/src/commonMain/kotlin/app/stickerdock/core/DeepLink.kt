@@ -37,6 +37,18 @@ object DeepLinks {
         return id?.let(::decode)?.takeIf { ID.matches(it) }?.let { DeepLink.Pack(it) }
     }
 
+    private val PACK_CODE = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+    /**
+     * What someone pasted into search: a share link, or a bare pack code (a Discover pack's id, shown on its sheet).
+     * Ordinary words return null and stay a search.
+     */
+    fun fromSearch(text: String?): DeepLink? {
+        val t = text?.trim().orEmpty()
+        if (t.isEmpty() || t.any { it.isWhitespace() }) return null
+        return parse(t) ?: t.takeIf { PACK_CODE.matches(it) }?.let { DeepLink.Pack(it.lowercase()) }
+    }
+
     private fun queryParams(query: String): Map<String, String> =
         query.split('&').filter { it.contains('=') }.associate { it.substringBefore('=') to it.substringAfter('=') }
 
@@ -61,5 +73,6 @@ object DeepLinkInbox {
     val pending: StateFlow<DeepLink?> get() = state
 
     fun post(uri: String?) { DeepLinks.parse(uri)?.let { state.value = it } }
+    fun open(link: DeepLink) { state.value = link }
     fun consume(link: DeepLink) { if (state.value == link) state.value = null }
 }

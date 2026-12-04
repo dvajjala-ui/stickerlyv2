@@ -1,6 +1,10 @@
 package app.stickerdock.ui
 
+import app.stickerdock.core.DeepLinkInbox
+import app.stickerdock.core.DeepLinks
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -52,6 +58,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.stickerdock.discover.FeedPager
@@ -65,6 +72,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val DISCOVER_PAGE = 60
+private const val PACK_PAGE = 20
+
+private enum class DiscoverTab(val label: String) { PACKS("Packs"), STICKERS("Stickers") }
+
+/** Lets a full-width child (chips, pack rows) run under the grid's side padding to the screen edge. */
+private fun Modifier.bleed(side: androidx.compose.ui.unit.Dp) = layout { measurable, constraints ->
+    val extra = (side * 2).roundToPx()
+    val width = constraints.maxWidth + extra
+    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
+}
 
 // Owner decision 2026-12-03: no animal lane — the worker no longer makes plain animal stickers.
 private val CATEGORIES = listOf(
@@ -88,7 +106,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
     }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
-    var packs by remember { mutableStateOf(emptyList<RemotePack>()) }
+    var tabChoice by rememberSaveable { mutableStateOf<DiscoverTab?>(null) }
     var openSticker by remember { mutableStateOf<RemoteSticker?>(null) }
     var openPack by remember { mutableStateOf<RemotePack?>(null) }
     var askAge by remember { mutableStateOf(false) }
@@ -109,10 +127,20 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
         }
     }
     val feed by pager.state.collectAsState()
+    // Packs page 20 at a time; search matches pack titles, the category chip filters both tabs.
+    val packPager = remember(category, search, adult) {
+        FeedPager<RemotePack>(PACK_PAGE, { it.id }) { offset, limit ->
+            client.packs(adult || category == "adult", limit, category, offset, search.ifBlank { null })
+        }
+    }
+    val packFeed by packPager.state.collectAsState()
+    // Packs first (the leading app's home is a pack feed); a catalogue with no packs yet opens on stickers instead.
+    val tab = tabChoice ?: if (packFeed.loaded && packFeed.items.isEmpty() && packFeed.error == null) DiscoverTab.STICKERS
+        else DiscoverTab.PACKS
     val grid = rememberLazyGridState()
 
-    LaunchedEffect(pager, refreshKey) {
-        launch { packs = if (search.isBlank() && category == null) runCatching { client.packs(adult) }.getOrDefault(packs) else emptyList() }
+    LaunchedEffect(pager, packPager, refreshKey) {
+        launch { packPager.refresh() }
         pager.refresh()
         pulling = false
     }
@@ -120,50 +148,60 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
         val info = grid.layoutInfo
         (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 12
     } }
-    LaunchedEffect(pager, nearEnd, feed.items.size) { if (nearEnd) pager.loadMore() }
+    LaunchedEffect(pager, packPager, tab, nearEnd, feed.items.size, packFeed.items.size) {
+        if (nearEnd) { if (tab == DiscoverTab.PACKS) packPager.loadMore() else pager.loadMore() }
+    }
 
     PullToRefreshBox(pulling, onRefresh = { pulling = true; refreshKey++ }, modifier = modifier.fillMaxSize()) {
-    LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.fillMaxSize(), state = grid, contentPadding = PaddingValues(Spacing.md),
+    LazyVerticalGrid(GridCells.Adaptive(80.dp), Modifier.fillMaxSize(), state = grid,
+        contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text("Discover", style = MaterialTheme.typography.headlineLarge)
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = MaterialTheme.shapes.large,
-                    leadingIcon = { Icon(Icons.Filled.Search, null) }, placeholder = { Text("Search reactions, moods, moments…") })
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    items(CATEGORIES) { (key, label) ->
-                        FilterChip(category == key, {
-                            if (key == "adult" && !adult) askAge = true else category = key
-                        }, { Text(label) })
-                    }
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                SearchPill(query, { typed ->
+                    // A pasted pack link or pack code opens that pack instead of searching for it.
+                    val link = DeepLinks.fromSearch(typed)
+                    if (link != null) { query = ""; DeepLinkInbox.open(link) } else query = typed
+                }, "Search, or paste a pack code")
+                // Chips bleed to the screen edge, under the grid's side padding.
+                ChipRow(CATEGORIES, selected = { category == it.first }, label = { it.second },
+                    onClick = { (key, _) -> if (key == "adult" && !adult) askAge = true else category = key },
+                    modifier = Modifier.bleed(Spacing.lg))
+                PillTabs(DiscoverTab.entries, tab, { it.label }, { tabChoice = it })
+                if (tab == DiscoverTab.PACKS) {
+                    if (packFeed.loading && packFeed.items.isEmpty() && !pulling) LoadingState("Loading packs…")
+                    if (packFeed.error != null && packFeed.items.isEmpty())
+                        InlineError("Couldn't load packs. Check your connection.") { scope.launch { packPager.retry() } }
+                    if (packFeed.loaded && packFeed.error == null && packFeed.items.isEmpty() && !packFeed.loading) Text(
+                        if (search.isNotBlank()) "No packs called “$search” yet. Try Stickers, or a mood like gussa."
+                        else "No packs here yet. New ones are built from fresh stickers every day.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    if (feed.loading && feed.items.isEmpty() && !pulling) LoadingState("Loading fresh stickers…")
+                    if (feed.error != null && feed.items.isEmpty())
+                        InlineError("Couldn't load Discover. Check your connection.") { scope.launch { pager.retry() } }
+                    if (feed.loaded && feed.error == null && feed.items.isEmpty() && !feed.loading) Text(
+                        if (search.isNotBlank()) "No stickers match “$search” yet." else "Nothing here yet — new stickers arrive every day.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (feed.loading && feed.items.isEmpty() && !pulling) LoadingState("Loading fresh stickers…")
-                if (feed.error != null && feed.items.isEmpty())
-                    InlineError("Couldn't load Discover. Check your connection.") { scope.launch { pager.retry() } }
-                if (feed.loaded && feed.error == null && feed.items.isEmpty() && !feed.loading) Text(
-                    if (search.isNotBlank()) "No stickers match “$search” yet." else "Nothing here yet — new stickers arrive every day.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (packs.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-            Column {
-                SectionTitle("Packs", Modifier.padding(start = 0.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    items(packs, key = { it.id }) { pack ->
-                        Card(onClick = { openPack = pack }, modifier = Modifier.size(width = 150.dp, height = 190.dp)) {
-                            Column(Modifier.padding(Spacing.md)) {
-                                StickerTile(pack.coverPath?.let(client::imageUrl) ?: "", pack.title, Modifier.fillMaxWidth(),
-                                    animated = pack.animated, blurred = pack.adult && !adult, onClick = { openPack = pack })
-                                Text(pack.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                Text("${pack.stickerCount} stickers", style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
+        if (tab == DiscoverTab.PACKS) {
+            items(packFeed.items, key = { "pack-${it.id}" }, span = { GridItemSpan(maxLineSpan) }) { pack ->
+                RemotePackCard(app, pack, Modifier.bleed(Spacing.lg), blurred = pack.adult && !adult, divider = true) { openPack = pack }
+            }
+            if (packFeed.items.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "pack-footer") {
+                Box(Modifier.fillMaxWidth().padding(vertical = Spacing.md), contentAlignment = Alignment.Center) {
+                    when {
+                        packFeed.error != null -> TextButton({ scope.launch { packPager.retry() } }) { Text("Couldn't load more · Retry") }
+                        packFeed.loading -> CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                        packFeed.end -> Text("That's every pack for now. Pull down for new ones.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                SectionTitle("Stickers", Modifier.padding(start = 0.dp, top = Spacing.sm))
             }
         }
-        items(feed.items, key = { it.id }) { sticker ->
+        if (tab == DiscoverTab.STICKERS) items(feed.items, key = { it.id }) { sticker ->
             // Send-first: tap = send, ★ = save, long-press = preview.
             StickerTile(client.imageUrl(sticker.filePath), sticker.caption ?: "Sticker", animated = sticker.animated,
                 blurred = sticker.adult && !adult, sendHint = true,
@@ -177,7 +215,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, onPackSaved: (String) -> U
                 },
                 onLongClick = { if (sticker.adult && !adult) askAge = true else openSticker = sticker })
         }
-        if (feed.items.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "feed-footer") {
+        if (tab == DiscoverTab.STICKERS && feed.items.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "feed-footer") {
             Box(Modifier.fillMaxWidth().padding(vertical = Spacing.md), contentAlignment = Alignment.Center) {
                 when {
                     feed.error != null -> TextButton({ scope.launch { pager.retry() } }) { Text("Couldn't load more · Retry") }
@@ -247,6 +285,7 @@ internal fun PackPreviewSheet(app: AppModel, pack: RemotePack, onDismiss: () -> 
     var menu by remember { mutableStateOf(false) }
     var reportOpen by remember { mutableStateOf(false) }
     val saveScope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
     LaunchedEffect(pack.id) { items = runCatching { client.packStickers(pack.id) }.getOrDefault(emptyList()) }
     // An 18+ pack never opens (its stickers would show unblurred) until the viewer has confirmed their age.
     if (pack.adult && !app.adultEnabled) {
@@ -280,19 +319,34 @@ internal fun PackPreviewSheet(app: AppModel, pack: RemotePack, onDismiss: () -> 
                 Box {
                     IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
                     DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem({ Text("Copy pack code") }, {
+                            menu = false
+                            clipboard.setText(AnnotatedString(pack.id))
+                            scope.notify(snackbar, "Pack code copied. Anyone can paste it into Discover search.")
+                        })
                         DropdownMenuItem({ Text("Report") }, { menu = false; reportOpen = true })
                     }
                 }
             }
+            Text(buildString {
+                append("${pack.stickerCount} stickers")
+                if (pack.animated) append(" · moving")
+                pack.category?.let { append(" · ").append(it.replaceFirstChar(Char::uppercase)) }
+            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             pack.description?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-            Button(enabled = !saving, onClick = { save(false) }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (saving) "Saving…" else "Save pack")
+            // One obvious action (research: "Add to WhatsApp" is what people came for); saving alone is secondary.
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Button(enabled = !saving, onClick = { save(true) }, modifier = Modifier.weight(1.4f).height(48.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.sd.success, contentColor = androidx.compose.ui.graphics.Color.White)) {
+                    Text(if (saving) "Saving…" else "Add to WhatsApp", maxLines = 1)
+                }
+                OutlinedButton(enabled = !saving, onClick = { save(false) }, modifier = Modifier.weight(1f).height(48.dp)) {
+                    Text("Save only", maxLines = 1)
+                }
             }
-            OutlinedButton(enabled = !saving, onClick = { save(true) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Add to WhatsApp")
-            }
-            Text("Saved packs follow updates. Tap a sticker to share it on its own.",
-                style = MaterialTheme.typography.bodySmall)
+            Text("Saved packs get new stickers as they're added. Tap a sticker to send just that one.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (reportOpen) ReportDialog(app, "pack", pack.id, scope, onDone = {}, onDismiss = { reportOpen = false })
             LazyVerticalGrid(GridCells.Adaptive(76.dp), Modifier.fillMaxWidth().heightIn(max = 420.dp),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {

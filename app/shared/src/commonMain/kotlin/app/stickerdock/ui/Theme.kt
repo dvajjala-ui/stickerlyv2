@@ -2,15 +2,18 @@ package app.stickerdock.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -21,106 +24,91 @@ import androidx.compose.ui.unit.sp
 import app.stickerdock.resources.Res
 import app.stickerdock.resources.dm_sans_regular
 import app.stickerdock.resources.dm_sans_semibold
-import app.stickerdock.resources.fraunces_semibold
 import org.jetbrains.compose.resources.Font
 
 /**
- * StickerDock design system — the "Sticker Press" identity from docs/flows/mobile-design-exploration.md:
- * warm cream paper, ink text, a vermilion/coral accent, with a soft sage for "done" and amber for "heads-up".
+ * StickerDock design system — "Volt". The app now looks like its launcher icon: a volt-lime sticker with a peeled
+ * corner on ink black, on off-white paper. Ink and volt carry the brand; one electric violet marks the AI features
+ * (Find a reply, made-for-you); WhatsApp green means "added"; magenta is the 18+ lane.
  *
- * Everything visual flows from here. Screens read semantic tokens — never raw hex — through two channels:
- *  - [MaterialTheme.colorScheme] for the Material primitives (Button, Card, TextField, NavigationBar …), and
- *  - [MaterialTheme.sd] for StickerDock's own tokens (accentPressed, success, warning, the 18+ plum, the paper
- *    sleeve) that Material's scheme has no slot for.
- * Spacing, [Radius] and [Elevation] are deliberate scales so every screen keeps the same rhythm.
+ * Screens read semantic tokens — never raw hex — through [MaterialTheme.colorScheme] for Material primitives and
+ * [MaterialTheme.sd] for StickerDock's own (volt, pop, success, adult …). Spacing, [Radius] and [Elevation] keep one
+ * compact rhythm: the old type scale was a serif editorial one (40/34/28 sp heads) that made every screen feel big
+ * and slow; this one is a tight sans scale sized for a phone held in one hand.
  */
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Raw palette — the only place literal colours live. Named by hue so the semantic tokens below read clearly.
+// Raw palette — the only place literal colours live. Ink, Volt and Paper are the launcher icon's own colours.
 // ---------------------------------------------------------------------------------------------------------------------
 private object Ink {
-    val Darkest = Color(0xFF241B11)   // headlines on paper
-    val Deep = Color(0xFF2C2217)      // body ink
-    val Muted = Color(0xFF7C6E58)     // secondary text on paper
-    val Faint = Color(0xFFB7A88E)     // outlines, hairlines
+    val Black = Color(0xFF12130F)     // the icon's ink: headlines, primary buttons in light mode
+    val Body = Color(0xFF1D1E19)
+    val Muted = Color(0xFF63655A)     // secondary text
+    val Faint = Color(0xFFC9CABF)     // hairlines, outlines
 }
 
 private object Paper {
-    val White = Color(0xFFFFFBF3)     // lifted surfaces
-    val Base = Color(0xFFFBF4E7)      // the cream ground
-    val Sand = Color(0xFFF4EAD7)      // low containers / cards
-    val Sand2 = Color(0xFFEEE2CC)     // containers
-    val Sand3 = Color(0xFFE8D9BF)     // high containers
-    val Sand4 = Color(0xFFE1D0B2)     // highest containers
-    val Sleeve = Color(0xFFCD8E63)    // the printed-sticker paper sleeve motif
-    val OnSleeve = Color(0xFF32200F)
+    val Base = Color(0xFFF7F6F1)      // the icon's paper: app background
+    val White = Color(0xFFFFFFFF)     // cards
+    val Low = Color(0xFFFBFAF6)
+    val Container = Color(0xFFEFEEE7)
+    val High = Color(0xFFE8E7DF)
+    val Highest = Color(0xFFDFDED5)
 }
 
-private object Vermilion {
-    val Base = Color(0xFFE04A28)      // the accent
-    val Pressed = Color(0xFFBE3A1C)
-    val OnBase = Color(0xFFFFF7EF)
-    val Soft = Color(0xFFFBD8C9)      // accent container (soft coral)
-    val OnSoft = Color(0xFF5C1D0C)
+private object Volt {
+    val Base = Color(0xFFD9FF6A)      // the icon's lime — fills, never text on light paper
+    val Deep = Color(0xFFB8E03C)
+    val Ink = Color(0xFF12130F)
+    val Soft = Color(0xFFEEFFC2)
+    val Shadow = Color(0xFF3C4A12)    // dark-mode volt container
+    val OnShadow = Color(0xFFEAFFB0)
 }
 
-private object Sage {
-    val Base = Color(0xFF3F7A4E)      // success / "added to WhatsApp"
-    val Soft = Color(0xFFD7E8CE)
-    val OnSoft = Color(0xFF203A26)
+private object Pop {                  // electric violet — AI and "made for you"
+    val Base = Color(0xFF6A4CFF)
+    val Light = Color(0xFFB5A6FF)
+    val Soft = Color(0xFFE9E4FF)
+    val OnSoft = Color(0xFF241466)
+    val SoftDark = Color(0xFF2D2263)
+    val OnSoftDark = Color(0xFFE3DDFF)
+}
+
+private object Green {                // "added to WhatsApp"
+    val Base = Color(0xFF14915A)
+    val Light = Color(0xFF5EDB9B)
+    val Soft = Color(0xFFD5F5E3)
+    val OnSoft = Color(0xFF0A3D25)
+    val SoftDark = Color(0xFF173B2A)
+    val OnSoftDark = Color(0xFFC8F2DA)
 }
 
 private object Amber {
-    val Base = Color(0xFFBE7A1C)      // warning / "needs setup"
-    val Soft = Color(0xFFF6E3BE)
-    val OnSoft = Color(0xFF4A3410)
+    val Base = Color(0xFFB86E00)
+    val Light = Color(0xFFFFC266)
+    val Soft = Color(0xFFFFEBC7)
+    val OnSoft = Color(0xFF462A00)
+    val SoftDark = Color(0xFF4A3410)
+    val OnSoftDark = Color(0xFFFFE3B3)
 }
 
-private object Plum {
-    val Base = Color(0xFF9F2D5B)      // the 18+ lane
-    val OnBase = Color(0xFFFFF2F6)
+private object Magenta {              // the 18+ lane
+    val Base = Color(0xFFC8246E)
+    val Light = Color(0xFFFF8AC0)
+    val OnBase = Color(0xFFFFF0F6)
+    val OnLight = Color(0xFF4A0626)
 }
 
-// Dark counterparts (warm charcoal paper so the identity survives at night).
+// Dark counterparts — ink paper, so the icon's black ground carries into the app at night.
 private object InkD {
-    val Cream = Color(0xFFF3E9D7)
-    val Muted = Color(0xFFC6B7A0)
-    val Faint = Color(0xFF574B3C)
-}
-
-private object PaperD {
-    val Base = Color(0xFF201A12)
-    val Low = Color(0xFF272019)
-    val Container = Color(0xFF2F271D)
-    val High = Color(0xFF392F23)
-    val Highest = Color(0xFF42372A)
-    val Sleeve = Color(0xFFCD8E63)
-    val OnSleeve = Color(0xFF32200F)
-}
-
-private object VermilionD {
-    val Base = Color(0xFFFF8A66)
-    val Pressed = Color(0xFFE5663F)
-    val OnBase = Color(0xFF511806)
-    val Soft = Color(0xFF7C3220)
-    val OnSoft = Color(0xFFFFDBCD)
-}
-
-private object SageD {
-    val Base = Color(0xFFA7D29A)
-    val Soft = Color(0xFF32492F)
-    val OnSoft = Color(0xFFD7E8CE)
-}
-
-private object AmberD {
-    val Base = Color(0xFFECC274)
-    val Soft = Color(0xFF4A3912)
-    val OnSoft = Color(0xFFF6E3BE)
-}
-
-private object PlumD {
-    val Base = Color(0xFFE784A8)
-    val OnBase = Color(0xFF3C0C22)
+    val Base = Color(0xFF0E0F0B)
+    val Low = Color(0xFF151612)
+    val Container = Color(0xFF1C1D18)
+    val High = Color(0xFF25261F)
+    val Highest = Color(0xFF2E2F28)
+    val Text = Color(0xFFF2F2EA)
+    val Muted = Color(0xFFA3A598)
+    val Faint = Color(0xFF3A3C33)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -128,6 +116,16 @@ private object PlumD {
 // ---------------------------------------------------------------------------------------------------------------------
 @Immutable
 data class SdColors(
+    /** Brand lime fill and the ink that sits on it (both modes). */
+    val volt: Color,
+    val onVolt: Color,
+    /** The strongest neutral: ink in light mode, near-white in dark. For the wordmark and bold chips. */
+    val ink: Color,
+    val onInk: Color,
+    /** Electric violet for AI features. */
+    val pop: Color,
+    val popSoft: Color,
+    val onPopSoft: Color,
     val accentPressed: Color,
     val accentSoft: Color,
     val onAccentSoft: Color,
@@ -139,28 +137,33 @@ data class SdColors(
     val onWarningSoft: Color,
     val adult: Color,
     val onAdult: Color,
+    /** Kept for the pack-saved moment: the sleeve the sticker lands in. */
     val sleeve: Color,
     val onSleeve: Color,
     val hairline: Color,
 )
 
 internal val LightSdColors = SdColors(
-    accentPressed = Vermilion.Pressed,
-    accentSoft = Vermilion.Soft, onAccentSoft = Vermilion.OnSoft,
-    success = Sage.Base, successSoft = Sage.Soft, onSuccessSoft = Sage.OnSoft,
+    volt = Volt.Base, onVolt = Volt.Ink,
+    ink = Ink.Black, onInk = Paper.White,
+    pop = Pop.Base, popSoft = Pop.Soft, onPopSoft = Pop.OnSoft,
+    accentPressed = Volt.Deep, accentSoft = Volt.Soft, onAccentSoft = Volt.Ink,
+    success = Green.Base, successSoft = Green.Soft, onSuccessSoft = Green.OnSoft,
     warning = Amber.Base, warningSoft = Amber.Soft, onWarningSoft = Amber.OnSoft,
-    adult = Plum.Base, onAdult = Plum.OnBase,
-    sleeve = Paper.Sleeve, onSleeve = Paper.OnSleeve,
+    adult = Magenta.Base, onAdult = Magenta.OnBase,
+    sleeve = Ink.Black, onSleeve = Volt.Base,
     hairline = Ink.Faint,
 )
 
 internal val DarkSdColors = SdColors(
-    accentPressed = VermilionD.Pressed,
-    accentSoft = VermilionD.Soft, onAccentSoft = VermilionD.OnSoft,
-    success = SageD.Base, successSoft = SageD.Soft, onSuccessSoft = SageD.OnSoft,
-    warning = AmberD.Base, warningSoft = AmberD.Soft, onWarningSoft = AmberD.OnSoft,
-    adult = PlumD.Base, onAdult = PlumD.OnBase,
-    sleeve = PaperD.Sleeve, onSleeve = PaperD.OnSleeve,
+    volt = Volt.Base, onVolt = Volt.Ink,
+    ink = InkD.Text, onInk = InkD.Base,
+    pop = Pop.Light, popSoft = Pop.SoftDark, onPopSoft = Pop.OnSoftDark,
+    accentPressed = Volt.Deep, accentSoft = Volt.Shadow, onAccentSoft = Volt.OnShadow,
+    success = Green.Light, successSoft = Green.SoftDark, onSuccessSoft = Green.OnSoftDark,
+    warning = Amber.Light, warningSoft = Amber.SoftDark, onWarningSoft = Amber.OnSoftDark,
+    adult = Magenta.Light, onAdult = Magenta.OnLight,
+    sleeve = Volt.Base, onSleeve = Volt.Ink,
     hairline = InkD.Faint,
 )
 
@@ -171,7 +174,7 @@ val MaterialTheme.sd: SdColors
     @Composable @ReadOnlyComposable get() = LocalSdColors.current
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Spacing, radius and elevation scales — one source of rhythm for every screen.
+// Spacing, radius and elevation scales — one compact rhythm for every screen.
 // ---------------------------------------------------------------------------------------------------------------------
 /** 4dp-based spacing scale. [gutter] is the standard screen side margin. */
 object Spacing {
@@ -200,82 +203,105 @@ object Elevation {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Material colour schemes, driven entirely by the palette above.
+// Material colour schemes. Light: ink is the primary (black buttons with volt-free white text read instantly), volt is
+// the container (selected tab, chips, highlights). Dark: volt is the primary on ink.
 // ---------------------------------------------------------------------------------------------------------------------
 private val Light = lightColorScheme(
-    primary = Vermilion.Base, onPrimary = Vermilion.OnBase,
-    primaryContainer = Vermilion.Soft, onPrimaryContainer = Vermilion.OnSoft,
-    secondary = Color(0xFFA2542F), onSecondary = Color(0xFFFFF4EC),
-    secondaryContainer = Paper.Sand2, onSecondaryContainer = Ink.Deep,
-    tertiary = Sage.Base, onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Sage.Soft, onTertiaryContainer = Sage.OnSoft,
-    background = Paper.Base, onBackground = Ink.Deep,
-    surface = Paper.Base, onSurface = Ink.Deep,
-    surfaceVariant = Paper.Sand, onSurfaceVariant = Ink.Muted,
-    surfaceContainerLowest = Paper.White, surfaceContainerLow = Color(0xFFF7EEDE),
-    surfaceContainer = Paper.Sand2, surfaceContainerHigh = Paper.Sand3, surfaceContainerHighest = Paper.Sand4,
-    surfaceTint = Vermilion.Base,
-    outline = Ink.Faint, outlineVariant = Color(0xFFDBCCB2),
-    error = Color(0xFFB3261E), onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFF7D9D1), onErrorContainer = Color(0xFF5A160F),
+    primary = Ink.Black, onPrimary = Paper.White,
+    primaryContainer = Volt.Base, onPrimaryContainer = Volt.Ink,
+    secondary = Pop.Base, onSecondary = Paper.White,
+    secondaryContainer = Pop.Soft, onSecondaryContainer = Pop.OnSoft,
+    tertiary = Green.Base, onTertiary = Paper.White,
+    tertiaryContainer = Green.Soft, onTertiaryContainer = Green.OnSoft,
+    background = Paper.Base, onBackground = Ink.Body,
+    surface = Paper.Base, onSurface = Ink.Body,
+    surfaceVariant = Paper.Container, onSurfaceVariant = Ink.Muted,
+    surfaceContainerLowest = Paper.White, surfaceContainerLow = Paper.White,
+    surfaceContainer = Paper.Container, surfaceContainerHigh = Paper.High, surfaceContainerHighest = Paper.Highest,
+    surfaceTint = Ink.Black,
+    inverseSurface = Ink.Black, inverseOnSurface = Paper.Base, inversePrimary = Volt.Base,
+    outline = Ink.Faint, outlineVariant = Color(0xFFE2E1D8),
+    error = Color(0xFFC0261C), onError = Paper.White,
+    errorContainer = Color(0xFFFCDCD7), onErrorContainer = Color(0xFF5A110B),
     scrim = Color(0xFF000000),
 )
 
 private val Dark = darkColorScheme(
-    primary = VermilionD.Base, onPrimary = VermilionD.OnBase,
-    primaryContainer = VermilionD.Soft, onPrimaryContainer = VermilionD.OnSoft,
-    secondary = Color(0xFFE6B596), onSecondary = Color(0xFF462309),
-    secondaryContainer = PaperD.High, onSecondaryContainer = InkD.Cream,
-    tertiary = SageD.Base, onTertiary = Color(0xFF123218),
-    tertiaryContainer = SageD.Soft, onTertiaryContainer = SageD.OnSoft,
-    background = PaperD.Base, onBackground = InkD.Cream,
-    surface = PaperD.Base, onSurface = InkD.Cream,
-    surfaceVariant = PaperD.Container, onSurfaceVariant = InkD.Muted,
-    surfaceContainerLowest = Color(0xFF191309), surfaceContainerLow = PaperD.Low,
-    surfaceContainer = PaperD.Container, surfaceContainerHigh = PaperD.High, surfaceContainerHighest = PaperD.Highest,
-    surfaceTint = VermilionD.Base,
-    outline = Color(0xFF9A8B74), outlineVariant = PaperD.High,
-    error = Color(0xFFFFB4AB), onError = Color(0xFF5A160F),
-    errorContainer = Color(0xFF5A160F), onErrorContainer = Color(0xFFF7D9D1),
+    primary = Volt.Base, onPrimary = Volt.Ink,
+    primaryContainer = Volt.Shadow, onPrimaryContainer = Volt.OnShadow,
+    secondary = Pop.Light, onSecondary = Color(0xFF1C0F5C),
+    secondaryContainer = Pop.SoftDark, onSecondaryContainer = Pop.OnSoftDark,
+    tertiary = Green.Light, onTertiary = Color(0xFF00391F),
+    tertiaryContainer = Green.SoftDark, onTertiaryContainer = Green.OnSoftDark,
+    background = InkD.Base, onBackground = InkD.Text,
+    surface = InkD.Base, onSurface = InkD.Text,
+    surfaceVariant = InkD.Container, onSurfaceVariant = InkD.Muted,
+    surfaceContainerLowest = Color(0xFF0A0B08), surfaceContainerLow = InkD.Low,
+    surfaceContainer = InkD.Container, surfaceContainerHigh = InkD.High, surfaceContainerHighest = InkD.Highest,
+    surfaceTint = Volt.Base,
+    inverseSurface = InkD.Text, inverseOnSurface = InkD.Base, inversePrimary = Ink.Black,
+    outline = Color(0xFF5C5E53), outlineVariant = InkD.High,
+    error = Color(0xFFFFB4AB), onError = Color(0xFF5A110B),
+    errorContainer = Color(0xFF5A110B), onErrorContainer = Color(0xFFFCDCD7),
     scrim = Color(0xFF000000),
 )
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Type scale — Fraunces for display/titles (the printed-letterform voice), DM Sans for body/labels.
+// Type scale — DM Sans only, tight tracking on heads. Sized for a phone: screen titles are 22 sp, not 28–40.
 // ---------------------------------------------------------------------------------------------------------------------
 @Composable
 private fun stickerTypography(): Typography {
-    val display = FontFamily(Font(Res.font.fraunces_semibold, FontWeight.SemiBold))
-    val body = FontFamily(
+    val sans = FontFamily(
         Font(Res.font.dm_sans_regular, FontWeight.Normal),
         Font(Res.font.dm_sans_semibold, FontWeight.SemiBold),
+        Font(Res.font.dm_sans_semibold, FontWeight.Bold),
     )
-    fun serif(size: Int, line: Int, spacing: Double = (-0.3)) = TextStyle(
-        fontFamily = display, fontWeight = FontWeight.SemiBold, fontSize = size.sp,
-        lineHeight = line.sp, letterSpacing = spacing.sp,
+    fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, spacing: Double = 0.0) = TextStyle(
+        fontFamily = sans, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = spacing.sp,
     )
-    fun sans(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, spacing: Double = 0.0) = TextStyle(
-        fontFamily = body, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = spacing.sp,
-    )
+    val head = FontWeight.SemiBold
     return Typography(
-        displayLarge = serif(40, 46, -0.5), displayMedium = serif(34, 40, -0.4), displaySmall = serif(30, 36),
-        headlineLarge = serif(28, 34), headlineMedium = serif(24, 30), headlineSmall = serif(21, 27),
-        titleLarge = serif(20, 26, -0.2),
-        titleMedium = sans(16, 22, FontWeight.SemiBold), titleSmall = sans(14, 20, FontWeight.SemiBold, 0.1),
-        bodyLarge = sans(16, 24), bodyMedium = sans(14, 20, spacing = 0.1), bodySmall = sans(13, 18, spacing = 0.1),
-        labelLarge = sans(14, 18, FontWeight.SemiBold, 0.1),
-        labelMedium = sans(12, 16, FontWeight.SemiBold, 0.3), labelSmall = sans(11, 14, FontWeight.SemiBold, 0.4),
+        displayLarge = style(34, 38, head, -1.2), displayMedium = style(30, 34, head, -1.0), displaySmall = style(26, 30, head, -0.8),
+        headlineLarge = style(24, 28, head, -0.7), headlineMedium = style(22, 26, head, -0.6), headlineSmall = style(20, 24, head, -0.5),
+        titleLarge = style(18, 22, head, -0.3),
+        titleMedium = style(15, 20, head, -0.1), titleSmall = style(13, 18, head),
+        bodyLarge = style(15, 21), bodyMedium = style(14, 19), bodySmall = style(12, 16, spacing = 0.1),
+        labelLarge = style(14, 18, head), labelMedium = style(12, 16, head, 0.1), labelSmall = style(11, 13, head, 0.2),
     )
 }
 
+/** How the app picks light or dark. Stored in prefs under [KEY]. */
+enum class ThemeMode(val label: String) {
+    SYSTEM("Match phone"), LIGHT("Light"), DARK("Dark");
+
+    fun isDark(systemDark: Boolean) = when (this) { SYSTEM -> systemDark; LIGHT -> false; DARK -> true }
+
+    companion object {
+        const val KEY = "theme_mode"
+        fun parse(value: String?) = entries.firstOrNull { it.name == value } ?: SYSTEM
+    }
+}
+
+/**
+ * The user's choice for the whole process — the main app, the creators and the companion all read it, so a sticker
+ * creator opened from the app matches it. [StickerDockRoot] loads it from prefs; Settings changes it.
+ */
+object ThemeModeState {
+    var mode by mutableStateOf(ThemeMode.SYSTEM)
+}
+
+/** True inside a dark [StickerDockTheme]. */
+@Composable @ReadOnlyComposable
+fun isDarkSd(): Boolean = LocalSdColors.current === DarkSdColors
+
 @Composable
-fun StickerDockTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun StickerDockTheme(dark: Boolean = ThemeModeState.mode.isDark(isSystemInDarkTheme()), content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalSdColors provides if (dark) DarkSdColors else LightSdColors) {
         MaterialTheme(
             colorScheme = if (dark) Dark else Light,
             typography = stickerTypography(),
             shapes = Shapes(
-                extraSmall = RoundedCornerShape(Radius.sm),
+                extraSmall = RoundedCornerShape(8.dp),
                 small = RoundedCornerShape(Radius.sm),
                 medium = RoundedCornerShape(Radius.md),
                 large = RoundedCornerShape(Radius.lg),

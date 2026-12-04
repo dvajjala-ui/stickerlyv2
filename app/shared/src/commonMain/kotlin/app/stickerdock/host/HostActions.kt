@@ -1,7 +1,9 @@
 package app.stickerdock.host
 
 import app.stickerdock.core.StickerRules
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 enum class TargetKind { WHATSAPP, BUSINESS, CLONE }
 
@@ -101,6 +103,12 @@ interface HostActions {
     fun shareStickers(stickerIds: List<String>) = showMessage("Sharing single stickers isn't available here yet")
     /** Send-first: shares one sticker's bytes (a fresh Discover download) with the sticker MIME, no pack needed. */
     fun shareStickerBytes(bytes: ByteArray) = showMessage("Sending isn't available here yet")
+    /** Saves a pack as a `.wastickers` file where the user chooses (Sticker Maker and StickerDock open it). */
+    fun savePackFile(packId: String) = showMessage("Saving pack files isn't available here yet")
+    /** Copies stickers into the phone's gallery. */
+    fun saveStickersToPhone(stickerIds: List<String>) = showMessage("Saving to the gallery isn't available here yet")
+    /** Shares stickers as plain images, so every app shows up (not only WhatsApp). */
+    fun shareStickersAsImages(stickerIds: List<String>) = shareStickers(stickerIds)
     fun exportBackup()
     /** Whether [exportBackupWithVault] exists here. */
     val canExportVault: Boolean get() = false
@@ -120,4 +128,37 @@ interface HostActions {
     val canAutoTag: Boolean get() = false
     /** Starts or resumes that reading in the background. */
     fun startAutoTagging() {}
+    /**
+     * What happened after an "Add to WhatsApp" round trip, for the UI to report with a Try again action. The leading
+     * complaint about sticker apps is an add that fails silently or with WhatsApp's raw error text.
+     */
+    val addOutcomes: Flow<AddOutcome> get() = emptyFlow()
+    /** Matches the status and navigation bar icons to the app's own light/dark choice. */
+    fun applySystemBars(dark: Boolean) {}
+}
+
+/** The result of adding a pack to one WhatsApp. [message] is plain language; [retry] is offered when it failed. */
+data class AddOutcome(val packId: String, val targetId: String, val added: Boolean, val message: String, val retry: Boolean)
+
+/**
+ * Turns WhatsApp's `validation_error` text (developer English, varies by version) into a sentence a user can act on.
+ * Unknown errors get a general line; the raw text stays in the event log for support.
+ */
+object AddErrors {
+    fun plain(error: String?): String {
+        val e = error?.lowercase().orEmpty()
+        return when {
+            e.isBlank() -> "WhatsApp didn't add the pack. Try again."
+            "already" in e -> "This pack is already in WhatsApp."
+            "animated" in e -> "WhatsApp isn't taking animated packs right now. Try again in a little while."
+            "tray" in e || "icon" in e -> "WhatsApp didn't accept this pack's cover. Pick another cover sticker and try again."
+            "size" in e || "too large" in e || "large" in e || "kb" in e ->
+                "One sticker is too big for WhatsApp. Remove it from the pack and try again."
+            "at least" in e || "count" in e || "30" in e || ("3" in e && "sticker" in e) ->
+                "WhatsApp needs 3 to 30 stickers in a pack."
+            "permission" in e || "provider" in e || "authority" in e ->
+                "WhatsApp couldn't open StickerDock's stickers. Open StickerDock once more, then try again."
+            else -> "WhatsApp didn't accept this pack. Try again, or send these stickers with the StickerDock keyboard."
+        }
+    }
 }

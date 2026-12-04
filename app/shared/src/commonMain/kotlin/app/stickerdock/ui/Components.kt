@@ -102,28 +102,29 @@ fun StickerTile(
     onLongClick: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(Radius.md)
     Box(
         modifier
             .aspectRatio(1f)
             .pressScale(interaction)
-            .clip(RoundedCornerShape(Radius.md))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .then(if (selected) Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(Radius.md)) else Modifier)
+            .clip(shape)
+            .background(if (isDarkSd()) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
+            .then(if (selected) Modifier.border(2.5.dp, MaterialTheme.sd.ink, shape) else Modifier)
             .combinedClickable(interactionSource = interaction, indication = null, onClick = onClick, onLongClick = onLongClick),
     ) {
         AsyncImage(
             model = model, contentDescription = description, contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize().padding(Spacing.sm).then(if (blurred) Modifier.blur(18.dp) else Modifier),
+            modifier = Modifier.fillMaxSize().padding(6.dp).then(if (blurred) Modifier.blur(18.dp) else Modifier),
         )
         if (blurred) Text("18+", Modifier.align(Alignment.Center).clip(CircleShape).background(MaterialTheme.sd.adult)
             .padding(horizontal = Spacing.sm, vertical = 3.dp), color = MaterialTheme.sd.onAdult, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         Row(Modifier.align(Alignment.TopEnd).padding(Spacing.xs), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            if (cover) Badge("Cover", MaterialTheme.sd.successSoft, MaterialTheme.sd.onSuccessSoft)
+            if (cover) Badge("Cover", MaterialTheme.sd.volt, MaterialTheme.sd.onVolt)
             if (animated) Badge("GIF")
-            if (favorite && onSave == null) Badge("★")
+            if (favorite && onSave == null) Badge("★", MaterialTheme.sd.volt, MaterialTheme.sd.onVolt)
         }
         if (sendHint || onSave != null || onMore != null) Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(Spacing.xs),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -145,25 +146,29 @@ fun StickerTile(
 private fun TileAction(label: String, icon: ImageVector, accent: Boolean = false, active: Boolean = false, onClick: () -> Unit) {
     val bg = when {
         accent -> MaterialTheme.colorScheme.primary
-        active -> MaterialTheme.sd.accentSoft
-        else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f)
+        active -> MaterialTheme.sd.volt
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f)
     }
     val tint = when {
         accent -> MaterialTheme.colorScheme.onPrimary
-        active -> MaterialTheme.sd.onAccentSoft
+        active -> MaterialTheme.sd.onVolt
         else -> MaterialTheme.colorScheme.onSurface
     }
-    Box(Modifier.size(28.dp).clip(CircleShape).background(bg).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, label, Modifier.size(16.dp), tint = tint)
+    // 24 dp visual, 36 dp touch: the extra is transparent padding so the tile stays uncluttered.
+    Box(Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(24.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+            Icon(icon, label, Modifier.size(14.dp), tint = tint)
+        }
     }
 }
 
 @Composable
-fun Badge(text: String, color: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f), textColor: Color = MaterialTheme.colorScheme.surface) {
-    Text(text, Modifier.clip(RoundedCornerShape(6.dp)).background(color).padding(horizontal = Spacing.xs, vertical = 1.dp),
-        color = textColor, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+fun Badge(text: String, color: Color = MaterialTheme.sd.ink.copy(alpha = 0.82f), textColor: Color = MaterialTheme.sd.onInk) {
+    Text(text, Modifier.clip(RoundedCornerShape(5.dp)).background(color).padding(horizontal = 5.dp, vertical = 1.dp),
+        color = textColor, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
 }
 
+/** A local pack in My stickers: name, count and WhatsApp status above a strip of its first five stickers. */
 @Composable
 fun PackCard(
     pack: PackInfo,
@@ -172,40 +177,49 @@ fun PackCard(
     addedTo: List<String>,
     onClick: () -> Unit,
 ) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm + 2.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm - 2.dp)) {
-                (0 until 4).forEach { index ->
-                    val item = previews.getOrNull(index)
-                    Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(Radius.md - 2.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                        if (item != null) AsyncImage(modelFor(item), item.title, Modifier.fillMaxSize().padding(Spacing.xs), contentScale = ContentScale.Fit)
-                    }
-                }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.lg)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .clickable(onClick = onClick).padding(Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Column(Modifier.weight(1f)) {
+                Text(pack.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(buildString {
+                    append("${pack.count} stickers")
+                    if (pack.kind == StickerKind.ANIMATED) append(" · moving")
+                    if (pack.rating == Rating.ADULT) append(" · 18+")
+                    if (pack.vault) append(" · vault")
+                }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(pack.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(buildString {
-                        append("${pack.count} stickers")
-                        if (pack.kind == StickerKind.ANIMATED) append(" · animated")
-                        if (pack.rating == Rating.ADULT) append(" · 18+")
-                        if (pack.vault) append(" · vault")
-                    }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (addedTo.isNotEmpty()) StatusPill("In ${addedTo.joinToString(" · ") { it.substringBefore(" ·") }}", MaterialTheme.sd.successSoft, MaterialTheme.sd.onSuccessSoft)
+            else if (pack.count > StickerRules.MAX_PACK) StatusPill("Too big", MaterialTheme.sd.warningSoft, MaterialTheme.sd.onWarningSoft)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            (0 until 5).forEach { index ->
+                val item = previews.getOrNull(index)
+                Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(Radius.sm))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)) {
+                    if (item != null) AsyncImage(modelFor(item), item.title, Modifier.fillMaxSize().padding(3.dp), contentScale = ContentScale.Fit)
                 }
-                if (addedTo.isNotEmpty()) Badge("In ${addedTo.joinToString(" · ")}", MaterialTheme.sd.successSoft, MaterialTheme.sd.onSuccessSoft)
-                else if (pack.count > StickerRules.MAX_PACK) Badge("Too big", MaterialTheme.sd.warningSoft, MaterialTheme.sd.onWarningSoft)
             }
         }
     }
+}
+
+/** A small rounded status label ("In WhatsApp", "Ready", "Setup"). */
+@Composable
+fun StatusPill(text: String, color: Color, textColor: Color) {
+    Text(text, Modifier.clip(RoundedCornerShape(Radius.pill)).background(color).padding(horizontal = Spacing.sm, vertical = 3.dp),
+        color = textColor, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
 fun ImportBanner(progress: ImportProgress, onCancel: () -> Unit, onDismiss: () -> Unit,
                  onResume: () -> Unit = {}, onFinish: () -> Unit = onDismiss) {
     Card(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
         Column(Modifier.padding(Spacing.lg - 2.dp), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (progress.running) "Importing stickers…" else progress.label, Modifier.weight(1f),
@@ -237,7 +251,7 @@ fun ImportBanner(progress: ImportProgress, onCancel: () -> Unit, onDismiss: () -
 fun EmptyState(title: String, body: String, primary: Pair<String, () -> Unit>? = null, secondary: Pair<String, () -> Unit>? = null) {
     Column(Modifier.fillMaxWidth().padding(Spacing.xxl), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        Image(painterResource(Res.drawable.paper_reactions), null, Modifier.size(72.dp), contentScale = ContentScale.Fit)
+        StickerFace(64.dp, Modifier.graphicsLayer { rotationZ = -6f })
         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         primary?.let { (label, action) -> Button(onClick = action, modifier = Modifier.fillMaxWidth().sizeIn(minHeight = 48.dp)) { Text(label) } }
@@ -250,7 +264,7 @@ fun EmptyState(title: String, body: String, primary: Pair<String, () -> Unit>? =
 fun LoadingState(text: String = "One moment…") {
     Column(Modifier.fillMaxWidth().padding(Spacing.xxl), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        Image(painterResource(Res.drawable.paper_reactions), null, Modifier.size(56.dp), contentScale = ContentScale.Fit)
+        StickerFace(48.dp)
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         LinearProgressIndicator(Modifier.fillMaxWidth(0.5f).clip(RoundedCornerShape(Radius.pill)))
     }
@@ -286,19 +300,20 @@ fun PaperCard(
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     val colors = CardDefaults.cardColors(
-        containerColor = if (featured) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = if (featured) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
         contentColor = if (featured) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
     )
+    val shape = RoundedCornerShape(Radius.lg)
     val body: @Composable () -> Unit = { Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(spacing), content = content) }
-    if (onClick != null) Card(onClick = onClick, modifier = modifier.fillMaxWidth(), colors = colors) { body() }
-    else Card(modifier = modifier.fillMaxWidth(), colors = colors) { body() }
+    if (onClick != null) Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, colors = colors) { body() }
+    else Card(modifier = modifier.fillMaxWidth(), shape = shape, colors = colors) { body() }
 }
 
 /** A section header: serif title with an optional plain sentence beneath. Used above cards and groups. */
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, subtitle: String? = null) {
-    Column(modifier.fillMaxWidth().padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+    Column(modifier.fillMaxWidth().padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

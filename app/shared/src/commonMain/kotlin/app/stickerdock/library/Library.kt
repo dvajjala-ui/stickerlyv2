@@ -213,6 +213,9 @@ class Library(
         }
     }
 
+    /** The library's clock (epoch ms); the UI uses it for "6mo"-style ages so tests can pin time. */
+    fun nowMillis(): Long = now()
+
     fun sticker(id: String): StickerItem? = q.stickerById(id).executeAsOneOrNull()?.toItem()
 
     /** The live sticker with exactly these bytes (SHA-256 hex), so importers can skip decoding known files (review A32). */

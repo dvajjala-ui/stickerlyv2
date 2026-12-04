@@ -1,5 +1,6 @@
 package app.stickerdock.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -60,6 +62,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.stickerdock.core.AutoTags
@@ -73,7 +76,7 @@ import kotlinx.coroutines.CoroutineScope
 private enum class LibraryMode { STICKERS, PACKS }
 private const val PAGE = 300
 private const val KEY_SORT = "library_sort"
-private enum class KindFilter(val label: String) { ALL("All"), STATIC("Still"), ANIMATED("Animated"), FAVORITES("★ Favourites") }
+private enum class KindFilter(val label: String) { ALL("All"), FAVORITES("★ Saved"), STATIC("Still"), ANIMATED("Moving") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -129,10 +132,8 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
 
     Scaffold(
         modifier = modifier,
-        floatingActionButton = {
-            if (selection.isEmpty() && !app.vaultOpen) ExtendedFloatingActionButton(onClick = { showImport = true },
-                icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Add stickers") })
-        },
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (selection.isNotEmpty()) BottomAppBar {
                 IconButton({ selection = emptySet() }) { Icon(Icons.Filled.Clear, "Clear selection") }
@@ -149,14 +150,26 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
             }
         },
     ) { inner ->
-        Column(Modifier.padding(inner).fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.xs, top = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (app.vaultOpen) "Private vault" else "My stickers", style = MaterialTheme.typography.headlineLarge,
-                    modifier = Modifier.weight(1f))
-                // Search results keep relevance order, so sorting only shows while browsing stickers.
-                if (mode == LibraryMode.STICKERS && query.isBlank()) Box {
-                    TextButton({ sortMenu = true }) {
-                        Text(sort.label)
+        Column(Modifier.padding(inner).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            SearchPill(query, { query = it }, if (mode == LibraryMode.PACKS) "Search your packs" else "Search stickers, moods, words",
+                Modifier.padding(horizontal = Spacing.lg))
+            Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                PillTabs(LibraryMode.entries, mode, { if (it == LibraryMode.STICKERS) "Stickers" else "Packs · ${packs.size}" },
+                    { mode = it }, Modifier.weight(1f))
+                if (app.vaultOpen) TextButton({ app.vaultOpen = false }) { Text("Close vault") }
+                else TextButton({ showImport = true }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
+                    Icon(Icons.Filled.Add, null, Modifier.size(18.dp))
+                    Text("Add", Modifier.padding(start = 2.dp))
+                }
+            }
+            if (mode == LibraryMode.STICKERS) Row(verticalAlignment = Alignment.CenterVertically) {
+                ChipRow(KindFilter.entries, selected = { kindFilter == it }, label = { it.label }, onClick = { kindFilter = it },
+                    modifier = Modifier.weight(1f), contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.sm))
+                // Search results keep relevance order, so sorting only shows while browsing.
+                if (query.isBlank()) Box {
+                    TextButton({ sortMenu = true }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
+                        Text(sort.label, style = MaterialTheme.typography.labelLarge)
                         Icon(Icons.Filled.ArrowDropDown, "Sort stickers")
                     }
                     DropdownMenu(sortMenu, { sortMenu = false }) {
@@ -167,28 +180,6 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                         }
                     }
                 }
-            }
-            if (app.vaultOpen) TextButton({ app.vaultOpen = false }, modifier = Modifier.padding(start = Spacing.md)) {
-                Text("Close vault")
-            }
-            OutlinedTextField(
-                value = query, onValueChange = { query = it }, singleLine = true,
-                leadingIcon = { Icon(Icons.Filled.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Filled.Clear, "Clear") } },
-                placeholder = { Text("Search stickers, moods, packs", maxLines = 1) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.xs),
-                shape = MaterialTheme.shapes.large,
-            )
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
-                SegmentedButton(mode == LibraryMode.STICKERS, { mode = LibraryMode.STICKERS }, SegmentedButtonDefaults.itemShape(0, 2)) {
-                    Text("Stickers")
-                }
-                SegmentedButton(mode == LibraryMode.PACKS, { mode = LibraryMode.PACKS }, SegmentedButtonDefaults.itemShape(1, 2)) {
-                    Text("Packs · ${packs.size}")
-                }
-            }
-            if (mode == LibraryMode.STICKERS) LazyRow(contentPadding = PaddingValues(horizontal = Spacing.lg), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                items(KindFilter.entries) { f -> FilterChip(kindFilter == f, { kindFilter = f }, { Text(f.label) }) }
             }
             progress?.takeUnless { app.vaultOpen }?.let { p ->
                 val key = "${p.label}-${p.added}-${p.running}"
@@ -206,7 +197,7 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                         "Open a sticker file" to host::importArchives,
                     )
                 mode == LibraryMode.STICKERS -> LazyVerticalGrid(
-                    GridCells.Adaptive(76.dp), state = gridState, contentPadding = PaddingValues(Spacing.md),
+                    GridCells.Adaptive(80.dp), state = gridState, contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 ) {
                     items(stickers, key = { it.id }) { item ->
@@ -229,7 +220,7 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                     }
                 }
                 visiblePacks.isEmpty() -> EmptyState("No packs yet", "Press and hold a sticker and choose “Add to a pack”. Your packs show up here.")
-                else -> LazyColumn(contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                else -> LazyColumn(contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     items(visiblePacks, key = { it.id }) { pack ->
                         val previews = remember(pack.id, pack.dataVersion) { library.packPreview(pack.id) }
                         val addedTo = whatsApp.added[pack.id].orEmpty().mapNotNull { id -> whatsApp.targets.firstOrNull { it.id == id }?.label }
@@ -299,17 +290,21 @@ fun StickerSheet(app: AppModel, item: StickerItem, onDismiss: () -> Unit, onAddT
                 StickerTile(app.model(item), item.title, Modifier.size(220.dp), animated = item.kind == StickerKind.ANIMATED, onClick = {})
             }
             if (!item.vault) {
-                Button(onClick = { SendFirst.sendLocal(app, item.id); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Send") }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                var fav by remember(item.id) { mutableStateOf(item.favorite) }
-                IconButton({ fav = !fav; library.setFavorite(item.id, fav) }) {
-                    Icon(if (fav) Icons.Filled.Star else Icons.Outlined.Star, if (fav) "Unfavorite" else "Favorite")
+                Button(onClick = { SendFirst.sendLocal(app, item.id); onDismiss() }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                    Text("Send", style = MaterialTheme.typography.titleMedium)
                 }
-                TextButton({
+            }
+            // The everyday actions as one row of labelled buttons (research: export and save were buried in menus).
+            var fav by remember(item.id) { mutableStateOf(item.favorite) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                SheetAction(if (fav) "Saved" else "Save", if (fav) "★" else "☆") { fav = !fav; library.setFavorite(item.id, fav) }
+                if (!item.vault) SheetAction("Share", "↗") { app.host.shareStickersAsImages(listOf(item.id)) }
+                if (!item.vault) SheetAction("Gallery", "⤓") { app.host.saveStickersToPhone(listOf(item.id)) }
+                SheetAction("Pack", "＋", onAddToPack)
+                SheetAction("Delete", "✕") {
                     library.deleteStickers(listOf(item.id)); onDismiss()
                     scope.notify(snackbar, "Sticker deleted") { library.undoDelete(listOf(item.id)) }
-                }) { Text("Delete") }
+                }
                 StickerMoreMenu(app, listOf(item), scope, onAddToPack = onAddToPack, onSelect = onSelect, onDone = close)
             }
             OutlinedTextField(label, { label = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
@@ -320,6 +315,17 @@ fun StickerSheet(app: AppModel, item: StickerItem, onDismiss: () -> Unit, onAddT
                 "In your private vault".takeIf { item.vault }).joinToString(" · "), style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary)
         }
+    }
+}
+
+/** A round labelled action in the sticker sheet. */
+@Composable
+private fun SheetAction(label: String, glyph: String, onClick: () -> Unit) {
+    Column(Modifier.clip(RoundedCornerShape(Radius.md)).clickableRow(onClick).padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(Radius.pill)).background(MaterialTheme.colorScheme.surfaceContainer),
+            contentAlignment = Alignment.Center) { Text(glyph, style = MaterialTheme.typography.titleLarge) }
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -346,7 +352,9 @@ internal fun StickerMoreMenu(
     Box {
         IconButton({ open = true }) { Icon(Icons.Filled.MoreVert, menuLabel) }
         DropdownMenu(open, { open = false }) {
-            if (canShare) DropdownMenuItem({ Text(if (ids.size == 1) "Send" else "Share") }, { open = false; app.host.shareStickers(ids) })
+            if (canShare) DropdownMenuItem({ Text(if (ids.size == 1) "Send in WhatsApp" else "Share") }, { open = false; app.host.shareStickers(ids) })
+            if (canShare) DropdownMenuItem({ Text("Share to other apps") }, { open = false; app.host.shareStickersAsImages(ids) })
+            if (canShare) DropdownMenuItem({ Text("Save to phone gallery") }, { open = false; app.host.saveStickersToPhone(ids); onDone() })
             if (canShare && ids.size == 1) DropdownMenuItem({ Text("Add to WhatsApp") }, {
                 open = false; onDone()
                 SendFirst.addToTray(app, ids.first(), scope, snackbar)

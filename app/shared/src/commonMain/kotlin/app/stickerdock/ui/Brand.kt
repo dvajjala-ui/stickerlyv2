@@ -1,0 +1,499 @@
+package app.stickerdock.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.stickerdock.resources.Res
+import app.stickerdock.resources.logo_mark
+import app.stickerdock.resources.sticker_smile
+import org.jetbrains.compose.resources.painterResource
+
+/*
+ * The brand kit. Everything that makes StickerDock look like StickerDock rather than a stock Material app lives here:
+ * the mark and wordmark, the peeled-corner sticker shape, the compact search pill, chips, section rows, the dock
+ * (bottom bar with the raised Create button) and its own icon set.
+ */
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Mark and wordmark
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The app icon, in the app: volt sticker with a peeled corner on an ink tile. */
+@Composable
+fun LogoMark(size: Dp = 30.dp, modifier: Modifier = Modifier) {
+    Image(painterResource(Res.drawable.logo_mark), null, modifier.size(size), contentScale = ContentScale.Fit)
+}
+
+/** The smiling sticker on its own — the friendly face of empty and loading states. */
+@Composable
+fun StickerFace(size: Dp = 64.dp, modifier: Modifier = Modifier) {
+    Image(painterResource(Res.drawable.sticker_smile), null, modifier.size(size), contentScale = ContentScale.Fit)
+}
+
+/** Mark + lowercase wordmark. Lowercase and tight tracking read as a sticker label, not a corporate title. */
+@Composable
+fun Wordmark(modifier: Modifier = Modifier) {
+    Row(modifier.semantics(mergeDescendants = true) { contentDescription = "StickerDock" },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        LogoMark(28.dp)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text("stickerdock", style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, letterSpacing = (-0.9).sp),
+                color = MaterialTheme.sd.ink)
+            // The volt full stop: the one splash of brand colour in the bar.
+            Box(Modifier.padding(start = 2.dp, bottom = 5.dp).size(7.dp).clip(CircleShape).background(MaterialTheme.sd.volt)
+                .border(1.2.dp, MaterialTheme.sd.ink, CircleShape))
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The peeled-corner sticker shape — the motif from the icon, used for covers, featured cards and the welcome art.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** A rounded rectangle whose bottom-right corner is peeled back by [fold]. */
+fun peelShape(radius: Dp = 14.dp, fold: Dp = 16.dp): Shape = object : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val r = with(density) { radius.toPx() }
+        val f = minOf(with(density) { fold.toPx() }, size.minDimension * 0.4f)
+        return Outline.Generic(peelPath(size, r, f))
+    }
+}
+
+private fun peelPath(size: Size, r: Float, f: Float) = Path().apply {
+    val w = size.width
+    val h = size.height
+    moveTo(r, 0f)
+    lineTo(w - r, 0f)
+    arcTo(Rect(w - 2 * r, 0f, w, 2 * r), -90f, 90f, false)
+    lineTo(w, h - f)
+    lineTo(w - f, h)
+    lineTo(r, h)
+    arcTo(Rect(0f, h - 2 * r, 2 * r, h), 90f, 90f, false)
+    lineTo(0f, r)
+    arcTo(Rect(0f, 0f, 2 * r, 2 * r), 180f, 90f, false)
+    close()
+}
+
+/** Draws the turned-up flap over a [peelShape] corner, on top of the content. */
+fun Modifier.peelFlap(color: Color, fold: Dp = 16.dp) = this.drawWithContent {
+    drawContent()
+    val f = minOf(fold.toPx(), size.minDimension * 0.4f)
+    val w = size.width
+    val h = size.height
+    val r = f * 0.35f
+    val flap = Path().apply {
+        moveTo(w, h - f)
+        lineTo(w - f, h)
+        lineTo(w - f, h - f + r)
+        quadraticTo(w - f, h - f, w - f + r, h - f)
+        close()
+    }
+    drawPath(flap, color)
+}
+
+/**
+ * A sticker on paper: [content] clipped to the peel shape on [color], with a flap. Used for pack covers and the
+ * welcome collage — the one shape people should associate with the app.
+ */
+@Composable
+fun PeelSticker(
+    color: Color,
+    modifier: Modifier = Modifier,
+    flap: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    radius: Dp = 14.dp,
+    fold: Dp = 16.dp,
+    content: @Composable () -> Unit = {},
+) {
+    val shape = remember(radius, fold) { peelShape(radius, fold) }
+    Box(modifier.clip(shape).background(color).peelFlap(flap, fold), contentAlignment = Alignment.Center) { content() }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Inputs and chips
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * The compact search field: a 46 dp filled pill. Replaces the 56 dp outlined field with a floating label, which made
+ * every screen start with a form.
+ */
+@Composable
+fun SearchPill(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    onSearch: () -> Unit = {},
+) {
+    val colors = MaterialTheme.colorScheme
+    BasicTextField(
+        value = value, onValueChange = onValueChange, singleLine = true,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+        cursorBrush = SolidColor(MaterialTheme.sd.ink),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+        modifier = modifier.fillMaxWidth().semantics { contentDescription = placeholder },
+        decorationBox = { field ->
+            Row(
+                Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(Radius.pill))
+                    .background(colors.surfaceContainer).padding(start = Spacing.md, end = Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.Search, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                Box(Modifier.weight(1f).padding(horizontal = Spacing.sm)) {
+                    if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge,
+                        color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    field()
+                }
+                if (value.isNotEmpty()) Box(
+                    Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button) { onValueChange("") },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Filled.Clear, "Clear search", Modifier.size(18.dp), tint = colors.onSurfaceVariant) }
+            }
+        },
+    )
+}
+
+/** A compact chip: ink when selected (volt in dark), quiet container otherwise. 34 dp tall, 48 dp touch via padding. */
+@Composable
+fun DockChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, leading: String? = null) {
+    val bg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    Row(
+        modifier.height(34.dp).clip(RoundedCornerShape(Radius.pill)).background(bg)
+            .clickable(role = Role.Tab, onClick = onClick).padding(horizontal = Spacing.md),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (leading != null) Text(leading, fontSize = 15.sp)
+        Text(label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
+    }
+}
+
+/** A horizontally scrolling row of [DockChip]s that bleeds to the screen edges. */
+@Composable
+fun <T> ChipRow(
+    items: List<T>,
+    selected: (T) -> Boolean,
+    label: (T) -> String,
+    onClick: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    leading: (T) -> String? = { null },
+    contentPadding: PaddingValues = PaddingValues(horizontal = Spacing.lg),
+) {
+    LazyRow(modifier.fillMaxWidth(), contentPadding = contentPadding, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        items(items) { item -> DockChip(label(item), selected(item), { onClick(item) }, leading = leading(item)) }
+    }
+}
+
+/** Two or three equal segments in one pill — replaces Material's outlined segmented buttons. */
+@Composable
+fun <T> PillTabs(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(Radius.pill))
+            .background(MaterialTheme.colorScheme.surfaceContainer).padding(3.dp),
+    ) {
+        options.forEach { option ->
+            val on = option == selected
+            Box(
+                Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(Radius.pill))
+                    .background(if (on) MaterialTheme.sd.ink else Color.Transparent)
+                    .selectable(selected = on, role = Role.Tab) { onSelect(option) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label(option), style = MaterialTheme.typography.labelLarge,
+                    color = if (on) MaterialTheme.sd.onInk else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** A section heading with an optional trailing action ("See all"). */
+@Composable
+fun SectionRow(title: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
+    Row(modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (action != null && onAction != null) Text(
+            action,
+            Modifier.clip(RoundedCornerShape(Radius.pill)).clickable(role = Role.Button, onClick = onAction)
+                .padding(horizontal = Spacing.sm, vertical = Spacing.sm),
+            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** The compact top bar used on the tab screens: wordmark (or a title) left, actions right. */
+@Composable
+fun DockTopBar(title: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).height(56.dp)
+            .padding(start = Spacing.lg, end = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) {
+            if (title == null) Wordmark()
+            else Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        actions()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The dock — bottom navigation with a raised Create button in the middle.
+// ---------------------------------------------------------------------------------------------------------------------
+
+data class DockItem(val key: String, val label: String, val icon: ImageVector)
+
+/**
+ * 60 dp bar (Material's is 80 dp) with a volt pill behind the selected icon, and a raised ink Create button at the
+ * centre — the Sticker.ly-style "plus in the middle" pattern from the research, in our own colours.
+ */
+@Composable
+fun DockBar(items: List<DockItem>, selected: String, onSelect: (String) -> Unit, onCreate: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().background(colors.surface)) {
+        HorizontalDivider(color = colors.outlineVariant, thickness = 1.dp)
+        Row(
+            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(60.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val half = items.size / 2
+            items.take(half).forEach { DockTab(it, it.key == selected) { onSelect(it.key) } }
+            Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) { CreateButton(onCreate) }
+            items.drop(half).forEach { DockTab(it, it.key == selected) { onSelect(it.key) } }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.DockTab(item: DockItem, selected: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    Column(
+        Modifier.weight(1f).fillMaxSize().clickable(interaction, indication = null, role = Role.Tab, onClick = onClick)
+            .pressScale(interaction),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            Modifier.width(48.dp).height(28.dp).clip(RoundedCornerShape(Radius.pill))
+                .background(if (selected) MaterialTheme.sd.volt else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(item.icon, null, Modifier.size(22.dp),
+                tint = if (selected) MaterialTheme.sd.onVolt else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(item.label, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1,
+            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun CreateButton(onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        Modifier.offset(y = (-6).dp).size(50.dp).pressScale(interaction).shadow(6.dp, CircleShape)
+            .clip(CircleShape).background(MaterialTheme.sd.ink)
+            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Make a sticker" },
+        contentAlignment = Alignment.Center,
+    ) {
+        // Volt plus on ink in light mode; in dark mode ink is near-white, so the plus turns ink-black.
+        Icon(DockIcons.Plus, null, Modifier.size(26.dp), tint = if (isDarkSd()) MaterialTheme.sd.onInk else MaterialTheme.sd.volt)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Icons — drawn for StickerDock on a 24 grid with 2 dp round strokes, so the dock doesn't look like every other app.
+// ---------------------------------------------------------------------------------------------------------------------
+object DockIcons {
+    private fun stroked(name: String, block: androidx.compose.ui.graphics.vector.PathBuilder.() -> Unit) =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round, pathBuilder = block)
+        }.build()
+
+    val Home: ImageVector by lazy {
+        stroked("Home") {
+            moveTo(4f, 10.5f); lineTo(12f, 4f); lineTo(20f, 10.5f); verticalLineTo(18.5f)
+            arcToRelative(1.5f, 1.5f, 0f, false, true, -1.5f, 1.5f); horizontalLineTo(15f); verticalLineTo(14.5f)
+            horizontalLineTo(9f); verticalLineTo(20f); horizontalLineTo(5.5f)
+            arcToRelative(1.5f, 1.5f, 0f, false, true, -1.5f, -1.5f); close()
+        }
+    }
+
+    val Discover: ImageVector by lazy {
+        ImageVector.Builder("Discover", 24.dp, 24.dp, 24f, 24f).apply {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 2f) {
+                moveTo(21f, 12f); arcToRelative(9f, 9f, 0f, true, true, -18f, 0f); arcToRelative(9f, 9f, 0f, true, true, 18f, 0f); close()
+            }
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(15.8f, 8.2f); lineTo(13.6f, 13.6f); lineTo(8.2f, 15.8f); lineTo(10.4f, 10.4f); close()
+            }
+        }.build()
+    }
+
+    /** A sticker with a peeled corner over a second one — "my stickers". */
+    val Library: ImageVector by lazy {
+        stroked("Library") {
+            moveTo(6.5f, 7f); horizontalLineTo(15f); arcToRelative(2f, 2f, 0f, false, true, 2f, 2f); verticalLineTo(14.5f)
+            lineTo(12.5f, 19f); horizontalLineTo(6.5f); arcToRelative(2f, 2f, 0f, false, true, -2f, -2f); verticalLineTo(9f)
+            arcToRelative(2f, 2f, 0f, false, true, 2f, -2f); close()
+            moveTo(17f, 14.5f); horizontalLineTo(14.5f); arcToRelative(2f, 2f, 0f, false, false, -2f, 2f); verticalLineTo(19f)
+            moveTo(8.5f, 4f); horizontalLineTo(18f); arcToRelative(2f, 2f, 0f, false, true, 2f, 2f); verticalLineTo(13f)
+        }
+    }
+
+    /** A chat bubble — where the stickers go. */
+    val Chat: ImageVector by lazy {
+        stroked("Chat") {
+            moveTo(4f, 6.5f); arcToRelative(2.5f, 2.5f, 0f, false, true, 2.5f, -2.5f); horizontalLineTo(17.5f)
+            arcToRelative(2.5f, 2.5f, 0f, false, true, 2.5f, 2.5f); verticalLineTo(14f)
+            arcToRelative(2.5f, 2.5f, 0f, false, true, -2.5f, 2.5f); horizontalLineTo(10f); lineTo(5.5f, 20f)
+            verticalLineTo(16.4f); arcToRelative(2.5f, 2.5f, 0f, false, true, -1.5f, -2.3f); close()
+            moveTo(8.5f, 10.5f); lineTo(10.8f, 12.6f); lineTo(15.5f, 8.2f)
+        }
+    }
+
+    val Plus: ImageVector by lazy {
+        ImageVector.Builder("Plus", 24.dp, 24.dp, 24f, 24f).apply {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 2.6f, strokeLineCap = StrokeCap.Round) {
+                moveTo(12f, 5f); verticalLineTo(19f); moveTo(5f, 12f); horizontalLineTo(19f)
+            }
+        }.build()
+    }
+
+    /** Four-point sparkle — AI features (Find a reply). */
+    val Sparkle: ImageVector by lazy {
+        ImageVector.Builder("Sparkle", 24.dp, 24.dp, 24f, 24f).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 2.5f); curveTo(12.6f, 7.6f, 14.4f, 9.4f, 19.5f, 10f); curveTo(14.4f, 10.6f, 12.6f, 12.4f, 12f, 17.5f)
+                curveTo(11.4f, 12.4f, 9.6f, 10.6f, 4.5f, 10f); curveTo(9.6f, 9.4f, 11.4f, 7.6f, 12f, 2.5f); close()
+                moveTo(18.5f, 15f); curveTo(18.8f, 17.2f, 19.6f, 18f, 21.5f, 18.3f); curveTo(19.6f, 18.6f, 18.8f, 19.4f, 18.5f, 21.5f)
+                curveTo(18.2f, 19.4f, 17.4f, 18.6f, 15.5f, 18.3f); curveTo(17.4f, 18f, 18.2f, 17.2f, 18.5f, 15f); close()
+            }
+        }.build()
+    }
+
+    val Settings: ImageVector by lazy {
+        stroked("Settings") {
+            // Two sliders — lighter than a cog, and reads as "adjust".
+            moveTo(4f, 8f); horizontalLineTo(10f); moveTo(14f, 8f); horizontalLineTo(20f)
+            moveTo(4f, 16f); horizontalLineTo(8f); moveTo(12f, 16f); horizontalLineTo(20f)
+            moveTo(14f, 8f); arcToRelative(2f, 2f, 0f, true, true, -4f, 0f); arcToRelative(2f, 2f, 0f, true, true, 4f, 0f)
+            moveTo(12f, 16f); arcToRelative(2f, 2f, 0f, true, true, -4f, 0f); arcToRelative(2f, 2f, 0f, true, true, 4f, 0f)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The welcome collage: three peeled stickers with Hinglish reactions, tilted like they were just slapped on.
+// ---------------------------------------------------------------------------------------------------------------------
+@Composable
+fun StickerCollage(modifier: Modifier = Modifier) {
+    val sd = MaterialTheme.sd
+    BoxWithConstraints(modifier) {
+        val unit = minOf(maxWidth, maxHeight * 1.4f)
+        val big = unit * 0.42f
+        val flap = MaterialTheme.colorScheme.surface
+        PeelSticker(sd.pop, Modifier.align(Alignment.CenterStart).offset(x = unit * 0.02f, y = -unit * 0.06f)
+            .size(big * 0.86f).graphicsLayer { rotationZ = -10f }, flap = flap, fold = 18.dp) {
+            Text("arre\nyaar!", color = Color.White, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        }
+        PeelSticker(sd.volt, Modifier.align(Alignment.Center).size(big).graphicsLayer { rotationZ = 4f },
+            flap = flap, fold = 22.dp) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                StickerFace(big * 0.52f)
+                Text("sahi hai", color = sd.onVolt, style = MaterialTheme.typography.titleLarge)
+            }
+        }
+        PeelSticker(Color(0xFFFF6B4A), Modifier.align(Alignment.CenterEnd)
+            .offset(x = -unit * 0.02f, y = unit * 0.08f).size(big * 0.8f).graphicsLayer { rotationZ = 12f },
+            flap = flap, fold = 16.dp) {
+            Text("chai\npe\nchalein?", color = Color.White, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** Draws a soft dotted texture behind content — used sparingly on hero surfaces. */
+fun Modifier.dotted(color: Color, step: Dp = 10.dp) = drawBehind {
+    val s = step.toPx()
+    var y = s / 2
+    while (y < size.height) {
+        var x = s / 2
+        while (x < size.width) { drawCircle(color, 1.dp.toPx(), Offset(x, y)); x += s }
+        y += s
+    }
+}
+
+/** Rounded rect helper for one-off canvases. */
+internal fun roundRect(size: Size, radius: Float) = RoundRect(0f, 0f, size.width, size.height, CornerRadius(radius))

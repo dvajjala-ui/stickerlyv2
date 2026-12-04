@@ -63,14 +63,14 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
     val snackbar = LocalSnackbar.current
     val scope = rememberCoroutineScope()
 
-    LazyColumn(modifier, contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+    LazyColumn(modifier, contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("WhatsApp", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Add a pack once per WhatsApp. After that, edits here update WhatsApp by themselves.",
+                    Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(host::refreshWhatsApp) { Text("Refresh") }
             }
-            Text("Add a pack once per WhatsApp. After that, edits in StickerDock update WhatsApp by themselves.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item {
             // The keyboard is the hero: one enable, then every sticker sends from inside any chat.
@@ -94,11 +94,11 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(target.label, fontWeight = FontWeight.SemiBold)
-                            Text(if (target.ready) "$count pack(s) added" else target.setupHint ?: "Setup needed",
+                            Text(if (target.ready) "$count ${if (count == 1) "pack" else "packs"} added" else target.setupHint ?: "Setup needed",
                                 style = MaterialTheme.typography.bodySmall)
                         }
-                        if (target.ready) Badge("Ready", MaterialTheme.sd.successSoft, MaterialTheme.sd.onSuccessSoft)
-                        else Badge("Setup", MaterialTheme.sd.warningSoft, MaterialTheme.sd.onWarningSoft)
+                        if (target.ready) StatusPill("Ready", MaterialTheme.sd.successSoft, MaterialTheme.sd.onSuccessSoft)
+                        else StatusPill("Set up", MaterialTheme.sd.warningSoft, MaterialTheme.sd.onWarningSoft)
                     }
                 }
             }
@@ -155,7 +155,7 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
         }
         val private = shelf.count { !shown(it) }
         if (private > 0) item {
-            Text("+ $private private pack(s) — open the vault or turn on 18+ to see them.",
+            Text("+ $private private ${if (private == 1) "pack" else "packs"} — open the vault or turn on 18+ to see them.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val ready = packs.filter { it.whatsAppReady && !it.onShelf }
@@ -172,7 +172,8 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
 private fun PackTargetsRow(app: AppModel, pack: PackInfo, state: WhatsAppState, onOpenPack: (String) -> Unit, onRemove: (() -> Unit)?) {
     val addedTo = state.added[pack.id].orEmpty()
     val cover = remember(pack.trayStickerId, pack.dataVersion) { pack.trayStickerId?.let(app.library::sticker) }
-    Card(onClick = { onOpenPack(pack.id) }, modifier = Modifier.fillMaxWidth()) {
+    Card(onClick = { onOpenPack(pack.id) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(Radius.lg),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)) {
         Row(Modifier.padding(start = Spacing.md, top = Spacing.md, bottom = Spacing.sm, end = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                 if (cover != null) AsyncImage(app.model(cover), null, Modifier.fillMaxSize().padding(3.dp), contentScale = ContentScale.Fit)
@@ -190,7 +191,7 @@ private fun PackTargetsRow(app: AppModel, pack: PackInfo, state: WhatsAppState, 
                 if (pack.count in 1..StickerRules.MAX_PACK) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     state.targets.filter { it.ready }.forEach { t ->
                         val shortName = when (t.kind) { TargetKind.WHATSAPP -> "WhatsApp"; TargetKind.BUSINESS -> "Business"; TargetKind.CLONE -> "Dual" }
-                        if (t.id in addedTo) Badge("$shortName ✓", MaterialTheme.sd.successSoft, MaterialTheme.sd.onSuccessSoft)
+                        if (t.id in addedTo) StatusPill("$shortName ✓", MaterialTheme.sd.successSoft, MaterialTheme.sd.onSuccessSoft)
                         else TextButton({ app.host.addToWhatsApp(pack.id, t.id) }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
                             Text("+ $shortName")
                         }

@@ -15,6 +15,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -27,6 +28,8 @@ import app.stickerdock.android.tags.ScreenshotText
 import app.stickerdock.android.whatsapp.WhatsAppDirectory
 import app.stickerdock.android.whatsapp.WhatsAppValidator
 import app.stickerdock.core.StickerRules
+import app.stickerdock.host.AddErrors
+import app.stickerdock.host.AddOutcome
 import app.stickerdock.host.DualState
 import app.stickerdock.host.HostActions
 import app.stickerdock.host.ImportProgress
@@ -39,6 +42,8 @@ import app.stickerdock.library.PackInfo
 import app.stickerdock.ui.SendFirst
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -65,18 +70,27 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
     override val appId: String = activity.packageName
 
     private var pendingAdd: Pair<String, String>? = null
+    private val _addOutcomes = MutableSharedFlow<AddOutcome>(extraBufferCapacity = 4)
+    override val addOutcomes: Flow<AddOutcome> = _addOutcomes
+
+    override fun applySystemBars(dark: Boolean) {
+        val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        controller.isAppearanceLightStatusBars = !dark
+        controller.isAppearanceLightNavigationBars = !dark
+    }
 
     private val enableLauncher = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val (packId, targetId) = pendingAdd ?: return@registerForActivityResult
         pendingAdd = null
         val error = result.data?.getStringExtra("validation_error")
-        val outcome = when {
-            error != null -> "WhatsApp rejected the pack: $error"
-            result.resultCode == Activity.RESULT_OK -> "Added to WhatsApp"
-            else -> "Not added"
+        val ok = error == null && result.resultCode == Activity.RESULT_OK
+        val label = _whatsApp.value.targets.firstOrNull { it.id == targetId }?.label ?: "WhatsApp"
+        graph.events.record("whatsapp", "add $packId to $targetId → result=${result.resultCode} ${error ?: if (ok) "added" else "not added"}")
+        // A plain back-out is the user's choice and gets no message; a WhatsApp refusal gets a plain sentence + retry.
+        when {
+            ok -> _addOutcomes.tryEmit(AddOutcome(packId, targetId, true, "Added to $label", retry = false))
+            error != null -> _addOutcomes.tryEmit(AddOutcome(packId, targetId, false, AddErrors.plain(error), retry = true))
         }
-        graph.events.record("whatsapp", "add $packId to $targetId → result=${result.resultCode} $outcome")
-        if (error != null || result.resultCode == Activity.RESULT_OK) showMessage(outcome)
         refreshWhatsApp()
         // "Add to all": continue with the next WhatsApp unless the user cancelled this one.
         val next = addQueue.removeFirstOrNull()
@@ -184,6 +198,96 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
             val result = withContext(Dispatchers.IO) { runCatching { Exporters.libraryBackup(activity, uri, includeVault) } }
             showMessage(result.fold({ "Backup saved ($it stickers${if (includeVault) ", private vault included" else ""})" },
                 { "Backup failed: ${it.message}" }))
+        }
+    }
+
+    // Save a pack as a .wastickers file wherever the user picks (Downloads, Drive…) — Sticker Maker can open it, and
+    // so can StickerDock on another phone.
+    private var packToSave: String? = null
+    private val packFileLauncher = activity.registerForActivityResult(ActivityResultContracts.CreateDocument("application/x-wastickers")) { uri ->
+        val packId = packToSave
+        packToSave = null
+        if (uri == null || packId == null) return@registerForActivityResult
+        activity.lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val file = Exporters.packArchive(activity, packId)
+                    activity.contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
+                }
+            }
+            showMessage(result.fold({ "Pack file saved" }, { "Couldn't save the pack: ${it.message}" }))
+        }
+    }
+
+    override fun savePackFile(packId: String) {
+        val pack = graph.library.pack(packId) ?: return
+        if (pack.vault) return showMessage("Private vault packs stay on this phone")
+        packToSave = packId
+        val safe = pack.name.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifBlank { "stickers" }.take(40)
+        runCatching { packFileLauncher.launch("$safe.wastickers") }.onFailure { packToSave = null }
+    }
+
+    /** Copies stickers into Pictures/StickerDock so they show in the gallery (Android 10+ needs no permission). */
+    /**
+     * A sticker as an ordinary picture for apps outside WhatsApp: still stickers become PNG (Instagram Stories, Snapchat,
+     * X and most galleries reject WebP), moving ones stay animated WebP so they keep moving.
+     */
+    private fun portableImage(id: String): Pair<File, String>? {
+        val source = graph.files.file(id).takeIf { it.isFile } ?: return null
+        val sticker = graph.library.sticker(id)
+        if (sticker?.kind == app.stickerdock.core.StickerKind.ANIMATED) return source to "image/webp"
+        val name = (sticker?.title?.replace(Regex("[^A-Za-z0-9 _-]"), "")?.trim()?.take(30)?.ifBlank { null } ?: "sticker") +
+            "_${id.take(6)}.png"
+        val out = File(File(activity.cacheDir, "shared").apply { mkdirs() }, name)
+        val bitmap = android.graphics.BitmapFactory.decodeFile(source.path) ?: return source to "image/webp"
+        return runCatching {
+            out.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            out to "image/png"
+        }.getOrElse { source to "image/webp" }.also { bitmap.recycle() }
+    }
+
+    override fun saveStickersToPhone(stickerIds: List<String>) {
+        if (stickerIds.any { graph.library.sticker(it)?.vault == true }) return showMessage("Private vault stickers stay on this phone")
+        if (Build.VERSION.SDK_INT < 29) return showMessage("Saving to the gallery needs Android 10 or newer — use Share instead")
+        activity.lifecycleScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                stickerIds.count { id ->
+                    val (file, mime) = portableImage(id) ?: return@count false
+                    val values = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, file.name.substringBeforeLast('.') +
+                            if (mime == "image/png") ".png" else ".webp")
+                        put(android.provider.MediaStore.Images.Media.MIME_TYPE, mime)
+                        put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/StickerDock")
+                        put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                    val resolver = activity.contentResolver
+                    val uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@count false
+                    runCatching {
+                        resolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
+                        values.clear(); values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+                        resolver.update(uri, values, null, null)
+                    }.onFailure { resolver.delete(uri, null, null) }.isSuccess
+                }
+            }
+            graph.events.record("share", "saved $saved of ${stickerIds.size} sticker(s) to Pictures/StickerDock")
+            showMessage(if (saved == 0) "Couldn't save to the gallery" else "Saved $saved to Pictures › StickerDock")
+        }
+    }
+
+    /** Shares as plain images so every app (Telegram, Instagram, Signal…) appears, not only WhatsApp. */
+    override fun shareStickersAsImages(stickerIds: List<String>) {
+        if (stickerIds.any { graph.library.sticker(it)?.vault == true }) return showMessage("Private vault stickers stay on this phone")
+        activity.lifecycleScope.launch {
+            val files = withContext(Dispatchers.IO) { stickerIds.mapNotNull(::portableImage) }
+            if (files.isEmpty()) return@launch showMessage("Nothing to share")
+            val uris = files.map { FileProvider.getUriForFile(activity, "${activity.packageName}.files", it.first) }
+            val mime = files.map { it.second }.distinct().singleOrNull() ?: "image/*"
+            val send = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.first())
+                else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+            send.setType(mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            send.clipData = android.content.ClipData.newRawUri(null, uris.first()).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
+            graph.events.record("share", "sharing ${uris.size} sticker(s) as $mime")
+            activity.startActivity(Intent.createChooser(send, "Share to…"))
         }
     }
 
@@ -321,7 +425,8 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
         runCatching { enableLauncher.launch(directory.enableIntent(packId, pack.name, target.packageName)) }
             .onFailure {
                 pendingAdd = null
-                showMessage("${target.label} couldn't open the add screen. Update WhatsApp and try again.")
+                _addOutcomes.tryEmit(AddOutcome(packId, targetId, false,
+                    "${target.label} couldn't open its add screen. Update WhatsApp and try again.", retry = true))
                 graph.events.record("whatsapp", "launch failed: ${it.message}")
             }
     }

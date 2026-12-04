@@ -15,6 +15,20 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DeepLinkTest {
+    @Test fun searchOpensPastedLinksAndPackCodes() {
+        val code = "3f2a9c1e-7b4d-4e8a-9c2f-0d1e2f3a4b5c"
+        assertEquals(DeepLink.Pack(code), DeepLinks.fromSearch("  $code "))
+        assertEquals(DeepLink.Pack(code), DeepLinks.fromSearch(code.uppercase()))
+        assertEquals(DeepLink.Pack(code), DeepLinks.fromSearch("stickerdock://pack/$code"))
+        assertEquals(DeepLink.Pack(code), DeepLinks.fromSearch("https://example.org/?pack=$code"))
+        // Ordinary searches stay searches.
+        assertNull(DeepLinks.fromSearch("arre yaar"))
+        assertNull(DeepLinks.fromSearch("chai"))
+        assertNull(DeepLinks.fromSearch("deadbeef"))
+        assertNull(DeepLinks.fromSearch(""))
+        assertNull(DeepLinks.fromSearch(null))
+    }
+
     private val id = "3f2a9c1e-7b64-4d0a-9e51-0c8d2b7a1f44"
 
     @Test fun parsesCustomSchemeForms() {
@@ -69,7 +83,7 @@ class SettingsLayoutTest {
         SettingsLayout.sections(vaultOpen, canExportVault, canAutoTag)
 
     @Test fun groupsMatchTheBriefInOrder() {
-        assertEquals(listOf("Account", "Privacy", "Notifications", "WhatsApp setup", "Advanced"), rows().map { it.group.title })
+        assertEquals(listOf("Account", "Appearance", "Privacy", "Notifications", "WhatsApp setup", "Advanced"), rows().map { it.group.title })
         assertTrue(rows().all { it.rows.isNotEmpty() })
     }
 
@@ -78,7 +92,7 @@ class SettingsLayoutTest {
         listOf(
             SettingId.BACKUP_EXPORT, SettingId.BACKUP_RESTORE, SettingId.BACKUP_VAULT, SettingId.VAULT, SettingId.ADULT,
             SettingId.KEYBOARD, SettingId.KEYBOARD_TEST, SettingId.REDUCE_MOTION, SettingId.WHATSAPP_SETUP,
-            SettingId.DUPLICATES, SettingId.AUTO_TAG, SettingId.DIAGNOSTICS, SettingId.WHATS_NEW,
+            SettingId.DUPLICATES, SettingId.AUTO_TAG, SettingId.DIAGNOSTICS, SettingId.WHATS_NEW, SettingId.THEME,
         ).forEach { assertTrue(it in all, "$it missing") }
         assertEquals(SettingId.entries.size, all.size)
         assertEquals(SettingId.entries.size, rows().sumOf { it.rows.size })   // each row in exactly one group
