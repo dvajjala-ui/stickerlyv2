@@ -2,6 +2,47 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-04 — "Volt" redesign, export features, community moderation, Sticker.ly study
+
+- **Owner's brief (2026-12-04).** On the S24 the app looked like a web page: no brand, big and slow to scan. Fix the
+  look using the Sticker.ly research, add a theme choice, make the core features work, add Sticker.ly-style pack and
+  single-sticker export, publish without an approval layer and let the community remove bad items (auto-remove at
+  5 reports, plus an email contact).
+- **New design system, built from the launcher icon** (ink #12130F, lime "volt" #D9FF6A, paper #F7F6F1, one violet
+  for AI features; DM Sans only, compact type). `Theme.kt` rewritten; new `Brand.kt` (logo mark, wordmark, peeled
+  sticker shape, search pill, chips, segmented tabs, a dock bar with a raised Create button). Every main screen was
+  rebuilt on it: Welcome, Home (search, mood chips, sticker strip, Find a reply, fresh/own packs), Discover, Mine,
+  a WhatsApp tab, the Create sheet, Pack and Settings. **Theme setting:** Settings → Appearance → Match phone /
+  Light / Dark, and the status bar follows it.
+- **Export, like Sticker.ly but without watermarks or ads:** save a pack as a `.wastickers` file, save stickers to
+  the gallery (Pictures/StickerDock), share stickers to any app. Still stickers go out as **PNG** so Instagram
+  Stories, Snapchat and X accept them; animated ones stay WebP. Pack screen: round Share button next to Add, and
+  "Add N more for WhatsApp" instead of a doomed add when a pack has fewer than 3.
+- **Add to WhatsApp now reports back:** a plain sentence for each WhatsApp error (`AddErrors`) with **Try again**,
+  instead of failing silently. Pack order: move left/right and "To front" (`PackOrder`).
+- **Pack codes:** the Discover pack sheet has "Copy pack code"; pasting a code or a share link into Discover search
+  opens that pack (`DeepLinks.fromSearch`).
+- **Community moderation** (backend + admin + site; see [COMMUNITY_MODERATION.md](COMMUNITY_MODERATION.md)):
+  5 distinct reporters auto-hide a sticker or pack (unpublished, not deleted; admin can Restore or Take down);
+  publishing stays hands-off; the `policy.py` safety floor is unchanged. The takedown email has one place,
+  `site/contact.js`, and is **empty until the owner picks an address**.
+- **Sticker.ly research:** a static review of the APK the owner opened
+  ([stickerly-apk-ui-review.md](research/stickerly-apk-ui-review.md)) and, at the owner's request, a live tour of
+  the app on the phone with measured sizes and a P0–P2 build plan
+  ([stickerly-live-tour.md](research/stickerly-live-tour.md)). Their mark is also a peeled-corner smiling sticker;
+  the owner should judge whether ours (lime square on ink) is distinct enough. The tour left one watermarked PNG
+  their download button saved in `/sdcard/Pictures/sticker.ly/`; our own test images are in
+  `/sdcard/Pictures/StickerDockTest/`.
+- **Built from the tour plan so far:** P0-1 (pack rows + `core/Formats.kt`) and P0-2 (Discover Packs / Stickers
+  feed, title search on packs). Not yet: the full pack page (P0-3), sticker page (P0-4), creator steps (P0-5),
+  search history and `search_packs` (P0-6), and the backend parts (`preview_paths`, save counts, related packs).
+- **Found on the phone:** Discover is empty because the live catalogue has 0 packs and 0 stickers, not because of
+  the app. It fills once `WORKER_SCHEDULE=on` and the worker's secrets are set. Dark text looks lighter on this
+  S24 in every app (Sticker.ly's #222 also shows as #545454): a phone contrast setting, not our colours.
+- **Next:** device-check the export, add and Discover flows on the S24 (needs the phone unlocked); build P0-3 to
+  P0-6 from the tour plan; owner picks the takedown email, applies the moderation migration, and turns on
+  `WORKER_SCHEDULE` so Discover has content.
+
 ## 2026-12-03 — merged all four sessions to main, after a cross-session review
 
 - **All four session branches and their review follow-ups are merged to `main`** in one integration pass: app UX

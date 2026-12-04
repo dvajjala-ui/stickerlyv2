@@ -2,6 +2,37 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-04 — "Volt" redesign, export, community moderation
+
+Run on this PC on 4 Dec (JDK 21 at `D:\dev\jdk`; the app now builds locally):
+
+- **Shared tests:** `./gradlew :shared:jvmTest` — 91 tests, all passing. New: `PackOrderTest`, `AddErrorsTest`,
+  `ThemeModeTest` ([PackOrderAndAddErrorsTest.kt](../app/shared/src/jvmTest/kotlin/app/stickerdock/PackOrderAndAddErrorsTest.kt)),
+  `DeepLinkTest.searchOpensPastedLinksAndPackCodes`, and the settings layout now has Appearance. The UI tests
+  ([UiSnapshotTest.kt](../app/shared/src/jvmTest/kotlin/app/stickerdock/UiSnapshotTest.kt)) were moved to the new
+  screens (Let's go, Create sheet → "Use pictures as they are", WhatsApp tab, Fresh packs, Save only) and clear
+  the link inbox first, because a link left by one test opened Discover in the next.
+- **Android tests:** `./gradlew :androidApp:testDebugUnitTest` — 24 passing (brush and video maths).
+- **Build:** `:androidApp:assembleQa` builds (R8). Installed as `app.stickerdock.qa` on the S24 alongside the
+  CI-signed dev build, which was left untouched.
+- **Device check (S24, screenshots):** Welcome, Home (dark and light), Settings with the theme switch, Discover,
+  Mine, WhatsApp tab and the Create sheet render on the new design; switching Settings → Theme → Light repaints the
+  app at once. Discover shows its empty state because the live catalogue is empty (`discover_packs` and
+  `discover_stickers` both return 0 rows with the publishable key).
+- **Discover as a pack feed (after the live Sticker.ly tour):** Packs / Stickers tabs, store-style pack rows (age,
+  meta line, one-tap Add that saves and adds to every WhatsApp, five 62 dp frameless thumbnails), packs paged 20 at a
+  time and searchable by title. `FormatsTest` (3 tests: compact counts, "6mo" ages, timestamp offsets) passes.
+  Compiles and builds into the QA APK; **not yet seen on the phone** (it was locked).
+- **Flaky:** `UiSnapshotTest.replyScreenshotReview…` timed out waiting for Home's "Just added" row in 2 of 5 runs
+  of the class and passed in the other 3. On failure it now saves the semantics tree to
+  `shared/build/debug-tree.txt`. Cause not found yet.
+- **Not yet checked on the phone:** saving a `.wastickers` file, gallery save, PNG share, the add-result snackbar
+  with Try again, and pack codes. The phone was in use for the Sticker.ly tour, then locked.
+- **Moderation:** worker `pytest` re-run here on the final tree: 398 passed / 3 skipped. The backend agent also
+  ran PGlite migrations 14/14, admin vitest 235/235, `tsc` and `oxlint` clean, and the site smoke with the email
+  empty and set (Node isn't on PATH here, so those weren't re-run). See
+  [COMMUNITY_MODERATION.md](COMMUNITY_MODERATION.md). The migration is not applied to the live project.
+
 ## 2026-12-03 — four sessions merged, reviewed, fixed, all suites green
 
 Everything from the four parallel sessions (app UX, Android creators, admin hands-off + Start fresh, worker

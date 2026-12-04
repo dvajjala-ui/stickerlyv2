@@ -86,3 +86,30 @@ imagehash thresholds ([arXiv 1704.02602](https://arxiv.org/pdf/1704.02602),
 [arXiv 2009.11792](https://arxiv.org/pdf/2009.11792)), BK-trees ([pybktree](https://github.com/benhoyt/pybktree)) and
 bandit libraries ([mabwiser](https://pypi.org/project/mabwiser/)). At our scale (thousands of sources), the
 small numpy-free implementations in `selection.py` are enough.
+
+## Video and take-risk lanes (3 Dec 2026)
+
+Owner decision 3 Dec 2026: feed the real-video `clip` recipe, and add every source we can collect from (the owner
+accepts the ToS/takedown risk). Source credit and the report/takedown flow stay mandatory on every lane. Code:
+[harvest.py](../../backend/worker/stickerworker/pipeline/harvest.py). Tests:
+[test_harvest.py](../../backend/worker/tests/test_harvest.py).
+
+### Wikimedia Commons WebM (permitted, keyless) — `settings.harvest.video`, on by default
+
+Commons `imageinfo` returns `mime`, `size`, `width`/`height` and, for audio/video, `duration`. The video arm takes
+only `video/webm` whose licence label is public-domain / CC0 / CC BY(-SA), capped at ~15 s and ~8 MB so only short
+reaction beats are staged (the recipe trims to ≤ 3 s regardless). Longer or heavier files are filtered before any
+download. Live probe (3 Dec, read-only): a `"cat filetype:video"` search returned WebM clips with real duration and
+licence metadata (e.g. an 8.99 s CC-BY-SA 480p WebM); 40 s and 1080p/12 MB clips were correctly filtered out.
+
+### Take-risk lane — `settings.harvest.risk_sources`, default `["imgur"]`
+
+| Source | Access tried | Live probe (3 Dec, read-only) | Status |
+| --- | --- | --- | --- |
+| **Imgur** | Public search JSON `imgur.com/search/score/all.json?q=` (keyless) | **200 OK**, 49 items with `hash`, `ext`, `animated`, `nsfw`, `points` | **On by default.** Images and animated `.gif`/`.mp4` (clip recipe). Albums and `nsfw` items skipped. Optional `IMGUR_CLIENT_ID`. |
+| **Reddit** | `www.reddit.com/search.json` + `old.reddit.com/*.json` | **403 / HTML** for our User-Agent (anonymous reads are blocked) | **Shipped but inert / off by default.** Only runs on a host Reddit will serve; recorded `risk_inert_reddit`. |
+| **GIPHY** | `api.giphy.com/v1/gifs/search` | not probed (needs a key) | **Shipped but inert / off by default.** Needs `GIPHY_API_KEY`; GIPHY's terms discourage storing copies, so it stays off even with a key unless the owner opts in. MP4 renditions feed the clip recipe. |
+
+Each lane rides the same selection math (Thompson sampling over `(site, search)` arms, pre-download scoring, spread,
+per-run/per-day caps, known-URL skip, dry-run downloads nothing) and the same credit + takedown checks as the
+permitted lane. A provider that needs a key or cannot reach its host is skipped (`risk_inert_<source>`), never a crash.
