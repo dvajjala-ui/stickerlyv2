@@ -3,6 +3,7 @@ package app.stickerdock
 import androidx.compose.ui.test.performScrollToKey
 import app.stickerdock.ui.RemoveInWhatsApp
 import app.stickerdock.ui.HomeCards
+import app.stickerdock.ui.HomeText
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -418,6 +419,24 @@ class UiSnapshotTest {
         }
     }
 
+    /** Owner, 9 Dec (TODO 15): stickers first. Home's first screen shows eight of them, two rows of four. */
+    @Test fun homeShowsEightStickersInItsFirstScreen() {
+        val library = libraryWith(emptyList())
+        (1..10).forEach { i -> library.addSticker(TestWebp.vp8(salt = i), Origin.IMPORT, label = "Reaction $i") }
+        val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
+        val discover = DiscoverClient.create("", "")
+        clearLinkInbox()
+        runDesktopComposeUiTest(720, 1400, testTimeout = 3.minutes) {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
+            }
+            awaitText("Just added")
+            val tiles = onAllNodes(hasContentDescription("Reaction ", substring = true) and hasClickAction())
+            waitUntil(timeoutMillis = 5_000) { tiles.fetchSemanticsNodes().size == 8 }
+            repeat(8) { i -> tiles[i].assertIsDisplayed() }
+        }
+    }
+
     @Test fun homeCardsCloseAndComeBackAndTheWhatsAppTabSaysHowToRemoveAPack() {
         val library = libraryWith(emptyList())
         library.addSticker(TestWebp.vp8(salt = 1), Origin.IMPORT, label = "Arre yaar")
@@ -613,9 +632,8 @@ class UiSnapshotTest {
                             StickerDockRoot(host, library, discover, dark = false)
                         }
                     }
-                    val labels = listOf("lol", "Find a reply", "Paste a message, get the sticker that answers it",
-                        "Add your first pack to WhatsApp", "Keyboard on, so every sticker works in every account") +
-                        if (withPack) listOf("Office Ke Dukh") else listOf("Start your collection", "Add from WhatsApp", "Make one")
+                    val labels = listOf("lol", HomeText.REPLY_TITLE, HomeText.REPLY_LINE, HomeText.FIRST_PACK, HomeText.KEYBOARD_ON) +
+                        if (withPack) listOf("Office Ke Dukh") else listOf(HomeText.START_TITLE, "Add from WhatsApp", "Make one")
                     awaitText(labels.last())
                     labels.forEach { label -> assertNotCutOff(label, "font scale $fontScale") }
                 }

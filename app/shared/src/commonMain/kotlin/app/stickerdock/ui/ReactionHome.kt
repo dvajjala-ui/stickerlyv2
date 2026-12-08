@@ -82,7 +82,7 @@ internal val MOODS = listOf(
 )
 
 /**
- * Home: search and moods up top, your on-repeat stickers as one swipeable row, then the AI reply finder, fresh packs
+ * Home: search and moods up top, your on-repeat stickers as two rows of four, then the AI reply finder, fresh packs
  * and your WhatsApp status. Content first, one screen of chrome at most — the old Home opened with a 28 sp serif
  * headline, an outlined form field and four full-width link cards before showing a single sticker.
  */
@@ -195,7 +195,8 @@ internal fun ReactionHome(
                         else -> "Just added"
                     }, Modifier.padding(gutter), action = "See all", onAction = onLibrary)
                 }
-                item("quick") { StickerStrip(app, quick) }
+                // Two rows of four in the first screen (owner, 9 Dec: stickers first), not one row to swipe.
+                item("quick") { QuickStickerGrid(app, quick.take(8), Modifier.padding(gutter)) }
             }
             if (!replyClosed) item("reply") {
                 ReplyBanner(onFindReply, onClose = { close(HomeCards.KEY_REPLY_CLOSED) { replyClosed = it } }, Modifier.padding(gutter))
@@ -217,7 +218,7 @@ internal fun ReactionHome(
                     }
                 }
             } else if (packsRow.isEmpty() && app.discover.configured) item("discover-link") {
-                HomeLink("Browse Discover", "Fresh reaction stickers, added every day", onDiscover, Modifier.padding(gutter))
+                HomeLink("Browse Discover", HomeText.DISCOVER_LINE, onDiscover, Modifier.padding(gutter))
             }
             if (!whatsAppClosed) item("whatsapp") {
                 WhatsAppStrip(whatsApp, onWhatsApp, onClose = { close(HomeCards.KEY_WHATSAPP_CLOSED) { whatsAppClosed = it } },
@@ -228,31 +229,6 @@ internal fun ReactionHome(
     preview?.let { pack ->
         PackPreviewSheet(app, pack, onDismiss = { preview = null },
             onSaved = { id -> preview = null; onPackSaved(id) }, scope = scope, onOpenSticker = onOpenRemoteSticker)
-    }
-}
-
-/** One swipeable row of big stickers: a tap opens one, a long press shares it ([StickerGestures]). */
-@Composable
-private fun StickerStrip(app: AppModel, stickers: List<StickerItem>) {
-    // Ids, so an open sheet or dialog comes back after rotation.
-    var previewId by rememberSaveable { mutableStateOf<String?>(null) }
-    var addToPack by rememberSaveable { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    val snackbar = LocalSnackbar.current
-    LazyRow(contentPadding = PaddingValues(horizontal = Spacing.lg), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        items(stickers, key = { it.id }) { sticker ->
-            StickerTile(app.model(sticker), spokenName(app, sticker), Modifier.size(84.dp),
-                animated = sticker.kind == StickerKind.ANIMATED,
-                onClickLabel = StickerGestures.OPEN, onLongClickLabel = StickerGestures.SHARE,
-                onClick = { previewId = sticker.id }, onLongClick = { SendFirst.sendLocal(app, sticker.id) })
-        }
-    }
-    previewId?.let { id -> remember(id) { app.library.sticker(id) } }?.let { sticker ->
-        StickerSheet(app, sticker, onDismiss = { previewId = null },
-            onAddToPack = { previewId = null; addToPack = sticker.id }, scope = scope)
-    }
-    addToPack?.let { id ->
-        AddToPackDialog(app, listOf(id), onDone = { message -> addToPack = null; message?.let { scope.notify(snackbar, it) } })
     }
 }
 
@@ -267,8 +243,8 @@ private fun StartCard(app: AppModel, modifier: Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             StickerFace(52.dp)
             Column(Modifier.weight(1f)) {
-                Text("Start your collection", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.sd.onVolt)
-                Text("Bring in the stickers already on this phone, or make one in seconds.",
+                Text(HomeText.START_TITLE, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.sd.onVolt)
+                Text(HomeText.START_LINE,
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.sd.onVolt.copy(alpha = 0.8f))
             }
         }
@@ -290,7 +266,22 @@ private fun StartCard(app: AppModel, modifier: Modifier) {
     }
 }
 
-/** The AI reply finder, in violet: the one place on Home that says "magic". */
+/**
+ * Home's fixed words, kept short (owner, 9 Dec: fewer words). The tests read them from here, so a change of wording
+ * is one edit.
+ */
+internal object HomeText {
+    const val REPLY_TITLE = "Find a reply"
+    const val REPLY_LINE = "Paste a message, get a sticker reply"
+    const val FIRST_PACK = "Add your first pack to WhatsApp"
+    const val KEYBOARD_ON = "Keyboard on: stickers work in every WhatsApp"
+    const val KEYBOARD_OFF = "Turn on the keyboard for every WhatsApp"
+    const val START_TITLE = "Start your collection"
+    const val START_LINE = "Add the stickers on this phone, or make one."
+    const val NO_RESULTS = "Try a mood above or another word."
+    const val DISCOVER_LINE = "New stickers every day"
+}
+
 /**
  * Home's closable cards (owner, 9 Dec): each closes with its X and stays closed until the Home cards switch in
  * Settings turns them back on.
@@ -315,6 +306,7 @@ private fun CloseCardButton(label: String, tint: Color, onClose: () -> Unit) {
     IconButton(onClose, Modifier.size(48.dp)) { Icon(DockIcons.Close, label, Modifier.size(18.dp), tint = tint) }
 }
 
+/** The AI reply finder, in violet: the one card on Home that uses AI. */
 @Composable
 private fun ReplyBanner(onClick: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
     val sd = MaterialTheme.sd
@@ -327,9 +319,9 @@ private fun ReplyBanner(onClick: () -> Unit, onClose: () -> Unit, modifier: Modi
             Icon(DockIcons.Sparkle, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.surfaceContainerLowest)
         }
         Column(Modifier.weight(1f)) {
-            Text("Find a reply", style = MaterialTheme.typography.titleMedium, color = sd.onPopSoft)
-            // No line cap: at a large font this sentence needs three lines, and two cut it mid-word.
-            Text("Paste a message, get the sticker that answers it", style = MaterialTheme.typography.bodySmall,
+            Text(HomeText.REPLY_TITLE, style = MaterialTheme.typography.titleMedium, color = sd.onPopSoft)
+            // No line cap: at a large font this line can need more lines, and a cap cut it mid-word.
+            Text(HomeText.REPLY_LINE, style = MaterialTheme.typography.bodySmall,
                 color = sd.onPopSoft.copy(alpha = 0.8f))
         }
         CloseCardButton(HomeCards.CLOSE_REPLY, sd.onPopSoft, onClose)
@@ -354,11 +346,10 @@ private fun WhatsAppStrip(state: app.stickerdock.host.WhatsAppState, onClick: ()
                 state.loading -> "Checking WhatsApp…"
                 ready.isEmpty() -> "WhatsApp not found"
                 packsIn > 0 -> "$packsIn ${if (packsIn == 1) "pack" else "packs"} in ${ready.joinToString(" · ") { it.label.substringBefore(" ·") }}"
-                else -> "Add your first pack to WhatsApp"
+                else -> HomeText.FIRST_PACK
             }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             // Wraps instead of ending in "…": on the phone the line was cut at "every acco…" (phone check 8 Dec).
-            Text(if (state.keyboardEnabled) "Keyboard on, so every sticker works in every account"
-                else "Turn on the keyboard to send any sticker anywhere",
+            Text(if (state.keyboardEnabled) HomeText.KEYBOARD_ON else HomeText.KEYBOARD_OFF,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         CloseCardButton(HomeCards.CLOSE_WHATSAPP, MaterialTheme.colorScheme.onSurfaceVariant, onClose)
@@ -370,8 +361,7 @@ private fun NoResults(term: String, discover: Boolean, onDiscover: () -> Unit, o
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.lg)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
         .padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text("Nothing for “$term” yet", style = MaterialTheme.typography.titleMedium)
-        Text(if (discover) "Try a mood above, or look in Discover. New stickers arrive every day."
-            else "Try a mood above or another word.",
+        Text(HomeText.NO_RESULTS,
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // Side by side where they fit, one under the other on a narrow screen or at a large font (they were squeezed
         // into a fixed 40 dp row and the second label was cut). "Open all" in the heading still opens My stickers.

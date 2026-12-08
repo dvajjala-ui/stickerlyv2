@@ -549,13 +549,28 @@ object DockIcons {
 
     val Close: ImageVector by lazy { stroked("Close") { moveTo(6.5f, 6.5f); lineTo(17.5f, 17.5f); moveTo(17.5f, 6.5f); lineTo(6.5f, 17.5f) } }
 
+    /**
+     * A six-tooth cog around a round hole. The two sliders it replaced read as a filter on the phone (UX review,
+     * 9 Dec). Teeth are 19 degrees wide at the tip and 30 at the root, so the gaps stay open at a 2 px stroke.
+     */
     val Settings: ImageVector by lazy {
         stroked("Settings") {
-            // Two sliders — lighter than a cog, and reads as "adjust".
-            moveTo(4f, 8f); horizontalLineTo(10f); moveTo(14f, 8f); horizontalLineTo(20f)
-            moveTo(4f, 16f); horizontalLineTo(8f); moveTo(12f, 16f); horizontalLineTo(20f)
-            moveTo(14f, 8f); arcToRelative(2f, 2f, 0f, true, true, -4f, 0f); arcToRelative(2f, 2f, 0f, true, true, 4f, 0f)
-            moveTo(12f, 16f); arcToRelative(2f, 2f, 0f, true, true, -4f, 0f); arcToRelative(2f, 2f, 0f, true, true, 4f, 0f)
+            fun at(degrees: Double, radius: Float): Pair<Float, Float> {
+                val a = degrees * kotlin.math.PI / 180
+                return (12 + radius * kotlin.math.cos(a)).toFloat() to (12 + radius * kotlin.math.sin(a)).toFloat()
+            }
+            val tip = 9.8f
+            val root = 7f
+            at(-90.0 - 15, root).let { (x, y) -> moveTo(x, y) }
+            for (i in 0 until 6) {
+                val c = -90.0 + i * 60
+                at(c - 9.5, tip).let { (x, y) -> lineTo(x, y) }
+                at(c + 9.5, tip).let { (x, y) -> arcTo(tip, tip, 0f, false, true, x, y) }
+                at(c + 15, root).let { (x, y) -> lineTo(x, y) }
+                at(c + 45, root).let { (x, y) -> arcTo(root, root, 0f, false, true, x, y) }
+            }
+            close()
+            moveTo(15f, 12f); arcToRelative(3f, 3f, 0f, true, true, -6f, 0f); arcToRelative(3f, 3f, 0f, true, true, 6f, 0f)
         }
     }
 }
