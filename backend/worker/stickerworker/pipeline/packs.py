@@ -154,6 +154,13 @@ def theme_series(series: str) -> bool:
     return series in BUCKET_TITLES or series.startswith(CATEGORY_PREFIX)
 
 
+def retired_series(series: str) -> bool:
+    """True for a series the worker filed packs under before 9 Dec: a free mood or topic word ("mood:smug",
+    "topic:monday-office"). A key an editor types in the admin never has a colon (the pack editor keeps a-z, 0-9 and
+    "-"), so an editor's series ("office-pain") is never retired."""
+    return series.startswith((MOOD_PREFIX, TOPIC_PREFIX))
+
+
 def _anchored(series: str, prefix: str) -> str | None:
     return series.removeprefix(prefix) if series.startswith(prefix) else None
 
@@ -258,7 +265,8 @@ def refile_drafts(ctx: Context, packs: list[PackState], info: dict[str, Row],
                   meta: dict[str, Row]) -> tuple[int, int]:
     """Building packs that never went public follow today's themes. A sticker whose theme is not its pack's series
     leaves the pack to be sorted again; a pack filed under a retired series (a free mood or topic word, the scheme
-    before 9 Dec) is archived once empty. A pack that was ever public keeps its series and its stickers.
+    before 9 Dec) is archived once empty. A pack that was ever public keeps its series and its stickers, and so does
+    a draft under a series an editor named in the admin ("office-pain"): the worker only re-sorts its own series.
 
     Returns (packs archived, stickers freed). Nothing is deleted; an archived pack can be restored from the admin.
     """
@@ -269,14 +277,16 @@ def refile_drafts(ctx: Context, packs: list[PackState], info: dict[str, Row],
                 or row.get("published_at")):
             continue
         series = str(row.get("series") or "")
-        current = theme_series(series)
-        leaving = [sid for sid in pack.items if not current or (
+        current, old = theme_series(series), retired_series(series)
+        if not (current or old):
+            continue  # an editor's series: theirs to fill and publish
+        leaving = [sid for sid in pack.items if old or (
             sid in info and theme_of(info[sid], meta.get(str(info[sid].get("source_id")))) != series)]
         if leaving:
             ctx.store.remove_pack_items(pack.id, leaving)
             pack.items = [sid for sid in pack.items if sid not in leaving]
             freed += len(leaving)
-        if not current:
+        if old:
             ctx.store.update_pack(pack.id, {"status": "archived", "version": int(row.get("version") or 1) + 1})
             pack.row = {**row, "status": "archived"}
             retired += 1

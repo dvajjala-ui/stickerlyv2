@@ -468,6 +468,20 @@ def test_old_mood_and_topic_drafts_are_archived_and_their_stickers_sorted_again(
     assert "drafts_retired" not in again and again["series_added"] == 0
 
 
+def test_a_series_draft_an_editor_named_is_never_emptied_or_archived(ctx, store):
+    # The admin's pack editor takes any series key of a-z, 0-9 and "-" ("office-pain" is its own example). Only the
+    # worker's own series (themes, categories, and the retired mood: and topic: words) are re-sorted.
+    picked = [add_sticker(store, category="memes", source_id=add_source(store, mood=["shocked"])["id"], tags=("misc",),
+                          caption=f"Haath se chuna {n}") for n in range(3)]
+    mine = store.insert_pack({"slug": "office-pain", "title": "Office Pain", "kind": "static", "series": "office-pain",
+                              "category": "memes"})
+    store.add_pack_items([{"pack_id": mine["id"], "sticker_id": s["id"], "position": i} for i, s in enumerate(picked)])
+    summary = packs.run(ctx)
+    assert "drafts_retired" not in summary
+    (kept,) = [p for p in store.packs() if p["id"] == mine["id"]]
+    assert kept["status"] == "draft" and member_ids(store, kept) == {s["id"] for s in picked}
+
+
 def test_drafts_that_never_went_public_follow_todays_themes(ctx, store):
     office = add_sticker(store, category="memes", caption="Boss ka drama")
     shocked = add_sticker(store, category="memes", source_id=add_source(store, mood=["shocked"])["id"],
