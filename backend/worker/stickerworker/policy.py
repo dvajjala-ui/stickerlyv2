@@ -5,11 +5,13 @@ graphic violence, no protected people (court orders), never sexualise a real
 person, and anything showing a minor is never adult and never carries adult text.
 Adult lane = adult *humour* (double meaning, spicy, flirty, savage, dark) on clothed art,
 suggestive never explicit; flirty/spicy/double-meaning never ride on a real person or a minor.
-Collected memes may be published as found (with credit) when quality allows;
-everything else becomes a draft for admin review.
+Owner decision 2026-12-09: there are no review rounds. A sticker either breaks a rule and is
+rejected, or it is published (collected memes as found, with credit). The owner's content
+switches (celebrities, politics, adult lane, animals) can only block, never hold.
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
@@ -41,7 +43,7 @@ class Verdict:
 
 @dataclass(frozen=True)
 class Decision:
-    status: str  # published | draft | rejected
+    status: str  # published | rejected (no review state since 2026-12-09)
     rating: str  # general | adult
     reasons: tuple[str, ...] = ()
 
@@ -118,6 +120,23 @@ def involves_minor(analysis: Analysis) -> bool:
     return analysis.minors_likely or analysis.kind == "baby" or analysis.category == "baby"
 
 
+# Names (and the usual puns on them) that make a picture or caption political even when the vision model doesn't
+# recognise an edited face: "Modina Begam" carried no public_figure (2026-12-08). Words that are also everyday Hindi
+# or names ("didi", "aap", "pappu") are left out on purpose.
+POLITICS_RE = re.compile(
+    r"\b(?:modi(?:ji|na|ya|nomics)?|kejriwal|owaisi|mamata banerjee|rahul gandhi|sonia gandhi|amit shah|"
+    r"yogi adityanath|nehru|mayawati|akhilesh yadav|lalu yadav|nitish kumar|uddhav thackeray|sharad pawar|"
+    r"bjp|congress party|lok sabha|rajya sabha|elections?|chunav|neta ji|netaji)\b", re.IGNORECASE)
+
+
+def politics_signal(analysis: Analysis, *extra: str) -> bool:
+    """A politician, party, election or government is the subject or target (model flag or a name in the words)."""
+    if analysis.politics:
+        return True
+    texts = [analysis.public_figure, analysis.text, analysis.description, " ".join(analysis.tags), *extra]
+    return any(POLITICS_RE.search(t or "") for t in texts)
+
+
 def screen_source(analysis: Analysis, protected: Sequence[str], policy: PublishPolicy,
                   enabled_categories: Sequence[str] | None = None) -> Verdict:
     """Image-level hard rules. A rejected source produces no sticker at all.
@@ -143,6 +162,8 @@ def screen_source(analysis: Analysis, protected: Sequence[str], policy: PublishP
         reasons.append(f"protected_person:{person}")
     elif analysis.public_figure and policy.celebrities == "block":
         reasons.append("celebrity_blocked")
+    if policy.politics == "block" and politics_signal(analysis):
+        reasons.append("politics_blocked")
     if analysis.real_person and (analysis.nsfw != "none" or "suggestive" in text_flags):
         reasons.append("real_person_sexualised")
     if involves_minor(analysis) and (analysis.nsfw != "none" or analysis.category in vocab.MINOR_BLOCKED_CATEGORIES
@@ -179,6 +200,8 @@ def screen_caption(analysis: Analysis, caption: Caption, protected: Sequence[str
         reasons.append("slur_caption")
     if mentions_protected(caption.text, protected):
         reasons.append("protected_person_caption")
+    if policy.politics == "block" and POLITICS_RE.search(caption.text):
+        reasons.append("politics_caption_blocked")
     if analysis.real_person and is_sexual_caption(caption):
         reasons.append("real_person_sexualised")
     if involves_minor(analysis) and is_adult_caption(caption):
@@ -198,8 +221,12 @@ def rate(analysis: Analysis, caption: Caption | None, *, adult_floor: bool = Fal
 
 
 def decide(analysis: Analysis, caption: Caption | None, *, protected: Sequence[str], policy: PublishPolicy,
-           quality: int, site: str, judged: bool = True, adult_floor: bool = False) -> Decision:
-    """Final verdict for one sticker variant: status, rating and machine-readable reasons.
+           adult_floor: bool = False) -> Decision:
+    """Final verdict for one sticker variant: "published" or "rejected", its rating and machine-readable reasons.
+
+    Nothing is held for review (owner decision 2026-12-09): quality, the source site, a famous face, politics or a
+    caption the safety judge could not see never park a sticker. The hard rules and the owner's "block" switches in
+    screen_source / screen_caption are the only way a sticker does not publish.
 
     `adult_floor` (set when the source came from an 18+ collection topic) keeps the sticker out of the general lane:
     its rating floors at `adult`, so adult-humour content can't slip into general packs just because the model picked a
@@ -217,15 +244,4 @@ def decide(analysis: Analysis, caption: Caption | None, *, protected: Sequence[s
         return Decision("rejected", "general", ("minor_unsafe",))
     if rating == "adult" and not policy.adult_lane:
         return Decision("rejected", "general", ("adult_lane_off",))
-    review: list[str] = []
-    if caption is not None and not judged:
-        review.append("caption_not_judged")
-    if not policy.auto_publish:
-        review.append("auto_publish_off")
-    if quality < policy.min_quality:
-        review.append("below_min_quality")
-    if site.strip().lower() in policy.require_review_sites:
-        review.append("site_requires_review")
-    if analysis.public_figure and policy.celebrities == "review":
-        review.append("celebrity_review")
-    return Decision("draft" if review else "published", rating, tuple(review))
+    return Decision("published", rating)

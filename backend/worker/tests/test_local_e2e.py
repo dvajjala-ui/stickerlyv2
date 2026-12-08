@@ -12,7 +12,7 @@ from samples import encode, photo, write_sample_folder
 
 from stickerworker.cli import main
 from stickerworker.imaging.validate import inspect_sticker
-from stickerworker.settings import DEFAULT_ROWS
+from stickerworker.settings import DEFAULT_ROWS, parse_settings
 from stickerworker.store import LocalStore
 from stickerworker.store.base import CLIP_REVIEW_PREFIX, SOURCES_BUCKET, STICKERS_BUCKET
 from stickerworker.timeutil import ist_day_start, utcnow
@@ -99,11 +99,12 @@ def test_packs_respect_whatsapp_and_mixing_rules(run_dir):
     assert rows
     assert all(p_kind == s_kind and p_rating == s_rating and status == "published"
                for _, p_kind, p_rating, s_kind, s_rating, status in rows)
+    limits = parse_settings(store.load_settings()).packs
     for pack in store.packs():
-        assert pack["sticker_count"] <= 12
+        assert pack["sticker_count"] <= limits.max_size == 15
         if pack["status"] == "published":
-            assert pack["sticker_count"] >= (8 if pack["pack_type"] == "series" else 6)
-    assert store.packs()  # sample categories are small: sets stay draft until they reach 8
+            assert pack["sticker_count"] >= limits.publish_at == 12
+    assert store.packs()  # the samples are few: building packs stay draft until 12 of their stickers are published
 
 
 def test_ledger_and_runs_are_recorded(run_dir):
@@ -111,9 +112,13 @@ def test_ledger_and_runs_are_recorded(run_dir):
     store = LocalStore(out)
     calls = store.rows("ai_calls")
     assert calls and {c["provider"] for c in calls} == {"fake"}
-    assert {c["purpose"] for c in calls} >= {"analyze", "caption", "judge", "pack_title"}
+    purposes = {c["purpose"] for c in calls}
+    assert purposes >= {"analyze", "caption", "judge"}
+    # The namer is asked only when a building pack goes public; the samples are too few for that.
+    assert ("pack_title" in purposes) == any(p["status"] == "published" for p in store.packs())
     runs = store.rows("worker_runs")
-    assert {r["stage"] for r in runs} == {"trends", "plan", "harvest", "library", "prescreen", "analyze", "create", "compose"}
+    assert {r["stage"] for r in runs} == {"trends", "plan", "harvest", "library", "prescreen", "analyze", "create",
+                                          "compose"}
     assert all(r["ok"] and r["finished_at"] for r in runs)
 
 
@@ -178,7 +183,7 @@ def pack_members(store: LocalStore) -> set[str]:
     return {row[0] for row in store.db.execute("select sticker_id from pack_items")}
 
 
-def test_quality_gate_holds_a_weak_sticker_and_publishes_good_ones(tmp_path):
+def test_quality_gate_scores_a_weak_sticker_and_it_is_published_anyway(tmp_path):
     inbox, out = tmp_path / "in", tmp_path / "out"
     inbox.mkdir()
     for seed in (81, 82, 86, 87):
@@ -198,34 +203,29 @@ def test_quality_gate_holds_a_weak_sticker_and_publishes_good_ones(tmp_path):
     good, weak = by_hint["office reaction good"], by_hint["office reaction soft"]
     assert len(good) >= 8 and all(s["status"] == "published" and s["quality_score"] >= 60 for s in good)
     assert {s["kind"] for s in weak} == {"static", "animated"}  # caption stickers and their motion variant
+    # Owner 2026-12-09: no approval rounds. The gate records the low score and why; the sticker goes public.
     for sticker in weak:
-        assert sticker["status"] == "held" and sticker["quality_score"] < 60 and not sticker["published_at"]
-        assert "blurry" in sticker["quality_reasons"] and sticker["review_note"].startswith("quality_gate:")
+        assert sticker["status"] == "published" and sticker["quality_score"] < 60 and sticker["published_at"]
+        assert "blurry" in sticker["quality_reasons"] and sticker["review_note"] is None
     assert store.source(weak[0]["source_id"])["status"] == "used"
-    # With only four accepted source scenes, every theme pack stays draft until it has eight distinct stickers.
-    # Packs are now grouped by theme/reaction (grouping.py), so a format may span more than one draft pack.
-    assert not pack_members(store) & {s["id"] for s in weak}
+    # Weak stickers are packed like any other (one sticker per source picture in a pack); the samples are too few
+    # for any building pack to reach 12, so every pack is still a draft.
+    packed = pack_members(store)
+    assert {s["kind"] for s in weak if s["id"] in packed} == {"static", "animated"}
     series = [p for p in store.packs() if p["pack_type"] == "series"]
     assert series and all(p["status"] == "draft" for p in series)
-    packed_by_kind: dict[str, int] = {}
     for pack in series:
-        packed_by_kind[pack["kind"]] = packed_by_kind.get(pack["kind"], 0) + pack["sticker_count"]
-    assert packed_by_kind == {"static": 4, "animated": 4}
-    # report.json and the gallery say why
+        members = store.rows("stickers", "id in (select sticker_id from pack_items where pack_id = ?)", (pack["id"],))
+        assert len({m["source_id"] for m in members}) == len(members)
+    # report.json and the gallery show the scores
     report = json.loads((out / "report.json").read_text(encoding="utf-8"))
-    held = [s for s in report["stickers"] if s["status"] == "held"]
-    assert report["quality_gate"]["held"] == len(held) == len(weak)
-    assert all("blurry" in s["quality_reasons"] and s["quality_signals"]["sharpness"] < 12 for s in held)
+    below = [s for s in report["stickers"] if s["quality_score"] is not None and s["quality_score"] < 60]
+    assert report["quality_gate"]["below_min"] == len(below) == len(weak) and report["quality_gate"]["held"] == 0
+    assert all(s["status"] == "published" and "blurry" in s["quality_reasons"]
+               and s["quality_signals"]["sharpness"] < 12 for s in below)
     page = (out / "index.html").read_text(encoding="utf-8")
-    assert "Held by the quality gate" in page and f"quality {held[0]['quality_score']}/100: blurry" in page
-    # An admin approves the held motion sticker: the next compose packs it (still below the set minimum).
-    motion = next(s for s in weak if s["kind"] == "animated")
-    store.update_sticker(motion["id"], {"status": "published"})
-    assert main(["run", "--stage", "compose", "--local", str(inbox), "--out", str(out)]) == 0
-    assert motion["id"] in pack_members(store)
-    animated = [p for p in store.packs() if p["kind"] == "animated"]
-    assert animated and all(p["status"] == "draft" for p in animated)
-    assert sum(p["sticker_count"] for p in animated) == 5  # the approved motion sticker joins its theme pack
+    assert "Scored below 60/100" in page and "Held by" not in page
+    assert f"quality {below[0]['quality_score']}/100: blurry" in page
 
 
 def test_optional_vision_judge_runs_offline_with_fake_ai(tmp_path):
@@ -240,7 +240,8 @@ def test_optional_vision_judge_runs_offline_with_fake_ai(tmp_path):
     by_hint = stickers_by_hint(store)
     fine, ugly = by_hint["office reaction fine"], by_hint["office reaction ugly"]
     assert all(s["status"] == "published" and s["quality_signals"]["judge"]["score"] == 8 for s in fine)
-    assert all(s["status"] == "held" and "judge:other" in s["quality_reasons"] for s in ugly)
+    assert all(s["status"] == "published" and "judge:other" in s["quality_reasons"] and s["quality_score"] < 60
+               for s in ugly)  # the judge's low score is recorded; nothing is held
     judged = [c for c in store.rows("ai_calls") if c["purpose"] == "quality_judge"]
     assert len(judged) == len(fine) + len(ugly)  # one image per judged sticker
     analysed = len(store.rows("source_images", "analyzed_at is not null"))

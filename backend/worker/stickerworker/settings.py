@@ -10,13 +10,16 @@ from uuid import UUID
 from .textutil import clean_text
 
 DEFAULT_ROWS: dict[str, Any] = {
-    # Owner decision 2026-11-11: every safe sticker publishes (no quality hold); the safety policy in
-    # policy.py is untouched. Animated recipes (motion/clip) are paused until real video support lands.
+    # Owner decision 2026-12-09: no screening, approval or review rounds. Every sticker that passes the hard safety
+    # rules in policy.py goes straight to the public catalogue. What is left here are content choices:
+    # `celebrities` / `politics` are "publish" or "block" (an older stored "review" reads as "publish"), `adult_lane`
+    # switches the 18+ humour lane. The old review knobs (`auto_publish`, `min_quality`, `require_review_sites`) are
+    # ignored if a stored row still carries them.
     # `adult_caption_share` (2026-12-08, owner: focus on the 18+ humour lane): the share of eligible humour sources
     # (no minors, a humour category) whose caption run also asks for an 18+ humour variant. adult/dark/relationship
     # sources always do. Read from this default when the live row omits it.
-    "publish_policy": {"auto_publish": True, "min_quality": 0, "adult_lane": True,
-                       "celebrities": "publish", "require_review_sites": [], "adult_caption_share": 0.5},
+    "publish_policy": {"adult_lane": True, "celebrities": "publish", "politics": "publish",
+                       "adult_caption_share": 0.5},
     # `collector_bonus` (2026-12-08, owner: HandNavigate images first): analyze-queue ranking points per collector,
     # added by prescreen to the stored ranking score (never to publish quality). Read from this default when the live
     # row omits it.
@@ -26,16 +29,24 @@ DEFAULT_ROWS: dict[str, Any] = {
     # back on; while it is off, policy.screen_source rejects plain animal sources (`animal_content_off`).
     "categories": {"enabled": ["reactions", "funny", "hinglish", "movies", "old_movies", "songs", "memes",
                                "dark", "relationship", "office", "festivals", "baby", "trending", "adult"]},
+    # The quality gate only scores and records (2026-12-09: it never holds a sticker). `enabled` / `min_score` mark
+    # the weak ones in the run report; `vision_judge` asks the vision model about stickers near that line.
     "quality_gate": {"enabled": False, "min_score": 60, "vision_judge": False, "judge_band": 20},
     # Owner decision 2026-12-03: real video stickers. `clip` turns genuine GIF/MP4/WebM motion into animated
-    # stickers (not the old `motion` zoom-on-a-still, which the owner dislikes and stays off). `clip_review`
-    # "auto" lets a clip whose whole length was safety-checked publish like any sticker; "always" keeps every
-    # source clip in private review (migration 20261203000002 writes the same row).
+    # stickers (not the old `motion` zoom-on-a-still, which the owner dislikes and stays off). `clip_review` is
+    # still parsed (migration 20261203000002 writes the row) but no longer used: since 2026-12-09 a clip publishes
+    # like any other sticker once the safety rules pass.
     "recipes": {"motion": False, "clip": True, "clip_review": "auto"},
-    # Pack composition. `series_min` is how many stickers a series pack needs before it publishes (owner chose 8).
-    # At low volume a lower value surfaces packs sooner; WhatsApp allows 3-30 per pack.
-    "packs": {"series_min": 8},
+    # Building packs (owner decision 2026-12-09, pipeline/packs.py): every published sticker joins the open pack
+    # whose meta matches it best; a pack goes public at `publish_at` stickers and stops taking new ones at `max_size`
+    # (WhatsApp allows 3-30). `weekly` additionally releases, once a week (first run after Sunday 00:00 IST), every
+    # building pack with at least `weekly_min` stickers (never below 3). The older `series_min` key is ignored.
+    "packs": {"publish_at": 12, "max_size": 15, "weekly": False, "weekly_min": 6},
     "pack_themes": [],
+    # Community moderation (enforced by the database trigger from migration 20261204000001, not by the worker):
+    # content is hidden once this many distinct people reported it. Owner decision 2026-12-09: 3 (was 5); migration
+    # 20261209000001_three_reports_hide.sql moved the SQL function's fallback and a stored 5 to 3 (applied to live).
+    "moderation": {"auto_hide_reports": 3},
     # Off until HandNavigate is pointed at this project (migration 20261202000002 seeds the same row).
     # `learned` / `adult_share` (2026-12-08): learned topics per daily plan, and the share of the day's plan topics
     # that are 18+ humour searches while publish_policy.adult_lane is on (pipeline/taste.py). Read from these
@@ -75,19 +86,25 @@ DEFAULT_PROTECTED_PEOPLE: tuple[tuple[str, str], ...] = (
     ("Arijit Singh", "Bombay HC 2024 order"),
 )
 
-CELEBRITY_MODES = ("publish", "review", "block")
+# Owner content switches for famous people and politics. "review" was a third mode until 2026-12-09; a stored
+# "review" (or anything else unknown) now reads as "publish" because there are no review rounds any more.
+CONTENT_MODES = ("publish", "block")
 CLIP_REVIEW_MODES = ("auto", "always")
 
 
 @dataclass(frozen=True)
 class PublishPolicy:
-    """`adult_caption_share` (0..1) only decides how often a caption run *asks* for an 18+ humour variant
+    """Owner content choices (owner decision 2026-12-09: nothing waits for review; every sticker that passes the hard
+    rules in policy.py publishes).
+
+    `celebrities`: "publish" or "block" (a recognised famous person rejects the source as `celebrity_blocked`;
+    court-protected people are always rejected). `politics`: "publish" or "block" for politicians, parties, elections
+    and government (`politics_blocked` / `politics_caption_blocked`). `adult_lane` switches the 18+ humour lane.
+    `adult_caption_share` (0..1) only decides how often a caption run *asks* for an 18+ humour variant
     (pipeline/captions.py); every variant still passes policy.py and the safety judge unchanged."""
-    auto_publish: bool = True
-    min_quality: int = 0
     adult_lane: bool = True
     celebrities: str = "publish"
-    require_review_sites: frozenset[str] = frozenset()
+    politics: str = "publish"
     adult_caption_share: float = 0.5
 
 
@@ -111,11 +128,11 @@ class Budgets:
 
 @dataclass(frozen=True)
 class QualityGate:
-    """Stickers that would publish but score below `min_score` (0-100) are held for an admin.
+    """Render quality scoring (pipeline/gate.py). It scores and records every sticker but never holds one (owner
+    decision 2026-12-09). With `enabled`, stickers scoring below `min_score` (0-100) are listed in the run report.
 
-    Off by default (owner decision 2026-11-11: show every safe sticker). `vision_judge` (off by default)
-    asks the vision model about stickers whose local score is within `judge_band` of `min_score`; it
-    spends budgets.vision_per_day, one image per sticker.
+    `vision_judge` (off by default) asks the vision model about stickers whose local score is within `judge_band`
+    of `min_score`; it spends budgets.vision_per_day, one image per sticker, and only refines the recorded score.
     """
     enabled: bool = False
     min_score: int = 60
@@ -131,21 +148,31 @@ class Recipes:
     stickers, on by default). `motion` = the old zoom/pop/typewriter variants of a *static* sticker; it stays
     off because the owner dislikes the fake "growing image" zoom.
 
-    `clip_review` decides where a finished source clip goes. "auto": a clip whose vision analysis saw a
-    filmstrip of at least `create.MIN_CLIP_FRAMES_ANALYZED` frames takes the normal policy/gate path and can
-    publish; a clip analysed from its poster frame alone still waits in private review. "always": every source
-    clip is a private draft until an admin has watched the whole animation.
+    `clip_review` ("auto"/"always") is still parsed so stored rows stay readable, but nothing reads it any more:
+    since 2026-12-09 a finished source clip takes the normal safety path and publishes like any sticker.
     """
     motion: bool = False
     clip: bool = True
     clip_review: str = "auto"
 
 
+PACK_SIZE_RANGE = (3, 30)  # WhatsApp: 3-30 stickers per pack
+
+
 @dataclass(frozen=True)
 class Packs:
-    """Pack composition knobs. `series_min` (3-30) is the sticker count a series pack reaches before it publishes.
-    Default 8 (owner decision 2026-11-11). Lower it to surface packs sooner at low volume."""
-    series_min: int = 8
+    """Building packs (owner decision 2026-12-09, pipeline/packs.py).
+
+    A building pack goes public once `publish_at` of its stickers are published and stops taking stickers at
+    `max_size`; the next similar sticker starts the next volume. With `weekly` on, every building pack holding at
+    least `weekly_min` stickers also goes public once a week (first compose run after Sunday 00:00 IST).
+    All counts stay within WhatsApp's 3-30: `max_size` >= `publish_at`, and 3 <= `weekly_min` <= `publish_at`.
+    The pre-2026-12-09 `series_min` key (live row {"series_min": 8}) is ignored: it described daily-built packs.
+    """
+    publish_at: int = 12
+    max_size: int = 15
+    weekly: bool = False
+    weekly_min: int = 6
 
 
 @dataclass(frozen=True)
@@ -289,19 +316,14 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
     raw_packs = rows.get("packs")
     packs = raw_packs if isinstance(raw_packs, Mapping) else {}
     defaults = DEFAULT_ROWS
-    sites = policy.get("require_review_sites")
-    celebrities = policy.get("celebrities")
     enabled = tuple(dict.fromkeys(str(c).strip().lower() for c in categories if str(c).strip())) \
         if isinstance(categories, list) else ()
     enabled = enabled or tuple(defaults["categories"]["enabled"])
     return Settings(
         publish=PublishPolicy(
-            auto_publish=_bool(policy.get("auto_publish"), True),
-            min_quality=_int(policy.get("min_quality"), defaults["publish_policy"]["min_quality"], 0, 10),
-            adult_lane=_bool(policy.get("adult_lane"), True),
-            celebrities=celebrities if celebrities in CELEBRITY_MODES else "publish",
-            require_review_sites=frozenset(str(s).strip().lower() for s in sites if str(s).strip())
-            if isinstance(sites, list) else frozenset(),
+            adult_lane=_bool(policy.get("adult_lane"), defaults["publish_policy"]["adult_lane"]),
+            celebrities=_choice(policy.get("celebrities"), CONTENT_MODES, defaults["publish_policy"]["celebrities"]),
+            politics=_choice(policy.get("politics"), CONTENT_MODES, defaults["publish_policy"]["politics"]),
             adult_caption_share=_share(policy.get("adult_caption_share"),
                                        defaults["publish_policy"]["adult_caption_share"]),
         ),
@@ -326,7 +348,7 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             clip=_bool(recipes.get("clip"), defaults["recipes"]["clip"]),
             clip_review=_choice(recipes.get("clip_review"), CLIP_REVIEW_MODES, defaults["recipes"]["clip_review"]),
         ),
-        packs=Packs(series_min=_int(packs.get("series_min"), defaults["packs"]["series_min"], 3, 30)),
+        packs=_packs(packs, defaults["packs"]),
         pack_themes=_pack_themes(rows.get("pack_themes"), enabled),
         collect=Collect(
             enabled=_bool(collect.get("enabled"), False),
@@ -355,6 +377,16 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
     )
 
 
+def _packs(value: Mapping[str, Any], defaults: Mapping[str, Any]) -> Packs:
+    """Building-pack sizes, kept consistent: 3 <= weekly_min <= publish_at <= max_size <= 30."""
+    low, high = PACK_SIZE_RANGE
+    publish_at = _int(value.get("publish_at"), defaults["publish_at"], low, high)
+    max_size = _int(value.get("max_size"), max(defaults["max_size"], publish_at), publish_at, high)
+    return Packs(publish_at=publish_at, max_size=max_size,
+                 weekly=_bool(value.get("weekly"), defaults["weekly"]),
+                 weekly_min=_int(value.get("weekly_min"), min(defaults["weekly_min"], publish_at), low, publish_at))
+
+
 def _risk_sources(value: Any, default: tuple[str, ...]) -> tuple[str, ...]:
     """Known risk-lane providers in order. An explicit list (even empty) is honoured so the owner can switch
     the lane off; a missing or invalid value falls back to the default."""
@@ -366,7 +398,8 @@ def _risk_sources(value: Any, default: tuple[str, ...]) -> tuple[str, ...]:
 def _slugs(value: Any, default: tuple[str, ...], limit: int) -> tuple[str, ...]:
     if not isinstance(value, list):
         return default
-    found = tuple(dict.fromkeys(s for s in (str(v).strip().lower() for v in value) if s and s.replace("-", "").isalnum()))
+    found = tuple(dict.fromkeys(s for s in (str(v).strip().lower() for v in value)
+                                if s and s.replace("-", "").isalnum()))
     return found[:limit] or default
 
 

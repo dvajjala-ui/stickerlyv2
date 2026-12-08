@@ -64,6 +64,8 @@ def caption_schema() -> dict[str, Any]:
         "rating": _enum(vocab.RATINGS),
         "emojis": _array(STRING),
         "trend": STRING,
+        "place": _enum(("top", "bottom")),
+        "fit": {"type": "integer"},
     })
     return strict_object({"captions": _array(item)})
 

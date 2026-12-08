@@ -48,7 +48,7 @@ def title_ok(title: str) -> bool:
 def topic_pack_name(bucket: str) -> PackName | None:
     """A specific fallback name for a topic bucket (grouping.TOPIC_PREFIX + slug), or None if it is not one.
 
-    The AI namer (packs.series_name) is preferred; this keeps even the offline/no-key path topic-specific and in
+    The AI namer (packs.publish_name) is preferred; this keeps even the offline/no-key path topic-specific and in
     the Hinglish voice ("Monday Office Ka Scene" rather than a generic "Reaction Dhamaka")."""
     if not bucket.startswith(TOPIC_PREFIX):
         return None

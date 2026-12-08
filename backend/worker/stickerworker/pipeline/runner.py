@@ -1,6 +1,7 @@
 """Runs stages in order, records each in `worker_runs`, and never lets one stage crash the rest."""
 from __future__ import annotations
 
+import contextlib
 import time
 import traceback
 from collections.abc import Callable
@@ -59,10 +60,9 @@ def _safe_start_run(ctx: Context, name: str) -> int | None:
 
 
 def _safe_finish_run(ctx: Context, run_id: int | None, ok: bool, summary: dict[str, Any]) -> None:
-    try:
+    # Losing a ledger row is survivable; killing the remaining stages is not.
+    with contextlib.suppress(StoreError):
         ctx.store.finish_run(run_id, ok, summary)
-    except StoreError:
-        pass  # losing a ledger row is survivable; killing the remaining stages is not
 
 
 def run_stages(ctx: Context, stage: str, limit: int | None = None, *, offline: bool = False,

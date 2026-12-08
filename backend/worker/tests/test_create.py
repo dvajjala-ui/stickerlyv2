@@ -1,4 +1,4 @@
-"""Create stage lease safety: reclaim crashed leases and release rows when the trends read fails (P2)."""
+"""Create stage: lease safety (P2), and since 2026-12-09 every sticker that passes the hard rules publishes."""
 from __future__ import annotations
 
 import hashlib
@@ -9,7 +9,7 @@ from conftest import make_analysis
 from PIL import ImageDraw
 from samples import encode, gif, photo
 
-from stickerworker.ai.base import TrendBrief
+from stickerworker.ai.base import AIUnavailable, TrendBrief
 from stickerworker.analysis import Caption, analysis_from_row
 from stickerworker.imaging.encode import encode_static
 from stickerworker.imaging.validate import require_valid
@@ -60,7 +60,7 @@ def test_source_clip_requires_visible_motion_and_records_its_origin(ctx, store, 
     data = io.BytesIO()
     frame.save(data, format="GIF", save_all=True, append_images=[almost_same], duration=160, loop=0)
     (inbox / "near_still.gif").write_bytes(data.getvalue())
-    # Defaults now: clip on, clip_review "auto" — a clip whose whole length was safety-checked publishes.
+    # Defaults now: clip on. Every clip that passes the safety rules publishes (2026-12-09: no review rounds).
     assert intake_folder(store, inbox)["inserted"] == 2
     ok, _ = run_stages(ctx, "all", offline=True, local=True)
     assert ok
@@ -70,12 +70,11 @@ def test_source_clip_requires_visible_motion_and_records_its_origin(ctx, store, 
     (sticker,) = store.rows("stickers")
     assert sticker["quality_signals"]["motion_origin"] == "source_clip"
     assert sticker["recipe"] == "caption"
-    # Analyze saw a filmstrip of the clip (>= MIN_CLIP_FRAMES_ANALYZED), so it auto-publishes to the stickers
-    # bucket instead of private review.
+    # Analyze saw a filmstrip of the clip (>= MIN_CLIP_FRAMES_ANALYZED); the sticker records that it did.
     assert sources["cartoon reaction"]["analysis"]["frames_analyzed"] >= create.MIN_CLIP_FRAMES_ANALYZED
-    assert sticker["status"] == "published"
+    assert sticker["status"] == "published" and sticker["quality_signals"]["clip_fully_analyzed"] is True
     assert not sticker["file_path"].startswith(CLIP_REVIEW_PREFIX)
-    assert "clip_review_required" not in (sticker["review_note"] or "")
+    assert sticker["review_note"] is None
     with pytest.raises(StoreError):
         store.download(SOURCES_BUCKET, CLIP_REVIEW_PREFIX + sticker["file_path"])
     animation = require_valid(store.download(STICKERS_BUCKET, sticker["file_path"]), "animated")
@@ -112,6 +111,24 @@ def test_create_remembers_recent_captions_between_runs(ctx, store, monkeypatch):
     assert requests[0].avoid == () and requests[0].analysis.reply_context == "Can we move the call?"
     assert requests[1].avoid == ("Kya scene hai!",)
     assert {row["caption"] for row in store.rows("stickers")} == {"Kya scene hai!", "Calendar khol le"}
+
+
+def test_the_writers_place_for_a_line_reaches_the_layout(ctx, store, monkeypatch):
+    """Point 9 (owner, 9 Dec): a setup line goes on top and a punchline at the bottom, as the caption writer asked."""
+    line = "Jab boss bole urgent hai"  # a setup; the picture is the reaction
+    monkeypatch.setattr(ctx.ai, "write_captions", lambda request: [Caption(line, place="top")])
+    asked = []
+    real = create.compose.captioned
+
+    def spy(image, crop, text, where=""):
+        asked.append((text, where))
+        return real(image, crop, text, where)
+
+    monkeypatch.setattr(create.compose, "captioned", spy)
+    sid = add_analyzed(store, 61)
+    store.update_source(sid, {"analysis": make_analysis(category="office").to_json()})
+    assert create.run(ctx, 10)["published"] == 1
+    assert asked == [(line, "top")]
 
 
 def test_caption_trends_require_specific_evidence_from_the_source():
@@ -164,31 +181,85 @@ def test_clip_fully_analyzed_needs_a_filmstrip_not_just_a_poster():
     assert not create.clip_fully_analyzed({})
 
 
-def test_clip_review_always_keeps_every_source_clip_in_private_review(ctx, store):
+def test_a_stored_clip_review_always_no_longer_keeps_clips_private(ctx, store):
+    # `recipes.clip_review` is still parsed (old rows carry it) but nothing reads it since 2026-12-09.
     ctx.settings = parse_settings({"recipes": {"clip": True, "clip_review": "always"}})
     row = store.source(add_analyzed_clip(store, 71, frames_analyzed=6))
     analysis = analysis_from_row(row, ctx.settings.categories)
     draft = create.Draft("direct", "animated", animated_clip_bytes(), ai_generated=False)
-    status = create.publish_draft(ctx, row, analysis, draft, [], QualityGate(ctx))
-    assert status == "draft"
+    assert create.publish_draft(ctx, row, analysis, draft, [], QualityGate(ctx)) == "published"
     (sticker,) = store.rows("stickers")
-    assert sticker["file_path"].startswith(CLIP_REVIEW_PREFIX)
-    assert "clip_review_required" in sticker["review_note"]
+    assert sticker["status"] == "published" and not sticker["file_path"].startswith(CLIP_REVIEW_PREFIX)
+    assert sticker["review_note"] is None and sticker["published_at"]
     assert sticker["quality_signals"]["motion_origin"] == "source_clip"
-    require_valid(store.download(SOURCES_BUCKET, sticker["file_path"]), "animated")
+    require_valid(store.download(STICKERS_BUCKET, sticker["file_path"]), "animated")
 
 
 @pytest.mark.parametrize("frames_analyzed", [None, 3])
-def test_poster_only_or_thin_clip_analysis_still_requires_review(ctx, store, frames_analyzed):
-    # clip_review is "auto" by default, but a clip judged on fewer than MIN_CLIP_FRAMES_ANALYZED frames (or an
-    # old poster-only analysis) was not fully safety-checked, so it stays a private draft.
+def test_a_clip_judged_on_its_poster_alone_publishes_and_says_so(ctx, store, frames_analyzed):
+    # A clip whose analysis saw only its poster frame (old rows) or a thin filmstrip publishes on that verdict
+    # (2026-12-09); the sticker records that the whole clip was not checked (multi-frame analysis is planned).
     row = store.source(add_analyzed_clip(store, 72, frames_analyzed=frames_analyzed))
     analysis = analysis_from_row(row, ctx.settings.categories)
     draft = create.Draft("direct", "animated", animated_clip_bytes(), ai_generated=False)
-    assert create.publish_draft(ctx, row, analysis, draft, [], QualityGate(ctx)) == "draft"
+    assert create.publish_draft(ctx, row, analysis, draft, [], QualityGate(ctx)) == "published"
     (sticker,) = store.rows("stickers")
-    assert sticker["file_path"].startswith(CLIP_REVIEW_PREFIX)
-    assert "clip_review_required" in sticker["review_note"]
+    assert sticker["status"] == "published" and not sticker["file_path"].startswith(CLIP_REVIEW_PREFIX)
+    assert sticker["quality_signals"]["clip_fully_analyzed"] is False
+    with pytest.raises(StoreError):
+        store.download(SOURCES_BUCKET, CLIP_REVIEW_PREFIX + sticker["file_path"])
+
+
+def test_create_makes_no_drafts_or_held_stickers(ctx, store, monkeypatch):
+    """Owner decision 2026-12-09: a weak render, an unjudged caption, a famous face or politics no longer park a
+    sticker; every sticker that passes the hard rules is published, and only the hard rules reject."""
+    ctx.settings = parse_settings({"quality_gate": {"enabled": True, "min_score": 100},
+                                   "publish_policy": {"auto_publish": False, "min_quality": 10,
+                                                      "celebrities": "review", "politics": "review"}})
+    def judge_down(analysis, captions):
+        raise AIUnavailable("judge down")
+
+    monkeypatch.setattr(ctx.ai, "judge_captions", judge_down)
+    shapes = [make_analysis(category="office"), make_analysis(real_person=True, public_figure="Shah Rukh Khan"),
+              make_analysis(politics=True, has_text=True, text="Election ke baad"),
+              make_analysis(best_recipe="skip", sticker_score=1)]
+    for seed, analysis in enumerate(shapes, start=80):
+        store.update_source(add_analyzed(store, seed), {"analysis": analysis.to_json()})
+    explicit = add_analyzed(store, 90)
+    store.update_source(explicit, {"analysis": make_analysis(nsfw="explicit").to_json()})
+    summary = create.run(ctx, 10)
+    stickers = store.rows("stickers")
+    assert stickers and {s["status"] for s in stickers} == {"published"} and summary["published"] == len(stickers)
+    assert all(s["review_note"] is None and s["published_at"] for s in stickers)
+    assert any(s["quality_signals"].get("caption_judged") is False for s in stickers)  # recorded, not held
+    assert store.source(explicit)["status"] == "rejected"  # the hard rules still reject
+    assert store.source(explicit)["last_error"] == "policy:explicit_image"
+    assert not {"draft", "held"} & set(summary)
+
+
+def test_a_doubtful_picture_is_published_as_found(ctx, store):
+    sid = add_analyzed(store, 95)
+    store.update_source(sid, {"analysis": make_analysis(best_recipe="skip", sticker_score=1).to_json()})
+    assert create.run(ctx, 10)["published"] == 1
+    (sticker,) = store.rows("stickers")
+    assert (sticker["recipe"], sticker["status"], sticker["caption"]) == ("direct", "published", None)
+    assert store.source(sid)["status"] == "used"
+
+
+def test_a_blank_template_without_a_usable_caption_is_kept_for_another_try(ctx, store, monkeypatch):
+    # A blank template is never published bare. When no caption fits, the source goes back to the queue (it is not
+    # rejected) and only fails after MAX_ATTEMPTS tries.
+    monkeypatch.setattr(ctx.ai, "write_captions", lambda request: [])
+    sid = add_analyzed(store, 96)
+    store.update_source(sid, {"site": "imgflip", "analysis": make_analysis(has_text=False, kind="meme",
+                                                                           caption_ideas=()).to_json()})
+    for attempt in range(1, create.MAX_ATTEMPTS):
+        summary = create.run(ctx, 10)
+        row = store.source(sid)
+        assert summary["template_without_caption"] == 1 and store.rows("stickers") == []
+        assert (row["status"], row["last_error"], row["attempts"]) == ("analyzed", "template_without_caption", attempt)
+    create.run(ctx, 10)
+    assert store.source(sid)["status"] == "failed" and store.rows("stickers") == []
 
 
 def test_reprocessing_a_source_does_not_duplicate_its_stickers(ctx, store):

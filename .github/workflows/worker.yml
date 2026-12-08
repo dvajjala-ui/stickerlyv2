@@ -19,6 +19,10 @@ on:
         description: Read-only run (records planned writes, never spends AI budget)
         type: boolean
         default: false
+      chain:
+        description: Follow-up runs this run may start while pictures are waiting (0 = none)
+        type: number
+        default: 0
   push:
     paths: ['backend/worker/**', '.github/workflows/worker.yml']
   pull_request:
@@ -53,6 +57,9 @@ jobs:
     if: (github.event_name == 'schedule' && vars.WORKER_SCHEDULE == 'on') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: write  # the last step may start the next run (workflow_dispatch)
     concurrency:
       group: stickerdock-worker
       cancel-in-progress: false
@@ -123,7 +130,43 @@ jobs:
           LIMIT: ${{ inputs.limit }}
           DRY_RUN: ${{ inputs.dry_run && 'true' || '' }}
         run: |
+          set -o pipefail
           args=(run --stage "$STAGE")
           if [ -n "$LIMIT" ]; then args+=(--limit "$LIMIT"); fi
           if [ -n "$DRY_RUN" ]; then args+=(--dry-run --out "$RUNNER_TEMP/worker-out"); fi
-          python -m stickerworker "${args[@]}"
+          python -m stickerworker "${args[@]}" | tee "$RUNNER_TEMP/run-report.json"
+
+      # GitHub starts the half-hourly schedule only 2 to 4 times a day when shared runners are busy (8 Dec: the last
+      # run was 8 hours earlier, 40 pictures waiting, 6 read per run). So a scheduled run that did some work and
+      # leaves more waiting starts the next run itself, and each follow-up may start one more until `chain` reaches
+      # 0. workflow_dispatch is the one event GITHUB_TOKEN is allowed to start. The daily AI budgets still cap the
+      # spend: a run that could do nothing (budget used up, only failures) starts no follow-up.
+      - name: Start a follow-up run
+        if: >-
+          steps.config.outputs.ready == 'true' && !inputs.dry_run && (inputs.stage || 'all') == 'all' &&
+          (github.event_name == 'schedule' || inputs.chain > 0)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEFT: ${{ github.event_name == 'schedule' && (vars.WORKER_CHAIN || '4') || inputs.chain }}
+        run: |
+          did=$(python - "$RUNNER_TEMP/run-report.json" <<'PY'
+          import json, sys
+          try:
+              report = json.load(open(sys.argv[1], encoding="utf-8"))
+          except (OSError, ValueError):
+              report = {}
+          def count(stage, key):
+              part = report.get(stage)
+              return part.get(key, 0) if isinstance(part, dict) and isinstance(part.get(key, 0), int) else 0
+          made = count("prescreen", "screened") + count("analyze", "analyzed")
+          made += max(0, count("create", "claimed") - count("create", "errors"))
+          print("yes" if made > 0 else "no")
+          PY
+          )
+          waiting=$(python -m stickerworker pending | python -c "import json, sys; print(json.load(sys.stdin)['work'])")
+          if [ "$did" = yes ] && [ "$waiting" = True ] && [ "${LEFT:-0}" -gt 0 ]; then
+            gh workflow run worker.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f chain=$((LEFT - 1))
+            echo "::notice title=Follow-up run started::work is waiting; $((LEFT - 1)) more follow-ups allowed after it"
+          else
+            echo "No follow-up run: did work=$did, work waiting=$waiting, follow-ups left=${LEFT:-0}"
+          fi

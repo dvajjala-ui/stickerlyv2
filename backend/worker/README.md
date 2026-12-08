@@ -7,12 +7,13 @@ Python 3.12; dependencies: httpx, Pillow, imagehash, numpy (optional extras: `oc
 source_images: new ─prescreen─▶ screened ─analyze─▶ analyzed ─create─▶ used   (stickers rows + files)
                     ├▶ rejected (too small, blank, duplicate)   └▶ rejected (policy)
                     └▶ taken_down (fingerprint match)
-each sticker create makes: validate ─▶ policy ─┬▶ quality gate ─┬▶ published ─compose─▶ packs / pack_items
-                                               │   (0-100)      └▶ held (score < min_score; an admin approves)
-                                               ├▶ draft (review; score recorded)
-                                               └▶ rejected (not stored)
+each sticker create makes: validate ─▶ policy ─┬▶ published (quality score recorded) ─compose─▶ building packs
+                                               └▶ rejected (hard rules or an owner block; not stored)
 trends ◀─trends─ Google Trends IN RSS + PIB RSS (titles/keywords/links only) + owner topics
 ```
+
+There are no review rounds (owner decision 2026-12-09): every sticker that passes the hard rules in `policy.py` is
+published. `held` and `draft` stickers exist only from runs before that day; the worker leaves them as they are.
 
 ## Setup
 
@@ -39,7 +40,7 @@ Devanagari captions so no sticker ships with broken shaping. Romanized Hinglish 
 `--local DIR` loads the folder into a `LocalStore` (SQLite + files under `backend/worker/out/`, gitignored)
 and runs every stage offline. Trends are not fetched in this mode. With no `GROQ_API_KEYS` it uses the deterministic `FakeAI`, which labels
 pictures from file-name words. Names such as `meme_text_*`, `baby_*`, `explicit_*`, `amitabh_bachchan_*`,
-`adult_nonveg_*`, `cutout_*` and `*_office_*` exercise each path (`ugly_*` fails the optional quality judge).
+`adult_nonveg_*`, `cutout_*` and `*_office_*` exercise each path (`ugly_*` gets a low score from the optional quality judge).
 To generate a demo folder:
 `.venv\Scripts\python -c "from pathlib import Path; import sys; sys.path.insert(0,'tests'); from samples import write_sample_folder; write_sample_folder(Path('demo-in'))"`.
 With `GROQ_API_KEYS` set, `--local` calls the real models against your folder, still writing only locally.
@@ -83,20 +84,20 @@ Rows are JSON. `settings.py` defines the worker defaults when a setting is missi
 
 | Key | Default | Notes |
 |---|---|---|
-| `publish_policy` | `{"auto_publish": true, "min_quality": 0, "adult_lane": true, "celebrities": "publish", "require_review_sites": [], "adult_caption_share": 0.5}` | See *Content policy*. Hands-off by default: every sticker that passes `policy.py` publishes. `min_quality` (0–10) uses the AI sticker score; below it a sticker is a `draft` (a missing or invalid value means 0). `adult_caption_share` (0–1): the share of everyday humour sources whose caption run also asks for 18+ humour lines (see *Learning what to collect*). |
-| `moderation` | `{"auto_hide_reports": 5}` | Read by the database, not the worker: a published sticker/pack with open reports from this many distinct reporters is set to `hidden` until an admin restores it (`0` = off). Compose leaves a hidden pack alone. See `docs/COMMUNITY_MODERATION.md`. |
-| `budgets` | `{"vision_per_day": 60, "text_per_day": 400, "image_gen_per_day": 0, "max_new_stickers_per_day": 120, "collector_bonus": {"handnavigate": 2.0}}` | Daily caps (IST). Held stickers count towards `max_new_stickers_per_day`. `collector_bonus`: analyze-queue ranking points per collector (−5…5), never publish quality; `{}` switches it off. |
-| `quality_gate` | `{"enabled": false, "min_score": 60, "vision_judge": false, "judge_band": 20}` | `min_score` 0–100: below it a sticker that would publish is `held`. `enabled: false` records scores but never holds. `vision_judge` asks Groq vision about stickers scoring within `judge_band` of `min_score` (`100` = every sticker without a hard problem). It costs one `vision_per_day` image per sticker. Keep it off on the free tier (~60 images a day). |
+| `publish_policy` | `{"adult_lane": true, "celebrities": "publish", "politics": "publish", "adult_caption_share": 0.5}` | See *Content policy*. No review rounds: every sticker that passes `policy.py` publishes. `celebrities` and `politics` are `publish` or `block`; a stored `review` (or any other value) reads as `publish`. `adult_lane` switches the 18+ humour lane. `auto_publish`, `min_quality` and `require_review_sites` are ignored when a stored row still has them. `adult_caption_share` (0–1): the share of everyday humour sources whose caption run also asks for 18+ humour lines (see *Learning what to collect*). |
+| `moderation` | `{"auto_hide_reports": 3}` | Read by the database, not the worker: a published sticker/pack with open reports from this many distinct reporters is set to `hidden` until an admin restores it (`0` = off). Owner decision 2026-12-09: 3 (was 5). Migration `20261209000001_three_reports_hide.sql` makes 3 the database fallback, moves a stored 5 to 3 (a number an admin chose on purpose is kept) and hides content that already has 3 open reporters. Compose leaves a hidden pack alone. See `docs/COMMUNITY_MODERATION.md`. |
+| `budgets` | `{"vision_per_day": 60, "text_per_day": 400, "image_gen_per_day": 0, "max_new_stickers_per_day": 120, "collector_bonus": {"handnavigate": 2.0}}` | Daily caps (IST). Every stored sticker counts towards `max_new_stickers_per_day`. `collector_bonus`: analyze-queue ranking points per collector (−5…5), never publish quality; `{}` switches it off. |
+| `quality_gate` | `{"enabled": false, "min_score": 60, "vision_judge": false, "judge_band": 20}` | Scores and records; it never holds a sticker (2026-12-09). Every sticker gets its score either way. With `enabled`, a sticker below `min_score` (0-100) is counted (`quality_below_min`) and listed in the local run report. With `enabled` and `vision_judge`, Groq vision looks at stickers scoring within `judge_band` of `min_score` (`100` = every sticker without a hard problem) and refines the recorded score. It costs one `vision_per_day` image per sticker. Keep it off on the free tier (~60 images a day). |
 | `categories` | `{"enabled": [14 categories]}` | Allowed analysis categories, in order. `animals` is off by default (owner decision 2026-12-03): a plain animal source is rejected at create (`animal_content_off`) while it stays off. |
-| `recipes` | `{"motion": false, "clip": true, "clip_review": "auto"}` | `clip` processes GIF, animated WebP, MP4, and WebM. `motion` creates the older effects from still images (off). `clip_review`: `auto` lets a clip whose whole length was safety-checked (a filmstrip, see *analyze*) publish like any sticker; `always` keeps every source clip in private review. |
-| `packs` | `{"series_min": 8}` | `series_min` (3–30) is how many published stickers a series/theme pack needs before it auto-publishes, and the floor a theme pack is demoted below. Default 8 (owner's choice; WhatsApp allows 3–30 per pack). Lower it to ship smaller packs sooner. |
+| `recipes` | `{"motion": false, "clip": true, "clip_review": "auto"}` | `clip` processes GIF, animated WebP, MP4, and WebM. `motion` creates the older effects from still images (off). `clip_review` is still read so a stored row stays valid, but it is ignored: since 2026-12-09 a source clip publishes like any sticker once the safety rules pass (`always` no longer keeps clips private). |
+| `packs` | `{"publish_at": 12, "max_size": 15, "weekly": false, "weekly_min": 6}` | Building packs (see *compose*). A pack is a draft until `publish_at` of its stickers are published, then takes similar stickers up to `max_size`; the next one opens the next volume. `weekly` also publishes, in the first compose run of each IST week (from Sunday 00:00), every building pack with at least `weekly_min` stickers. Counts stay within WhatsApp's 3 to 30 per pack: `max_size` is at least `publish_at`, and `weekly_min` is between 3 and `publish_at`. An older stored `series_min` is ignored. |
 | `pack_themes` | `[]` | Optional editorial lists of eligible stickers for themed series. |
 | `harvest` | `{"enabled": true, "daily_images": 30, "per_run": 6, "sources": ["imgflip", "openverse", "wikimedia"], "topics": [], "video": true, "risk_sources": ["imgur"], "learned": 4, "adult_share": 0.25, "backlog_pause": 20}` | The worker's own collector (see *Harvest*). `topics` are your searches; they and up to `learned` (0–8) searches from the taste profile are tried before the date-aware seasonal occasions (`pipeline/occasions.py`) and the built-in themes. `adult_share` (0–1) caps the share of a run's provider calls on 18+ humour searches. Harvest steps back while `backlog_pause` (0 = never) HandNavigate sources wait. Only these three permitted sources are accepted (`video`/`risk_sources`: *Harvest lanes*). No animal searches ship in the built-in themes (owner: no animal stickers). |
 | `collect` | `{"enabled": false, "daily_images": 100, "job_size": 25, "topics_per_job": 3, "sources": ["pinterest", "reddit", "imgflip", "flickr"], "owner_topics": [], "learned": 6, "adult_share": 0.33}` | The daily HandNavigate plan (`plan` stage, writes `collection_queue`). `learned` (0–20) learned topics a day; `adult_share` (0–1) of the day's topic slots are 18+ humour searches while the adult lane is on. |
 
 ### Try a themed pack offline
 
-Initialize the local catalog with the theme and an empty list of approved IDs. Set `recipes` before the first run when
+Initialize the local catalog with the theme and an empty list of sticker IDs. Set `recipes` before the first run when
 the batch includes clips.
 
 ```python
@@ -123,13 +124,15 @@ Run `python -m stickerworker run --local demo-in --out out`. Review the stickers
 An older source parked with `animated_paused` needs to return to `screened` for analysis.
 
 Each theme can make one static and one animated pack. Only published general stickers in its category qualify.
-The worker chooses up to twelve distinct entries per format, filters repeat sources, files and captions, and excludes
-the still-image effects. Under `auto_publish`, a theme pack publishes at eight and returns to draft below eight.
-General stickers in a themed category can appear as singles. Categories outside the configured themes still use
-the usual series. Use an empty `sticker_ids` list to withdraw a theme's membership.
+The worker chooses up to `packs.max_size` (15) distinct entries per format, filters repeat sources, files and
+captions, and excludes the still-image effects. A theme pack publishes at `packs.publish_at` (12) entries, or in the
+weekly release, and returns to draft below 3. General stickers in a themed category stay out of the building packs,
+so the ones a theme does not list appear as singles. All other stickers go to building packs (see *compose*). Use an
+empty `sticker_ids` list to withdraw a theme's membership.
 
 For a connected catalog use **Settings → Themed packs** in the [admin](../../admin/README.md#themed-packs-and-animated-clips).
-An approved list changes on the next compose run. An offline source clip stays in the local review gallery as a draft.
+An edited list takes effect on the next compose run. Source clips publish like any other sticker, so a theme can list
+them too.
 
 ## Budgets and the Groq client
 
@@ -162,42 +165,59 @@ An approved list changes on the next compose run. An offline source clip stays i
    order adds a text bonus and a signal bonus. The signal bonus combines the harvest score with the site and topic yield
    over the last 30 days. A collector bonus (`budgets.collector_bonus`, HandNavigate +2) is added after the 0–10 clamp,
    so HandNavigate pictures go first. The image's own score stays in `prescreen.raw_score`, which create uses, so no
-   bonus changes publish quality.
+   bonus changes publish quality. Prescreen orders work, it does not select (2026-12-09): a dull or low-scoring
+   picture is never rejected, its score only ranks it lower. A source ends here only for a takedown match, a duplicate,
+   or a technical problem (unreadable, too small or too long and thin for the 512 px square, blank, or a clip with no
+   motion).
 2. **analyze** (budgeted vision): highest `prescreen_score` first. The `claim_sources` RPC orders by `collected_at`,
    so this stage claims by score with an optimistic conditional PATCH. Images are downscaled to 1024 px, EXIF stripped,
    and sent as JPEG base64. Output: kind, text, language, category, mood, tags (English + romanized Hindi), ≤3 emojis, nsfw, minors_likely,
    real_person, public_figure, violence_or_gore (`none|mild|graphic`), hate_or_slur, sticker_score, best_recipe, crop,
    caption ideas, a proposed incoming chat line for the reaction, and a **topic** — the specific situation/occasion the
    reaction is for ("monday office", "exam result"), 1–4 words, or `""` for a bare mood. The topic is stored on the
-   sticker and drives topic-first pack grouping (see *compose*). Safety fields are mandatory.
+   sticker and is one of the fields compose groups packs by (see *compose*). Safety fields are mandatory.
    With clips on, an animated source is judged on a **filmstrip**: up to 6 frames sampled evenly across the clip,
    laid out as one numbered grid and sent in a single vision call. Safety fields report the worst frame, and the
-   grid's frame count is stored in the analysis jsonb as `frames_analyzed` so create knows the whole clip was seen.
-3. **create**: `policy.screen_source`, then recipes:
+   grid's frame count is stored in the analysis jsonb as `frames_analyzed`, so create can record on the sticker
+   whether the whole clip was seen.
+3. **create**: `policy.screen_source` (the hard rules and the owner's block switches), then recipes. Nothing is
+   dropped for being dull: a still the model would skip, or scores below 3, is used as found (*direct*); a blank
+   template is always captioned, and while no caption fits it goes back to `analyzed` for another try (it fails after
+   3 attempts); an animated source becomes a *clip* while `recipes.clip` is on and is parked as `animated_paused`
+   while it is off.
    * *direct*: a meme with text, cropped to subject + text (crops that would cut text are ignored, flat borders trimmed). No overlay.
-   * *caption*: the text model ranks short replies that fit the visible reaction and proposed chat line. It only sees trends
-     with a specific phrase already present in the source description, text or tags. The worker filters recent repeated
-     general captions by category and keeps the first eligible caption per final rating after the safety judge. The writer
-     can leave a reaction wordless. Text is white with a black outline ≥ 6 px, auto-wrapped and auto-sized,
-     in Anton or Noto Sans Devanagari. It goes below wide pictures, or top/bottom on whichever band covers less of the subject.
-     A picture that already has text is never captioned.
-   * *cutout* (extra): rembg subject + 8 px white outline + caption.
+   * *caption*: the text model writes short replies that fit the visible reaction and proposed chat line. For each line
+     it also returns `place` (`top` for a setup line, the picture being the reaction to it like a meme's top text;
+     `bottom` for the reaction or punchline) and `fit` (0-10, how much the line needs this exact picture). It only
+     sees trends with a specific phrase already present in the source description, text or tags. The craft gate drops
+     lines over 6 words, weak openers ("me when", "when you"), filler ("so true", "lol") and lines that describe the
+     picture (naming an animal, "photo", "meme"). A loose fit (`fit` 4 or less, a line that would suit almost any
+     picture) loses to a better-fitting line of the same rating, and a two-word ending that recent captions keep
+     repeating goes last. The worker filters recent repeated general captions by category and keeps the first eligible
+     caption per final rating after the safety judge. The writer can leave a reaction wordless. Text is white with a
+     black outline ≥ 6 px, auto-wrapped and auto-sized, in Anton or Noto Sans Devanagari. A wide picture with room
+     gets a `top` line above it and any other line below it. Otherwise the line goes over the asked-for band (for a
+     line without a `place`, from caption ideas or an older provider, the band that covers less of the subject), or
+     the picture shrinks and the two stack when that band would cover too much of the subject. A picture that already
+     has text is never captioned.
+   * *cutout* (extra): rembg subject + 8 px white outline + caption below it, or above it for a `top` line.
    * *motion*: pop / shake / zoom-punch / typewriter variants of a strong static sticker.
    * *clip* uses source frames trimmed to ≤ 3 s at 10 fps. The worker checks for visible change before rendering and
      again in the encoded WebP. `quality_signals.motion_origin` records `source_clip` or `still_effect` on animated outputs.
    Every output is checked by `imaging/validate.py`: 512×512 WebP, static ≤ 100 KB, animated ≤ 500 KB, frames ≥ 8 ms,
-   ≤ 10 s, complete first frame. Then `policy.decide` sets status/rating. The quality gate (below) may turn
-   `published` into `held`. A source clip whose whole length was safety-checked (`recipes.clip_review = "auto"` and
-   analyze saw a filmstrip of ≥ `MIN_CLIP_FRAMES_ANALYZED` frames) takes the normal path and may publish to
-   `stickers/<id>.webp`. Otherwise — `clip_review = "always"`, or an analysis that only saw the poster frame — it
-   goes to `sources/clip-review/<id>.webp` and stays a draft until the admin reviews every part of the animation.
-   Other outputs use `stickers/<id>.webp`. Each row carries sha256, the source pHash (so
+   ≤ 10 s, complete first frame. Then `policy.decide` returns `published` or `rejected` and sets the rating. Every
+   sticker that passes is published to `stickers/<id>.webp`; nothing is made as a draft or held. The quality gate
+   (below) only scores. Source clips publish the same way: `quality_signals.clip_fully_analyzed` records whether
+   analyze saw a filmstrip of ≥ `MIN_CLIP_FRAMES_ANALYZED` frames or only the poster frame (checking every frame of
+   every clip before it publishes is planned). When the caption judge is unavailable, a caption publishes on the local
+   rules alone and `quality_signals.caption_judged` is false. Drafts under `sources/clip-review/` come only from runs
+   before 2026-12-09. Each row carries sha256, the source pHash (so
    takedowns block re-ingest of the picture), the visible-area `render_phash`, tags, emojis, credit
    `{site,url,author,license}` when available, quality, `quality_score`/`quality_reasons`/`quality_signals` and `ai_generated`.
    `ai_generated` is false only for as-found direct/clip stickers.
 
-   **Quality gate** (`imaging/quality.py` scores, `pipeline/gate.py` decides; local, no AI). The gate scores the
-   first frame on the canvas, 100 minus penalties:
+   **Quality gate** (`imaging/quality.py` scores, `pipeline/gate.py` records; local, no AI). It never holds a
+   sticker (owner decision 2026-12-09). The gate scores the first frame on the canvas, 100 minus penalties:
 
    | Signal | Reason (penalty) | Threshold |
    |---|---|---|
@@ -211,30 +231,45 @@ An approved list changes on the next compose run. An offline source clip stays i
    | Animation timing | `animation_too_short` (hard, −45) / `animation_few_frames` (−15) / `animation_choppy` (−15) | < 300 ms / 2 frames / middle frames > 250 ms |
 
    Hard reasons cap the score at 35, so no judge can lift them over `min_score`. Flat-colour subjects get no blur
-   verdict. A sticker the policy would publish but that scores below `quality_gate.min_score` (60) becomes `held`.
-   Its `review_note` reads like `quality_gate:55<60:blurry`. Discover excludes held stickers and the worker skips them
-   when composing packs. An admin approves one by setting `status = 'published'`, and the
-   next `compose` packs it. With `quality_gate.vision_judge` on, borderline stickers (no hard reason, score within
-   `judge_band`) go to Groq vision, one strict-JSON call (`{score 0-10, issues[]}`) per sticker. That score is
-   blended 50/50 with the local score. When `vision_per_day` is spent, or the provider fails, the judge stops for
-   the rest of the run and the local score decides.
-4. **compose** builds series grouped **topic-first, then by theme / reaction intent** (`grouping.py`), not just
-   category, so a pack is a coherent set ("Monday Office Wali Feeling", "Office Ke Dukh", "Chai Pe Charcha") instead of
-   an interchangeable "Meme Mania". The group key tries, in order: a shared embedding group (CLIP seam), the sticker's
-   **topic** (the specific situation `analyze` wrote, e.g. "monday office" → series `topic:monday-office`), a
-   deterministic keyword/reaction bucket over tags + caption + description (+ source mood), then the bare category.
-   Only a **topic or a reaction bucket is "specific" enough to earn a pack** (`is_specific_group`): a sticker that falls
-   back to its bare category stays an unpacked single, so no generic category bundle ships. `intent_signature` spreads
-   distinct reactions from the keyword buckets independently of the grouping, so a topic pack still rotates intents
-   instead of stacking near-duplicates, and the composer prefers the stronger render of a shared scene/source. Series
-   publish at `packs.series_min` stickers (default 8) and open another volume at 12; kind and rating never mix.
-   Daily drops publish at 6 and cap at 12. A daily candidate needs an assigned trend ID or a specific title or phrase in
-   its own caption, description or tags. Only published stickers qualify. The highest-quality member becomes the cover,
-   with a 96×96 tray at `stickers/trays/<pack_id>.png`. The small text model names a series from its **actual members**
-   (their captions) and is also the **coherence check**: it may answer `coherent: false` ("these do not share one
-   situation"), and the composer then builds no pack and leaves the members in the pool. A title that breaks the naming
-   rules (2–5 words, ≤40 chars, no catch-all word like Funny/Best/Mix/Pack; `naming.title_ok`) or policy falls back to
-   a deterministic Hinglish/topic name. Editor-authored themes supply their own titles.
+   verdict. The score, reasons and signals are stored on every sticker, which is published either way. With
+   `quality_gate.enabled`, a sticker below `min_score` (60) is counted as `quality_below_min` in the run summary and
+   listed in the local report under "Scored below 60/100". With `quality_gate.vision_judge` on as well, borderline
+   stickers (no hard reason, score within `judge_band`) go to Groq vision, one strict-JSON call
+   (`{score 0-10, issues[]}`) per sticker. That score is blended 50/50 with the local score. When `vision_per_day` is
+   spent, or the provider fails, the judge stops for the rest of the run and the local score is recorded.
+4. **compose** sorts published stickers into **building packs** (owner decision 2026-12-09, `pipeline/packs.py`).
+   Packs fill by count, not by date, so nothing depends on compose running every day.
+   * A sticker that is not in a series pack yet joins the open building pack of the same kind and rating (they never
+     mix) that fits it best. Fit is compared in this order: the same picture or character (a shared source, a source
+     pHash within 8 bits, which is one meme template with new jokes, or the same famous person), the same situation
+     or reaction (the keyword buckets in `grouping.py`: "Office Ke Dukh", "Chai Pe Charcha", ...), a shared mood of
+     the source (moods every meme has, such as "funny", do not count, and a shared mood never joins two different
+     reactions), the same language, the same **topic** (the specific situation `analyze` wrote, e.g. "monday office"),
+     then the same category. A sticker joins only on a picture, reaction, mood or topic match. With none it opens a new
+     building pack filed under its reaction, else its mood (`mood:smug`), else its topic (`topic:monday-office`), else
+     its category (`category:movies`), so every published sticker ends up in a pack.
+   * A pack takes one sticker per source picture, file and caption. A sticker that would repeat one waits for the
+     series' next volume. The stronger render of a shared scene goes in first, and `intent_signature` spreads distinct
+     reactions through a pack instead of stacking near-duplicates.
+   * A building pack is a draft until `packs.publish_at` (12) of its stickers are published. It then goes public and
+     keeps taking similar stickers up to `packs.max_size` (15). The next similar sticker opens the series' next volume
+     ("Office Ke Dukh Vol 2").
+   * A pack opens with a deterministic title: its reaction's title, its topic or mood in the Hinglish topic style
+     ("Monday Office Wali Feeling"), else its category's title, with "(Moving)" for animated packs. Topic and mood words
+     are screened like any title. The small text model is asked for a title only when the pack first goes public, from
+     the captions of its actual members. A title that breaks the naming rules (2-5 words, at most 40 characters, no
+     catch-all word like Funny/Best/Mix/Pack; `naming.title_ok`) or the policy, a `coherent: false` answer, or a failed
+     call keeps the deterministic title. 18+ packs always start with "18+". A pack that went back to draft keeps its
+     public title when it returns.
+   * With `packs.weekly` on, the first compose run of each IST week (from Sunday 00:00 IST) also publishes every
+     building pack holding at least `packs.weekly_min` stickers (6, never below 3). The release is logged in
+     `worker_runs` as stage `packs_weekly`, so it happens once a week however often compose runs.
+   * A public pack whose published stickers drop below 3 (WhatsApp's minimum) goes back to draft. Stickers that are no
+     longer published leave their packs. Packs hidden by reports, taken down or archived are left exactly as they are.
+   * The highest-quality member becomes the cover, with a 96×96 tray at `stickers/trays/<pack_id>.png`.
+     Editor-authored themes (`pack_themes`) supply their own titles and follow the same counts.
+   * Trend-of-the-day ("daily") packs are no longer made. Existing ones are only pruned and never published from
+     draft. A stored `packs.series_min` is ignored.
 5. **trends**: Google Trends IN (`trending/rss?geo=IN`) and PIB RSS. Only titles, keywords and links are kept, never
    article text or images. Tragedies and protected people are skipped. Fetched trends older than 48 h are deactivated;
    owner topics (`source=owner`) are left to the owner. On the input side, `pipeline/occasions.py` adds a **date-aware
@@ -252,9 +287,14 @@ The 18+ humour lane (`vocab.ADULT_STYLES`) is adult *humour* only — double mea
 clothed art, suggestive never explicit; the suggestive styles (flirty/spicy/double_meaning) never ride on a real person
 or anything where minors may appear, while savage/dark may sit on a real person (never a court-protected one). Explicit
 words, slurs, real-person sexual jokes and minor-adjacent adult text stay hard-blocked by the policy and the safety judge.
-Publish policy: published unless `auto_publish` is off, quality < `min_quality`, the site is in
-`require_review_sites`, `celebrities` is `review`, or a caption could not be judged. Any of those makes a `draft`.
-After the policy, the quality gate holds technically weak stickers (`held`). It judges how a sticker looks, not taste.
+Publish policy (owner decision 2026-12-09): there are no review rounds. A sticker that passes the hard rules is
+published. The owner's switches can only block: `celebrities: "block"` rejects a recognised famous person
+(`celebrity_blocked`), `politics: "block"` rejects politicians, parties and elections in the picture or the caption
+(`politics_blocked`, `politics_caption_blocked`), `adult_lane: false` rejects 18+ stickers (`adult_lane_off`), and
+leaving `animals` out of `categories` rejects plain animal sources (`animal_content_off`). A stored `review` mode reads
+as `publish`; `auto_publish`, `min_quality`, `require_review_sites` and `recipes.clip_review` are ignored. Quality, the
+source site, a famous face, politics, a clip seen only as its poster frame and a caption the judge could not see never
+park a sticker. The quality gate records how a sticker looks; it holds nothing.
 
 ## Find and stage source material
 
@@ -310,7 +350,7 @@ Owner decision 2026-12-03: genuine video stickers from motion, and more image/GI
 `motion` recipe (a zoom/pop on a *still*) stays **off** — the owner dislikes the fake "growing image". The `clip`
 recipe is now **on by default** (`settings.recipes = {"motion": false, "clip": true, "clip_review": "auto"}`;
 migration `20261203000001_enable_clip_recipe.sql` turns clips on and `20261203000002_clip_review_and_no_animals.sql`
-adds `clip_review` and removes `animals`, both additively).
+adds `clip_review` and removes `animals`, both additively). `clip_review` is ignored since 2026-12-09.
 
 ### How a real clip becomes an animated sticker
 
@@ -326,11 +366,11 @@ adds `clip_review` and removes `animals`, both additively).
    preview-size motion (`has_visible_motion`) before and after encoding, so a sticker that does not actually move is
    dropped (`clip_no_visible_motion`). The silent animated WebP targets < 500 KB and falls back to the 1 MB ceiling
    the app now accepts (`imaging/encode.ANIMATED_MAX`; `imaging/validate.py` accepts ≤ 1 MB, `over_1mb` above it).
-5. Source clips are not AI-generated; `quality_signals.motion_origin = "source_clip"` records their origin. With
-   `clip_review = "auto"` (default), a clip whose whole length was safety-checked in step 3 (`frames_analyzed ≥
-   MIN_CLIP_FRAMES_ANALYZED`) takes the normal policy/gate path and may publish to `stickers/<id>.webp`. A clip
-   seen only as a poster frame, a thin clip, or any clip when `clip_review = "always"`, instead goes to the
-   private `sources/clip-review/<id>.webp` as a **draft** and waits for an admin to review the whole animation.
+5. Source clips are not AI-generated; `quality_signals.motion_origin = "source_clip"` records their origin. Since
+   2026-12-09 every source clip that passes the safety rules publishes to `stickers/<id>.webp`, whatever
+   `clip_review` says. `quality_signals.clip_fully_analyzed` is true when step 3 saw a filmstrip of at least
+   `MIN_CLIP_FRAMES_ANALYZED` frames, and false for a clip seen only as a poster frame or a thin clip. Checking every
+   frame of every clip before it publishes is planned.
 
 Offline check: `python -m stickerworker run --local <folder with a GIF/MP4/WebM> --out out` renders a real clip to a
 validated animated WebP (see `tests/test_render.py::test_real_gif_clip_becomes_a_moving_animated_sticker` and

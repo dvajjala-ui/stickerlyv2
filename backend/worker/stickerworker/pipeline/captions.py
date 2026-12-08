@@ -11,7 +11,7 @@ still passes policy.screen_caption, the craft gate and the safety judge; at most
 from __future__ import annotations
 
 import hashlib
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
@@ -32,6 +32,10 @@ ADULT_VARIANTS = 2  # adult lines asked of the writer, so one usually survives t
 # Full 18+ humour lane for drawn/cartoon art (not real people): double meaning, spicy, flirty, savage, dark.
 SEXUAL_OK_STYLES = vocab.ADULT_STYLES
 AVOID_LIMIT = 20
+# A two-word ending that already closes this many recent captions is worn ("…, full on!" closed three in one evening,
+# 2026-12-08): the writer is asked to avoid it and lines ending with it are only used when nothing else is left.
+WORN_AFTER = 2
+WORN_LIMIT = 8
 # Craft gate (owner review of live Discover, 2026-12-03): a caption is a 2-6 word reply someone would send, not a
 # line about the picture. These deterministic checks drop the shapes the owner flagged even when the writer slips.
 MAX_CAPTION_WORDS = 6
@@ -77,6 +81,16 @@ class CaptionHistory:
         if caption_key(caption):
             self.recent[category].appendleft((source_id, caption))
 
+    def worn_endings(self) -> tuple[str, ...]:
+        """Two-word endings shared by at least WORN_AFTER recent captions, in any category, most used first."""
+        counts: Counter[str] = Counter()
+        for lines in self.recent.values():
+            for _, text in lines:
+                tail = ending(text)
+                if tail:
+                    counts[tail] += 1
+        return tuple(tail for tail, n in counts.most_common(WORN_LIMIT) if n >= WORN_AFTER)
+
     def avoid_for(self, category: str, source_id: str) -> tuple[str, ...]:
         lines: dict[str, str] = {}
         for previous_id, text in self.recent.get(category, ()):
@@ -85,6 +99,23 @@ class CaptionHistory:
             if len(lines) == AVOID_LIMIT:
                 break
         return tuple(lines.values())
+
+
+def ending(text: str) -> str:
+    """The last two words of a caption ("Space ka drama, full on!" -> "full on"); "" for shorter lines."""
+    words = tokens(text)
+    return " ".join(words[-2:]) if len(words) >= 3 else ""
+
+
+LOOSE_FIT = 4  # the writer's own fit score at or below which a line would suit almost any picture
+NEUTRAL_FIT = 5  # how a line without a score (caption ideas, older providers) sorts among scored ones
+
+
+def drop_loose_fits(captions: Sequence[Caption]) -> list[Caption]:
+    """Lines the writer itself scored as fitting any picture go, but only when a line that needs this picture is there
+    for the same rating: a picture never loses its only caption this way (owner, 9 Dec: no rejection rounds)."""
+    strong = {c.rating for c in captions if c.fit is not None and c.fit > LOOSE_FIT}
+    return [c for c in captions if not (c.rating in strong and c.fit is not None and c.fit <= LOOSE_FIT)]
 
 
 def adult_styles(analysis: Analysis) -> tuple[str, ...]:
@@ -126,7 +157,8 @@ def adult_wanted(ctx: Context, analysis: Analysis, *, source_key: str = "", adul
 
 
 def get_captions(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
-                 avoid: Sequence[str] = (), *, adult_floor: bool = False, source_key: str = "") -> CaptionSet:
+                 avoid: Sequence[str] = (), *, adult_floor: bool = False, source_key: str = "",
+                 worn: Sequence[str] = ()) -> CaptionSet:
     allow_adult = adult_wanted(ctx, analysis, source_key=source_key, adult_floor=adult_floor)
     captions: list[Caption] | None = None
     origin = "none"
@@ -134,7 +166,8 @@ def get_captions(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
         try:
             captions = ctx.ai.write_captions(CaptionRequest(
                 analysis, tuple(trends), general=3, adult=ADULT_VARIANTS if allow_adult else 0,
-                adult_styles=adult_styles(analysis) if allow_adult else (), avoid=tuple(avoid)))
+                adult_styles=adult_styles(analysis) if allow_adult else (), avoid=tuple(avoid),
+                avoid_endings=tuple(worn)))
             origin = "ai"
         except AIError as error:
             ctx.log(f"captions: falling back to caption ideas ({error})")
@@ -155,13 +188,18 @@ def get_captions(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
             continue
         seen.add(key)
         eligible.append(replace(caption, rating=rating))
-    captions = eligible
+    eligible = drop_loose_fits(eligible)
+    # Worn endings go last within each rating, then the lines that need this picture most come first (the sort is
+    # stable, so the writer's order holds otherwise).
+    worn_set = set(worn)
+    captions = sorted(eligible, key=lambda c: (c.rating != "general", ending(c.text) in worn_set,
+                                               -(NEUTRAL_FIT if c.fit is None else c.fit)))
     judged = True
     if captions:
         try:
             verdicts = ctx.ai.judge_captions(analysis, captions) if ctx.ai is not None else None
         except AIError as error:
-            ctx.log(f"captions: judge unavailable ({error}); stickers stay draft")
+            ctx.log(f"captions: judge unavailable ({error}); captions publish on the hard rules alone")
             verdicts = None
         if verdicts is None or len(verdicts) != len(captions):
             judged = False

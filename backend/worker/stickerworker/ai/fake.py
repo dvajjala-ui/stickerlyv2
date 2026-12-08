@@ -136,7 +136,7 @@ class FakeAI:
 
         self._log("pack_title")
         if not request.trend and request.category not in CATEGORY_TITLES and request.category not in BUCKET_TITLES:
-            # a series topic (packs.series_name passes its readable words): name it like a topic pack
+            # a series topic or mood (packs.publish_name passes its readable words): name it like a topic pack
             topic = topic_pack_name(TOPIC_PREFIX + "-".join(tokens(request.category)))
             if topic is not None:
                 return topic

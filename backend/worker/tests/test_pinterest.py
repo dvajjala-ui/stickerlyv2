@@ -23,7 +23,7 @@ import pytest
 from PIL import Image
 
 from stickerworker.imaging.decode import decode_image, sniff_mime
-from stickerworker.pipeline import harvest, library
+from stickerworker.pipeline import library
 from stickerworker.pipeline.intake import MAX_BYTES
 from stickerworker.settings import parse_settings
 from stickerworker.store.base import SOURCES_BUCKET

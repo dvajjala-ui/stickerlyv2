@@ -52,7 +52,8 @@ def run(ctx: Context, limit: int = PER_RUN) -> dict[str, Any]:
         if row.get("topic_key") in disabled:
             counts["skipped_topic_off"] += 1
             continue
-        # Takedowns are indexed by the image URL (source_url); check it and the page URL. sha256/phash still back this up.
+        # Takedowns are indexed by the image URL (source_url); check it and the page URL.
+        # sha256/phash still back this up.
         if (ctx.takedowns.match(sha256=sha, url=row.get("source_image_url"))
                 or ctx.takedowns.match(url=row.get("source_page_url"))):
             counts["skipped_takedown"] += 1
@@ -87,7 +88,8 @@ def run(ctx: Context, limit: int = PER_RUN) -> dict[str, Any]:
             inserted = store.insert_source({
                 "sha256": sha, "storage_path": storage_path, "mime": mime, "bytes": len(data), "site": site,
                 "source_url": row.get("source_image_url"), "page_url": row.get("source_page_url"),
-                "license": row.get("rights_status"), "collector": "handnavigate", "topic_hint": topic_hint(row), **info})
+                "license": row.get("rights_status"), "collector": "handnavigate", "topic_hint": topic_hint(row),
+                **info})
         except StoreError:
             counts["skipped_error"] += 1
             continue

@@ -7,6 +7,7 @@ import random
 
 import httpx
 import pytest
+from conftest import make_analysis
 from samples import encode, gif, photo
 
 from stickerworker.imaging.metrics import phash_hex
@@ -23,8 +24,6 @@ from stickerworker.pipeline.selection import (
 )
 from stickerworker.settings import Harvest, parse_settings
 from stickerworker.store.base import SOURCES_BUCKET
-
-from conftest import make_analysis
 
 TEMPLATES = [
     {"id": "181913649", "name": "Drake Hotline Bling", "url": "https://i.imgflip.com/30b1gx.jpg",
@@ -121,7 +120,7 @@ def test_yield_bonus_needs_evidence_and_is_bounded():
     stats = OutcomeStats.from_rows(rows)
     assert yield_bonus(stats, "openverse", "chai") > 0.5
     assert yield_bonus(stats, "pinterest", "memes") < 0
-    assert -0.5 <= yield_bonus(stats, "pinterest", "memes")
+    assert yield_bonus(stats, "pinterest", "memes") >= -0.5
     assert yield_bonus(stats, "openverse", "new topic") > 0  # falls back to the site's record
     assert yield_bonus(OutcomeStats.from_rows(rows[:2]), "openverse", "chai") == 0.0  # too little history
 

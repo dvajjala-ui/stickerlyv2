@@ -1,9 +1,9 @@
-"""UTC/IST helpers — these drive the daily AI-budget reset and daily-pack boundaries, so correctness matters."""
+"""UTC/IST helpers — these drive the daily AI-budget reset and the weekly pack release, so correctness matters."""
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-from stickerworker.timeutil import IST, ist_day, ist_day_start, iso, parse_iso
+from stickerworker.timeutil import IST, iso, ist_day, ist_day_start, ist_week_start, parse_iso
 
 
 def test_iso_is_fixed_width_utc_for_naive_and_aware():
@@ -46,3 +46,13 @@ def test_ist_day_and_day_start_cross_the_ist_midnight_boundary():
     # Everything from that start until the next IST midnight shares one ist_day.
     assert ist_day(start) == ist_day(start + timedelta(hours=23, minutes=59))
     assert ist_day(start - timedelta(minutes=1)) != ist_day(start)
+
+
+def test_ist_week_starts_at_sunday_midnight_ist():
+    # Sunday 13 Dec 2026, 00:00 IST is 18:30 UTC on Saturday the 12th.
+    sunday = datetime(2026, 12, 12, 18, 30, tzinfo=UTC)
+    assert ist_week_start(sunday) == sunday
+    assert ist_week_start(sunday - timedelta(microseconds=1)) == sunday - timedelta(days=7)  # Saturday 23:59 IST
+    assert ist_week_start(datetime(2026, 12, 19, 18, 29, tzinfo=UTC)) == sunday   # the next Saturday, 23:59 IST
+    assert ist_week_start(datetime(2026, 12, 19, 18, 30, tzinfo=UTC)) == sunday + timedelta(days=7)
+    assert ist_week_start(datetime(2026, 12, 16, 6, tzinfo=UTC)).astimezone(IST).strftime("%a %H:%M") == "Sun 00:00"

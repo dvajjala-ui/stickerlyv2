@@ -1,8 +1,9 @@
 """Stage 3: analysed sources -> validated WhatsApp stickers -> `stickers` rows; source -> used.
 
-Every output passes the WhatsApp validator, a takedown fingerprint check, the policy
-decision and the quality gate (pipeline/gate.py). Source clips stay in private
-storage as drafts until someone reviews the complete animation.
+Every output passes the WhatsApp validator, a takedown fingerprint check, an exact-duplicate check and the
+policy decision, and is scored by pipeline/gate.py. Owner decision 2026-12-09: there are no review rounds, so
+a sticker that passes goes straight to the public catalogue (status `published`); nothing is made as a draft
+or held, and source clips publish like any other sticker.
 """
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ from ..imaging.decode import DecodeError, decode_image, open_image, sniff_mime
 from ..imaging.encode import ANIMATED_MAX, EncodeError, encode_animated, encode_static
 from ..imaging.validate import InvalidSticker, require_valid
 from ..policy import decide, screen_source
-from ..store.base import CLIP_REVIEW_PREFIX, SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
+from ..store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
 from ..textutil import unique
 from . import taste
 from .analyze import hints, is_animated_source
@@ -37,12 +38,12 @@ from .trends import matches_trend, trend_phrases
 LEASE_SECONDS = 900
 MAX_ATTEMPTS = 3
 STICKER_CACHE_SECONDS = 31_536_000
-CREATED = ("published", "draft", "held")
+CREATED = ("published",)  # the only status create makes since 2026-12-09 (no drafts, nothing held)
 CAPTION_LOOKBACK = timedelta(days=2)
 CAPTION_HISTORY_LIMIT = 250
-# A source clip may auto-publish only when vision safety saw a filmstrip of at least this many frames
-# (recorded by analyze as analysis.frames_analyzed). Fewer than this, or a poster-only analysis, keeps it in
-# private review. Keep in step with analyze.FILMSTRIP_FRAMES.
+# A clip counts as fully safety-checked when vision saw a filmstrip of at least this many frames (recorded by
+# analyze as analysis.frames_analyzed; keep in step with analyze.FILMSTRIP_FRAMES). Since 2026-12-09 this is only
+# recorded on the sticker (quality_signals.clip_fully_analyzed); it no longer keeps a clip out of the catalogue.
 MIN_CLIP_FRAMES_ANALYZED = 4
 
 
@@ -139,7 +140,7 @@ def _clip_variant(frames: list[Image.Image], caption: Caption | None) -> tuple[b
 
 
 def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequence[TrendBrief],
-          avoid: Sequence[str], *, adult_floor: bool, source_key: str = "") -> list[Draft]:
+          avoid: Sequence[str], *, adult_floor: bool, source_key: str = "", worn: Sequence[str] = ()) -> list[Draft]:
     """One animated sticker per chosen caption (a general and, when the 18+ lane asks for one, an adult one), or
     a single uncaptioned clip."""
     frames = clip.clip_frames(data, mime)
@@ -148,7 +149,7 @@ def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequ
     if not clip.has_visible_motion(frames):
         raise clip.ClipError("clip_no_visible_motion")
     found = (CaptionSet((), True, "none") if analysis.has_text
-             else get_captions(ctx, analysis, trends, avoid, adult_floor=adult_floor, source_key=source_key))
+             else get_captions(ctx, analysis, trends, avoid, adult_floor=adult_floor, source_key=source_key, worn=worn))
     drafts: list[Draft] = []
     uncaptioned = False
     for wanted in found.captions or (None,):
@@ -164,13 +165,15 @@ def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequ
 
 
 def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Image.Image,
-             trends: Sequence[TrendBrief], avoid: Sequence[str]) -> list[tuple[Draft, compose.Composed]]:
+             trends: Sequence[TrendBrief], avoid: Sequence[str],
+             worn: Sequence[str] = ()) -> list[tuple[Draft, compose.Composed]]:
     base = plan.recipes[0]
     if base == "direct":
         composed = compose.direct(image, analysis.crop, analysis.has_text)
         return [(Draft("direct", "static", encode_static(composed.image), ai_generated=False, text=analysis.text),
                  composed)]
-    found = get_captions(ctx, analysis, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row))
+    found = get_captions(ctx, analysis, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row),
+                         worn=worn)
     subject = None
     if base == "cutout":
         try:
@@ -179,8 +182,8 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
             ctx.log(f"create: cutout skipped for {row['id']} ({error})")
     out: list[tuple[Draft, compose.Composed]] = []
     for caption in found.captions:
-        made = compose.cutout(subject, caption.text) if subject is not None else \
-            compose.captioned(image, analysis.crop, caption.text)
+        made = compose.cutout(subject, caption.text, caption.place) if subject is not None else \
+            compose.captioned(image, analysis.crop, caption.text, caption.place)
         if made is not None:
             recipe = "cutout" if subject is not None else "caption"
             out.append((Draft(recipe, "static", encode_static(made.image), caption, True, found.judged,
@@ -202,11 +205,12 @@ def is_template(row: Row) -> bool:
 
 
 def render(ctx: Context, row: Row, analysis: Analysis, plan: Plan, data: bytes,
-           trends: Sequence[TrendBrief], avoid: Sequence[str] = ()) -> list[Draft]:
+           trends: Sequence[TrendBrief], avoid: Sequence[str] = (), worn: Sequence[str] = ()) -> list[Draft]:
     mime = sniff_mime(data) or row.get("mime", "")
     if "clip" in plan.recipes:
-        return _clip(ctx, analysis, data, mime, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row))
-    statics = _statics(ctx, row, analysis, plan, decode_image(data).image, trends, avoid)
+        return _clip(ctx, analysis, data, mime, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row),
+                     worn=worn)
+    statics = _statics(ctx, row, analysis, plan, decode_image(data).image, trends, avoid, worn)
     drafts = [draft for draft, _ in statics]
     if "motion" in plan.recipes:
         drafts.append(_motion(*statics[0], seed=row["id"]))
@@ -214,7 +218,9 @@ def render(ctx: Context, row: Row, analysis: Analysis, plan: Plan, data: bytes,
 
 
 def clip_fully_analyzed(row: Row) -> bool:
-    """True when vision safety judged a filmstrip of the clip (analyze.frames_analyzed), not just the poster frame."""
+    """True when vision safety judged a filmstrip of the clip (analyze.frames_analyzed), not just the poster frame.
+
+    Recorded on the sticker only (quality_signals.clip_fully_analyzed); it no longer decides where a clip goes."""
     stored = row.get("analysis")
     frames = stored.get("frames_analyzed") if isinstance(stored, dict) else None
     return isinstance(frames, int) and not isinstance(frames, bool) and frames >= MIN_CLIP_FRAMES_ANALYZED
@@ -222,7 +228,7 @@ def clip_fully_analyzed(row: Row) -> bool:
 
 def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, trends: Sequence[TrendBrief],
                   gate: QualityGate, history: CaptionHistory | None = None) -> str:
-    """Validate, decide, score, upload and insert one sticker. Returns its status or 'rejected:<why>'."""
+    """Validate, decide, score, upload and insert one sticker. Returns "published" or 'rejected:<why>'."""
     try:
         require_valid(draft.data, draft.kind)
     except InvalidSticker as error:
@@ -230,36 +236,34 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
     sha = hashlib.sha256(draft.data).hexdigest()
     if ctx.takedowns.match(sha256=sha):
         return "rejected:takedown"
-    if ctx.store.sticker_sha_exists(sha):  # P9: identical bytes already stored -> skip the upload so no file is orphaned
+    if ctx.store.sticker_sha_exists(sha):  # P9: identical bytes already stored: skip the upload, orphan no file
         return "rejected:duplicate"
     quality = quality_of(analysis, row)
     decision = decide(analysis, draft.caption, protected=ctx.protected, policy=ctx.settings.publish,
-                      quality=quality, site=str(row.get("site") or ""), judged=draft.judged, adult_floor=adult_topic(row))
+                      adult_floor=adult_topic(row))
     if decision.rejected:
         return "rejected:" + ",".join(decision.reasons)
     caption_text = draft.caption.text if draft.caption else (draft.text[:200] or None)
     report = gate.check(draft.data, kind=draft.kind, source_id=row["id"], caption_box=draft.caption_box,
-                        caption=caption_text or "", hints=hints(row), wants_publish=decision.status == "published")
-    status = gate.status(decision.status, report)
-    review = [*decision.reasons, *([gate.note(report)] if status == "held" else [])]
-    signals = report.signals
-    source_clip = draft.kind == "animated" and draft.recipe != "motion"
+                        caption=caption_text or "", hints=hints(row))
+    signals = dict(report.signals)
+    if draft.caption is not None and not draft.judged:
+        # The AI caption judge was unavailable: the caption passed the hard rules in policy.py only. Recorded, not held.
+        signals["caption_judged"] = False
     if draft.kind == "animated":
-        signals = {**signals, "motion_origin": "source_clip" if source_clip else "still_effect"}
+        source_clip = draft.recipe != "motion"
+        signals["motion_origin"] = "source_clip" if source_clip else "still_effect"
+        if source_clip:
+            # TODO(multi-frame safety): a clip whose analysis saw only its poster frame (older rows, clips too thin
+            # for a filmstrip) publishes on that one frame's safety verdict. Multi-frame analysis of every clip
+            # before it publishes is planned; until then this flag shows which clips were checked frame by frame.
+            signals["clip_fully_analyzed"] = clip_fully_analyzed(row)
     sticker_id = str(uuid.uuid4())
     path = f"{sticker_id}.webp"
-    bucket, cache_seconds = STICKERS_BUCKET, STICKER_CACHE_SECONDS
-    if source_clip and not (ctx.settings.recipes.clip_review == "auto" and clip_fully_analyzed(row)):
-        # clip_review == "always", or an analysis that only saw the poster frame (old rows, thin clips): the
-        # whole animation still needs a human look, so keep it a private draft in the sources bucket.
-        status = "draft"
-        review.append("clip_review_required")
-        path = CLIP_REVIEW_PREFIX + path
-        bucket, cache_seconds = SOURCES_BUCKET, 0
     trend_id = next((t.id for t in trends if draft.caption and draft.caption.trend
                      and t.title.casefold() == draft.caption.trend.casefold()), None)
     language = draft.caption.language if draft.caption else (analysis.language if analysis.has_text else None)
-    ctx.store.upload(bucket, path, draft.data, "image/webp", cache_seconds=cache_seconds)
+    ctx.store.upload(STICKERS_BUCKET, path, draft.data, "image/webp", cache_seconds=STICKER_CACHE_SECONDS)
     ctx.store.insert_sticker({
         "id": sticker_id, "source_id": row["id"], "recipe": draft.recipe, "kind": draft.kind,
         "rating": decision.rating, "category": analysis.category, "caption": caption_text, "language": language,
@@ -268,19 +272,19 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
         "description": analysis.description or None, "topic": analysis.topic or None,
         "file_path": path, "sha256": sha, "phash": row.get("phash"),
         "bytes": len(draft.data), "ai_generated": draft.ai_generated, "credit": credit(row), "quality": quality,
-        "trend_id": trend_id, "status": status, "review_note": ",".join(review) or None,
+        "trend_id": trend_id, "status": "published", "review_note": None,
         "quality_score": report.score, "quality_reasons": list(report.reasons), "quality_signals": signals,
         "render_phash": report.render_phash,
     })
-    gate.remember(sticker_id, report, row["id"], status)
+    gate.remember(sticker_id, report, row["id"], "published")
     if (history is not None and draft.caption is not None and draft.recipe in ("caption", "cutout")
-            and status in ("published", "draft") and decision.rating == "general"):
+            and decision.rating == "general"):
         history.remember(analysis.category, row["id"], draft.caption.text)
-    return status
+    return "published"
 
 
-def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int,
-            gate: QualityGate | None = None, history: CaptionHistory | None = None) -> tuple[dict[str, Any], Counter[str]]:
+def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: QualityGate | None = None,
+            history: CaptionHistory | None = None) -> tuple[dict[str, Any], Counter[str]]:
     """Returns the source update and per-sticker outcome counts."""
     gate = gate or QualityGate(ctx)
     done: dict[str, Any] = {"locked_until": None}
@@ -305,7 +309,15 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int,
     data = ctx.store.download(SOURCES_BUCKET, row["storage_path"])
     compatible_trends = source_trends(analysis, trends)
     avoid = history.avoid_for(analysis.category, row["id"]) if history is not None else ()
-    drafts = render(ctx, row, analysis, plan, data, compatible_trends, avoid)
+    worn = history.worn_endings() if history is not None else ()
+    drafts = render(ctx, row, analysis, plan, data, compatible_trends, avoid, worn)
+    if not drafts:
+        # Only a blank template makes nothing: it is never published bare, and no caption fitted this time (the
+        # writer may be back, or write differently, on the next run). The source is kept for another try and only
+        # fails after MAX_ATTEMPTS.
+        retry = int(row.get("attempts") or 0) < MAX_ATTEMPTS
+        return {**done, "status": "analyzed" if retry else "failed", "last_error": "template_without_caption"}, \
+            Counter(template_without_caption=1)
     outcomes: Counter[str] = Counter()
     for draft in drafts[:room]:
         result = publish_draft(ctx, row, analysis, draft, compatible_trends, gate, history)

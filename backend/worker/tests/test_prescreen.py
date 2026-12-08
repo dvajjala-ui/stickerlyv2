@@ -41,14 +41,31 @@ def test_nearest_ignores_self_and_far_hashes():
     assert nearest("0f0f0f0f0f0f0f0f", known) is None
 
 
-def test_quality_gates():
+def test_quality_gates_are_technical_only():
     good = measure(photo())
-    assert prescreen.quality_problem(good, prescreen_score(good)) is None
-    assert prescreen.quality_problem({**good, "short_side": 120.0}, 8) == "too_small"
-    assert prescreen.quality_problem({**good, "aspect": 4.0}, 8) == "extreme_aspect"
-    assert prescreen.quality_problem({**good, "contrast": 2.0}, 8) == "blank"
-    assert prescreen.quality_problem(good, 1.0) == "low_quality"
+    assert prescreen.quality_problem(good) is None
+    assert prescreen.quality_problem({**good, "short_side": 120.0}) == "too_small"
+    assert prescreen.quality_problem({**good, "aspect": 4.0}) == "extreme_aspect"
+    assert prescreen.quality_problem({**good, "contrast": 2.0}) == "blank"
     assert 0 <= prescreen_score(good) <= 10
+
+
+def test_a_dull_picture_is_screened_and_only_ranks_lower(ctx, store, monkeypatch):
+    """Owner decision 2026-12-09: prescreen orders work, it does not select. A low prescreen score used to reject
+    the source as `low_quality`; now it is screened and simply waits further back in the vision queue."""
+    import hashlib
+
+    data = encode(photo(seed=23), "JPEG", quality=90)
+    sha = hashlib.sha256(data).hexdigest()
+    path = f"upload/{sha[:2]}/{sha}.jpg"
+    store.upload("sources", path, data, "image/jpeg")
+    store.insert_source({"sha256": sha, "storage_path": path, "mime": "image/jpeg", "bytes": len(data),
+                         "site": "upload", "status": "new"})
+    monkeypatch.setattr(prescreen, "prescreen_score", lambda metrics: 0.5)
+    monkeypatch.setattr(prescreen.ocr, "read_text", lambda image: None)
+    assert prescreen.run(ctx, 10) == {"claimed": 1, "screened": 1}
+    (row,) = store.rows("source_images")
+    assert row["status"] == "screened" and row["last_error"] is None and row["prescreen_score"] == 0.5
 
 
 def test_text_bonus_lifts_captioned_images_up_the_queue():
@@ -68,8 +85,9 @@ def test_screen_boosts_score_when_the_image_has_text(ctx, store, monkeypatch):
     store.upload("sources", path, data, "image/jpeg")
     row = store.insert_source({"sha256": sha, "storage_path": path, "mime": "image/jpeg",
                                "bytes": len(data), "site": "upload", "status": "new"})
-    from stickerworker.imaging.metrics import measure
     from PIL import Image
+
+    from stickerworker.imaging.metrics import measure
     raw = prescreen_score(measure(Image.open(__import__("io").BytesIO(data)).convert("RGB")))
     monkeypatch.setattr(prescreen.ocr, "read_text", lambda _img: "kya baat hai bhai")
     prescreen.run(ctx, 10)

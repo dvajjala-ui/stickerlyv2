@@ -59,6 +59,31 @@ def test_caption_goes_below_a_wide_picture_and_avoids_the_subject_on_tall_ones()
     assert high_subject is not None and high_subject.position.endswith("bottom")
 
 
+def test_a_setup_line_goes_on_top_and_still_keeps_off_the_subject():
+    # Owner, 9 Dec: not every sticker should be the picture with a line under it. The writer's "top" wins.
+    wide = compose.captioned(photo(900, 450), SUBJECT, "Jab salary aate hi khatam", "top")
+    assert wide is not None and wide.position == "above"
+    picture_top = min(y for y in range(512) if np.asarray(wide.plain)[y, :, 3].max() > 0)
+    assert wide.caption_box is not None and wide.caption_box[3] <= picture_top, "the line sits above the picture"
+    check_static(wide.image)
+    tall = photo(450, 800)
+    asked_top = compose.captioned(tall, Crop(0.1, 0.55, 0.8, 0.4), "Jab mummy bole", "top")
+    assert asked_top is not None and asked_top.position.endswith("top")
+    # Asked for the top band but the subject is up there: the picture shrinks and they stack, the face stays clear.
+    stacked = compose.captioned(tall, Crop(0.1, 0.05, 0.8, 0.4), "Jab mummy bole", "top")
+    assert stacked is not None and stacked.position == "stacked-top"
+
+
+def test_a_setup_line_goes_above_a_cutout():
+    under = compose.cutout(cartoon(), "Main toh chala")
+    over = compose.cutout(cartoon(), "Jab mummy bole", "top")
+    assert under is not None and under.position == "stacked-bottom"
+    assert over is not None and over.position == "stacked-top"
+    subject_top = min(y for y in range(512) if np.asarray(over.plain)[y, :, 3].max() > 0)
+    assert over.caption_box is not None and over.caption_box[3] <= subject_top, "the line sits above the subject"
+    check_static(over.image)
+
+
 def test_caption_has_thick_black_outline_and_white_fill():
     layout = text.layout_caption("Chill maar yaar", 480, 168)
     assert layout is not None and layout.stroke >= 6

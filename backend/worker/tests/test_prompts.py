@@ -26,7 +26,8 @@ def test_prompts_keep_safety_rules_and_untrusted_data_notes():
 def test_pack_namer_accepts_one_template_with_many_jokes_and_refuses_only_a_grab_bag():
     # 8 Dec live pass: every topic group (one meme template, different replies) was refused as "not one situation",
     # so no series pack could form. Sharing the template or character is the theme; only a grab-bag is refused.
-    assert "meme template" in prompts.PACK_SYSTEM and "Different jokes on that one shared thing are coherent" in prompts.PACK_SYSTEM
+    assert "meme template" in prompts.PACK_SYSTEM
+    assert "Different jokes on that one shared thing are coherent" in prompts.PACK_SYSTEM
     assert "false only for a grab-bag" in prompts.PACK_SYSTEM
 
 

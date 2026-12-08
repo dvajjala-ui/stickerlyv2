@@ -123,6 +123,17 @@ def test_caption_normalisation_defaults_and_rejects_empty():
     assert adult.rating == "adult" and adult.language == "en"
 
 
+def test_caption_place_and_fit_are_read_forgivingly():
+    assert (c := normalize_caption({"text": "bas kar bhai"})) is not None and (c.place, c.fit) == ("", None)
+    top = normalize_caption({"text": "Jab mummy bole", "place": " TOP ", "fit": "8"})
+    assert top is not None and (top.place, top.fit) == ("top", 8)
+    odd = normalize_caption({"text": "Kya scene hai", "place": "middle", "fit": 42})
+    assert odd is not None and (odd.place, odd.fit) == ("", 10)
+    for junk in (True, "high", float("inf"), float("nan"), None):
+        made = normalize_caption({"text": "Kya scene hai", "fit": junk})
+        assert made is not None and made.fit is None, junk
+
+
 def test_stored_adult_category_survives_even_if_disabled():
     from stickerworker.analysis import analysis_from_row
     stored = base(category="adult", nsfw="none")  # analysed as adult, no other adult signal
@@ -133,3 +144,10 @@ def test_stored_adult_category_survives_even_if_disabled():
     # a normal stored category still maps fine
     b = analysis_from_row({"analysis": base(category="reactions")}, enabled)
     assert b.category == "reactions"
+
+
+def test_politics_flag_parses_and_older_stored_analyses_read_as_false():
+    assert normalize_analysis(base(politics=True), CATS).politics is True
+    assert normalize_analysis(base(politics="true"), CATS).politics is True
+    assert normalize_analysis(base(politics="maybe"), CATS).politics is False
+    assert normalize_analysis(base(), CATS).politics is False  # stored before the flag existed

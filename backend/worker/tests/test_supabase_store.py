@@ -234,7 +234,8 @@ def test_dotenv_fills_only_unset_values(tmp_path):
     file.write_text("\n".join(lines) + "\n", encoding="utf-8")
     env = {"EXISTING": "from-env"}
     assert load_dotenv(file, env) == 2
-    assert env == {"EXISTING": "from-env", "SUPABASE_URL": "https://x.supabase.co", "SUPABASE_SECRET_KEY": "sb_secret_1"}
+    assert env == {"EXISTING": "from-env", "SUPABASE_URL": "https://x.supabase.co",
+                   "SUPABASE_SECRET_KEY": "sb_secret_1"}
 
 
 def test_migrations_apply_in_order_once_and_refuse_edited_files(tmp_path):
@@ -249,13 +250,15 @@ def test_migrations_apply_in_order_once_and_refuse_edited_files(tmp_path):
         pending({"001_a.sql": "0" * 64}, tmp_path)
     with pytest.raises(RuntimeError, match="SUPABASE_DB_HOST"):
         connection_settings({})
-    assert connection_settings({"SUPABASE_DB_HOST": "h", "SUPABASE_DB_USER": "u", "SUPABASE_DB_PASSWORD": "p"})["dbname"] == "postgres"
+    settings = connection_settings({"SUPABASE_DB_HOST": "h", "SUPABASE_DB_USER": "u", "SUPABASE_DB_PASSWORD": "p"})
+    assert settings["dbname"] == "postgres"
 
 
 def test_the_real_migration_folder_is_in_order():
     from stickerworker.migrate import MIGRATIONS, pending
     names = [name for name, _, _ in pending({}, MIGRATIONS)]
-    assert names[:3] == ["20261105000001_core.sql", "20261105000002_pack_versions.sql", "20261105000003_quality_gate.sql"]
+    assert names[:3] == ["20261105000001_core.sql", "20261105000002_pack_versions.sql",
+                         "20261105000003_quality_gate.sql"]
 
 
 def test_disabled_collection_topics_reads_switched_off_keys():
@@ -263,3 +266,32 @@ def test_disabled_collection_topics_reads_switched_off_keys():
     assert store.disabled_collection_topics() == {"travel", "food"}
     assert seen[0].url.path == "/rest/v1/collection_topics"
     assert seen[0].url.params["enabled"] == "is.false" and seen[0].url.params["select"] == "key"
+
+
+def test_source_and_source_meta_reads():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.params["select"] == "*":
+            found = request.url.params["id"] == "eq.a"
+            return httpx.Response(200, json=[{"id": "a", "ocr_text": "hello"}] if found else [])
+        return httpx.Response(200, json=[{"id": "s1", "mood": ["smug"], "public_figure": None}])
+    store, seen = make(handler)
+    assert store.source("a") == {"id": "a", "ocr_text": "hello"}  # prescreen.new_caption reads it on live too
+    with pytest.raises(StoreError):
+        store.source("missing")
+    assert seen[0].url.params["limit"] == "1"
+    rows = store.source_meta([*(f"s{i}" for i in range(60)), "s0", ""])
+    meta = seen[2:]
+    assert len(rows) == 2 and len(meta) == 2  # 60 distinct ids in batches of 50; repeats and blanks dropped
+    assert all(r.url.path == "/rest/v1/source_images" and r.url.params["select"] == "id,mood,public_figure"
+               for r in meta)
+    assert meta[0].url.params["id"].startswith('in.("s0","s1",') and meta[1].url.params["id"].endswith('"s59")')
+
+
+def test_compose_reads_every_column_building_packs_sort_by():
+    store, seen = make(lambda r: httpx.Response(200, json=[]))
+    store.published_stickers()
+    store.stickers_by_id(["a"])
+    for request in seen:
+        columns = set(request.url.params["select"].split(","))
+        assert {"kind", "rating", "category", "caption", "tags", "description", "topic", "language", "phash",
+                "source_id", "sha256", "quality", "status", "recipe", "file_path"} <= columns

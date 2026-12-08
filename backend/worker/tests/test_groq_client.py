@@ -9,8 +9,15 @@ import pytest
 from conftest import make_analysis
 
 from stickerworker.ai import AIInvalid, Budget, BudgetExhausted, VisionInput
-from stickerworker.ai.groq import (API_URL, MAX_RATE_RETRIES, GroqClient, InvalidResponse, RateLimited, RequestTooLarge,
-                                   parse_duration)
+from stickerworker.ai.groq import (
+    API_URL,
+    MAX_RATE_RETRIES,
+    GroqClient,
+    InvalidResponse,
+    RateLimited,
+    RequestTooLarge,
+    parse_duration,
+)
 from stickerworker.ai.groq_ai import GroqAI
 from stickerworker.ai.schemas import analysis_schema, caption_schema, judge_schema, pack_name_schema
 from stickerworker.analysis import Caption

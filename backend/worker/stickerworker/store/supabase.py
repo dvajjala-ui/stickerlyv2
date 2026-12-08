@@ -188,6 +188,20 @@ class SupabaseStore:
                       "frames,minors,topic:analysis->>topic",
             "collected_at": f"gte.{iso(since)}", "order": "collected_at.desc,id.desc"}, cap=max(0, limit))
 
+    def source(self, source_id: str) -> Row:
+        # prescreen.new_caption reads a near-identical source's OCR words; only LocalStore had this read before
+        # 2026-12-09, so on the live project that check raised AttributeError instead of comparing the captions.
+        rows = self._select("source_images", {"select": "*", "id": f"eq.{source_id}", "limit": "1"})
+        if not rows:
+            raise StoreError("no such source")
+        return rows[0]
+
+    def source_meta(self, ids: Sequence[str]) -> list[Row]:
+        rows: list[Row] = []
+        for batch in _batches([i for i in dict.fromkeys(ids) if i], 50):
+            rows += self._select("source_images", {"select": "id,mood,public_figure", "id": _in(batch)})
+        return rows
+
     def existing_source_urls(self, urls: Sequence[str]) -> set[str]:
         found: set[str] = set()
         for batch in _batches([u for u in dict.fromkeys(urls) if u], 30):  # URLs are long: keep the query short
@@ -248,15 +262,16 @@ class SupabaseStore:
         # topic-first series packs. Omit it and PostgREST returns None for every row, so no topic pack is ever
         # built on a live project even though the column is populated. (store/local.py selects * so it was fine.)
         return self._select_all("stickers", {
-            "select": "id,kind,rating,category,quality,caption,tags,description,topic,trend_id,file_path,"
-                      "published_at,created_at,status,source_id,sha256,recipe",
+            "select": "id,kind,rating,category,quality,caption,language,tags,description,topic,trend_id,file_path,"
+                      "published_at,created_at,status,source_id,sha256,phash,recipe",
             "status": "eq.published", "order": "published_at.desc,id.desc"}, cap=limit)
 
     def stickers_by_id(self, ids: Sequence[str]) -> list[Row]:
         rows: list[Row] = []
         for batch in _batches(list(ids), 50):
             rows += self._select("stickers", {"select": "id,status,quality,kind,rating,category,topic,file_path,"
-                                                        "source_id,sha256,caption,recipe",
+                                                        "source_id,sha256,phash,caption,language,tags,description,"
+                                                        "recipe",
                                               "id": _in(batch)})
         return rows
 

@@ -1,8 +1,8 @@
 """8 Dec catalogue misses: an empty template panel and bare blank templates must not become stickers."""
 from __future__ import annotations
 
-from PIL import Image, ImageDraw
 from conftest import make_analysis
+from PIL import Image, ImageDraw
 from samples import cartoon
 
 from stickerworker.imaging.encode import encode_static

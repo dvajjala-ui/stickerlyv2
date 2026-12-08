@@ -217,7 +217,8 @@ def openverse(http: httpx.Client, query: str) -> list[Pick]:
             continue
         tags = " ".join(str(t.get("name") or "") for t in row.get("tags") or [] if isinstance(t, dict))
         title = clean_text(row.get("title"), 200) or "Untitled image"
-        label = f"CC {code.upper()} {row.get('license_version') or ''}".replace("CC CC0", "CC0").replace("CC PDM", "PDM")
+        label = f"CC {code.upper()} {row.get('license_version') or ''}"
+        label = label.replace("CC CC0", "CC0").replace("CC PDM", "PDM")
         license_url = _https(row.get("license_url"))
         picks.append(Pick(
             site="openverse", arm=query, title=title, key=str(row.get("id") or "")[:60], page_url=page_url,

@@ -26,6 +26,7 @@ RECIPES_SEED_2026_11_11 = {"motion": False, "clip": False}  # clip turned on lat
 RECIPES_SEED_2026_12_03 = {"motion": False, "clip": True}   # clip_review added by the later same-day migration
 HARVEST_SEED_2026_12_02 = {"enabled": True, "daily_images": 30, "per_run": 6,
                            "sources": ["imgflip", "openverse", "wikimedia"], "topics": []}
+PACKS_SEED_2026_12_03 = {"series_min": 8}  # building packs (2026-12-09) ignore it and use publish_at/max_size
 
 
 def all_sql() -> str:
@@ -134,7 +135,7 @@ def test_topic_packs_migration_adds_the_topic_column_and_seeds_series_min():
         assert destructive not in code
     assert "alter table public.stickers add column if not exists topic text" in code
     seed = re.search(r"\('packs',\s*'(\{[^']*\})'\)", sql)
-    assert seed and json.loads(seed.group(1)) == DEFAULT_ROWS["packs"] == {"series_min": 8}
+    assert seed and json.loads(seed.group(1)) == PACKS_SEED_2026_12_03
     assert "on conflict (key) do nothing" in code  # an owner-tuned minimum is never overwritten
 
 

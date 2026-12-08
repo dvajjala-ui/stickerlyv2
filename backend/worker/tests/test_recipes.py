@@ -12,8 +12,10 @@ from stickerworker.ai.prompts import caption_messages
 from stickerworker.analysis import Caption
 from stickerworker.pipeline.captions import (
     ADULT_VARIANTS,
+    CaptionHistory,
     adult_wanted,
     choose,
+    ending,
     get_captions,
     share_pick,
     weak_caption,
@@ -60,10 +62,32 @@ def test_animated_sources_become_clips():
 
 
 @pytest.mark.parametrize("fields, reason", [({"best_recipe": "skip"}, "model_skip"),
-                                            ({"sticker_score": 2}, "low_sticker_score")])
-def test_unusable_pictures_get_no_recipe(fields, reason):
-    plan = plan_recipes(make_analysis(**fields), animated_source=False, cutout_available=True)
-    assert plan.recipes == () and plan.reason == reason
+                                            ({"sticker_score": 2}, "low_sticker_score"),
+                                            ({"best_recipe": "skip", "sticker_score": 0}, "model_skip"),
+                                            ({"best_recipe": "caption", "sticker_score": 1}, "low_sticker_score")])
+def test_doubtful_pictures_are_used_as_found(fields, reason):
+    # Owner decision 2026-12-09: no selection rounds. The model's "skip" or a low score no longer drops a picture:
+    # a still is published as found (direct), never captioned over or turned into a motion variant.
+    plan = plan_recipes(make_analysis(**fields), animated_source=False, cutout_available=True, motion_enabled=True)
+    assert plan.recipes == ("direct",) and plan.reason == reason
+
+
+@pytest.mark.parametrize("fields", [{"best_recipe": "skip"}, {"sticker_score": 1}])
+def test_a_doubtful_blank_template_is_still_captioned(fields):
+    plan = plan_recipes(make_analysis(has_text=False, **fields), animated_source=False, cutout_available=True,
+                        template=True)
+    assert plan.recipes == ("caption",)
+    worded = plan_recipes(make_analysis(has_text=True, text="WHEN THE WIFI DROPS", **fields),
+                          animated_source=False, cutout_available=True, template=True)
+    assert worded.recipes == ("direct",)  # a template that already carries its joke is used as found
+
+
+@pytest.mark.parametrize("fields", [{"best_recipe": "skip"}, {"sticker_score": 0}])
+def test_doubtful_clips_still_become_clips_while_clips_are_on(fields):
+    assert plan_recipes(make_analysis(**fields), animated_source=True, cutout_available=True,
+                        clip_enabled=True).recipes == ("clip",)
+    paused = plan_recipes(make_analysis(**fields), animated_source=True, cutout_available=True)
+    assert paused.recipes == () and paused.reason == "animated_paused"  # the owner's clip switch still decides
 
 
 def test_choose_keeps_the_first_ranked_caption_per_rating():
@@ -122,7 +146,7 @@ def test_without_ai_falls_back_to_caption_ideas(ctx):
     ctx.ai = None
     found = get_captions(ctx, make_analysis(caption_ideas=("Sach mein?", "Arre waah")), [])
     assert found.origin == "ideas" and found.captions[0].text == "Sach mein?"
-    assert found.judged is False  # nobody judged them: they become drafts
+    assert found.judged is False  # nobody judged them: recorded on the sticker, which still publishes
 
 
 # Live Discover lines the owner flagged as generic/explainer (2026-12-03): none of them is a sendable reply.
@@ -205,3 +229,29 @@ def test_caption_runs_ask_for_adult_lines_only_for_the_chosen_share(ctx):
     found = get_captions(with_share(ctx, 0.0), make_analysis(category="office"), [], source_key="abc")
     assert [request.adult for request in spy.requests] == [ADULT_VARIANTS, 0]
     assert all(caption.rating == "general" for caption in found.captions)  # unasked adult lines are dropped
+
+
+# --------------------------------------------------------------------- worn endings (2026-12-08)
+
+def test_worn_endings_are_counted_across_categories():
+    recent = [{"category": "office", "source_id": "a", "caption": "Monday ka drama, full on!"},
+              {"category": "funny", "source_id": "b", "caption": "Chai ka swag, full on!"},
+              {"category": "funny", "source_id": "c", "caption": "Aaj mujhse baat mat karna"},
+              {"category": "love", "source_id": "d", "caption": "Sach mein?"}]
+    assert CaptionHistory(recent).worn_endings() == ("full on",)
+    assert ending("Chai ka swag, full on!") == "full on" and ending("Sach mein?") == ""
+
+
+def test_worn_endings_go_last_and_are_passed_to_the_writer(ctx, monkeypatch):
+    spy = SpyAI()
+    ctx.ai = spy
+    lines = ["Bas kar pagle rulayega kya", "Main sab dekh raha hoon"]
+    real_write = spy.write_captions
+    monkeypatch.setattr(spy, "write_captions",
+                        lambda request: (real_write(request), [Caption(line) for line in lines])[1])
+    found = get_captions(ctx, make_analysis(), [], worn=("rulayega kya",))
+    assert found.captions[0].text == "Main sab dekh raha hoon"
+    assert spy.requests[-1].avoid_endings == ("rulayega kya",)
+    assert json.loads(caption_messages(spy.requests[-1])[1]["content"])["avoid_endings"] == ["rulayega kya"]
+    alone = get_captions(ctx, make_analysis(), [], worn=("rulayega kya", "raha hoon"))
+    assert [c.text for c in alone.captions][:1] == ["Bas kar pagle rulayega kya"]  # all worn: writer order holds

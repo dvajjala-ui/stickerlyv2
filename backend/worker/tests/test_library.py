@@ -37,7 +37,8 @@ def test_new_images_are_queued_once_with_their_provenance(ctx, store):
     assert row["sha256"] == sha and row["collector"] == "handnavigate" and row["site"] == "pinterest"
     assert row["topic_hint"] == "hinglish memes" and row["license"] == "reference_only" and row["status"] == "new"
     assert row["width"] == 400 and row["page_url"].startswith("https://in.pinterest.com/")
-    assert store.download(SOURCES_BUCKET, row["storage_path"]) == store.download("handnavigate-images", f"pinterest/hinglish_memes/{sha}.png")
+    original = store.download("handnavigate-images", f"pinterest/hinglish_memes/{sha}.png")
+    assert store.download(SOURCES_BUCKET, row["storage_path"]) == original
     second = library.run(ctx)
     assert second.get("queued", 0) == 0 and second["seen"] == 0, "a queued row is anti-joined out, not re-read (P12)"
 

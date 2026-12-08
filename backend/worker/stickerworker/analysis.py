@@ -74,6 +74,9 @@ class Analysis:
     public_figure: str = ""
     violence_or_gore: str = "none"
     hate_or_slur: bool = False
+    # A politician, party, election or government is the subject or target. Optional: analyses stored before
+    # 2026-12-08 have no such field and read as False.
+    politics: bool = False
     sticker_score: int = 0
     best_recipe: str = "caption"
     crop: Crop = Crop()
@@ -97,6 +100,13 @@ class Caption:
     emojis: tuple[str, ...] = ()
     trend: str = ""
     origin: str = "ai"  # ai | ideas
+    # 9 Dec 2026 (owner: "same picture, generic line under it"): where the writer wants the line. "top" = the setup,
+    # with the picture as the reaction to it (a meme's top text); "bottom" = the reaction or punchline; "" = let the
+    # layout choose (caption ideas and older providers).
+    place: str = ""
+    # How much the line needs this exact picture, 0-10, as the writer judged it; None when it didn't say. A line that
+    # would fit any reaction picture scores 4 or less and loses to better-fitting ones (pipeline/captions.py).
+    fit: int | None = None
 
 
 def _enum(value: Any, allowed: Sequence[str]) -> str | None:
@@ -188,6 +198,7 @@ def normalize_analysis(item: Any, categories: Sequence[str]) -> Analysis:
         public_figure=clean_text(item.get("public_figure"), 80),
         violence_or_gore=violence,
         hate_or_slur=hate,
+        politics=item.get("politics") is True or str(item.get("politics")).strip().lower() == "true",
         sticker_score=max(0, min(10, score)),
         best_recipe=best,
         crop=Crop.parse(item.get("crop")),
@@ -241,4 +252,16 @@ def normalize_caption(item: Any, *, origin: str = "ai") -> Caption | None:
         emojis=emoji_list(item.get("emojis"), 3),
         trend=clean_text(item.get("trend"), 120),
         origin=origin,
+        place=_enum(item.get("place"), ("top", "bottom")) or "",
+        fit=_score(item.get("fit")),
     )
+
+
+def _score(value: Any) -> int | None:
+    """A 0-10 score from the writer, or None when it is missing or not a number."""
+    if isinstance(value, bool):
+        return None
+    try:
+        return max(0, min(10, round(float(value))))
+    except (TypeError, ValueError, OverflowError):
+        return None

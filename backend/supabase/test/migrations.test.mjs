@@ -171,10 +171,12 @@ const visibleSticker = async (db, id) => ({
   table: (await asAnon(db, 'select id from public.stickers where id = $1', [id])).length,
 })
 
-test('moderation: 4 reporters keep a sticker up, the 5th distinct one hides it, repeats count once', async () => {
+test('moderation: at a threshold of 5, 4 reporters keep a sticker up, the 5th distinct one hides it, repeats count once', async () => {
   const db = await project()
   const setting = await db.query(`select value from public.settings where key = 'moderation'`)
-  assert.deepEqual(setting.rows[0].value, { auto_hide_reports: 5 })
+  assert.deepEqual(setting.rows[0].value, { auto_hide_reports: 3 }, 'the default since 9 Dec')
+  // Counting is easier to see with room for repeats: this test sets the old default, 5.
+  await db.query(`update public.settings set value = '{"auto_hide_reports": 5}' where key = 'moderation'`)
   const id = await addSticker(db, 'published')
   const other = await addSticker(db, 'published')
   const { rows: [pack] } = await db.query(`insert into public.packs (title, kind, status) values ('Chai Time', 'static', 'published') returning id`)
@@ -218,6 +220,7 @@ test('moderation: 4 reporters keep a sticker up, the 5th distinct one hides it, 
 
 test('moderation: reports with no reporter identity count once each; the threshold is a setting; packs hide too', async () => {
   const db = await project()
+  await db.query(`update public.settings set value = '{"auto_hide_reports": 5}' where key = 'moderation'`)  // counts to the old default, 5
   const id = await addSticker(db, 'published')
   for (let i = 0; i < 4; i++) await reportAs(db, null, 'sticker', id)
   assert.equal((await visibleSticker(db, id)).feed, 1)
@@ -254,8 +257,55 @@ test('moderation: reports with no reporter identity count once each; the thresho
   await db.close()
 })
 
+test('moderation (owner, 9 Dec): 3 distinct reporters hide by default, and content already reported 3 times is hidden', async () => {
+  const seeded = {}
+  const db = await project({
+    name: '20261209000001_three_reports_hide.sql',
+    seed: async (db) => {
+      // Before the change the threshold was 5: three reports left a sticker and a pack up.
+      seeded.three = await addSticker(db, 'published')
+      seeded.two = await addSticker(db, 'published')
+      const { rows: [pack] } = await db.query(`insert into public.packs (title, kind, status) values ('Bas Kar Bhai', 'static', 'published') returning id`)
+      for (let i = 0; i < 3; i++) await db.query('insert into public.pack_items (pack_id, sticker_id, position) values ($1, $2, $3)', [pack.id, await addSticker(db, 'published'), i])
+      seeded.pack = pack.id
+      for (const ip of ['203.0.113.21', '203.0.113.22', '203.0.113.23']) await reportAs(db, ip, 'sticker', seeded.three)
+      for (const ip of ['203.0.113.21', '203.0.113.22']) await reportAs(db, ip, 'sticker', seeded.two)
+      for (const ip of ['203.0.113.31', '203.0.113.32', '203.0.113.33']) await reportAs(db, ip, 'pack', pack.id)
+      assert.equal((await visibleSticker(db, seeded.three)).feed, 1, 'still up at the old threshold')
+    },
+  })
+  assert.deepEqual((await db.query(`select value from public.settings where key = 'moderation'`)).rows[0].value, { auto_hide_reports: 3 })
+  assert.deepEqual(await visibleSticker(db, seeded.three), { feed: 0, search: 0, table: 0 }, 'already had 3: hidden by the change')
+  const { rows: [row] } = await db.query('select status, hidden_reason from public.stickers where id = $1', [seeded.three])
+  assert.deepEqual(row, { status: 'hidden', hidden_reason: 'reports' }, 'hidden, not deleted')
+  assert.deepEqual(await asAnon(db, 'select id from public.discover_packs where id = $1', [seeded.pack]), [])
+  assert.equal((await visibleSticker(db, seeded.two)).feed, 1, 'two reporters: still up')
+  // The third distinct reporter now hides it straight away.
+  await reportAs(db, '203.0.113.29', 'sticker', seeded.two)
+  assert.deepEqual(await visibleSticker(db, seeded.two), { feed: 0, search: 0, table: 0 })
+  await db.close()
+
+  // A number an admin chose on purpose is kept, and nothing is hidden early under it.
+  let kept
+  const chosen = await project({
+    name: '20261209000001_three_reports_hide.sql',
+    seed: async (db) => {
+      await db.query(`update public.settings set value = '{"auto_hide_reports": 4}' where key = 'moderation'`)
+      kept = await addSticker(db, 'published')
+      for (const ip of ['203.0.113.41', '203.0.113.42', '203.0.113.43']) await reportAs(db, ip, 'sticker', kept)
+    },
+  })
+  assert.deepEqual((await chosen.query(`select value from public.settings where key = 'moderation'`)).rows[0].value, { auto_hide_reports: 4 })
+  assert.equal((await visibleSticker(chosen, kept)).feed, 1)
+  assert.equal((await chosen.query('select public.moderation_threshold() as n')).rows[0].n, 4)
+  await chosen.query(`delete from public.settings where key = 'moderation'`)
+  assert.equal((await chosen.query('select public.moderation_threshold() as n')).rows[0].n, 3, 'no setting: 3')
+  await chosen.close()
+})
+
 test('moderation: only an admin restores a hidden sticker or pack, and the report count starts again', async () => {
   const db = await project()
+  await db.query(`update public.settings set value = '{"auto_hide_reports": 5}' where key = 'moderation'`)  // counts to the old default, 5
   const admin = '00000000-0000-4000-8000-000000000061'
   const stranger = '00000000-0000-4000-8000-000000000062'
   await makeAdmin(db, admin)

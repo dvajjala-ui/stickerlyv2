@@ -32,8 +32,8 @@ from stickerworker.imaging.quality import (
     with_judge,
 )
 from stickerworker.pipeline.gate import QualityGate
+from stickerworker.settings import Packs, Recipes, parse_settings
 from stickerworker.settings import QualityGate as GateSettings
-from stickerworker.settings import Recipes, parse_settings
 
 SUBJECT = Crop(0.12, 0.1, 0.76, 0.8)
 TRANSPARENT = (0, 0, 0, 0)
@@ -200,12 +200,17 @@ def test_clip_review_setting_accepts_auto_or_always_only():
         assert parse_settings({"recipes": {"clip_review": bad}}).recipes.clip_review == "auto"
 
 
-def test_series_min_setting_defaults_to_8_and_is_clamped_to_whatsapp_limits():
-    assert parse_settings({}).packs.series_min == 8
-    assert parse_settings({"packs": {"series_min": 6}}).packs.series_min == 6
-    assert parse_settings({"packs": {"series_min": 1}}).packs.series_min == 3       # WhatsApp floor
-    assert parse_settings({"packs": {"series_min": 99}}).packs.series_min == 30     # WhatsApp ceiling
-    assert parse_settings({"packs": {"series_min": "many"}}).packs.series_min == 8  # invalid -> default
+def test_building_pack_settings_default_to_12_and_15_and_stay_within_whatsapp_limits():
+    assert parse_settings({}).packs == Packs(publish_at=12, max_size=15, weekly=False, weekly_min=6)
+    assert parse_settings({"packs": {"series_min": 8}}).packs == Packs()  # the pre-2026-12-09 key is ignored
+    assert parse_settings({"packs": {"publish_at": 1, "max_size": 99}}).packs.publish_at == 3     # WhatsApp floor
+    assert parse_settings({"packs": {"publish_at": 1, "max_size": 99}}).packs.max_size == 30      # WhatsApp ceiling
+    assert parse_settings({"packs": {"publish_at": 20}}).packs.max_size == 20      # never below publish_at
+    assert parse_settings({"packs": {"publish_at": 12, "max_size": 8}}).packs.max_size == 12
+    assert parse_settings({"packs": {"weekly": True, "weekly_min": 1}}).packs.weekly_min == 3    # never below 3
+    assert parse_settings({"packs": {"weekly_min": 25}}).packs.weekly_min == 12    # never above publish_at
+    assert parse_settings({"packs": {"publish_at": 4}}).packs.weekly_min == 4      # default capped too
+    assert parse_settings({"packs": {"publish_at": "many", "weekly": "yes"}}).packs == Packs()   # invalid -> default
 
 
 def with_gate(ctx, **overrides: Any) -> None:
@@ -222,16 +227,18 @@ def check(gate: QualityGate, made: compose.Composed, data: bytes, source_id: str
     return gate.check(data, kind="static", source_id=source_id, caption_box=made.caption_box, **kwargs)
 
 
-def test_gate_holds_only_stickers_that_would_publish(ctx):
+def test_gate_scores_and_counts_weak_stickers_but_never_holds_them(ctx):
+    """Owner decision 2026-12-09: the gate records a score; it has no way left to park a sticker."""
     with_gate(ctx, enabled=True)
     gate = QualityGate(ctx, known=[])
     weak = check(gate, BLURRED, BLURRED_WEBP, "s1")
     good = check(gate, GOOD, GOOD_WEBP, "s2")
-    assert gate.status("published", weak) == "held" and gate.status("published", good) == "published"
-    assert gate.status("draft", weak) == "draft"
-    assert gate.note(weak) == f"quality_gate:{weak.score}<60:blurry"
+    assert weak.score < 60 <= good.score and "blurry" in weak.reasons
+    assert gate.summary() == {"quality_below_min": 1}
+    assert not hasattr(gate, "status") and not hasattr(gate, "note")
     with_gate(ctx, enabled=False)
-    assert QualityGate(ctx, known=[]).status("published", weak) == "published"
+    quiet = QualityGate(ctx, known=[])
+    assert check(quiet, BLURRED, BLURRED_WEBP, "s3").score == weak.score and quiet.summary() == {}
 
 
 def test_gate_flags_near_duplicates_from_other_sources_only(ctx, store):
@@ -247,10 +254,10 @@ def test_gate_flags_near_duplicates_from_other_sources_only(ctx, store):
     gate.remember("sticker-a", report, "src-a", "published")
     again = gate.check(second, kind="static", source_id="src-b")
     assert again.reasons == ("near_duplicate",) and again.signals["duplicate_of"] == "sticker-a"
-    assert gate.status("published", again) == "held"
+    assert again.score < 60 and gate.summary() == {"quality_below_min": 1}  # recorded, not held
     assert gate.check(second, kind="static", source_id="src-a").reasons == ()  # same source: a variant
     gate.remember("sticker-held", again, "src-b", "held")
-    assert [k[0] for k in gate.known] == ["sticker-a"]  # held stickers never block a better copy
+    assert [k[0] for k in gate.known] == ["sticker-a"]  # older held stickers never block a better copy
     # stored stickers count too: the store returns published/draft render fingerprints
     store.upload("stickers", "a.webp", first, "image/webp")
     store.insert_sticker({"id": "sticker-stored", "source_id": None, "recipe": "direct", "kind": "static",
@@ -287,7 +294,7 @@ def test_vision_judge_is_off_by_default(ctx):
     assert ctx.ai.items == [] and "judge" not in report.signals and report.reasons == ("blurry",)
 
 
-def test_vision_judge_only_sees_borderline_stickers_that_would_publish(ctx):
+def test_vision_judge_only_sees_borderline_stickers(ctx):
     with_gate(ctx, enabled=True, vision_judge=True)
     ctx.ai = CountingJudge(score=9)
     gate = QualityGate(ctx, known=[])
@@ -295,10 +302,9 @@ def test_vision_judge_only_sees_borderline_stickers_that_would_publish(ctx):
     tiny = Image.new("RGBA", (512, 512), TRANSPARENT)
     tiny.alpha_composite(photo(seed=5).resize((110, 80)).convert("RGBA"), (200, 210))
     assert "judge" not in gate.check(encode_static(tiny), kind="static", source_id="b").signals  # hard: capped
-    assert "judge" not in check(gate, BLURRED, BLURRED_WEBP, "c", wants_publish=False).signals  # a draft anyway
     rescued = check(gate, BLURRED, BLURRED_WEBP, "d", caption="Kya scene hai bhai")
     assert len(ctx.ai.items) == 1 and rescued.signals["judge"] == {"score": 9, "issues": []}
-    assert gate.status("published", rescued) == "published" and gate.summary() == {"quality_judged": 1}
+    assert rescued.score >= 60 and gate.summary() == {"quality_judged": 1, "quality_below_min": 1}  # tiny one
     item = ctx.ai.items[0]
     assert item.caption == "Kya scene hai bhai" and item.jpeg[:3] == b"\xff\xd8\xff"
     assert Image.open(io.BytesIO(item.jpeg)).size == (512, 512)
@@ -310,8 +316,9 @@ def test_vision_judge_skipped_when_the_vision_budget_is_spent(ctx):
     gate = QualityGate(ctx, known=[])
     report = check(gate, BLURRED, BLURRED_WEBP, "s")
     assert ctx.ai.items == [] and report.signals["judge"] == {"skipped": "vision_budget_exhausted"}
-    assert report.score == report.heuristic and gate.status("published", report) == "held"
-    assert gate.summary() == {"quality_judge_skipped": 1, "quality_judge_stopped": "vision_budget_exhausted"}
+    assert report.score == report.heuristic < 60
+    assert gate.summary() == {"quality_judge_skipped": 1, "quality_below_min": 1,
+                              "quality_judge_stopped": "vision_budget_exhausted"}
 
 
 def test_vision_judge_failure_stops_it_for_the_run(ctx):

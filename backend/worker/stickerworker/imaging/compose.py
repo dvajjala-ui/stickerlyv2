@@ -26,7 +26,7 @@ class Composed:
     plain: Image.Image | None = None  # same picture without caption (typewriter effect)
     layout: CaptionLayout | None = None
     caption_top: int | None = None
-    position: str | None = None  # top | bottom | stacked-top | stacked-bottom
+    position: str | None = None  # above | below | top | bottom | stacked-top | stacked-bottom
 
     @property
     def caption_box(self) -> tuple[int, int, int, int] | None:
@@ -90,9 +90,13 @@ def _centered(visual: Image.Image, area: Box) -> Box:
     return Box(x, y, x + visual.width, y + visual.height)
 
 
-def captioned(image: Image.Image, crop: Crop, text: str) -> Composed | None:
-    """Caption below a wide picture when there is room; otherwise overlay it on the band (top or
-    bottom) that covers less of the subject, or shrink the picture and stack when both would."""
+def captioned(image: Image.Image, crop: Crop, text: str, where: str = "") -> Composed | None:
+    """Caption a picture. `where` is the writer's choice: "top" for a setup line (a meme's top text, the picture
+    being the reaction), "bottom" for the reaction or punchline, "" to let the layout choose.
+
+    A wide picture with room gets the line above ("top") or below it; otherwise the line goes over the asked-for
+    band (the band covering less of the subject when nothing was asked), or the picture shrinks and they stack when
+    that band would cover too much of the subject."""
     layout = layout_caption(text, INNER, CAPTION_MAX_HEIGHT)
     if layout is None:
         return None
@@ -101,6 +105,12 @@ def captioned(image: Image.Image, crop: Crop, text: str) -> Composed | None:
     canvas = blank()
     if visual.height + GAP + layout.height <= INNER:
         y0 = MARGIN + (INNER - visual.height - GAP - layout.height) // 2
+        if where == "top":
+            place(canvas, visual, Box(MARGIN, y0 + layout.height + GAP, CANVAS - MARGIN,
+                                               y0 + layout.height + GAP + visual.height))
+            plain = canvas.copy()
+            draw_caption(canvas, layout, y0)
+            return Composed(canvas, plain, layout, y0, "above")
         placed = place(canvas, visual, Box(MARGIN, y0, CANVAS - MARGIN, y0 + visual.height))
         plain = canvas.copy()
         draw_caption(canvas, layout, placed.y1 + GAP)
@@ -109,7 +119,7 @@ def captioned(image: Image.Image, crop: Crop, text: str) -> Composed | None:
     bands = {"top": Box(MARGIN, MARGIN, CANVAS - MARGIN, MARGIN + layout.height),
              "bottom": Box(MARGIN, CANVAS - MARGIN - layout.height, CANVAS - MARGIN, CANVAS - MARGIN)}
     overlap = {name: band.intersection(subject) / max(1, subject.area) for name, band in bands.items()}
-    position = "top" if overlap["top"] < overlap["bottom"] else "bottom"
+    position = where if where in bands else "top" if overlap["top"] < overlap["bottom"] else "bottom"
     if overlap[position] <= OVERLAY_MAX_OVERLAP:
         place(canvas, visual, FULL)
         top = bands[position].y0
@@ -128,8 +138,9 @@ def captioned(image: Image.Image, crop: Crop, text: str) -> Composed | None:
     return Composed(canvas, plain, layout, top, position)
 
 
-def cutout(subject: Image.Image, text: str | None) -> Composed | None:
-    """Cut-out subject with a white 8 px outline (via subject_visual), caption underneath when given."""
+def cutout(subject: Image.Image, text: str | None, where: str = "") -> Composed | None:
+    """Cut-out subject with a white 8 px outline (via subject_visual), caption underneath when given, or above it
+    when the writer marked the line a setup (`where` "top")."""
     canvas = blank()
     if not text:
         place(canvas, subject_visual(subject, INNER, INNER), FULL)
@@ -138,6 +149,12 @@ def cutout(subject: Image.Image, text: str | None) -> Composed | None:
     if layout is None:
         return None
     area_h = INNER - layout.height - GAP
+    if where == "top":
+        place(canvas, subject_visual(subject, INNER, area_h),
+              Box(MARGIN, MARGIN + layout.height + GAP, CANVAS - MARGIN, CANVAS - MARGIN))
+        plain = canvas.copy()
+        draw_caption(canvas, layout, MARGIN)
+        return Composed(canvas, plain, layout, MARGIN, "stacked-top")
     placed = place(canvas, subject_visual(subject, INNER, area_h), Box(MARGIN, MARGIN, CANVAS - MARGIN,
                                                                         MARGIN + area_h))
     top = min(CANVAS - MARGIN - layout.height, placed.y1 + GAP)

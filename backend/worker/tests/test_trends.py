@@ -127,8 +127,9 @@ def test_offline_mode_never_fetches(ctx):
 
 def test_upsert_does_not_reactivate_an_owner_disabled_trend(store):
     from stickerworker.pipeline.trends import to_row
-    row = to_row(type("T", (), {"title": "chai meme", "summary": "", "keywords": ["chai"],
-                                "category": "funny", "source": "owner", "source_urls": [], "score": 5.0})(), "2026-11-07")
+    trend = type("T", (), {"title": "chai meme", "summary": "", "keywords": ["chai"], "category": "funny",
+                           "source": "owner", "source_urls": [], "score": 5.0})()
+    row = to_row(trend, "2026-11-07")
     store.upsert_trends([row])
     # owner switches it off
     store.db.execute("update trends set active = 0 where title = 'chai meme'")

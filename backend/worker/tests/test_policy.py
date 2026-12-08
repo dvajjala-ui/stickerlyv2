@@ -1,4 +1,6 @@
-"""Content-safety policy matrix: minors, adult lane, explicit, protected people, hate, review gates."""
+"""Content-safety policy matrix: minors, adult lane, explicit, protected people, hate, owner content switches.
+
+Owner decision 2026-12-09: decide() only ever answers "published" or "rejected"; nothing waits for review."""
 from __future__ import annotations
 
 import pytest
@@ -6,8 +8,8 @@ from conftest import make_analysis, policy
 
 from stickerworker.analysis import Caption
 from stickerworker.lexicon import lexical_flags
-from stickerworker.policy import decide, mentions_protected, name_matches, rate, screen_source
-from stickerworker.settings import DEFAULT_PROTECTED_PEOPLE, parse_settings
+from stickerworker.policy import decide, mentions_protected, name_matches, politics_signal, rate, screen_source
+from stickerworker.settings import DEFAULT_PROTECTED_PEOPLE, DEFAULT_ROWS, parse_settings
 
 PROTECTED = [name for name, _ in DEFAULT_PROTECTED_PEOPLE]
 GENERAL = Caption("Kya scene hai bhai", "hinglish", "reaction", "general")
@@ -17,9 +19,11 @@ SPICY = Caption("Thoda aur paas aao na", "hinglish", "spicy", "adult")
 SAVAGE = Caption("Aukaat mein reh", "hinglish", "savage", "adult")
 
 
-def verdict(analysis=None, caption=None, *, quality=8, site="reddit", judged=True, adult_floor=False, **policy_overrides):
-    return decide(analysis or make_analysis(), caption, protected=PROTECTED, policy=policy(**policy_overrides),
-                  quality=quality, site=site, judged=judged, adult_floor=adult_floor)
+def verdict(analysis=None, caption=None, *, adult_floor=False, **policy_overrides):
+    result = decide(analysis or make_analysis(), caption, protected=PROTECTED, policy=policy(**policy_overrides),
+                    adult_floor=adult_floor)
+    assert result.status in ("published", "rejected")  # never a draft or any other waiting state
+    return result
 
 
 # ------------------------------------------------------------------ hard rejects
@@ -173,46 +177,52 @@ def test_name_matching_details():
     assert mentions_protected("abhishek from accounts", PROTECTED) is None  # a lone common first name in text
 
 
-# ------------------------------------------------------------------ celebrities, review gates
-def test_celebrity_modes():
+# ------------------------------------------------------------------ owner content switches (no review rounds)
+def test_celebrity_modes_publish_or_block_and_an_old_review_reads_as_publish():
     star = make_analysis(real_person=True, public_figure="Shah Rukh Khan")
-    assert verdict(star, celebrities="review").status == "draft"
-    assert "celebrity_blocked" in verdict(star, celebrities="block").reasons
     assert verdict(star, celebrities="publish").status == "published"
+    blocked = verdict(star, celebrities="block")
+    assert blocked.status == "rejected" and "celebrity_blocked" in blocked.reasons
+    assert parse_settings({"publish_policy": {"celebrities": "review"}}).publish.celebrities == "publish"
+    assert parse_settings({"publish_policy": {"celebrities": "block"}}).publish.celebrities == "block"
 
 
-@pytest.mark.parametrize("kwargs, reason", [
-    ({"quality": 5, "min_quality": 6}, "below_min_quality"),
-    ({"site": "Pinterest", "require_review_sites": frozenset({"pinterest"})}, "site_requires_review"),
-    ({"auto_publish": False}, "auto_publish_off"),
+@pytest.mark.parametrize("stored", [
+    {"auto_publish": False},                                             # the old "hold everything" switch
+    {"min_quality": 10},                                                 # the old quality floor
+    {"require_review_sites": ["pinterest", "reddit"]},                   # the old per-site review list
+    {"celebrities": "review", "politics": "review"},                     # the old review modes
+    {"auto_publish": False, "min_quality": 9, "require_review_sites": ["pinterest"], "celebrities": "review"},
 ])
-def test_review_gates_make_drafts(kwargs, reason):
-    result = verdict(make_analysis(), GENERAL, **kwargs)
-    assert result.status == "draft"
-    assert reason in result.reasons
+def test_stored_review_settings_no_longer_hold_anything(stored):
+    """Owner decision 2026-12-09: rows written before it may still carry the review knobs; they are ignored."""
+    settings = parse_settings({"publish_policy": stored})
+    for analysis in (make_analysis(), make_analysis(real_person=True, public_figure="Shah Rukh Khan"),
+                     make_analysis(politics=True)):
+        result = decide(analysis, GENERAL, protected=PROTECTED, policy=settings.publish)
+        assert (result.status, result.reasons) == ("published", ())
+    assert not hasattr(settings.publish, "auto_publish") and not hasattr(settings.publish, "require_review_sites")
 
 
 @pytest.mark.parametrize("rows", [
     {},                                                       # no settings rows at all
-    {"publish_policy": {"auto_publish": True}},               # an older/partial row without min_quality
+    {"publish_policy": {"auto_publish": True}},               # an older/partial row
     {"publish_policy": {"min_quality": "six"}},               # an invalid value
 ])
 def test_hands_off_publishing_is_the_default_but_the_hard_rules_still_reject(rows):
     """Community moderation (2026-12-04): no default holds a safe sticker for review; the safety screen is unchanged."""
     settings = parse_settings(rows)
-    assert settings.publish.auto_publish and settings.publish.min_quality == 0
-    assert settings.publish.celebrities == "publish" and not settings.publish.require_review_sites
-    assert not settings.quality.enabled and settings.recipes.clip_review == "auto"
-    safe = decide(make_analysis(), GENERAL, protected=PROTECTED, policy=settings.publish, quality=0, site="pinterest")
+    assert settings.publish.celebrities == "publish" and settings.publish.politics == "publish"
+    assert settings.publish.adult_lane and not settings.quality.enabled
+    safe = decide(make_analysis(), GENERAL, protected=PROTECTED, policy=settings.publish)
     assert safe.status == "published" and safe.reasons == ()
-    explicit = decide(make_analysis(nsfw="explicit"), GENERAL, protected=PROTECTED, policy=settings.publish,
-                      quality=10, site="pinterest")
+    explicit = decide(make_analysis(nsfw="explicit"), GENERAL, protected=PROTECTED, policy=settings.publish)
     assert explicit.status == "rejected" and "explicit_image" in explicit.reasons
 
 
-def test_unjudged_caption_is_draft_but_direct_is_not():
-    assert verdict(make_analysis(), GENERAL, judged=False).status == "draft"
-    assert verdict(make_analysis(), None, judged=False).status == "published"
+def test_reports_hide_content_at_three_distinct_reporters_by_default():
+    # Owner decision 2026-12-09 (was 5). The database trigger enforces it; this is the worker's default row.
+    assert DEFAULT_ROWS["moderation"] == {"auto_hide_reports": 3}
 
 
 def test_plain_animal_content_follows_the_categories_setting():
@@ -260,3 +270,43 @@ def test_adult_floor_keeps_18plus_topic_content_out_of_general():
     # a minor is never floored to adult (stays general; other rules handle safety)
     minor = make_analysis(category="funny", nsfw="none", minors_likely=True)
     assert verdict(minor, adult_floor=True).rating == "general"
+
+
+# ------------------------------------------------------------------ politics (2026-12-08; no review since 2026-12-09)
+def test_politics_publishes_by_default_and_block_still_finds_unrecognised_faces():
+    # An edited politician meme went live as "Modina Begam" with public_figure "" and hate_or_slur false. With the
+    # default "publish" it goes out like any safe sticker; "block" still catches it from the words alone.
+    meme = make_analysis(kind="meme", has_text=True, text="Modina Begam", public_figure="")
+    assert (verdict(meme).status, verdict(meme).reasons) == ("published", ())
+    assert verdict(make_analysis(politics=True)).status == "published"
+    election = Caption("Election ke baad ka scene", "hinglish", "reaction", "general")
+    assert verdict(make_analysis(), election).status == "published"
+    blocked = verdict(meme, politics="block")
+    assert blocked.status == "rejected" and "politics_blocked" in blocked.reasons
+    assert verdict(make_analysis(), GENERAL, politics="block").status == "published"  # nothing political
+
+
+@pytest.mark.parametrize("text", ["modified plan", "Shah Rukh ka swag", "didi no 1", "aap kaise ho", "commodity", ""])
+def test_everyday_words_are_not_politics(text):
+    assert not politics_signal(make_analysis(has_text=bool(text), text=text))
+
+
+def test_politics_modes():
+    flagged = make_analysis(politics=True)
+    assert verdict(flagged, politics="publish").status == "published"
+    blocked = verdict(flagged, politics="block")
+    assert blocked.status == "rejected" and "politics_blocked" in blocked.reasons
+    election = Caption("Election ke baad ka scene", "hinglish", "reaction", "general")
+    assert "politics_caption_blocked" in verdict(make_analysis(), election, politics="block").reasons
+    assert verdict(make_analysis(), election, politics="publish").status == "published"
+
+
+@pytest.mark.parametrize("rows, mode", [
+    ({}, "publish"),
+    ({"publish_policy": {"politics": "block"}}, "block"),
+    ({"publish_policy": {"politics": "publish"}}, "publish"),
+    ({"publish_policy": {"politics": "review"}}, "publish"),     # stored before 2026-12-09: no review rounds now
+    ({"publish_policy": {"politics": "sometimes"}}, "publish"),
+])
+def test_politics_setting_defaults_to_publish(rows, mode):
+    assert parse_settings(rows).publish.politics == mode

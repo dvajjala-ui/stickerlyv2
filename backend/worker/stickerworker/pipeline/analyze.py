@@ -27,7 +27,7 @@ MAX_ATTEMPTS = 3
 
 # An animated source is judged on a filmstrip: a few frames sampled evenly in time, laid out as one labelled
 # grid and sent in a single vision call. Safety reports the worst frame; `frames_analyzed` is stored so create
-# knows the whole clip was seen (not just a poster frame) and may let it publish.
+# can record on the sticker whether the whole clip was seen (not just a poster frame).
 FILMSTRIP_FRAMES = 6
 FILMSTRIP_COLUMNS = 2
 FILMSTRIP_CELL = 512
@@ -89,7 +89,7 @@ def analysis_fields(ctx: Context, analysis: Analysis, frames_analyzed: int | Non
     stored = {**analysis.to_json(), "provider": getattr(ctx.ai, "provider", "unknown"),
               "model": ctx.env.vision_model if getattr(ctx.ai, "provider", "") == "groq" else "fake"}
     if frames_analyzed:
-        # Recorded for create: a clip whose whole length was safety-checked (not just a poster) can auto-publish.
+        # Recorded for create, which notes on the sticker whether the whole clip (not just a poster) was checked.
         stored["frames_analyzed"] = frames_analyzed
     return {"analysis": stored, "kind": analysis.kind, "has_text": analysis.has_text, "language": analysis.language,
             "category": analysis.category, "mood": list(analysis.mood), "tags": list(analysis.tags),

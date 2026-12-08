@@ -23,10 +23,14 @@ def write_local_report(store: LocalStore, out: Path) -> dict[str, Any]:
     for item in items:
         by_pack.setdefault(item["pack_id"], []).append(item["sticker_id"])
     by_id = {s["id"]: s for s in stickers}
+    # The quality gate only records (2026-12-09): weak renders are published and listed here; `held` rows can only
+    # come from runs before that decision.
+    weak = [s for s in stickers if gate.enabled and s["status"] == "published"
+            and s.get("quality_score") is not None and s["quality_score"] < gate.min_score]
     held = [s for s in stickers if s["status"] == "held"]
     report = {
         "quality_gate": {"enabled": gate.enabled, "min_score": gate.min_score, "vision_judge": gate.vision_judge,
-                         "judge_band": gate.judge_band, "held": len(held)},
+                         "judge_band": gate.judge_band, "below_min": len(weak), "held": len(held)},
         "stickers": [{k: s.get(k) for k in STICKER_FIELDS} for s in stickers],
         "packs": [{"title": p["title"], "kind": p["kind"], "rating": p["rating"], "status": p["status"],
                    "pack_type": p["pack_type"], "volume": p["volume"], "stickers": by_pack.get(p["id"], [])}
@@ -54,11 +58,14 @@ def write_local_report(store: LocalStore, out: Path) -> dict[str, Any]:
         sections.append(f"<h2>{html.escape(pack['title'])} <small>({pack['kind']}, {pack['rating']}, "
                         f"{pack['status']})</small></h2><div class=grid>{tiles}</div>")
     packed = {sid for ids in by_pack.values() for sid in ids}
-    sections.append(f"<h2>Held by the quality gate <small>(score below {gate.min_score}/100; not published, an admin "
-                    "can approve them)</small></h2><div class=grid>" + "".join(tile(s) for s in held) + "</div>")
+    if weak:
+        sections.append(f"<h2>Scored below {gate.min_score}/100 <small>(published anyway: the quality gate only "
+                        "records)</small></h2><div class=grid>" + "".join(tile(s) for s in weak) + "</div>")
+    if held:
+        sections.append("<h2>Held by an older run <small>(not published)</small></h2><div class=grid>"
+                        + "".join(tile(s) for s in held) + "</div>")
     loose = [s for s in stickers if s["id"] not in packed and s["status"] != "held"]
-    sections.append("<h2>Not in a pack (draft and other non-held stickers)</h2><div class=grid>"
-                    + "".join(tile(s) for s in loose) + "</div>")
+    sections.append("<h2>Not in a pack yet</h2><div class=grid>" + "".join(tile(s) for s in loose) + "</div>")
     page = ("<!doctype html><meta charset=utf-8><title>StickerDock local run</title><style>"
             "body{font:14px system-ui;margin:16px;background:#e9e4dc}h2{margin-top:28px}"
             ".grid{display:flex;flex-wrap:wrap;gap:12px}figure{margin:0;width:180px}"
@@ -67,5 +74,6 @@ def write_local_report(store: LocalStore, out: Path) -> dict[str, Any]:
             "figcaption{font-size:11px;color:#333}</style>" + "".join(sections))
     (out / "index.html").write_text(page, encoding="utf-8")
     return {"report": str(out / "report.json"), "gallery": str(out / "index.html"), "stickers": len(stickers),
-            "published": sum(1 for s in stickers if s["status"] == "published"), "held": len(held),
+            "published": sum(1 for s in stickers if s["status"] == "published"), "below_min": len(weak),
+            "held": len(held),
             "packs": len(packs)}

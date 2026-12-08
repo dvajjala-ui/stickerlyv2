@@ -35,3 +35,10 @@ def ist_day_start(moment: datetime) -> datetime:
     """Midnight IST of the moment's IST day, as an aware UTC datetime."""
     day = ist_day(moment)
     return datetime(day.year, day.month, day.day, tzinfo=IST).astimezone(UTC)
+
+
+def ist_week_start(moment: datetime) -> datetime:
+    """Sunday 00:00 IST of the moment's IST week (weeks run Sunday to Saturday), as an aware UTC datetime."""
+    day = ist_day(moment)
+    sunday = day - timedelta(days=(day.weekday() + 1) % 7)  # weekday(): Monday 0 .. Sunday 6
+    return datetime(sunday.year, sunday.month, sunday.day, tzinfo=IST).astimezone(UTC)

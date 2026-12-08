@@ -228,6 +228,16 @@ class LocalStore:
                                 (back_to, self._stamp(), source_id))
         return len(stale)
 
+    def source_meta(self, ids: Sequence[str]) -> list[Row]:
+        values = [i for i in dict.fromkeys(ids) if i]
+        rows: list[Row] = []
+        for i in range(0, len(values), 200):
+            batch = values[i:i + 200]
+            marks = ",".join("?" for _ in batch)
+            rows += self._select("source_images", f"select id, mood, public_figure from source_images "
+                                                  f"where id in ({marks})", batch)
+        return rows
+
     def source(self, source_id: str) -> Row:
         rows = self._select("source_images", "select * from source_images where id = ?", (source_id,))
         if not rows:
@@ -356,8 +366,9 @@ class LocalStore:
 
     def recent_captions(self, since: datetime, limit: int) -> list[Row]:
         return self._select("stickers", "select caption, category, source_id from stickers where rating = 'general' "
-                            "and status in ('published','draft') and recipe in ('caption','cutout') and caption is not null "
-                            "and created_at >= ? order by created_at desc, id desc limit ?", (iso(since), limit))
+                            "and status in ('published','draft') and recipe in ('caption','cutout') "
+                            "and caption is not null and created_at >= ? order by created_at desc, id desc limit ?",
+                            (iso(since), limit))
 
     def sticker_counts(self) -> dict[str, int]:
         rows = self.db.execute("select status, count(*) as n from stickers group by status")
@@ -504,7 +515,8 @@ class LocalStore:
         return int(row[0])
 
     def recent_collection_topics(self, since: datetime) -> list[str]:
-        rows = self._select("collection_queue", "select topics from collection_queue where created_at >= ?", (iso(since),))
+        rows = self._select("collection_queue", "select topics from collection_queue where created_at >= ?",
+                            (iso(since),))
         return [topic for row in rows for topic in row["topics"]]
 
     def insert_collection_jobs(self, rows: Sequence[Row]) -> int:

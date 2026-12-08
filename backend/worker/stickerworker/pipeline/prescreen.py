@@ -2,6 +2,11 @@
 
 new -> screened | rejected | taken_down | failed (or back to new for a retry).
 
+Owner decision 2026-12-09: prescreen orders work, it does not select. A source ends here only for a takedown
+match, a duplicate of a picture we already have, or a technical problem: unreadable, too small (also a strip so
+long that it would be under MIN_SIDE once fitted to the 512 px sticker square), blank, or a "clip" with no motion
+at all. A dull or low-scoring picture is never rejected: its score only ranks it lower for the vision budget.
+
 Ranking for the limited vision budget (never publish quality: create reads prescreen.raw_score):
 - text bonus: words on the image (captioned reactions and memes beat plain scenery);
 - signal bonus: the collector's pre-download score (popularity, relevance, licence risk, fit) plus how well this
@@ -32,7 +37,6 @@ FINGERPRINT_WINDOW = 5000
 MIN_SIDE = 150
 MAX_ASPECT = 3.5
 MIN_CONTRAST = 6.0
-MIN_SCORE = 2.5
 MAX_ATTEMPTS = 3
 
 
@@ -91,15 +95,15 @@ def new_caption(ctx: Context, matches: list[str], text: str | None) -> bool:
     return True
 
 
-def quality_problem(metrics: dict[str, float], score: float) -> str | None:
+def quality_problem(metrics: dict[str, float]) -> str | None:
+    """A technical reason the picture cannot become a sticker, or None. Never a taste judgement (2026-12-09): the
+    old `low_quality` cut-off on the prescreen score is gone; that score only ranks the vision queue."""
     if metrics["short_side"] < MIN_SIDE:
         return "too_small"
     if metrics["aspect"] > MAX_ASPECT:
-        return "extreme_aspect"
+        return "extreme_aspect"  # fitted to the 512 px square its short side would be < MIN_SIDE
     if metrics["contrast"] < MIN_CONTRAST or metrics["coverage"] < 0.05:
         return "blank"
-    if score < MIN_SCORE:
-        return "low_quality"
     return None
 
 
@@ -147,7 +151,7 @@ def screen(ctx: Context, row: Row, known: list[tuple[str, str]],
         if not new_caption(ctx, near_matches(phash, known, f"source:{row['id']}"), text):
             return {**fields, "status": "rejected", "last_error": f"duplicate_of:{duplicate[0]}:{duplicate[1]}"}
         fields["prescreen"]["template_of"] = duplicate[0]
-    problem = quality_problem(metrics, score)
+    problem = quality_problem(metrics)
     if problem:
         return {**fields, "status": "rejected", "last_error": problem}
     if not text_read:
@@ -158,8 +162,7 @@ def screen(ctx: Context, row: Row, known: list[tuple[str, str]],
     signal = signal_bonus(row, stats)
     collector = ctx.settings.budgets.bonus_for(row.get("collector"))
     if bonus or signal or collector:
-        # Ranking only: the quality gate above already ran on the raw score, so this never admits a bad image,
-        # and create scores publish quality from prescreen.raw_score.
+        # Ranking only: it orders the vision queue, and create records publish quality from prescreen.raw_score.
         ranked = max(0.0, min(10.0, score + bonus + signal)) + collector
         fields["prescreen_score"] = round(max(0.0, ranked), 2)
         if bonus:

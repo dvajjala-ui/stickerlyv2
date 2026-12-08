@@ -407,8 +407,9 @@ def _with(word: str, text: str) -> str:
 
 def profile_from_rows(signals: Sequence[Mapping[str, Any]], stickers: Sequence[Mapping[str, Any]], *,
                       now: datetime, protected: Sequence[str] = (), categories: Sequence[str] = (),
-                      adult_lane: bool = True, pack_min: int = 0) -> Profile:
-    """The whole profile from rows (pure: tests feed rows directly)."""
+                      adult_lane: bool = True, pack_min: int = 0, pack_max: int = 15) -> Profile:
+    """The whole profile from rows (pure: tests feed rows directly). `pack_min`/`pack_max` are settings.packs'
+    publish_at/max_size for the pack-gap searches (pipeline/gaps.py); pack_min 0 switches those off."""
     yields = yields_from(signals)
     avoid = avoid_from(yields)
     totals = topic_totals(yields)
@@ -458,9 +459,10 @@ def profile_from_rows(signals: Sequence[Mapping[str, Any]], stickers: Sequence[M
     proven_adult = [t for t in proven_topics if adult_query(t) and not gif_hint(t)]
     proven_adult_motion = [t for t in proven_topics if adult_query(t) and gif_hint(t)]
     ranked_situations = _ranked(situations)
-    # Packs nearest to publishing come second only to proven topics: a pack with 5 of 8 is three good pictures
+    # Packs nearest to going public come second only to proven topics: a pack with 9 of 12 is three good pictures
     # away from showing up in Discover. pack_min 0 (tests, old callers) switches this off.
-    gap_still, gap_motion = gap_queries(stickers, pack_min, rotation=now.toordinal()) if pack_min > 0 else ([], [])
+    gap_still, gap_motion = (gap_queries(stickers, pack_min, max_size=pack_max, rotation=now.toordinal())
+                             if pack_min > 0 else ([], []))
     still_lists = [
         proven_still,
         gap_still,
@@ -512,4 +514,4 @@ def build(ctx: Context) -> Profile:
         stickers = []
     return profile_from_rows(signals, stickers, now=now, protected=ctx.protected,
                              categories=ctx.settings.categories, adult_lane=ctx.settings.publish.adult_lane,
-                             pack_min=ctx.settings.packs.series_min)
+                             pack_min=ctx.settings.packs.publish_at, pack_max=ctx.settings.packs.max_size)

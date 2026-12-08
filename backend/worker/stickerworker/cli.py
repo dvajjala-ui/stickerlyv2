@@ -86,7 +86,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _supabase(env: Env) -> SupabaseStore | None:
     if not env.has_supabase:
-        print("SUPABASE_URL and SUPABASE_SECRET_KEY are required (in .env or the environment), or use --local DIR.", file=sys.stderr)
+        print("SUPABASE_URL and SUPABASE_SECRET_KEY are required (in .env or the environment), or use --local DIR.",
+              file=sys.stderr)
         return None
     return SupabaseStore(env.supabase_url, env.supabase_key)
 
@@ -155,7 +156,7 @@ def status_summary(store: Store, now: Any = None) -> dict[str, Any]:
         "sources_pending": store.pending_counts(),
         "stickers": stickers,
         "stickers_published": stickers.get("published", 0),
-        "stickers_held": stickers.get("held", 0),  # waiting for your review (weak quality or celebrity_review)
+        "stickers_held": stickers.get("held", 0),  # made by older runs only: nothing is held since 2026-12-09
         "stickers_hidden": stickers.get("hidden", 0),  # hidden by community reports, waiting for restore/takedown
         "packs_total": len(packs),
         "packs_published": sum(1 for p in packs if p.get("status") == "published"),

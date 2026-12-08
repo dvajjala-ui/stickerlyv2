@@ -44,6 +44,7 @@ class CaptionRequest:
     adult: int = 0
     adult_styles: tuple[str, ...] = ()
     avoid: tuple[str, ...] = ()
+    avoid_endings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -59,8 +60,8 @@ class PackNameRequest:
 class PackName:
     title: str
     description: str
-    # False when the namer judged the members do not share one situation; the composer then does not build
-    # the pack and the members stay in the pool (pipeline/packs.series_name).
+    # False when the namer judged the members do not share one situation. Since 2026-12-09 the pack still goes
+    # public under its own deterministic title (pipeline/packs.publish_name); the refusal is only logged.
     coherent: bool = True
 
 

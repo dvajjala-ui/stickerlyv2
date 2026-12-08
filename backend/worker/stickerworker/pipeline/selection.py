@@ -15,7 +15,7 @@ import random
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, TypeVar
+from typing import Any
 
 SUCCESS = frozenset({"used"})
 FAILURE = frozenset({"rejected", "failed", "taken_down"})
@@ -26,7 +26,6 @@ _WORD = re.compile(r"[a-z0-9ऀ-ॿ]+")
 STOPWORDS = frozenset({"a", "an", "the", "of", "and", "or", "in", "on", "with", "for", "to", "file", "jpg", "jpeg",
                        "png", "gif", "webp", "image", "photo", "picture", "meme", "memes", "funny"})
 
-T = TypeVar("T")
 
 
 def arm_key(site: Any, topic: Any) -> tuple[str, str]:
@@ -70,7 +69,7 @@ def beta_mean(successes: int, failures: int) -> float:
     return (1 + successes) / (2 + successes + failures)
 
 
-def thompson_order(arms: Sequence[T], counts: Mapping[T, tuple[int, int]], rng: random.Random) -> list[T]:
+def thompson_order[T](arms: Sequence[T], counts: Mapping[T, tuple[int, int]], rng: random.Random) -> list[T]:
     """Arms ordered by a draw from each arm's Beta posterior (highest first)."""
     draws = []
     for index, arm in enumerate(arms):
@@ -130,7 +129,7 @@ def rank_percentiles(values: Sequence[float]) -> list[float]:
     return [round(ordered.index(v) / top, 3) for v in values]
 
 
-def spread(groups: Sequence[Sequence[T]], quota: int) -> list[T]:
+def spread[T](groups: Sequence[Sequence[T]], quota: int) -> list[T]:
     """Round-robin across already-ranked groups so one arm can't take the whole quota."""
     picked: list[T] = []
     depth = 0
