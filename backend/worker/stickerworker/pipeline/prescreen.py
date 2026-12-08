@@ -2,10 +2,13 @@
 
 new -> screened | rejected | taken_down | failed (or back to new for a retry).
 
-Ranking for the limited vision budget (never publish quality; create subtracts these bonuses):
+Ranking for the limited vision budget (never publish quality: create reads prescreen.raw_score):
 - text bonus: words on the image (captioned reactions and memes beat plain scenery);
 - signal bonus: the collector's pre-download score (popularity, relevance, licence risk, fit) plus how well this
-  source's site and topic have turned into stickers over the last 30 days (pipeline/selection.py).
+  source's site and topic have turned into stickers over the last 30 days (pipeline/selection.py);
+- collector bonus: settings.budgets.collector_bonus points for the collector (HandNavigate +2 by default, owner
+  2026-12-08: its Pinterest finds convert best). It is added after the 0-10 clamp, so a HandNavigate source can rank
+  above any other source of the same quality instead of tying at 10.
 A near-duplicate picture with clearly different words on it is the same template with a new joke, so it is kept
 (prescreen.template_of) instead of rejected as a duplicate.
 """
@@ -128,7 +131,7 @@ def screen(ctx: Context, row: Row, known: list[tuple[str, str]],
     carried = {"harvest": collected["harvest"]} if isinstance(collected.get("harvest"), dict) else {}
     fields.update(phash=phash, width=image.width, height=image.height, prescreen_score=score,
                   prescreen={**metrics, "sha256_ok": hashlib.sha256(data).hexdigest() == row["sha256"],
-                             "mime": mime, **carried})
+                             "mime": mime, "raw_score": score, **carried})
     takedown = ctx.takedowns.match(phash=phash)
     if takedown:
         return {**fields, "status": "taken_down", "last_error": takedown}
@@ -153,14 +156,18 @@ def screen(ctx: Context, row: Row, known: list[tuple[str, str]],
         fields["ocr_text"] = text
     bonus = text_bonus(text)
     signal = signal_bonus(row, stats)
-    if bonus or signal:
+    collector = ctx.settings.budgets.bonus_for(row.get("collector"))
+    if bonus or signal or collector:
         # Ranking only: the quality gate above already ran on the raw score, so this never admits a bad image,
-        # and create subtracts both bonuses before scoring publish quality.
-        fields["prescreen_score"] = round(max(0.0, min(10.0, score + bonus + signal)), 2)
+        # and create scores publish quality from prescreen.raw_score.
+        ranked = max(0.0, min(10.0, score + bonus + signal)) + collector
+        fields["prescreen_score"] = round(max(0.0, ranked), 2)
         if bonus:
             fields["prescreen"]["text_bonus"] = bonus
         if signal:
             fields["prescreen"]["signal_bonus"] = signal
+        if collector:
+            fields["prescreen"]["collector_bonus"] = collector
     return {**fields, "status": "screened", "last_error": None}
 
 

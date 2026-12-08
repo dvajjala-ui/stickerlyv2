@@ -218,3 +218,20 @@ def test_publish_draft_skips_an_existing_sha_without_orphaning_a_file(ctx, store
     assert result == "rejected:duplicate"
     assert len(store.rows("stickers")) == 1  # nothing inserted
     assert not (store.files / "stickers").exists() or not list((store.files / "stickers").glob("*.webp"))  # no upload
+
+
+def test_a_clip_gets_an_18plus_variant_when_the_share_picks_its_source(ctx, monkeypatch):
+    # Owner 2026-12-08: video stickers that work, and more 18+ humour. A clip renders one animated sticker per
+    # chosen caption: the general one and, when the share picks the source, an 18+ humour one.
+    lines = [Caption("Kya scene hai"), Caption("Ab toh gaya", style="savage", rating="adult")]
+    monkeypatch.setattr(ctx.ai, "write_captions", lambda request: list(lines))
+    analysis = make_analysis(category="office")
+    ctx.settings = parse_settings({"publish_policy": {"adult_caption_share": 1}})
+    drafts = create._clip(ctx, analysis, gif(), "image/gif", [], (), adult_floor=False, source_key="clip-a")
+    assert [d.caption.rating for d in drafts] == ["general", "adult"]
+    assert all(d.kind == "animated" and d.recipe == "caption" for d in drafts)
+    assert drafts[0].data != drafts[1].data  # two different stickers, not one file twice
+    ctx.settings = parse_settings({"publish_policy": {"adult_caption_share": 0}})
+    drafts = create._clip(ctx, analysis, gif(), "image/gif", [], (), adult_floor=False, source_key="clip-a")
+    assert [d.caption.rating for d in drafts] == ["general"]
+    assert create.source_key({"sha256": "abc", "id": "x"}) == "abc" and create.source_key({"id": "x"}) == "x"

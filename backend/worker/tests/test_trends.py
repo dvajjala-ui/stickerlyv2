@@ -86,7 +86,8 @@ def test_stage_upserts_filters_protected_and_expires_old(ctx, store):
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=GOOGLE if request.url.host == "trends.google.com" else PIB)
 
-    summary = trends.run(ctx, client=httpx.Client(transport=httpx.MockTransport(handler)))
+    summary = trends.run(ctx, client=httpx.Client(transport=httpx.MockTransport(handler)),
+                         feeds=("google_trends_in", "pib"))
     assert summary["google_trends_in"] == 3 and summary["pib"] == 1
     assert summary["upserted"] == 3  # protected-person trend skipped
     assert summary["deactivated"] == 1
@@ -98,8 +99,26 @@ def test_stage_upserts_filters_protected_and_expires_old(ctx, store):
 
 def test_stage_survives_feed_errors(ctx):
     client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(503)))
-    summary = trends.run(ctx, client=client)
+    summary = trends.run(ctx, client=client, feeds=("google_trends_in", "pib"))
     assert "google_trends_in_error" in summary and "pib_error" in summary and summary["upserted"] == 0
+
+
+def test_pib_is_not_fetched_by_default(ctx):
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.host)
+        return httpx.Response(200, content=GOOGLE)
+
+    summary = trends.run(ctx, client=httpx.Client(transport=httpx.MockTransport(handler)))
+    assert asked == ["trends.google.com"] and "pib" not in summary and "pib_error" not in summary
+
+
+def test_an_html_page_is_reported_as_not_a_feed():
+    for page in (b"\n\n<!DOCTYPE HTML>\n<html lang=\"en\"><head><title>RSS</title></head></html>",
+                 b"\xef\xbb\xbf<html><body>moved</body></html>"):
+        with pytest.raises(trends.FeedError, match="HTML page"):
+            trends.parse_xml(page)
 
 
 def test_offline_mode_never_fetches(ctx):

@@ -181,6 +181,13 @@ class SupabaseStore:
         return self._select_all("source_images", {"select": "site,topic_hint,status,collector,collected_at",
                                                   "collected_at": f"gte.{iso(since)}", "order": "collected_at.desc"})
 
+    def source_signals(self, since: datetime, limit: int) -> list[Row]:
+        # `topic:analysis->>topic` returns only the analysis topic as text, not the whole analysis jsonb.
+        return self._select_all("source_images", {
+            "select": "id,site,collector,topic_hint,status,last_error,collected_at,category,mood,tags,kind,mime,"
+                      "frames,minors,topic:analysis->>topic",
+            "collected_at": f"gte.{iso(since)}", "order": "collected_at.desc,id.desc"}, cap=max(0, limit))
+
     def existing_source_urls(self, urls: Sequence[str]) -> set[str]:
         found: set[str] = set()
         for batch in _batches([u for u in dict.fromkeys(urls) if u], 30):  # URLs are long: keep the query short

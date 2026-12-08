@@ -74,6 +74,8 @@ Exit codes: `0` ok (also when budgets or rate limits stopped a stage early), `1`
 | `GROQ_MAX_WAIT_SECONDS` | `75` | Longest the client sleeps for a rate-limit reset before ending the stage cleanly. |
 | `REMBG_MODEL` | `isnet-general-use` | Only `isnet-general-use` or `birefnet-general` are accepted. rembg's default model is never used. |
 | `STICKERWORKER_OUT` | `backend/worker/out` | Output folder for `--local` / `--dry-run`. |
+| `IMGUR_CLIENT_ID` | none | Imgur API v3 Client-ID for the `imgur` risk lane. Without it imgur is inert before any request (`risk_inert_reason_imgur = needs_key:IMGUR_CLIENT_ID`). CI secret / local `.env` only. |
+| `GIPHY_API_KEY` | none | For the `giphy` risk lane (off by default). Inert without it. |
 
 ## Owner settings (`settings` table)
 
@@ -81,15 +83,16 @@ Rows are JSON. `settings.py` defines the worker defaults when a setting is missi
 
 | Key | Default | Notes |
 |---|---|---|
-| `publish_policy` | `{"auto_publish": true, "min_quality": 0, "adult_lane": true, "celebrities": "publish", "require_review_sites": []}` | See *Content policy*. Hands-off by default: every sticker that passes `policy.py` publishes. `min_quality` (0–10) uses the AI sticker score; below it a sticker is a `draft` (a missing or invalid value means 0). |
+| `publish_policy` | `{"auto_publish": true, "min_quality": 0, "adult_lane": true, "celebrities": "publish", "require_review_sites": [], "adult_caption_share": 0.5}` | See *Content policy*. Hands-off by default: every sticker that passes `policy.py` publishes. `min_quality` (0–10) uses the AI sticker score; below it a sticker is a `draft` (a missing or invalid value means 0). `adult_caption_share` (0–1): the share of everyday humour sources whose caption run also asks for 18+ humour lines (see *Learning what to collect*). |
 | `moderation` | `{"auto_hide_reports": 5}` | Read by the database, not the worker: a published sticker/pack with open reports from this many distinct reporters is set to `hidden` until an admin restores it (`0` = off). Compose leaves a hidden pack alone. See `docs/COMMUNITY_MODERATION.md`. |
-| `budgets` | `{"vision_per_day": 60, "text_per_day": 400, "image_gen_per_day": 0, "max_new_stickers_per_day": 120}` | Daily caps (IST). Held stickers count towards `max_new_stickers_per_day`. |
+| `budgets` | `{"vision_per_day": 60, "text_per_day": 400, "image_gen_per_day": 0, "max_new_stickers_per_day": 120, "collector_bonus": {"handnavigate": 2.0}}` | Daily caps (IST). Held stickers count towards `max_new_stickers_per_day`. `collector_bonus`: analyze-queue ranking points per collector (−5…5), never publish quality; `{}` switches it off. |
 | `quality_gate` | `{"enabled": false, "min_score": 60, "vision_judge": false, "judge_band": 20}` | `min_score` 0–100: below it a sticker that would publish is `held`. `enabled: false` records scores but never holds. `vision_judge` asks Groq vision about stickers scoring within `judge_band` of `min_score` (`100` = every sticker without a hard problem). It costs one `vision_per_day` image per sticker. Keep it off on the free tier (~60 images a day). |
 | `categories` | `{"enabled": [14 categories]}` | Allowed analysis categories, in order. `animals` is off by default (owner decision 2026-12-03): a plain animal source is rejected at create (`animal_content_off`) while it stays off. |
 | `recipes` | `{"motion": false, "clip": true, "clip_review": "auto"}` | `clip` processes GIF, animated WebP, MP4, and WebM. `motion` creates the older effects from still images (off). `clip_review`: `auto` lets a clip whose whole length was safety-checked (a filmstrip, see *analyze*) publish like any sticker; `always` keeps every source clip in private review. |
 | `packs` | `{"series_min": 8}` | `series_min` (3–30) is how many published stickers a series/theme pack needs before it auto-publishes, and the floor a theme pack is demoted below. Default 8 (owner's choice; WhatsApp allows 3–30 per pack). Lower it to ship smaller packs sooner. |
 | `pack_themes` | `[]` | Optional editorial lists of eligible stickers for themed series. |
-| `harvest` | `{"enabled": true, "daily_images": 30, "per_run": 6, "sources": ["imgflip", "openverse", "wikimedia"], "topics": []}` | The worker's own collector (see *Harvest*). `topics` are your searches, tried before the date-aware seasonal occasions (`pipeline/occasions.py`) and the built-in themes. Only these three sources are accepted. No animal searches ship in the built-in themes (owner: no animal stickers). |
+| `harvest` | `{"enabled": true, "daily_images": 30, "per_run": 6, "sources": ["imgflip", "openverse", "wikimedia"], "topics": [], "video": true, "risk_sources": ["imgur"], "learned": 4, "adult_share": 0.25, "backlog_pause": 20}` | The worker's own collector (see *Harvest*). `topics` are your searches; they and up to `learned` (0–8) searches from the taste profile are tried before the date-aware seasonal occasions (`pipeline/occasions.py`) and the built-in themes. `adult_share` (0–1) caps the share of a run's provider calls on 18+ humour searches. Harvest steps back while `backlog_pause` (0 = never) HandNavigate sources wait. Only these three permitted sources are accepted (`video`/`risk_sources`: *Harvest lanes*). No animal searches ship in the built-in themes (owner: no animal stickers). |
+| `collect` | `{"enabled": false, "daily_images": 100, "job_size": 25, "topics_per_job": 3, "sources": ["pinterest", "reddit", "imgflip", "flickr"], "owner_topics": [], "learned": 6, "adult_share": 0.33}` | The daily HandNavigate plan (`plan` stage, writes `collection_queue`). `learned` (0–20) learned topics a day; `adult_share` (0–1) of the day's topic slots are 18+ humour searches while the adult lane is on. |
 
 ### Try a themed pack offline
 
@@ -149,13 +152,17 @@ An approved list changes on the next compose run. An offline source clip stays i
    arm's past yield picks where to look. Candidates are scored before download on popularity, relevance, licence
    risk and shape fit, then spread across arms and capped per run and per day. Signals are stored in
    `prescreen.harvest`. Pinterest and Reddit are excluded on purpose:
-   [sourcing and selection](../../docs/research/sourcing-and-selection.md).
+   [sourcing and selection](../../docs/research/sourcing-and-selection.md). Learned searches (and a capped share of
+   18+ humour searches) are tried before occasions and themes, and harvest steps back while HandNavigate has a
+   backlog (see *Learning what to collect*).
 1. **prescreen** (free): decode (GIF first frame + frame count, video poster via ffmpeg), sharpness/contrast/aspect,
    64-bit pHash, near-duplicate (Hamming ≤ 8 vs recent sources/stickers), takedown fingerprints (sha256, pHash,
    source_url → `taken_down`), optional OCR (eng+hin), `prescreen_score` 0–10. A near-duplicate whose OCR words differ
    clearly from every near match is the same template with a new joke, so it is kept (`prescreen.template_of`). The queue
    order adds a text bonus and a signal bonus. The signal bonus combines the harvest score with the site and topic yield
-   over the last 30 days. Create subtracts both bonuses, so neither changes publish quality.
+   over the last 30 days. A collector bonus (`budgets.collector_bonus`, HandNavigate +2) is added after the 0–10 clamp,
+   so HandNavigate pictures go first. The image's own score stays in `prescreen.raw_score`, which create uses, so no
+   bonus changes publish quality.
 2. **analyze** (budgeted vision): highest `prescreen_score` first. The `claim_sources` RPC orders by `collected_at`,
    so this stage claims by score with an optimistic conditional PATCH. Images are downscaled to 1024 px, EXIF stripped,
    and sent as JPEG base64. Output: kind, text, language, category, mood, tags (English + romanized Hindi), ≤3 emojis, nsfw, minors_likely,
@@ -344,10 +351,106 @@ Risk-lane providers (`pipeline/harvest.py`):
 
 | Source | Reach from here | Needs | Feeds |
 |---|---|---|---|
-| `imgur` | **works** (public search JSON, keyless) | — (optional `IMGUR_CLIENT_ID`) | images + animated `.gif`/`.mp4` (clip recipe). On by default. |
+| `imgur` | **needs a key** (the keyless search JSON answers HTTP 429 "over capacity" to every client since Dec 2026) | `IMGUR_CLIENT_ID` (official API v3) | images + animated posts as MP4 (clip recipe). On by default; inert until the key is set. |
 | `reddit` | **blocked** (403 for anonymous hosts) | a host Reddit will serve | images/GIFs. Ships inert, off by default — only runs where it can reach Reddit (recorded as `risk_inert_reddit`). |
 | `giphy` | not probed (keyed) | `GIPHY_API_KEY` | MP4 renditions (clip recipe). Inert and off by default (GIPHY discourages storing copies). |
 
-A provider that needs a key, or cannot reach its host, raises `RiskSourceUnavailable` and the arm is skipped
-(`risk_inert_<source>`), never crashing the run. Per-run / per-day caps, the known-URL skip and the no-download
-dry-run behaviour apply to every lane. See `docs/research/sourcing-and-selection.md`.
+A keyed provider without its key is dropped before any request (`risk_inert_<source>: 1` with
+`risk_inert_reason_<source>: "needs_key:<VAR>"`). One that cannot reach its host or is refused (401/403/429) raises
+`RiskSourceUnavailable` once and is skipped for the rest of the run, with the reason recorded; any other failure
+counts `provider_error_<source>` with `provider_error_reason_<source>`. Nothing here crashes the run. Per-run /
+per-day caps, the known-URL skip and the no-download dry-run behaviour apply to every lane. See
+`docs/research/sourcing-and-selection.md`.
+
+## Learning what to collect (2026-12-08)
+
+Owner ask (8 Dec): learn what to download, stills and GIF/video, from the stickers already made; put HandNavigate's
+Pinterest images ahead of the worker's own harvest; push the 18+ humour lane (adult, dark and savage comedy on
+clothed people) and video stickers that work. No model is trained and no migration is needed: the signals are counts
+and labels already in `source_images` and `stickers`, and every new setting is read from its default when the live
+row omits it.
+
+### Taste profile (`pipeline/taste.py`)
+
+Built once per `plan` and `harvest` run from `source_signals` (last 45 days, ≤ 4,000 rows; only the analysis *topic*
+leaves the jsonb, `topic:analysis->>topic`) and `published_stickers` (≤ 500). A store error never stops a stage: the
+profile falls back to the seed searches.
+
+- **Yield** per (collector, site, topic): `used` against rejected/failed/taken_down, smoothed with a Beta prior of
+  strength 4 centred on the collector's own rate and ranked by mean − 1 sd, so 2/2 never outranks 34/40 and a new
+  HandNavigate topic starts near HandNavigate's rate.
+- **Avoid list**: topics with ≥ 10 finished sources (all sites together) and a neutral-prior yield ≤ 0.15 (travel
+  0/40, architecture 0/40, food 1/20). Plan and harvest skip them unless the owner named them.
+- **What worked**: situations (analysis/sticker topic), categories, moods and recurring tags (on ≥ 3 items) of used
+  sources and published stickers, weighted by recency (half-life 14 days; a published sticker counts 1.5×, a source
+  and its sticker count once). They become still searches (`<situation> meme`, `office memes india`,
+  `<mood> reaction meme`) and motion searches (`<situation> reaction gif`, animated successes first). Topics that
+  already convert well ("dank memes" 20/20) lead.
+- **18+ humour searches** (adult lane on): learned from adult/dark stickers and sources as `<flavour> <situation>
+  meme` (dark humour, double meaning, savage), then fixed seeds used until there is evidence ("dark humour meme",
+  "savage reply meme", "double meaning meme hindi", "adult comedy reaction", "dark comedy meme", "savage roast meme",
+  "adult humour meme india", "sarcastic reply meme hindi"; motion: "savage / dark humour / awkward reaction gif").
+  Evidence that may show a child never counts.
+- **Every search passes `taste.query_problem`**: never a protected person (name, alias or any part of the name),
+  explicit words or slurs, child/school words, body words or "18+", animal words while `animals` is off, or a
+  generic topic without a sticker cue. An 18+ search also never names a person, a family member, anyone young or a
+  gender, and suggestive words ("double meaning") are allowed only in 18+ searches. "funny animals" (58/60) is
+  therefore not searched while animals are off. These rules only steer collection; `policy.py` still judges every
+  picture and caption, unchanged.
+
+### Daily HandNavigate plan (`plan`)
+
+`collection_queue` rows keep their shape (`plan_date, topics, sources, image_limit, created_by, note`). Topic order:
+
+1. `collect.owner_topics`, as written;
+2. up to `collect.learned` learned still searches, with `collect.adult_share` of the day's topic slots as 18+ humour
+   searches spread between them (adult lane on only);
+3. trends that read as a sticker situation (a festival, a release, Monday, salary day, a viral moment). Person names,
+   lottery/result notices and fixtures/scores are dropped and counted (`trend_dropped_<reason>`); the owner's own
+   trends are never filtered;
+4. date-aware occasions, then the evergreen searches.
+
+The run summary adds `learned` and `adult` (topics queued from each list), `avoided` and `avoid` (first 10).
+
+### Harvest
+
+- **Tiers**: Imgflip, owner topics, learned still searches (`harvest.learned`; Openverse, Commons, Imgur) and learned
+  motion searches (only on the motion providers: Commons WebM, Imgur, GIPHY; the WebM arm searches Commons without
+  the word "gif") come first; occasions and the built-in themes second. Thompson sampling orders each tier; the
+  first tier gets up to 6 of the 8 calls a run and the second keeps at least 2.
+- **18+ cap**: at most `round(harvest.adult_share × 8)` calls a run on 18+ searches (2 by default, 0 with the lane off).
+- **HandNavigate first**: while `harvest.backlog_pause` (20) or more HandNavigate sources wait in
+  new/screened/analyzing, a run fetches at most 2 clips (`stepped_back: motion_only`; stills come from HandNavigate)
+  or skips (`skipped: handnavigate_backlog`). A smaller backlog shrinks the quota in proportion
+  (`stepped_back: shrunk`). `0` turns the step-back off.
+- Summary counters: `taste_evidence`, `arms_learned`, `arms_adult`, `backlog`, `quota`, `stepped_back`.
+
+### Analyze order and 18+ captions
+
+- **Collector bonus** (`budgets.collector_bonus`): see *prescreen*. A HandNavigate picture is analyzed before a
+  harvest picture of the same quality; the bonus can take the ranking score past 10, never the publish quality.
+- **18+ caption share** (`publish_policy.adult_caption_share`, 0.5): an everyday humour source (reactions, funny,
+  memes, hinglish, office, movies, old movies; not a public figure) also asks the writer for two 18+ humour lines, for
+  this share of sources, picked by a hash of the source so a rerun asks the same. adult/dark/relationship sources and
+  sources from an 18+ search (dark humour, double meaning, adult comedy: `create.adult_topic`, rating floored to
+  adult) always ask. Never with minors; real people only get the savage/dark styles. Every line still passes
+  `policy.screen_caption`, the craft gate and the safety judge; at most one adult variant is kept per source.
+- **Clips** render one animated sticker per chosen caption, so an 18+ line becomes its own animated sticker next to
+  the general one.
+
+### Imgur (`provider_error_imgur: 2-3` on every run)
+
+The keyless search JSON (`imgur.com/search/score/all.json`) now answers **HTTP 429 "Imgur is temporarily over
+capacity"** to every request (it answered 200 on 3 Dec), and the API without a key answers 401. The adapter now uses
+the official API v3 (`api.imgur.com/3/gallery/search`, `Authorization: Client-ID $IMGUR_CLIENT_ID`). Without the key
+imgur is inert before any request (`risk_inert_reason_imgur: "needs_key:IMGUR_CLIENT_ID"`); 401/403/429 makes it
+inert for the rest of the run after one request (`key_rejected:HTTP 401`, `rate_limited:HTTP 429`); any other failure
+is `provider_error_imgur` with `provider_error_reason_imgur`. NSFW posts, multi-image albums and links outside
+`i.imgur.com` are never staged; animated posts are staged as their MP4 rendition.
+
+### Owner follow-ups
+
+- Register an Imgur app, add `IMGUR_CLIENT_ID` as a CI secret and pass it in the `env:` of
+  `.github/workflows/worker.yml` (with `GIPHY_API_KEY` if GIPHY is switched on). Check Imgur's API terms for
+  commercial use first; AGENTS.md: no paid service without owner approval.
+- HandNavigate does not read `collection_queue` yet, so the plan's new order reaches Pinterest only once it does.

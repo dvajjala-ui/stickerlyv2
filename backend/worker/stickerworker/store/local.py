@@ -260,6 +260,17 @@ class LocalStore:
         return self._select("source_images", "select site, topic_hint, status, collector, collected_at from "
                             "source_images where collected_at >= ? order by collected_at desc", (iso(since),))
 
+    def source_signals(self, since: datetime, limit: int) -> list[Row]:
+        rows = self._select("source_images", "select id, site, collector, topic_hint, status, last_error, "
+                            "collected_at, category, mood, tags, kind, mime, frames, minors, analysis "
+                            "from source_images where collected_at >= ? order by collected_at desc, id desc limit ?",
+                            (iso(since), max(0, limit)))
+        for row in rows:  # like PostgREST's `topic:analysis->>topic`: only the topic leaves the analysis
+            analysis = row.pop("analysis", None)
+            topic = analysis.get("topic") if isinstance(analysis, dict) else None
+            row["topic"] = topic if isinstance(topic, str) else None
+        return rows
+
     def existing_source_urls(self, urls: Sequence[str]) -> set[str]:
         found: set[str] = set()
         wanted = [u for u in dict.fromkeys(urls) if u]

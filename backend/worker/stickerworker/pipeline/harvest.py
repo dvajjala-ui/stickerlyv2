@@ -9,20 +9,30 @@ Permitted sources (none needs a key):
              `clip` recipe, capped by duration and size.
 
 Take-risk lane (settings.harvest.risk_sources; owner decision 2026-12-03, accepts the ToS/takedown risk):
-- imgur      public search (keyless). Images and animated .gif/.mp4 for the clip recipe. On by default.
+- imgur      official API v3 gallery search (needs IMGUR_CLIENT_ID). Images and animated posts (as MP4) for the clip
+             recipe. On by default but inert until the key is set: the keyless imgur.com/search JSON it used to read
+             answers every request with HTTP 429 "over capacity" (Dec 2026), which was the provider_error_imgur noise.
 - reddit     public search JSON (no key) but blocked for most anonymous hosts now, so it ships inert (shipped
              adapter, not default) and only runs where it can reach Reddit.
 - giphy      search (needs GIPHY_API_KEY): inert until the key is set, and off by default (GIPHY discourages
              storing copies). MP4 renditions feed the clip recipe.
+A provider without its key is dropped before any arm is ordered (`risk_inert_<site>` + `risk_inert_reason_<site>`
+in the summary); one that refuses mid-run (blocked, rate limited) is recorded once and not called again that run.
 Every lane is credited and takedown-checked. Pinterest stays absent from the worker's own collector (HandNavigate
 handles it). See docs/research/sourcing-and-selection.md.
 
-How a run chooses (see pipeline/selection.py):
-1. Arms are (site, search). Past outcomes of each arm's sources give a Beta posterior and Thompson sampling orders the
-   arms, so searches that turn into stickers get more of the budget and new ones still get explored.
+How a run chooses (see pipeline/selection.py and pipeline/taste.py):
+1. Arms are (site, search) in two tiers. First: the Imgflip templates, the owner's topics, searches learned from what
+   already became stickers (stills "<situation> meme" on the still providers, "<situation> reaction gif" on the
+   motion providers) and, while the adult lane is on, 18+ humour searches capped at settings.harvest.adult_share of
+   the run's provider calls. Then: seasonal occasions and the built-in themes. Thompson sampling over each arm's past
+   yield orders the arms inside a tier; the last two provider calls stay with the second tier so it keeps exploring.
 2. Inside an arm, candidates are scored before download: popularity on the provider, relevance of title and tags to
    the search, licence risk and shape fit for a 512x512 sticker. Known URLs and takedowns are skipped.
 3. Picks are spread round-robin across arms, capped per run and per IST day (settings.harvest).
+4. HandNavigate first (owner 2026-12-08): while settings.harvest.backlog_pause HandNavigate sources wait for
+   prescreen/analysis, a run only fetches a couple of clips (motion arms; HandNavigate imports stills); below that
+   the per-run quota shrinks in proportion to the backlog.
 The scores ride along in source_images.prescreen.harvest; prescreen turns them into a ranking bonus for the vision
 budget, never into publish quality.
 
@@ -31,9 +41,11 @@ Searches about children are not harvested: real photos of kids are not sticker m
 from __future__ import annotations
 
 import hashlib
+import math
 import random
+import re
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
@@ -45,15 +57,18 @@ from ..lexicon import lexical_flags
 from ..store.base import SOURCES_BUCKET, Row, StoreError
 from ..textutil import clean_text
 from ..timeutil import ist_day, parse_iso
+from . import taste
 from .context import Context
 from .intake import MAX_BYTES, probe
 from .occasions import occasion_searches
 from .selection import OutcomeStats, rank_percentiles, relevance, spread, thompson_order
 from .source_search import SourceSearchError, _https, _json, client, search_commons
+from .taste import CHILD_WORDS  # lives in taste.py now (shared with plan); still importable from here
 
 IMGFLIP_API = "https://api.imgflip.com/get_memes"
 OPENVERSE_API = "https://api.openverse.org/v1/images/"
-IMGUR_SEARCH = "https://imgur.com/search/score/all.json"
+# Imgur API v3 gallery search; anonymous apps authenticate with `Authorization: Client-ID <IMGUR_CLIENT_ID>`.
+IMGUR_API = "https://api.imgur.com/3/gallery/search/top/all/0"
 REDDIT_SEARCH = "https://www.reddit.com/search.json"
 GIPHY_SEARCH = "https://api.giphy.com/v1/gifs/search"
 IMGFLIP_ARM = "meme templates"
@@ -63,12 +78,27 @@ MIN_SIDE = 300
 MIN_SCORE = 0.35
 MIN_RELEVANCE = 0.34
 MAX_ARMS_PER_RUN = 8       # provider calls per run stay small and polite
+EXPLORE_SLOTS = 2          # ...and the last two go to occasions/themes, so the second tier keeps being explored
+PRIORITY_SLOTS = MAX_ARMS_PER_RUN - EXPLORE_SLOTS
+ADULT_QUERIES = 4          # 18+ still searches considered per run (the adult_share cap limits the calls)
+ADULT_MOTION_QUERIES = 2
+GAP_QUERIES = 2            # searches per run aimed at the packs nearest to publishing (pipeline/gaps.py)
+BACKLOG_MOTION_QUOTA = 2   # clips a run still fetches while the HandNavigate backlog is at backlog_pause
 OPENVERSE_PAGE = 20        # the anonymous page-size limit
 # Short-clip caps so the video arms only stage material the `clip` recipe can use (it trims to <= 3 s anyway).
 MAX_CLIP_SECONDS = 15.0
 MAX_VIDEO_BYTES = 8_000_000
-IMGUR_EXTS = frozenset({".jpg", ".jpeg", ".png", ".gif", ".mp4"})
+IMGUR_MEDIA = frozenset({"image/jpeg", "image/png", "image/gif", "video/mp4"})
+IMGUR_MEDIA_HOST = "i.imgur.com"
+_IMGUR_ID = re.compile(r"[A-Za-z0-9]{3,20}")
 REDDIT_EXTS = frozenset({".jpg", ".jpeg", ".png", ".gif"})
+# Risk providers by what they serve: stills for "<situation> meme", GIF/MP4 for "<situation> reaction gif".
+STILL_RISK = ("imgur", "reddit")
+MOTION_RISK = ("imgur", "giphy")
+# Risk providers that cannot run without a key: (Env attribute, environment variable).
+KEYED = {"imgur": ("imgur_client_id", "IMGUR_CLIENT_ID"), "giphy": ("giphy_key", "GIPHY_API_KEY")}
+HANDNAVIGATE = "handnavigate"
+WAITING = frozenset({"new", "screened", "analyzing"})  # sources still on their way to the vision budget
 
 
 class RiskSourceUnavailable(SourceSearchError):
@@ -89,8 +119,6 @@ THEMES: tuple[str, ...] = (
     # desi reaction moments
     "cricket celebration", "indian wedding dance", "office meeting tired",
 )
-CHILD_WORDS = frozenset({"baby", "babies", "kid", "kids", "child", "children", "toddler", "infant", "boy", "girl",
-                         "school", "student", "students"})
 # Licence risk 0..1: how much a rights question could cost us if the credit were challenged.
 LICENSE_RISK = {"cc0": 0.0, "pdm": 0.0, "public domain": 0.0, "by": 0.15, "by-sa": 0.35}
 AS_FOUND_RISK = 0.5
@@ -110,6 +138,7 @@ class Pick:
     license_risk: float    # 0..1
     fit: float             # 0..1 shape/format fit for a sticker
     key: str = ""
+    animated: bool = False  # a GIF/MP4/WebM pick (clip material)
 
     @property
     def score(self) -> float:
@@ -215,10 +244,18 @@ def wikimedia(http: httpx.Client, query: str) -> list[Pick]:
     return picks
 
 
+def motion_search(query: str) -> str:
+    """A GIF-style search ("office meeting reaction gif") as a video search: without the gif/clip words."""
+    words = [w for w in query.split() if w.lower() not in taste.GIF_WORDS]
+    return " ".join(words) or query
+
+
 def wikimedia_video(http: httpx.Client, query: str) -> list[Pick]:
     """Short Wikimedia Commons WebM clips (keyless, permitted), capped by duration and size so only brief
-    reaction beats are staged. They feed the real-video `clip` recipe; credit stays Wikimedia Commons."""
-    found = search_commons(http, query, "video", OPENVERSE_PAGE)
+    reaction beats are staged. They feed the real-video `clip` recipe; credit stays Wikimedia Commons.
+    The arm keeps its search as written; Commons is asked without "gif" (it has WebM, not GIFs)."""
+    search = motion_search(query)
+    found = search_commons(http, search, "video", OPENVERSE_PAGE)
     picks = []
     for index, cand in enumerate(found):
         if cand.restrictions:  # trademark/personality-rights notes: leave for an editor
@@ -231,8 +268,8 @@ def wikimedia_video(http: httpx.Client, query: str) -> list[Pick]:
             site=WIKIMEDIA_VIDEO, arm=query, title=clean_text(title, 200), key=cand.key, page_url=cand.page_url,
             source_url=cand.source_url, author=cand.author,
             license=clean_text(" ".join(filter(None, (cand.license, cand.license_url))), 300),
-            popularity=round(1 - index / max(1, len(found)), 3), relevance=relevance(query, title),
-            license_risk=license_risk(cand.license), fit=video_fit(cand.width, cand.height)))
+            popularity=round(1 - index / max(1, len(found)), 3), relevance=relevance(search, title),
+            license_risk=license_risk(cand.license), fit=video_fit(cand.width, cand.height), animated=True))
     return picks
 
 
@@ -242,30 +279,82 @@ def _search_relevance(query: str, *texts: Any) -> float:
     return round(max(0.5, relevance(query, *texts)), 3)
 
 
+def _imgur_media(post: dict[str, Any]) -> dict[str, Any] | None:
+    """The one picture of a gallery post: the post itself, or the only image of a one-image album. A multi-image
+    album is a story or a comic strip, not one reaction, so it is skipped."""
+    if not post.get("is_album"):
+        return post
+    images = post.get("images")
+    if not isinstance(images, list) or len(images) != 1 or not isinstance(images[0], dict):
+        return None
+    return images[0]
+
+
+def _imgur_get(http: httpx.Client, query: str, client_id: str) -> dict[str, Any]:
+    """One API v3 search with a reason for every refusal. 401/403 (key refused or app blocked) and 429 (rate or
+    capacity limit) make the provider inert for the run; other failures count as provider errors."""
+    try:
+        response = http.get(IMGUR_API, params={"q": query}, headers={"Authorization": f"Client-ID {client_id}"})
+    except httpx.RequestError as error:
+        raise SourceSearchError(type(error).__name__) from None
+    if response.status_code in (401, 403):
+        raise RiskSourceUnavailable(f"key_rejected:HTTP {response.status_code}")
+    if response.status_code == 429:
+        raise RiskSourceUnavailable("rate_limited:HTTP 429")
+    if response.status_code >= 400:
+        raise SourceSearchError(f"HTTP {response.status_code}")
+    try:
+        data = response.json()
+    except ValueError:
+        raise SourceSearchError("Imgur returned invalid JSON") from None
+    if not isinstance(data, dict) or not isinstance(data.get("data"), list):
+        raise SourceSearchError("Imgur returned no data list")
+    return data
+
+
 def imgur(http: httpx.Client, query: str, env: Any) -> list[Pick]:
-    """Imgur public search (keyless clientless JSON). Owner-accepted risk lane; credited as found and
-    takedown-checked. Animated posts (.gif/.mp4) feed the clip recipe."""
-    data = _json(http, IMGUR_SEARCH, {"q": query})
-    rows = data.get("data")
-    if not isinstance(rows, list):
-        raise SourceSearchError("Imgur returned no data field")
-    items = [r for r in rows if isinstance(r, dict) and not r.get("is_album") and not r.get("nsfw")
-             and isinstance(r.get("hash"), str) and isinstance(r.get("ext"), str)
-             and r["ext"].lower() in IMGUR_EXTS]
-    popularity = rank_percentiles([float(r.get("points") or 0) for r in items]) if items else []
+    """Imgur gallery search through the official API v3 (needs IMGUR_CLIENT_ID). Owner-accepted risk lane; credited
+    as found and takedown-checked. Animated posts are taken as their MP4 rendition (small, and the clip recipe reads
+    MP4); NSFW-flagged posts and multi-image albums are never staged.
+
+    The keyless `imgur.com/search/score/all.json` this used to read now answers every request with HTTP 429
+    ("Imgur is temporarily over capacity"), whatever the client, so without a key the provider stays inert instead of
+    counting a provider error on every arm."""
+    client_id = str(getattr(env, "imgur_client_id", "") or "").strip()
+    if not client_id:
+        raise RiskSourceUnavailable("needs_key:IMGUR_CLIENT_ID")
+    data = _imgur_get(http, query, client_id)
+    posts: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    for post in data["data"]:
+        if not isinstance(post, dict) or post.get("nsfw"):
+            continue
+        media = _imgur_media(post)
+        if media is not None and not media.get("nsfw"):
+            posts.append((post, media))
+    popularity = rank_percentiles([float(p.get("points") or p.get("score") or 0) for p, _ in posts]) if posts else []
     picks = []
-    for row, pop in zip(items, popularity, strict=True):
-        ext = row["ext"].lower()
-        title = clean_text(row.get("title"), 200) or "Imgur post"
-        animated = bool(row.get("animated")) or ext in (".gif", ".mp4")
+    for (post, media), pop in zip(posts, popularity, strict=True):
+        mime = str(media.get("type") or "").lower()
+        post_id, media_id = str(post.get("id") or ""), str(media.get("id") or "")
+        if mime not in IMGUR_MEDIA or not _IMGUR_ID.fullmatch(post_id) or not _IMGUR_ID.fullmatch(media_id):
+            continue
+        animated = bool(media.get("animated")) or mime in ("image/gif", "video/mp4")
+        mp4 = _https(media.get("mp4")) if animated else ""
+        source_url, size, cap = (mp4, media.get("mp4_size"), MAX_VIDEO_BYTES) if mp4 else \
+            (_https(media.get("link")), media.get("size"), MAX_BYTES)
+        if not source_url or urlsplit(source_url).hostname != IMGUR_MEDIA_HOST:
+            continue
+        if isinstance(size, int) and size > cap:  # intake would refuse it: don't download it
+            continue
+        title = clean_text(post.get("title") or media.get("title"), 200) or "Imgur post"
+        tags = " ".join(str(t.get("name") or "") for t in post.get("tags") or [] if isinstance(t, dict))
         picks.append(Pick(
-            site="imgur", arm=query, title=title, key=str(row["hash"])[:60],
-            page_url=f"https://imgur.com/{row['hash']}", source_url=f"https://i.imgur.com/{row['hash']}{ext}",
-            author=clean_text(row.get("account_url"), 120), license="As found (Imgur user upload)",
-            popularity=pop, relevance=_search_relevance(query, title, row.get("description")),
-            license_risk=AS_FOUND_RISK,
-            fit=video_fit(row.get("width"), row.get("height")) if animated
-            else shape_fit(row.get("width"), row.get("height"))))
+            site="imgur", arm=query, title=title, key=media_id, page_url=f"https://imgur.com/gallery/{post_id}",
+            source_url=source_url, author=clean_text(post.get("account_url"), 120),
+            license="As found (Imgur user upload)", popularity=pop,
+            relevance=_search_relevance(query, title, media.get("description"), tags), license_risk=AS_FOUND_RISK,
+            fit=video_fit(media.get("width"), media.get("height")) if animated
+            else shape_fit(media.get("width"), media.get("height")), animated=animated))
     return picks
 
 
@@ -304,7 +393,8 @@ def reddit(http: httpx.Client, query: str, env: Any) -> list[Pick]:
         picks.append(Pick(
             site="reddit", arm=query, title=title, key=str(post.get("id") or "")[:20], page_url=page_url or url,
             source_url=url, author=clean_text(post.get("author"), 120), license="As found (Reddit user post)",
-            popularity=pop, relevance=_search_relevance(query, title), license_risk=AS_FOUND_RISK, fit=0.6))
+            popularity=pop, relevance=_search_relevance(query, title), license_risk=AS_FOUND_RISK, fit=0.6,
+            animated=ext == ".gif"))
     return picks
 
 
@@ -336,8 +426,8 @@ def giphy(http: httpx.Client, query: str, env: Any) -> list[Pick]:
             site="giphy", arm=query, title=title, key=key_id, page_url=page_url, source_url=source_url,
             author=clean_text(user.get("display_name") or row.get("username"), 120),
             license="As found (GIPHY)", popularity=round(1 - index / max(1, len(rows)), 3),
-            relevance=_search_relevance(query, title), license_risk=AS_FOUND_RISK,
-            fit=video_fit(original.get("width"), original.get("height"))))
+            relevance=_search_relevance(motion_search(query), title), license_risk=AS_FOUND_RISK,
+            fit=video_fit(original.get("width"), original.get("height")), animated=True))
     return picks
 
 
@@ -345,11 +435,14 @@ PROVIDERS = {"openverse": openverse, "wikimedia": wikimedia}
 RISK_PROVIDERS = {"imgur": imgur, "reddit": reddit, "giphy": giphy}
 
 
-def searches(ctx: Context) -> list[str]:
+Arm = tuple[str, str]  # (site, search)
+
+
+def _clean_searches(ctx: Context, topics: tuple[str, ...] | list[str]) -> list[str]:
     protected = [name.lower() for name in ctx.protected if name]
     seen: set[str] = set()
     out: list[str] = []
-    for topic in (*ctx.settings.harvest.topics, *occasion_searches(ist_day(ctx.now())), *THEMES):
+    for topic in topics:
         key = " ".join(topic.lower().split())
         if (not key or key in seen or lexical_flags(key) & {"explicit", "slur"} or CHILD_WORDS & set(key.split())
                 or any(name in key for name in protected)):
@@ -359,20 +452,115 @@ def searches(ctx: Context) -> list[str]:
     return out
 
 
-def arms_for(ctx: Context) -> list[tuple[str, str]]:
+def searches(ctx: Context) -> list[str]:
+    """The owner's searches, then today's occasions and the built-in themes (cleaned, deduped)."""
+    return _clean_searches(ctx, (*ctx.settings.harvest.topics, *occasion_searches(ist_day(ctx.now())), *THEMES))
+
+
+def missing_key(site: str, env: Any) -> str:
+    """The environment variable a keyed risk provider still needs ("" when it can run)."""
+    need = KEYED.get(site)
+    return need[1] if need and not str(getattr(env, need[0], "") or "").strip() else ""
+
+
+@dataclass(frozen=True)
+class ArmPlan:
+    """The run's arms in two tiers (see the module docstring) and what each arm is."""
+    priority: tuple[Arm, ...] = ()
+    rest: tuple[Arm, ...] = ()
+    learned: frozenset[Arm] = frozenset()
+    adult: frozenset[Arm] = frozenset()
+    motion: frozenset[Arm] = frozenset()
+    gaps: frozenset[Arm] = frozenset()
+
+    @property
+    def arms(self) -> tuple[Arm, ...]:
+        return (*self.priority, *self.rest)
+
+    def only_motion(self) -> ArmPlan:
+        return replace(self, priority=tuple(a for a in self.priority if a in self.motion),
+                       rest=tuple(a for a in self.rest if a in self.motion))
+
+
+def arm_plan(ctx: Context, profile: taste.Profile | None = None, *, skip: frozenset[str] = frozenset(),
+             adult: bool = False) -> ArmPlan:
+    """Arms for this run. `skip`: risk providers that cannot run (no key). `adult`: include 18+ humour searches."""
     cfg = ctx.settings.harvest
-    sources = cfg.sources
-    arms: list[tuple[str, str]] = [("imgflip", IMGFLIP_ARM)] if "imgflip" in sources else []
-    topics = searches(ctx)
-    for site in sources:
-        if site in PROVIDERS:
-            arms += [(site, topic) for topic in topics]
-    if cfg.video and "wikimedia" in sources:  # keyless Commons WebM arm for the clip recipe
-        arms += [(WIKIMEDIA_VIDEO, topic) for topic in topics]
-    for site in cfg.risk_sources:  # take-risk lane (owner decision 2026-12-03); key-less providers only run here
-        if site in RISK_PROVIDERS:
-            arms += [(site, topic) for topic in topics]
-    return arms
+    risk = [s for s in cfg.risk_sources if s in RISK_PROVIDERS and s not in skip]
+    permitted = [s for s in cfg.sources if s in PROVIDERS]
+    video = [WIKIMEDIA_VIDEO] if cfg.video and "wikimedia" in cfg.sources else []
+    every_site = [*permitted, *video, *risk]
+    still_sites = [*permitted, *(s for s in risk if s in STILL_RISK)]
+    motion_sites = [*video, *(s for s in risk if s in MOTION_RISK)]
+    tiers: tuple[list[Arm], list[Arm]] = ([], [])
+    seen: set[Arm] = set()
+    learned: set[Arm] = set()
+    adult_arms: set[Arm] = set()
+    motion: set[Arm] = set()
+    gaps: set[Arm] = set()
+
+    def add(tier: int, sites: list[str], queries: list[str], *, is_learned: bool = False, is_adult: bool = False,
+            is_motion: bool = False, is_gap: bool = False) -> None:
+        for query in queries:
+            for site in sites:
+                arm = (site, query)
+                if arm in seen:
+                    continue
+                seen.add(arm)
+                tiers[tier].append(arm)
+                if is_learned:
+                    learned.add(arm)
+                if is_adult:
+                    adult_arms.add(arm)
+                if is_gap:
+                    gaps.add(arm)
+                if site in (WIKIMEDIA_VIDEO, "giphy") or (is_motion and site == "imgur"):
+                    motion.add(arm)
+
+    if "imgflip" in cfg.sources:
+        add(0, ["imgflip"], [IMGFLIP_ARM])
+    owner = _clean_searches(ctx, cfg.topics)
+    add(0, every_site, owner)
+    if profile is not None:
+        if cfg.learned:  # packs nearest to publishing first, so Discover's pack tab fills (see gaps.py)
+            add(0, still_sites, list(profile.gaps[:GAP_QUERIES]), is_learned=True, is_gap=True)
+        add(0, still_sites, list(profile.still[:cfg.learned]), is_learned=True)
+        motion_count = max(1, cfg.learned // 2) if cfg.learned else 0
+        add(0, motion_sites, list(profile.motion[:motion_count]), is_learned=True, is_motion=True)
+        if adult and ctx.settings.publish.adult_lane:
+            add(0, still_sites, list(profile.adult[:ADULT_QUERIES]), is_learned=True, is_adult=True)
+            add(0, motion_sites, list(profile.adult_motion[:ADULT_MOTION_QUERIES]), is_learned=True, is_adult=True,
+                is_motion=True)
+    add(1, every_site, [s for s in searches(ctx) if s not in owner])
+    return ArmPlan(tuple(tiers[0]), tuple(tiers[1]), frozenset(learned), frozenset(adult_arms), frozenset(motion),
+                   frozenset(gaps))
+
+
+def arms_for(ctx: Context) -> list[Arm]:
+    """Every arm of a run without a taste profile (owner topics, occasions, themes), in tier order."""
+    return list(arm_plan(ctx).arms)
+
+
+def order_arms(plan: ArmPlan, stats: OutcomeStats, rng: random.Random, *, adult_cap: int) -> list[Arm]:
+    """Thompson order inside each tier. At most `adult_cap` 18+ arms; the first PRIORITY_SLOTS calls go to the first
+    tier, then the second tier, then whatever the first tier has left."""
+    counts = {arm: stats.arm(*arm) for arm in plan.arms}
+    first: list[Arm] = []
+    adult_used = 0
+    for arm in thompson_order(list(plan.priority), counts, rng):
+        if arm in plan.adult:
+            if adult_used >= adult_cap:
+                continue
+            adult_used += 1
+        first.append(arm)
+    rest = thompson_order(list(plan.rest), counts, rng)
+    return first[:PRIORITY_SLOTS] + rest + first[PRIORITY_SLOTS:]
+
+
+def handnavigate_backlog(history: list[Row]) -> int:
+    """HandNavigate sources still waiting for prescreen/analysis (they get the vision budget first)."""
+    return sum(1 for r in history if str(r.get("collector") or "").strip().lower() == HANDNAVIGATE
+               and r.get("status") in WAITING)
 
 
 def _when(value: Any) -> datetime | None:
@@ -452,20 +640,55 @@ def run(ctx: Context, *, http: httpx.Client | None = None, rng: random.Random | 
     quota = min(cfg.per_run, cfg.daily_images - today)
     if quota <= 0:
         return {"skipped": "daily_cap", "today": today}
+    counts: Counter[str] = Counter(today=today)
+    notes: dict[str, Any] = {}  # string details (reasons) next to the counters
+    # HandNavigate first (owner 2026-12-08): its sources convert far better, so harvest steps back while they wait.
+    backlog = handnavigate_backlog(history)
+    motion_only = bool(cfg.backlog_pause) and backlog >= cfg.backlog_pause
+    if cfg.backlog_pause and backlog:
+        counts["backlog"] = backlog
+        if motion_only:
+            quota = min(quota, BACKLOG_MOTION_QUOTA)
+            notes["stepped_back"] = "motion_only"
+        else:
+            quota = max(1, math.floor(quota * (1 - backlog / cfg.backlog_pause)))
+            notes["stepped_back"] = "shrunk"
+    counts["quota"] = quota
+    # A keyed provider without its key never runs: drop its arms before ordering and say why, once.
+    skip: set[str] = set()
+    for site in cfg.risk_sources:
+        need = missing_key(site, ctx.env) if site in RISK_PROVIDERS else ""
+        if need:
+            skip.add(site)
+            counts[f"risk_inert_{site}"] = 1
+            notes[f"risk_inert_reason_{site}"] = f"needs_key:{need}"
+    adult_cap = round(cfg.adult_share * MAX_ARMS_PER_RUN) if ctx.settings.publish.adult_lane else 0
+    profile = taste.build(ctx) if cfg.learned or adult_cap else None
+    if profile is not None:
+        counts["taste_evidence"] = profile.evidence
+    plan = arm_plan(ctx, profile, skip=frozenset(skip), adult=adult_cap > 0)
+    if motion_only:
+        plan = plan.only_motion()
+        if not plan.arms:
+            return {**counts, "skipped": "handnavigate_backlog", **notes}
+    if not plan.arms:
+        return {**counts, "skipped": "no_sources", **notes}
     stats = OutcomeStats.from_rows(history)
     rng = rng or random.Random()
-    arms = arms_for(ctx)
-    if not arms:
-        return {"skipped": "no_sources"}
-    ordered = thompson_order(arms, {arm: stats.arm(*arm) for arm in arms}, rng)[:MAX_ARMS_PER_RUN]
-    counts: Counter[str] = Counter(today=today, quota=quota)
+    ordered = order_arms(plan, stats, rng, adult_cap=adult_cap)
     own = http is None
     http = http or client()
     inert: set[str] = set()
     try:
         groups: list[list[Pick]] = []
         imgflip_cache: list[Pick] | None = None
+        calls = 0
         for site, topic in ordered:
+            if calls >= MAX_ARMS_PER_RUN:
+                break
+            if site in inert:  # refused earlier this run: don't ask again
+                continue
+            calls += 1
             try:
                 if site == "imgflip":
                     imgflip_cache = imgflip(http) if imgflip_cache is None else imgflip_cache
@@ -479,16 +702,23 @@ def run(ctx: Context, *, http: httpx.Client | None = None, rng: random.Random | 
                 else:
                     continue
             except RiskSourceUnavailable as error:
-                if site not in inert:  # a shipped-but-inert risk source (needs key / unreachable): record once
-                    counts[f"risk_inert_{site}"] += 1
-                    inert.add(site)
+                inert.add(site)  # shipped but cannot run from here (blocked, rate limited, key refused): once
+                counts[f"risk_inert_{site}"] += 1
+                notes[f"risk_inert_reason_{site}"] = str(error)[:120]
                 continue
-            except SourceSearchError:
+            except SourceSearchError as error:
                 counts[f"provider_error_{site}"] += 1
+                notes[f"provider_error_reason_{site}"] = str(error)[:120]
                 continue
             counts["arms_tried"] += 1
+            if (site, topic) in plan.learned:
+                counts["arms_learned"] += 1
+            if (site, topic) in plan.adult:
+                counts["arms_adult"] += 1
+            if (site, topic) in plan.gaps:
+                counts["arms_gap"] += 1
             found = [p for p in found if p.score >= MIN_SCORE and p.fit > 0
-                     and (p.site == "imgflip" or p.relevance >= MIN_RELEVANCE)]
+                     and (p.site == "imgflip" or p.relevance >= MIN_RELEVANCE) and (p.animated or not motion_only)]
             try:
                 known = ctx.store.existing_source_urls([p.source_url for p in found]) if found else set()
             except StoreError:
@@ -510,4 +740,4 @@ def run(ctx: Context, *, http: httpx.Client | None = None, rng: random.Random | 
     finally:
         if own:
             http.close()
-    return dict(counts)
+    return {**counts, **notes}

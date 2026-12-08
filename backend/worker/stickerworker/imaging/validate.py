@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from PIL import Image
 
 from .encode import ANIMATED_MAX, MAX_ANIMATION_MS, MIN_FRAME_MS, STATIC_LIMIT, TRAY_LIMIT, TRAY_SIZE
-from .metrics import frame_stats
+from .metrics import frame_stats, is_empty_card
 
 
 class InvalidSticker(ValueError):
@@ -79,6 +79,8 @@ def inspect_sticker(data: bytes) -> StickerCheck:
             problems.append("over_100kb")
         if frame_stats(image)[0] < 0.02:
             problems.append("blank")
+        elif is_empty_card(image):  # one flat colour but a sliver: a blank template panel, not a sticker
+            problems.append("empty_card")
     return StickerCheck(kind, image.width, image.height, frames, total, len(data), tuple(dict.fromkeys(problems)))
 
 

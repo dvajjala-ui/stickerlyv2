@@ -38,6 +38,7 @@ from .trends import matches_trend, trend_phrases
 
 CAPACITY = 12
 SERIES_MIN = 8
+MIN_TO_NAME = 2  # members a new series group needs before the namer is asked (one sticker shows no theme)
 DAILY_MIN = 6
 DAILY_MAX_OVERLAP = 0.5  # share of a daily pack's stickers already in other published daily packs
 TREND_WINDOW = timedelta(hours=48)
@@ -228,6 +229,11 @@ def grow_series(ctx: Context, packs: list[PackState], stickers: list[Row], info:
     added = 0
     for key in sorted(groups):
         bucket, kind, rating = key
+        has_pack = any(p.row["pack_type"] == "series" and p.key == key and not p.frozen for p in packs)
+        if len(groups[key]) < MIN_TO_NAME and not has_pack:
+            # One sticker can't show a shared theme: the namer refused every such group on the 8 Dec live pass (five
+            # wasted calls a pass). It waits in the pool for a second member.
+            continue
         # Strongest render of a shared scene first (quality desc, then oldest), then rotate distinct intents.
         members = diversify(sorted(groups[key], key=lambda s: (-(s.get("quality") or 0), order[s["id"]])))
         for sticker in members:

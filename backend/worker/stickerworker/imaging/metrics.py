@@ -133,3 +133,44 @@ def frame_stats(image: Image.Image) -> tuple[float, float]:
         return 0.0, 0.0
     gray = np.asarray(small.convert("L"), dtype=np.float32)
     return float(opaque.mean()), float(gray[opaque].std())
+
+
+# An "empty card": the sticker body is one flat colour except for a sliver (a crop that landed on the blank panel of
+# a two-panel template, or a template whose caption slot was never filled). Calibrated on the live catalogue of
+# 8 Dec 2026: the two broken stickers measured 0.91/0.88 and 0.93/0.70 (near-mode share / flat tiles); the sparsest
+# good sticker, a line drawing on white, 0.95/0.25; every other sticker stayed under 0.66 near-mode.
+EMPTY_NEAR_MODE = 0.90   # share of body pixels within EMPTY_TOLERANCE grey levels of the commonest grey level
+EMPTY_FLAT_TILES = 0.60  # share of 8x8 grid tiles over the body whose grey level barely varies
+EMPTY_TOLERANCE = 10
+FLAT_TILE_STD = 4.0
+EMPTY_GRID = 8
+
+
+def emptiness(image: Image.Image, solid_alpha: int = 250, edge_px: int = 10) -> tuple[float, float]:
+    """(near-mode share, flat-tile share) of the opaque body, the 6-8 px border/outline eroded away.
+    (0, 0) when there is too little body to judge."""
+    rgba = image.convert("RGBA")
+    body = erode(np.asarray(rgba.getchannel("A")) >= solid_alpha, edge_px)
+    if body.mean() < 0.01:
+        return 0.0, 0.0
+    gray = np.asarray(rgba.convert("L"), dtype=np.int16)
+    values = gray[body]
+    mode = int(np.bincount(values.clip(0, 255), minlength=256).argmax())
+    near = float(((values >= mode - EMPTY_TOLERANCE) & (values <= mode + EMPTY_TOLERANCE)).mean())
+    ys, xs = np.nonzero(body)
+    tiles = flat = 0
+    for rows in np.array_split(np.arange(ys.min(), ys.max() + 1), EMPTY_GRID):
+        for cols in np.array_split(np.arange(xs.min(), xs.max() + 1), EMPTY_GRID):
+            if rows.size == 0 or cols.size == 0:
+                continue
+            mask = body[np.ix_(rows, cols)]
+            if mask.mean() < 0.5:
+                continue
+            tiles += 1
+            flat += float(gray[np.ix_(rows, cols)][mask].std()) < FLAT_TILE_STD
+    return near, flat / tiles if tiles else 0.0
+
+
+def is_empty_card(image: Image.Image) -> bool:
+    near, flat_tiles = emptiness(image)
+    return near >= EMPTY_NEAR_MODE and flat_tiles >= EMPTY_FLAT_TILES

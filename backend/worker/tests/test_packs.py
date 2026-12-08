@@ -155,6 +155,19 @@ def test_compose_is_idempotent(ctx, store):
     assert {p["id"]: p["version"] for p in store.packs()} == versions
 
 
+def test_a_single_sticker_waits_for_a_second_before_the_namer_is_asked(ctx, store, monkeypatch):
+    # 8 Dec live pass: the namer refused every one-sticker group, a wasted call each pass.
+    asked = []
+    original = ctx.ai.name_pack
+    monkeypatch.setattr(ctx.ai, "name_pack", lambda request: asked.append(request.samples) or original(request))
+    add_sticker(store, topic="drifting car", tags=("car",), caption="Left exit 12")
+    summary = packs.run(ctx)
+    assert asked == [] and summary["packs_created"] == 0 and store.packs() == []
+    add_sticker(store, topic="drifting car", tags=("car",), caption="Exit mat chhodna")
+    summary = packs.run(ctx)
+    assert len(asked) == 1 and summary["packs_created"] == 1 and summary["series_added"] == 2
+
+
 def test_small_groups_stay_draft(ctx, store):
     add_sticker(store, category="festivals")
     add_sticker(store, category="festivals")

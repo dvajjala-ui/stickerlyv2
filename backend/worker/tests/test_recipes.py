@@ -1,6 +1,7 @@
 """Recipe planning and caption sourcing."""
 from __future__ import annotations
 
+import dataclasses
 import json
 
 import pytest
@@ -9,7 +10,14 @@ from conftest import make_analysis
 from stickerworker.ai.base import AIUnavailable, CaptionRequest
 from stickerworker.ai.prompts import caption_messages
 from stickerworker.analysis import Caption
-from stickerworker.pipeline.captions import choose, get_captions, weak_caption
+from stickerworker.pipeline.captions import (
+    ADULT_VARIANTS,
+    adult_wanted,
+    choose,
+    get_captions,
+    share_pick,
+    weak_caption,
+)
 from stickerworker.pipeline.recipes import plan_recipes
 
 
@@ -99,7 +107,7 @@ def test_real_people_only_get_non_sexual_adult_styles(ctx):
     spy = SpyAI()
     ctx.ai = spy
     found = get_captions(ctx, make_analysis(real_person=True, category="relationship"), [])
-    assert spy.requests[0].adult == 1
+    assert spy.requests[0].adult == ADULT_VARIANTS  # two asked, at most one kept (choose)
     assert set(spy.requests[0].adult_styles) == {"savage", "dark"}
     assert all(c.style != "flirty" for c in found.captions)
 
@@ -158,3 +166,42 @@ def test_writer_can_choose_to_keep_a_reaction_caption_free(ctx, monkeypatch):
     monkeypatch.setattr(spy, "write_captions", lambda request: [])
     found = get_captions(ctx, make_analysis(caption_ideas=("Sach mein?",)), [])
     assert found.origin == "ai" and found.captions == ()
+
+
+# --------------------------------------------------------------------- 18+ humour share (owner 2026-12-08)
+
+def with_share(ctx, share, *, lane=True):
+    ctx.settings = dataclasses.replace(ctx.settings, publish=dataclasses.replace(
+        ctx.settings.publish, adult_caption_share=share, adult_lane=lane))
+    return ctx
+
+
+def test_share_pick_is_stable_per_source_and_close_to_the_share():
+    keys = [f"source-{i}" for i in range(2000)]
+    half = [share_pick(key, 0.5) for key in keys]
+    assert 900 <= sum(half) <= 1100 and half == [share_pick(key, 0.5) for key in keys]  # a rerun asks the same
+    assert sum(share_pick(key, 0.1) for key in keys) < sum(half)
+    assert share_pick("x", 1.0) and not share_pick("x", 0.0) and not share_pick("", 1.0)
+
+
+def test_adult_variants_are_asked_for_a_share_of_everyday_humour_sources(ctx):
+    office = make_analysis(category="office")
+    assert adult_wanted(with_share(ctx, 1.0), office, source_key="a")
+    assert not adult_wanted(with_share(ctx, 0.0), office, source_key="a")
+    assert adult_wanted(with_share(ctx, 0.0), make_analysis(category="dark"), source_key="a")  # 18+ categories: always
+    assert adult_wanted(with_share(ctx, 0.0), office, source_key="a", adult_floor=True)  # an 18+ topic or search
+    assert not adult_wanted(with_share(ctx, 1.0), make_analysis(category="festivals"), source_key="a")
+    assert not adult_wanted(with_share(ctx, 1.0), make_analysis(public_figure="A Film Star"), source_key="a")
+    assert not adult_wanted(with_share(ctx, 1.0), office, source_key="")
+    minor = make_analysis(category="office", minors_likely=True)
+    assert not adult_wanted(with_share(ctx, 1.0), minor, source_key="a", adult_floor=True)  # never with minors
+    assert not adult_wanted(with_share(ctx, 1.0, lane=False), make_analysis(category="dark"), source_key="a")
+
+
+def test_caption_runs_ask_for_adult_lines_only_for_the_chosen_share(ctx):
+    spy = SpyAI()
+    ctx.ai = spy
+    get_captions(with_share(ctx, 1.0), make_analysis(category="office"), [], source_key="abc")
+    found = get_captions(with_share(ctx, 0.0), make_analysis(category="office"), [], source_key="abc")
+    assert [request.adult for request in spy.requests] == [ADULT_VARIANTS, 0]
+    assert all(caption.rating == "general" for caption in found.captions)  # unasked adult lines are dropped

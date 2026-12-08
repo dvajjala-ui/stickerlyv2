@@ -26,6 +26,7 @@ from ..imaging.validate import InvalidSticker, require_valid
 from ..policy import decide, screen_source
 from ..store.base import CLIP_REVIEW_PREFIX, SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
 from ..textutil import unique
+from . import taste
 from .analyze import hints, is_animated_source
 from .captions import CaptionHistory, CaptionSet, get_captions
 from .context import Context
@@ -57,14 +58,22 @@ class Draft:
     caption_box: tuple[int, int, int, int] | None = None  # where our caption was drawn (first frame)
 
 
-def quality_of(analysis: Analysis, row: Row) -> int:
-    # Use the RAW prescreen quality, not the meme/text ranking bonus: that bonus only orders the analyze queue
-    # (prescreen.text_bonus / signal_bonus), it must not lift a sticker over the publish threshold.
+def raw_prescreen(row: Row) -> float:
+    """The image's own 0-10 prescreen quality, without any ranking bonus (text, signal, collector)."""
     prescreen = row.get("prescreen")
-    bonus = (float(prescreen.get("text_bonus") or 0.0) + float(prescreen.get("signal_bonus") or 0.0)
+    stored = prescreen.get("raw_score") if isinstance(prescreen, dict) else None
+    if isinstance(stored, (int, float)) and not isinstance(stored, bool):
+        return max(0.0, min(10.0, float(stored)))
+    # Rows screened before raw_score existed: take the ranking bonuses back out of the ranking score.
+    bonus = (sum(float(prescreen.get(key) or 0.0) for key in ("text_bonus", "signal_bonus", "collector_bonus"))
              if isinstance(prescreen, dict) else 0.0)
-    raw = max(0.0, float(row.get("prescreen_score") or 0.0) - bonus)
-    value = 0.7 * analysis.sticker_score + 0.3 * raw
+    return max(0.0, min(10.0, float(row.get("prescreen_score") or 0.0) - bonus))
+
+
+def quality_of(analysis: Analysis, row: Row) -> int:
+    # Use the RAW prescreen quality, not the ranking bonuses: they only order the analyze queue
+    # (prescreen.text_bonus / signal_bonus / collector_bonus), they must not lift a sticker over the publish threshold.
+    value = 0.7 * analysis.sticker_score + 0.3 * raw_prescreen(row)
     return max(0, min(10, round(value)))
 
 
@@ -76,7 +85,15 @@ def credit(row: Row) -> dict[str, str] | None:
 
 
 def adult_topic(row: Row) -> bool:
-    return str(row.get("topic_hint") or "").strip().lower() in vocab.ADULT_TOPIC_HINTS
+    """The source came from an 18+ collection topic or an 18+ humour search (taste.adult_query: dark humour, double
+    meaning, adult comedy): its stickers stay out of the general lane (policy.decide adult_floor)."""
+    hint = str(row.get("topic_hint") or "").strip().lower()
+    return hint in vocab.ADULT_TOPIC_HINTS or taste.adult_query(hint)
+
+
+def source_key(row: Row) -> str:
+    """A stable key for per-source choices (the 18+ caption share): the content hash, else the row id."""
+    return str(row.get("sha256") or row.get("id") or "")
 
 
 def trend_briefs(ctx: Context) -> list[TrendBrief]:
@@ -101,16 +118,9 @@ def _motion(base: Draft, composed: compose.Composed, seed: str) -> Draft:
                  base.judged, base.text, composed.caption_box)
 
 
-def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequence[TrendBrief],
-          avoid: Sequence[str], *, adult_floor: bool) -> list[Draft]:
-    frames = clip.clip_frames(data, mime)
-    if len(frames) < 2:
-        raise clip.ClipError("clip_too_short")
-    if not clip.has_visible_motion(frames):
-        raise clip.ClipError("clip_no_visible_motion")
-    found = (CaptionSet((), True, "none") if analysis.has_text
-             else get_captions(ctx, analysis, trends, avoid, adult_floor=adult_floor))
-    caption = found.captions[0] if found.captions else None
+def _clip_variant(frames: list[Image.Image], caption: Caption | None) -> tuple[bytes, Caption | None, Any]:
+    """One animated WebP of the clip with this caption (or none when it cannot fit). Returns bytes, the caption that
+    was actually drawn and its box."""
     made = compose.clip_composed(frames, caption.text if caption else None)
     if made is None:  # caption could not fit: keep the clip without it
         caption = None
@@ -125,8 +135,32 @@ def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequ
     with open_image(animated) as output:
         if not clip.has_visible_motion(ImageSequence.Iterator(output)):
             raise clip.ClipError("clip_motion_lost_in_render")
-    return [Draft("caption" if caption else "direct", "animated", animated, caption, ai_generated=caption is not None,
-                  judged=found.judged, text="" if caption else analysis.text, caption_box=made.caption_box)]
+    return animated, caption, made.caption_box
+
+
+def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequence[TrendBrief],
+          avoid: Sequence[str], *, adult_floor: bool, source_key: str = "") -> list[Draft]:
+    """One animated sticker per chosen caption (a general and, when the 18+ lane asks for one, an adult one), or
+    a single uncaptioned clip."""
+    frames = clip.clip_frames(data, mime)
+    if len(frames) < 2:
+        raise clip.ClipError("clip_too_short")
+    if not clip.has_visible_motion(frames):
+        raise clip.ClipError("clip_no_visible_motion")
+    found = (CaptionSet((), True, "none") if analysis.has_text
+             else get_captions(ctx, analysis, trends, avoid, adult_floor=adult_floor, source_key=source_key))
+    drafts: list[Draft] = []
+    uncaptioned = False
+    for wanted in found.captions or (None,):
+        animated, caption, box = _clip_variant(frames, wanted)
+        if caption is None:
+            if uncaptioned:  # a second caption that does not fit would only repeat the plain clip
+                continue
+            uncaptioned = True
+        drafts.append(Draft("caption" if caption else "direct", "animated", animated, caption,
+                            ai_generated=caption is not None, judged=found.judged,
+                            text="" if caption else analysis.text, caption_box=box))
+    return drafts
 
 
 def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Image.Image,
@@ -136,7 +170,7 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
         composed = compose.direct(image, analysis.crop, analysis.has_text)
         return [(Draft("direct", "static", encode_static(composed.image), ai_generated=False, text=analysis.text),
                  composed)]
-    found = get_captions(ctx, analysis, trends, avoid, adult_floor=adult_topic(row))
+    found = get_captions(ctx, analysis, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row))
     subject = None
     if base == "cutout":
         try:
@@ -151,6 +185,9 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
             recipe = "cutout" if subject is not None else "caption"
             out.append((Draft(recipe, "static", encode_static(made.image), caption, True, found.judged,
                               caption_box=made.caption_box), made))
+    if not out and is_template(row) and not analysis.has_text:
+        ctx.log(f"create: template {row['id']} got no usable caption; not published bare")
+        return []
     if not out:  # no usable caption: the reaction still works without text
         made = (compose.cutout(subject, None) if subject is not None else None) or \
             compose.direct(image, analysis.crop, analysis.has_text)
@@ -159,11 +196,16 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
     return out
 
 
+def is_template(row: Row) -> bool:
+    """A blank meme template (Imgflip's template list): a setup that needs a caption to be a joke."""
+    return str(row.get("site") or "").lower() == "imgflip"
+
+
 def render(ctx: Context, row: Row, analysis: Analysis, plan: Plan, data: bytes,
            trends: Sequence[TrendBrief], avoid: Sequence[str] = ()) -> list[Draft]:
     mime = sniff_mime(data) or row.get("mime", "")
     if "clip" in plan.recipes:
-        return _clip(ctx, analysis, data, mime, trends, avoid, adult_floor=adult_topic(row))
+        return _clip(ctx, analysis, data, mime, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row))
     statics = _statics(ctx, row, analysis, plan, decode_image(data).image, trends, avoid)
     drafts = [draft for draft, _ in statics]
     if "motion" in plan.recipes:
@@ -256,7 +298,8 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int,
         return {**done, "status": "rejected", "last_error": "policy:" + ",".join(verdict.reasons)}, \
             Counter(rejected=1)
     plan = plan_recipes(analysis, animated_source=is_animated_source(row), cutout_available=cutout.available(),
-                        motion_enabled=ctx.settings.recipes.motion, clip_enabled=ctx.settings.recipes.clip)
+                        motion_enabled=ctx.settings.recipes.motion, clip_enabled=ctx.settings.recipes.clip,
+                        template=is_template(row))
     if not plan.recipes:
         return {**done, "status": "rejected", "last_error": plan.reason}, Counter(rejected=1)
     data = ctx.store.download(SOURCES_BUCKET, row["storage_path"])

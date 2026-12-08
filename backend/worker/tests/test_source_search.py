@@ -80,3 +80,34 @@ def test_stage_commons_feeds_existing_intake_with_provenance(monkeypatch, capsys
     assert (row["site"], row["page_url"], row["author"]) == ("wikimedia", PAGE_URL, "A & B")
     assert row["topic_hint"] == "animal reactions" and row["license"].startswith("CC BY 4.0 https://")
     assert store.download("sources", row["storage_path"]) == image
+
+
+def test_a_slow_provider_gets_one_slower_retry():
+    import httpx
+
+    from stickerworker.pipeline import source_search
+    calls: list[float | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.extensions.get("timeout", {}).get("read"))
+        if len(calls) == 1:
+            raise httpx.ReadTimeout("slow", request=request)
+        return httpx.Response(200, json={"results": []})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler), timeout=15)
+    assert source_search._json(client, "https://api.openverse.org/v1/images/", {"q": "x"}) == {"results": []}
+    assert calls == [15, 35.0]
+
+
+def test_a_second_timeout_is_a_provider_error():
+    import httpx
+    import pytest
+
+    from stickerworker.pipeline import source_search
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow", request=request)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler), timeout=15)
+    with pytest.raises(source_search.SourceSearchError, match="ReadTimeout"):
+        source_search._json(client, "https://api.openverse.org/v1/images/", {"q": "x"})

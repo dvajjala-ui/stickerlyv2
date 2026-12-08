@@ -1,13 +1,16 @@
 """Prescreen and intake: fingerprints, quality gates, sha256 dedupe, takedown blocking."""
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import io
 
+from conftest import make_analysis
 from samples import encode, gif, photo
 
 from stickerworker.imaging.metrics import hamming, measure, phash_hex, prescreen_score
 from stickerworker.pipeline import prescreen
+from stickerworker.pipeline.create import quality_of
 from stickerworker.pipeline.fingerprints import TakedownIndex, nearest
 from stickerworker.pipeline.intake import intake_folder
 from stickerworker.store.base import SOURCES_BUCKET
@@ -158,3 +161,55 @@ def test_prescreen_judges_motion_and_rejects_a_still_exported_as_a_clip(ctx, sto
     assert rows["moving"]["status"] == "screened" and rows["moving"]["prescreen"]["motion"] is True
     assert rows["frozen"]["status"] == "rejected" and rows["frozen"]["last_error"] == "no_visible_motion"
     assert rows["frozen"]["prescreen"]["motion"] is False
+
+
+# --------------------------------------------------------------------- HandNavigate first (owner 2026-12-08)
+
+def _screen_as(ctx, store, collector, data, *, seed):
+    """Stage the same picture under another hash and screen it with no fingerprints, so it is not a duplicate."""
+    sha = hashlib.sha256(data + str(seed).encode()).hexdigest()
+    path = f"pinterest/{sha[:2]}/{sha}.jpg"
+    store.upload(SOURCES_BUCKET, path, data, "image/jpeg")
+    row = store.insert_source({"sha256": sha, "storage_path": path, "mime": "image/jpeg", "bytes": len(data),
+                               "site": "pinterest", "collector": collector, "topic_hint": "dank memes"})
+    store.update_source(row["id"], {**prescreen.screen(ctx, row, []), "locked_until": None})
+    return store.source(row["id"])
+
+
+def test_collector_bonus_puts_handnavigate_first_without_lifting_publish_quality(ctx, store, monkeypatch):
+    monkeypatch.setattr(prescreen.ocr, "read_text", lambda image: None)
+    data = encode(photo(640, 560, seed=81), "JPEG", quality=90)
+    other = _screen_as(ctx, store, "harvest", data, seed=1)
+    hand = _screen_as(ctx, store, "handnavigate", data, seed=2)
+    raw = other["prescreen"]["raw_score"]
+    assert other["status"] == hand["status"] == "screened"
+    assert other["prescreen_score"] == raw and "collector_bonus" not in other["prescreen"]
+    assert hand["prescreen"]["raw_score"] == raw and hand["prescreen"]["collector_bonus"] == 2.0
+    assert hand["prescreen_score"] == round(raw + 2.0, 2)
+    # analyze claims by ranking score: the HandNavigate copy goes first although it arrived second
+    (first,) = store.claim_sources("screened", "analyzing", 1, 600, by_score=True)
+    assert first["id"] == hand["id"]
+    # publish quality reads prescreen.raw_score: the bonus never helps a sticker publish
+    analysis = make_analysis(sticker_score=7)
+    assert quality_of(analysis, hand) == quality_of(analysis, other)
+
+
+def test_collector_bonus_sits_above_the_clamp_and_the_owner_can_switch_it_off(ctx, store, monkeypatch):
+    monkeypatch.setattr(prescreen.ocr, "read_text", lambda image: "kya baat hai bhai ekdum mast")
+    data = encode(photo(640, 560, seed=82), "JPEG", quality=90)
+    hand = _screen_as(ctx, store, "HandNavigate", data, seed=3)  # collector names match case-insensitively
+    raw, text = hand["prescreen"]["raw_score"], hand["prescreen"]["text_bonus"]
+    assert hand["prescreen_score"] == round(min(10.0, raw + text) + 2.0, 2)  # may pass 10: ranking only
+    ctx.settings = dataclasses.replace(ctx.settings,
+                                       budgets=dataclasses.replace(ctx.settings.budgets, collector_bonus=()))
+    off = _screen_as(ctx, store, "handnavigate", data, seed=4)  # budgets.collector_bonus = {} in the live row
+    assert "collector_bonus" not in off["prescreen"]
+    assert off["prescreen_score"] == round(min(10.0, raw + text), 2)
+
+
+def test_old_rows_without_raw_score_take_every_ranking_bonus_back_out():
+    from stickerworker.pipeline.create import raw_prescreen
+    assert raw_prescreen({"prescreen_score": 9.5, "prescreen": {"text_bonus": 1.0, "signal_bonus": 0.5,
+                                                               "collector_bonus": 2.0}}) == 6.0
+    assert raw_prescreen({"prescreen_score": 11.0, "prescreen": {"raw_score": 7.25, "collector_bonus": 2.0}}) == 7.25
+    assert raw_prescreen({"prescreen_score": 12.0, "prescreen": None}) == 10.0  # clamped to the 0-10 scale

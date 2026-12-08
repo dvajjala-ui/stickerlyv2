@@ -1,6 +1,16 @@
-"""Caption sourcing for the caption/cutout/clip recipes: AI text model, safety judge, fallbacks."""
+"""Caption sourcing for the caption/cutout/clip recipes: AI text model, safety judge, fallbacks.
+
+18+ humour lane (owner 2026-12-08: focus on adult comedy, dark comedy, savage, on clothed material): while
+publish_policy.adult_lane is on, a source asks the writer for 18+ humour variants when
+- its category is adult/dark/relationship, or it came from an 18+ topic/search (adult floor): always;
+- it is an everyday humour category (reactions, funny, memes, hinglish, office, movies, old movies) and not a public
+  figure: for a publish_policy.adult_caption_share of sources, chosen by a hash of the source so a rerun asks the same.
+Never when minors may appear, and real people only get the non-sexual styles (savage, dark). Every adult caption
+still passes policy.screen_caption, the craft gate and the safety judge; at most one adult variant is kept.
+"""
 from __future__ import annotations
 
+import hashlib
 from collections import defaultdict, deque
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -15,6 +25,10 @@ from ..textutil import caption_key, has_devanagari, tokens
 from .context import Context
 
 ADULT_CATEGORIES = frozenset({"adult", "dark", "relationship"})
+# Everyday humour categories that also get an 18+ humour variant for a share of sources (adult_caption_share).
+# Not festivals (religious occasions), songs, trending (news can be tragic) or baby (never adult).
+ADULT_SHARE_CATEGORIES = frozenset({"reactions", "funny", "memes", "hinglish", "office", "movies", "old_movies"})
+ADULT_VARIANTS = 2  # adult lines asked of the writer, so one usually survives the craft gate and the judge
 # Full 18+ humour lane for drawn/cartoon art (not real people): double meaning, spicy, flirty, savage, dark.
 SEXUAL_OK_STYLES = vocab.ADULT_STYLES
 AVOID_LIMIT = 20
@@ -91,16 +105,35 @@ def choose(captions: Sequence[Caption]) -> tuple[Caption, ...]:
     return tuple(picked[rating] for rating in ("general", "adult") if rating in picked)
 
 
+def share_pick(key: str, share: float) -> bool:
+    """Deterministic `share` (0..1) of keys: the same source always gets the same answer."""
+    if not key or share <= 0:
+        return False
+    if share >= 1:
+        return True
+    digest = int(hashlib.sha256(f"adult-share|{key}".encode()).hexdigest()[:8], 16)
+    return digest / 0xFFFFFFFF < share
+
+
+def adult_wanted(ctx: Context, analysis: Analysis, *, source_key: str = "", adult_floor: bool = False) -> bool:
+    """Should this source's caption run ask for 18+ humour variants? (see the module docstring)"""
+    if not ctx.settings.publish.adult_lane or involves_minor(analysis):
+        return False
+    if adult_floor or analysis.category in ADULT_CATEGORIES:
+        return True
+    return (analysis.category in ADULT_SHARE_CATEGORIES and not analysis.public_figure
+            and share_pick(source_key, ctx.settings.publish.adult_caption_share))
+
+
 def get_captions(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
-                 avoid: Sequence[str] = (), *, adult_floor: bool = False) -> CaptionSet:
-    allow_adult = (ctx.settings.publish.adult_lane and not involves_minor(analysis)
-                   and analysis.category in ADULT_CATEGORIES)
+                 avoid: Sequence[str] = (), *, adult_floor: bool = False, source_key: str = "") -> CaptionSet:
+    allow_adult = adult_wanted(ctx, analysis, source_key=source_key, adult_floor=adult_floor)
     captions: list[Caption] | None = None
     origin = "none"
     if ctx.ai is not None and ctx.ai.remaining("text") > 0:
         try:
             captions = ctx.ai.write_captions(CaptionRequest(
-                analysis, tuple(trends), general=3, adult=1 if allow_adult else 0,
+                analysis, tuple(trends), general=3, adult=ADULT_VARIANTS if allow_adult else 0,
                 adult_styles=adult_styles(analysis) if allow_adult else (), avoid=tuple(avoid)))
             origin = "ai"
         except AIError as error:

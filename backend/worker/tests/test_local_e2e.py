@@ -12,6 +12,7 @@ from samples import encode, photo, write_sample_folder
 
 from stickerworker.cli import main
 from stickerworker.imaging.validate import inspect_sticker
+from stickerworker.settings import DEFAULT_ROWS
 from stickerworker.store import LocalStore
 from stickerworker.store.base import CLIP_REVIEW_PREFIX, SOURCES_BUCKET, STICKERS_BUCKET
 from stickerworker.timeutil import ist_day_start, utcnow
@@ -189,6 +190,8 @@ def test_quality_gate_holds_a_weak_sticker_and_publishes_good_ones(tmp_path):
     LocalStore(out).set_setting("quality_gate", {"enabled": True, "min_score": 60, "vision_judge": False,
                                                  "judge_band": 20})
     LocalStore(out).set_setting("recipes", {"motion": True, "clip": True})
+    # The pack counts below are about the gate; keep the 18+ caption share (extra adult variants) out of them.
+    LocalStore(out).set_setting("publish_policy", {**DEFAULT_ROWS["publish_policy"], "adult_caption_share": 0})
     assert main(["run", "--local", str(inbox), "--out", str(out)]) == 0
     store = LocalStore(out)
     by_hint = stickers_by_hint(store)

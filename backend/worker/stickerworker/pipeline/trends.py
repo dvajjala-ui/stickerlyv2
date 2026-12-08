@@ -101,6 +101,9 @@ def fetch(client: httpx.Client, url: str) -> bytes:
 
 def parse_xml(data: bytes) -> ET.Element:
     head = data[:4096].lower()
+    start = head.lstrip(b"\xef\xbb\xbf \t\r\n")
+    if start.startswith(b"<!doctype html") or start.startswith(b"<html"):
+        raise FeedError("not a feed: the address returned an HTML page")
     if b"<!doctype" in head or b"<!entity" in data.lower():
         raise FeedError("DTDs are not accepted")
     try:
@@ -198,7 +201,15 @@ def to_row(item: TrendItem, day: str) -> dict[str, Any]:
             "score": item.score}
 
 
-def run(ctx: Context, limit: int = 0, *, client: httpx.Client | None = None, offline: bool = False) -> dict[str, Any]:
+# PIB is off by default since 8 Dec 2026. Its RSS address began serving an HTML index (every run failed with
+# "DTDs are not accepted"), the real feed now redirects to the Hindi edition through a session URL, its items carry
+# no date, and its government press titles never became a sticker topic (plan drops them as no situation). The
+# parser stays, and "pib" stays in FETCHED_SOURCES so old PIB rows still expire.
+DEFAULT_FEEDS = ("google_trends_in",)
+
+
+def run(ctx: Context, limit: int = 0, *, client: httpx.Client | None = None, offline: bool = False,
+        feeds: tuple[str, ...] = DEFAULT_FEEDS) -> dict[str, Any]:
     now = ctx.now()
     summary: dict[str, Any] = {}
     items: list[TrendItem] = []
@@ -208,8 +219,11 @@ def run(ctx: Context, limit: int = 0, *, client: httpx.Client | None = None, off
         http = client or httpx.Client(timeout=20.0, follow_redirects=True, max_redirects=3,
                                       headers={"User-Agent": "StickerDockWorker/0.1 (+trend titles only)"})
         allowed = ctx.settings.categories
-        for name, url, parser in (("google_trends_in", GOOGLE_TRENDS_IN, parse_google_trends),
-                                  ("pib", PIB_RSS, parse_pib)):
+        known = {"google_trends_in": (GOOGLE_TRENDS_IN, parse_google_trends), "pib": (PIB_RSS, parse_pib)}
+        for name in feeds:
+            if name not in known:
+                continue
+            url, parser = known[name]
             try:
                 found = parser(fetch(http, url), now, allowed)
             except (httpx.HTTPError, FeedError) as error:

@@ -51,9 +51,17 @@ def client() -> httpx.Client:
     return httpx.Client(timeout=15, headers={"User-Agent": USER_AGENT})
 
 
+SLOW_PROVIDER_TIMEOUT = httpx.Timeout(15.0, read=35.0)
+
+
 def _json(http: httpx.Client, url: str, params: dict[str, str]) -> dict[str, Any]:
     try:
-        response = http.get(url, params=params)
+        try:
+            response = http.get(url, params=params)
+        except httpx.TimeoutException:
+            # Openverse's anonymous search takes ~8 s and sometimes runs past the client's 15 s (two timeouts in the
+            # 8 Dec run). One slower retry; a second timeout is reported like any other provider error.
+            response = http.get(url, params=params, timeout=SLOW_PROVIDER_TIMEOUT)
         response.raise_for_status()
         data = response.json()
     except httpx.HTTPStatusError as error:
