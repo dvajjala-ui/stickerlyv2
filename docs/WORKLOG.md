@@ -2,6 +2,19 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-09 (05:00–05:15 IST) — violet only for AI, All chip, Supabase advisors
+
+- **App:** `32cd096` (Video / GIF tile and Tidy card neutral) and `9d82180` (All chip); both builds passed and the
+  three changes were seen together on the S24 before pushing.
+- **Child rule, checked on live data:** the pushed planner over the 43 queued analyses parks exactly 4; one is a
+  toddler reaction picture from Pinterest, so TODO 3 asks the owner whether Pinterest ones should pass.
+- **Supabase advisors:** read only; findings in STATUS. The only real exposure is the open-admin demo (owner step at
+  the top of TODO). The `search_path` warnings were left: the five helpers are not SECURITY DEFINER, and a fixed
+  `search_path` stops SQL functions from being inlined, which the search expressions may rely on.
+- **Next:** Discover's order (a stored rank: migration, worker, view, app), then the small items (repeated pack
+  title, vault text, digest switch) and points 4, 7, 11 and 14. After the next worker run: check that the 4 queued
+  child photos are parked and that the draft packs lost the 5 rejected stickers.
+
 ## 2026-12-09 (04:25–05:00 IST) — Type chip, pack Select, run 152 checked, child-photo rule
 
 - **App:** the Type chip (`eb7dc75`) and the pack page's Select (`14b1b26`), both checked on the S24 before pushing.

@@ -2,6 +2,32 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-09 (05:00–05:15 IST) — violet only for AI, Discover's All chip, the child rule on the live queue, Supabase advisors
+
+- **App (pushed `32cd096`):** the Create screen's Video / GIF tile and My stickers' Tidy card no longer use the AI
+  violet (neither uses AI): the tile takes the ink colour beside the volt Photo tile, the card is a plain surface
+  card. **App (pushed `9d82180`):** Discover's first category chip says **All** instead of "Trending", since nothing
+  is counted to rank by; `DiscoverFlowTest` checks the label and picks the Type menu's own All inside its popup.
+  `:shared:jvmTest` **212**, `:androidApp:testDebugUnitTest` **62**, 0 failures; `:androidApp:assembleQa` builds.
+  Seen on the S24 at 05:02: All leads the chip row, the Video / GIF tile is off-white with dark text in the dark
+  theme, the Tidy card is a dark plain card, and the five child photos are gone from Discover.
+- **Worker rule on the live queue (read-only):** the planner as pushed in `9b457f6`, run over the stored analyses
+  of the 43 queued pictures, parks exactly 4 as `private_child_photo`: a toddler in sunglasses giving a thumbs up
+  (Pinterest; the AI would have used it as it is), a vintage photo grid of a crying baby, two students the AI marks
+  as possibly under 18, and a man with a child on his shoulder. The other 39 keep their recipes. GitHub "Sticker
+  worker" passed on `9b457f6`.
+- **Supabase advisors (dashboard, read only):** Security shows 0 errors and 28 warnings. 9 are the open-admin demo
+  policies ("RLS Policy Always True" on settings, protected_people, source_images, trends, stickers, packs,
+  pack_items, reports and takedowns), which is the open owner item at the top of TODO. 11 are SECURITY DEFINER
+  functions the API roles may call; checked in the migrations: `report_content` is public on purpose, `take_down` and
+  `restore_hidden` refuse anyone but an admin or the service role, `is_admin` is needed by the read policies, and
+  the two trigger functions can only run as triggers. 5 helper functions have no fixed `search_path` (none is
+  SECURITY DEFINER, and the API roles cannot create objects), 2 extensions sit in `public`, and leaked-password
+  protection is off (an Auth setting: owner). Performance shows 0 errors and 6 warnings, all overlapping permissive
+  policies on stickers, packs and pack_items, mostly from the same demo policies. Nothing changed.
+- **Discover's first screen:** with the label fixed, the order still is newest first, so run 152's 11 uncaptioned
+  photos fill the first three rows and the captioned stickers start on the fourth (S24 screenshot, 05:02).
+
 ## 2026-12-09 (04:25–05:00 IST) — Type chip, pack Select, worker run 152, strangers' children taken back
 
 - **App (pushed `eb7dc75`):** Discover's still or moving filter is one **Type** chip beside Packs | Stickers, so the

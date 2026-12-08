@@ -31,7 +31,8 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   in the public repo, anyone can write or delete stickers, packs, settings, reports and takedowns. No admin account
   exists yet (`public.admins` is empty), so closing it now would lock the admin panel. Steps: (1) the owner signs in
   to the admin with their email once; (2) their account goes into `public.admins`; (3) `backend/supabase/demo/close_admin.sql`
-  is applied and the Pages and Vercel builds stop using demo mode (`VITE_OPEN_ADMIN` empty).
+  is applied and the Pages and Vercel builds stop using demo mode (`VITE_OPEN_ADMIN` empty). Supabase's Security
+  Advisor lists the same policies (9 Dec: "RLS Policy Always True" on 9 tables, 0 errors; STATUS).
 
 ## 1. Packs: built from meta info, public only when full (done in the worker; live with the next worker run)
 - **Asked:** stop making packs daily. Keep sorting stickers by meta info and make a pack public only when 12 to 15
@@ -115,7 +116,10 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   unchanged: it is kept with its analysis as `private_child_photo`. Captioned child stickers and memes are not
   affected. **Owner:** the worker's own harvest (Openverse, Wikimedia) brings plain photos of private adults: group
   selfies, a crowd, portraits. 5 are live and 13 more are queued. Publish them as found, or use "as found" only for
-  your HandNavigate collection and keep the harvest's skipped photos parked?
+  your HandNavigate collection and keep the harvest's skipped photos parked? **Owner, second question:** the child
+  rule also parks reaction pictures of children from your Pinterest collection that the AI would use as they are
+  (in the queue now: a toddler in sunglasses giving a thumbs up). Keep parking them, or let your Pinterest ones
+  through?
 
 ## 4. Sticker.ly: 4 packs exported, only a few stickers arrived (next)
 - **Found:** WhatsApp's "WhatsApp Stickers" folder only keeps stickers that went through a chat, so a pack added
@@ -289,6 +293,8 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   the phone): round icon badges instead of the word "Moving" and the ★ label, no grey boxes after a small pack's
   stickers, readable text on the violet, the 18+ chip in the 18+ magenta. Then, pushed and seen on the phone:
   Discover's still or moving filter as one Type chip beside Packs | Stickers (`eb7dc75`, as Sticker.ly does) and a
-  visible Select on the pack page (`14b1b26`). Still to do: violet only for AI, the small items (repeated pack
-  title, vault text, digest switch), and Discover's first tab, "Trending", which lists the newest stickers first, so
-  whatever the last worker run made comes first.
+  visible Select on the pack page (`14b1b26`), then violet only for AI (`32cd096`) and **All** in place of
+  "Trending" for Discover's first chip (`9d82180`). Still to do: the small items (repeated pack title, vault text,
+  digest switch) and Discover's order: newest first puts whatever the last worker run made on top (on 9 Dec, 11
+  uncaptioned photos fill the first three rows). Plan: the worker stores a rank on each sticker (the AI's sticker
+  score, captioned or not, quality), the public view exposes it, and the app sorts by it, then by date.
