@@ -97,6 +97,39 @@ def test_doubtful_clips_still_become_clips_while_clips_are_on(fields):
     assert paused.recipes == () and paused.reason == "animated_paused"  # the owner's clip switch still decides
 
 
+CHILD_PHOTO = {"real_person": True, "minors_likely": True}
+
+
+@pytest.mark.parametrize("best", ["skip", "direct"])
+@pytest.mark.parametrize("child", [{"minors_likely": True}, {"kind": "baby"}, {"category": "baby"}])
+def test_a_plain_photo_of_a_private_child_is_never_published_unchanged(best, child):
+    # 9 Dec: five photos of strangers' children (Openverse, Pinterest) went out as found and were taken back.
+    plan = plan_recipes(make_analysis(best_recipe=best, real_person=True, **child), animated_source=False,
+                        cutout_available=True, motion_enabled=True)
+    assert plan.recipes == () and plan.reason == "private_child_photo"
+
+
+@pytest.mark.parametrize("fields", [
+    {"real_person": False},  # a drawing or cartoon of a child
+    {"public_figure": "a famous child actor"},
+    {"has_text": True, "text": "MUMMY NE MANA KIYA THA"},  # already a meme
+    {"template": "success kid"},  # a known meme template
+])
+def test_children_in_drawings_memes_and_known_templates_are_still_used_as_found(fields):
+    plan = plan_recipes(make_analysis(**{"best_recipe": "skip", **CHILD_PHOTO, **fields}), animated_source=False,
+                        cutout_available=True)
+    assert plan.recipes == ("direct",) and plan.reason == "model_skip"
+
+
+def test_a_child_photo_the_model_asks_a_caption_for_is_still_captioned():
+    # Only the unchanged photo is held back; a caption on a child picture follows the caption rules for children.
+    plan = plan_recipes(make_analysis(**CHILD_PHOTO), animated_source=False, cutout_available=False)
+    assert plan.recipes == ("caption",)
+    blank = plan_recipes(make_analysis(best_recipe="skip", **CHILD_PHOTO), animated_source=False,
+                         cutout_available=False, template=True)
+    assert blank.recipes == ("caption",)  # a blank meme template is always captioned
+
+
 def test_choose_keeps_the_first_ranked_caption_per_rating():
     captions = [Caption("हद है यार", "hi"), Caption("Bas kar pagle"), Caption("Raat ko baat", rating="adult"),
                 Caption("Second adult", rating="adult")]

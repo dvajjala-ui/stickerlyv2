@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ..analysis import Analysis
+from ..policy import private_child_photo
 
 MIN_SCORE = 3  # below this the model says the picture is not a sticker: kept, not published (TODO 3, 9 Dec)
 MOTION_MIN_SCORE = 6
@@ -22,11 +23,14 @@ def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available:
 
     Owner decision 2026-12-09: every collected picture is used for what it is, so nothing is dropped for being
     dull. When the model says `skip`, a still is published as found (`direct`, reason `model_skip`), and a blank
-    template is still captioned. Two things leave a source without a recipe: the owner's clip switch (with
-    `clip_enabled` off an animated source gets none, `animated_paused`), and a still the model scores below
-    MIN_SCORE (`low_sticker_score`: "not a sticker", like cardigans and line graphs; 18 of them went out on 9 Dec and
-    were taken back). Those are kept with their analysis, not published, until the owner decides (TODO 3); a blank
-    template with a low score is still captioned.
+    template is still captioned. Three things leave a source without a recipe: the owner's clip switch (with
+    `clip_enabled` off an animated source gets none, `animated_paused`); a still the model scores below MIN_SCORE
+    (`low_sticker_score`: "not a sticker", like cardigans and line graphs; 18 of them went out on 9 Dec and were taken
+    back); and a plain photo of a private child that would go out unchanged, whether the model said `skip` or
+    `direct` (`private_child_photo`, see policy.private_child_photo; five photos of strangers' children from Openverse
+    and Pinterest went out as found by 9 Dec and were taken back). Those are kept with their analysis, not published,
+    until the owner decides (TODO 3). A blank template with a low score is still captioned, and so is a child picture
+    the model asks a caption for, under the caption rules for children (never 18+, dark or relationship lines).
     `motion` (the zoom/pop variants of a still) stays off unless the owner turns it on, and then only for strong
     stickers.
 
@@ -40,16 +44,18 @@ def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available:
     if low and not blank_template:
         return Plan((), "low_sticker_score")
     doubt = "model_skip" if analysis.best_recipe == "skip" else "low_sticker_score" if low else ""
-    if doubt:
-        return Plan(("caption",) if blank_template else ("direct",), doubt)
     if blank_template:
         base = "caption"
-    elif analysis.has_text or analysis.best_recipe == "direct":
+    elif doubt or analysis.has_text or analysis.best_recipe == "direct":
         base = "direct"
     elif analysis.best_recipe == "cutout" and cutout_available:
         base = "cutout"
     else:
         base = "caption"
+    if base == "direct" and private_child_photo(analysis):
+        return Plan((), "private_child_photo")
+    if doubt:
+        return Plan((base,), doubt)  # used as found: never captioned over, never a motion variant
     if motion_enabled and analysis.sticker_score >= MOTION_MIN_SCORE:
         return Plan((base, "motion"))
     return Plan((base,))

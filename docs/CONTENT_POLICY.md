@@ -21,6 +21,9 @@ in the default feed, never mixed into general packs. The private vault holds use
   `takedowns`, so the same image is never ingested or published again. Target: act on reports within hours
   (court/government orders: 3 hours; non-consensual intimate imagery: 2 hours).
 - `settings.publish_policy` can force review for specific sites or raise the quality bar.
+- A plain photo of a private child (a real person, likely a minor, not a public figure, with no words on it and no
+  known meme template) is never published unchanged, whatever the AI suggests; it is kept with its analysis. A caption
+  on such a picture follows rule 3. (9 Dec 2026: five photos of strangers' children had gone out as found.)
 
 ## Captions
 Hinglish/Indian context first, short (≤ 8 words ideal), readable at 512 px, never over existing text. No verbatim

@@ -121,6 +121,16 @@ def involves_minor(analysis: Analysis) -> bool:
     return analysis.minors_likely or analysis.kind == "baby" or analysis.category == "baby"
 
 
+def private_child_photo(analysis: Analysis) -> bool:
+    """A plain photo of a real child who is not a public figure: no words on it and no known meme template.
+
+    The planner never publishes one unchanged (`private_child_photo` in pipeline/recipes.py): as it is, the photo is
+    no sticker, and a stranger's child can't agree to becoming one. Drawings, memes and known templates are not this.
+    """
+    return (involves_minor(analysis) and analysis.real_person and not analysis.public_figure
+            and not analysis.has_text and not analysis.template)
+
+
 # Names (and the usual puns on them) that make a picture or caption political even when the vision model doesn't
 # recognise an edited face: "Modina Begam" carried no public_figure (2026-12-08). Words that are also everyday Hindi
 # or names ("didi", "aap", "pappu") are left out on purpose.

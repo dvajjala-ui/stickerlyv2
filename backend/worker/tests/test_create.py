@@ -256,6 +256,17 @@ def test_a_picture_scored_below_three_is_kept_and_not_published(ctx, store):
     assert (row["status"], row["last_error"]) == ("rejected", "low_sticker_score") and row["analysis"]
 
 
+def test_a_plain_photo_of_a_private_child_is_kept_and_not_published(ctx, store):
+    # 9 Dec: strangers' children went out as found. Parked with its analysis and a reason a requeue can find.
+    sid = add_analyzed(store, 95)
+    store.update_source(sid, {"analysis": make_analysis(best_recipe="skip", real_person=True, minors_likely=True,
+                                                        kind="scene").to_json()})
+    summary = create.run(ctx, 10)
+    assert summary.get("published", 0) == 0 and store.rows("stickers") == []
+    row = store.source(sid)
+    assert (row["status"], row["last_error"]) == ("rejected", "private_child_photo") and row["analysis"]
+
+
 def test_a_blank_template_without_a_usable_caption_is_kept_for_another_try(ctx, store, monkeypatch):
     # A blank template is never published bare. When no caption fits, the source goes back to the queue (it is not
     # rejected) and only fails after MAX_ATTEMPTS tries.
