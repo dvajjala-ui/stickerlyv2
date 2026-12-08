@@ -2,6 +2,89 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-09 (00:40–02:20 IST) — the owner's 15 points (docs/TODO.md): first batch
+
+- **App tests:** `:shared:jvmTest` **194 tests, 0 failures** (was 186 before this batch); `:androidApp:testDebugUnitTest` **62 tests, 0
+  failures**; `:androidApp:assembleQa` builds. New: `DragSelectTest` (3: a drag picks the run between its start and
+  the finger in either direction and keeps earlier picks; dragging back gives stickers up; edge scrolling speeds up
+  toward the edge and is capped), `LibraryTest` +3 (merging keeps the first pack, its own stickers first, each
+  sticker once, renames it, turns 18+ when an 18+ sticker joins, stops Discover updates, deletes the other packs
+  and no sticker; merging refuses still with moving, vault with library, and more than 30 together, changing
+  nothing; deleting several packs keeps every sticker), `UiSnapshotTest.packsCanBePickedThenMergedOrDeleted` (a hold
+  starts picking, a tap picks, Merge names the result, Delete asks and keeps the stickers),
+  `OnboardingTest` (3), `StickerGesturesTest`, `PlainAppTextTest`. While selecting, a sticker tile offers no long
+  press of its own: the grid's drag-select takes the hold (`UiSnapshotTest.aTapOpensAStickerAHoldSharesItAndSelectingStillWorks`).
+  `UiSnapshotTest.homeCardsCloseAndComeBackAndTheWhatsAppTabSaysHowToRemoveAPack`: Home's mood chips are at least
+  44 dp tall; Find a reply closes with its X and stays closed (the pref is stored); Settings → Appearance → Home cards
+  brings it back; the WhatsApp tab's "Remove a pack from WhatsApp" opens to its three steps.
+- **Worker tests:** `.venv\Scripts\python.exe -m pytest -o addopts=""` **553 passed, 3 skipped** (was 520); `ruff check .` clean. New: no drafts or
+  held stickers from any run while the hard rules still reject (`test_create.py`, `test_policy.py`), building packs
+  public at 12, full at 15, Vol 2 at 16, weekly release (`test_packs.py`, 37), the writer's `place` reaches the
+  layout (`test_the_writers_place_for_a_line_reaches_the_layout`), a setup line goes above a cut-out
+  (`test_render.py`).
+- **Database tests:** `backend/supabase/test` `node --test` **32 passed**, including the new migration
+  `20261209000001_three_reports_hide.sql`: 3 distinct reporters hide by default, content already reported 3 times is
+  hidden when it applies, a number an admin chose (4) is kept, and no setting means 3.
+- **Live (02:00 IST):** that migration applied with `python -m stickerworker migrate`; `migrate --dry-run` now lists
+  nothing. Live already stored `auto_hide_reports: 3` and had 0 reports, so nothing was hidden.
+- **Admin:** `npx tsc -b` clean, `npx vitest run` **248 passed** (26 files), `npx oxlint --deny-warnings` clean.
+- **Not checked on the phone:** multi-select and merge, drag-select, the first-run page, the 18+ switch, the Stack
+  launcher icon, the new sheet icons, the Home card X, the bigger mood chips and the WhatsApp tab's remove steps.
+
+## 2026-12-09 (23:15 on 8 Dec – 00:40 IST) — politics hold, worn endings, tidy imported packs, text stickers, Looks
+
+- **Worker tests:** `.venv\Scripts\python.exe -m pytest -o addopts=""` — **520 passed, 3 skipped** (was 505). New in
+  `tests/test_policy.py`: politics is held for review by default, also when no face is recognised (an empty public
+  figure with the analysis' `politics` flag, or an "Election ke baad ka scene" caption); everyday words ("modified
+  plan", "Shah Rukh ka swag", "didi no 1", "aap kaise ho", "commodity") are not politics; Publish and Never modes and
+  the caption block; a bad setting falls back to review. `tests/test_normalize.py`: the `politics` flag parses and older
+  analyses read as false. `tests/test_recipes.py`: caption endings used twice or more are counted across categories,
+  go last and reach the caption writer's prompt as `avoid_endings`.
+- **Live check (read-only):** the two published stickers flagged as political on 8 Dec (`007a08bb…` "clockk itttt
+  🕒🕒", `6f95c827…` "Modina Begam 🧕", both `direct` from Pinterest) are caught by the new `politics_signal`. They are
+  still published; nothing live was changed.
+- **Admin:** Settings → Publishing has **Politics** (Publish / Review first / Never; Review first when unset).
+  `npx tsc -b` clean, `npx vitest run` **235 passed** (24 files), `npx oxlint --deny-warnings` clean.
+- **App tests:** `:shared:jvmTest` **176 tests, 0 failures** (new: `PackTidyTest` 4, built from the S24's own pack
+  names; `LibraryTest` +1 — tidying folds repeated imports, removes no sticker and leaves a pack in WhatsApp and the
+  user's own packs alone; `AutoTagsTest` +1 — misread text names nothing); `:androidApp:testDebugUnitTest` **62 tests, 0
+  failures** (new: `LooksTest` 4).
+- **Tidy, on a copy of the phone's library** (pulled from the QA app): 60 packs → 53, 24 renamed, 7 folded into
+  others, 983 stickers before and after; planning again finds nothing to do. **On the phone** Mine → Packs shows
+  "Tidy your imported packs — Clean 17 pack names and fold 6 repeated packs into full ones." (the library had changed
+  since the copy). **Tidy packs was not pressed on the phone**; that is left to the owner.
+- **Phone, text stickers:** + → Text sticker. "Chai pe chalein?" with Sunburst saved at 512², 27 KB, exactly 16 px
+  clear on every side; a long line with no backdrop saved at 512², 21 KB, clear 46/61/44/56 px. The Looks strip draws
+  the typed line in every look. Both test stickers and their pack were deleted again.
+- **Phone, a pack file coming in:** a `.wastickers` without `manifest.json` (Sticker Maker style) whose stickers were
+  all in the library now makes the pack ("Done: 0 added · 3 already in library · 1 pack"); before, stickers already
+  in the library were left out of it. The test pack was deleted again.
+- **Phone, a pack going out:** Share pack offers "Saved stickers.wastickers" to WhatsApp, StickerDock and other apps
+  (no target was chosen). The owner's Saved stickers pack shows "In every WhatsApp ✓".
+- **Phone, photo creator Looks** (00:22 build, a drawn test face, deleted afterwards): the strip draws every look
+  with the photo; with Remove background on, Sunburst and On fire draw the sunburst behind the cut-out, Meme puts
+  "Bas kar pagle" on top, and the chosen look is outlined. A stale strip now stops between looks instead of finishing.
+- **Live setting (00:36 IST, owner request):** `moderation.auto_hide_reports` 5 → 3: three different reporters now
+  hide a sticker or pack from everyone (the database trigger reads this row).
+- **Not checked on the phone:** the tidy itself, AutoTags v3's background re-read (garbled Indic readings dropped),
+  the keyboard's Aa mode.
+
+## 2026-12-08 (22:00–23:10 IST) — other sticker apps' packs, name cleanup, creator templates, keyboard fonts
+
+- **App tests:** `:shared:jvmTest` **170 tests, 0 failures** (new: `PackNamesTest` 2, `FileLabelsTest` 2,
+  `FancyTextTest` 3, `LibraryTest` +2 — Sticker.ly spellings merge into one pack; a pack from another app comes in
+  once and then only grows); `:androidApp:testDebugUnitTest` **58 tests, 0 failures**. `:androidApp:assembleQa`
+  builds; installed on the S24 at 23:05.
+- **Phone, other apps' packs:** the QA build holds `com.whatsapp.sticker.READ` (granted=true) and reaches Sticker.ly's
+  provider, which answers no app but WhatsApp ("Sticker.ly lists no packs (no answer)" in the event log); the Add sheet
+  therefore shows no "Packs in your other sticker apps" row on this phone. Importing from an app that answers is
+  covered by `LibraryTest` only, not by a phone check.
+- **Phone, labels:** Mine reads "Moving sticker" where it read hash file names before.
+- **Phone, photo creator:** Backdrop, Stamp and Caption style rows show and change the preview (Sunburst + 🔥 + Meme
+  yellow; Night + 🔥 + Label). A saved Night + Label sticker is 512², 18 KB, with exactly 16 px clear on every side
+  (deleted again afterwards).
+- **Not checked on the phone:** the keyboard's Aa fonts mode.
+
 ## 2026-12-08 (05:30–06:15 IST) — the builders' work on the S24; margins, error log, tile retry, pack namer
 
 - **App tests:** `:shared:jvmTest` **161 tests, 0 failures** (new: `AppLogTest` 3, `StickerTileRetryTest` 1, plus the

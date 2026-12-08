@@ -2,6 +2,112 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-09 (00:40–02:20 IST) — the owner's 15 points: no review rounds, building packs, admin, gestures, multi-select, first run, logo
+
+- **The owner's 15 points** are in `docs/TODO.md`: what was found, what we do, and where each stands. Work follows
+  that file from now on.
+- **Deployments reviewed (TODO 0):** GitHub Actions, Vercel, Railway, Supabase and the Oracle VM. The worker's
+  30-minute schedule fires only 2 to 4 times a day, so a scheduled run that did work and leaves work waiting now
+  starts a follow-up run itself, up to 4 in a row (`worker.yml` input `chain`, repository variable `WORKER_CHAIN`).
+  The 4 to 7 Dec failures were the missing `stickers.topic` column (fixed 8 Dec). Oracle's trial ended 27 Nov; the
+  VM is Always Free and keeps running, but Oracle may stop it after 7 idle days. HandNavigate on this PC talks to
+  the v1 site, so nothing consumes the v2 `collection_queue` yet.
+- **No review rounds (TODO 3):** the worker never drafts or holds (agent work, reviewed and re-run here); only the
+  hard rules reject. Migration `20261209000001_three_reports_hide.sql` makes 3 distinct reporters the database's
+  fallback, moves a stored 5 to 3 and hides anything already reported 3 times; applied to live (live already stored
+  3 and had no reports).
+- **Building packs (TODO 1):** `pipeline/packs.py` rewritten: best-fit grouping by meta info, public at 12, full at
+  15, then Vol 2, optional weekly release, the namer asked once at first publish; no daily packs.
+- **Captions (TODO 9):** create.py passes the writer's `place` to both layouts; a cut-out puts a setup line above the
+  subject.
+- **Admin (TODO 10):** Overview, Sources, Stickers, Packs (Active and Building), Collect, Reports, Trends, Settings;
+  the review tabs, approve and reject, and Publishing mode are gone.
+- **App (TODO 5, 8, 12, 13):** tap opens a sticker and a hold shares it everywhere; Mine → Stickers selects with a
+  tap or by holding and dragging across the grid (it scrolls at the edges); Mine → Packs selects with Select or a
+  hold, then merges packs into the first picked (it keeps its WhatsApp place) or deletes them (stickers stay); a
+  pack page's sheet says Remove, not Delete. App text has no long dashes (`PlainAppTextTest`). First run: one page
+  to pick moods and, optionally, 18+, with Skip. 18+ is a switch in every tab's top bar (on asks the age question,
+  off is one tap). New logo **Stack** (launcher icon with a themed layer, in-app mark, site, admin, social image)
+  and our own drawn icons in the Create and sticker sheets.
+- **Home and WhatsApp (TODO 15, 6):** Find a reply and the WhatsApp card on Home close with an X (48 dp) and stay
+  closed (Undo in the message); Settings → Appearance → **Home cards** brings them back. No app can remove a pack
+  from WhatsApp (WhatsApp offers no call for it), so the WhatsApp tab now shows the three steps to remove one in
+  WhatsApp itself, for packs from any app. The mood chips on Home and in Discover are bigger (44 dp, up from 34).
+- **Next:** push; then put the AI-skipped and parked pictures back in the queue (`live_apply_no_review.py`) and watch
+  the next worker runs build packs. Phone check of the gestures, multi-select, first run and Home cards. Owner steps:
+  run `earn-topics.sh` on the VM (18+ and GIF topics), sign in to the admin once so the open-admin demo can be
+  closed, say whether Sticker.ly link import is fine, press Start on the VM if Oracle stops it. Then TODO 4, 7, 11,
+  14, the rest of 13 (weekly recap, moving collage, a "for you" row) and of 15 (fewer words, the screen-by-screen
+  review).
+
+## 2026-12-09 (23:15 on 8 Dec – 00:40 IST) — owner: existing packs, make and share packs, what the admin published, better creating
+
+- **Existing packs from Sticker.ly:** still not readable from the phone (its provider answers only WhatsApp; 8 Dec).
+  What the earlier WhatsApp-folder import made of them is messy: Sticker.ly's codes in names, one pack spelled
+  several ways, and the same folder imported twice into small packs. New **Tidy your imported packs** card in Mine →
+  Packs (`library/PackTidy.kt`, `Library.tidyImportedPacks`, one transaction): only packs that came from an import and
+  are neither in WhatsApp nor from Discover; packs with one name (codes off), kind and rating are refilled 30 at a
+  time, oldest first, the emptied ones go, and a series is numbered " 2", " 3". Every sticker stays. "Not now" hides
+  the card until the plan changes. Checked on a copy of the phone's library (STATUS); on the phone it waits for the
+  owner.
+- **Making and sharing packs:** packs share as `.wastickers` (WhatsApp, StickerDock or any app that takes the file).
+  Receiving a Sticker Maker-style file (no `manifest.json`) left stickers already in the library out of the new pack;
+  now they join it (`Importers.importLoose`). Checked on the phone with a copy of the owner's Saved stickers pack.
+- **What the admin/worker published:** the two political stickers flagged on 8 Dec are still live. The worker now
+  holds politics for review (new `publish_policy.politics`: publish / review / block, default review, also in
+  hands-off mode), from the analysis' new `politics` flag or the caption, even when no face is recognised; the
+  caption screen blocks political lines in Never mode. The analysis prompt's `hate_or_slur` now names mocking a
+  religion's dress, names or customs. Captions stop reusing worn endings: endings used twice or more across all
+  categories go to the writer as `avoid_endings` and such captions sort last. Admin: Settings → Publishing → Politics.
+- **Labels from misread text:** on-device OCR of Gujarati stickers produced mixed-script nonsense that became names
+  and tags. `AutoTags` v3 drops a reading that mixes Indic scripts or is mostly broken words, drops single broken
+  words and app watermarks ("Made with Bobble", "sticker.ly"); stickers are re-read in the background.
+- **Creating from references (Sticker.ly's Create rows):** **Text stickers** (+ → Text sticker, also in Mine → Add):
+  type a line, pick a look, no photo; the text fills the sticker inside WhatsApp's 16 px margin, up to five lines.
+  **Looks** strip in both creators: 11 one-tap presets (Classic, Meme, Sunburst, On fire, Love, Shy, Heartbreak,
+  Dead, LOL, Headline, Plain), each drawn live with the user's own photo and text; a look sets backdrop, caption
+  style, stamp, outline and caption position, and fills in a sample line only when the caption is empty
+  (`create/Looks.kt`, `LooksTest`). The caption outline now stays inside the margin at large sizes.
+- **Phone housekeeping:** test stickers, test packs, the pack file and the test picture were deleted again; logged in
+  the session's phone log.
+- **Next:** owner decisions — hide or keep the two political stickers (one is also in the owner's own Saved stickers),
+  commit and push so the scheduled worker runs this code; then the tidy on the phone (owner's tap), the keyboard's Aa
+  mode, sticker-page swipe, the pack-code result card, restoring touch-up strokes after the app is killed.
+
+## 2026-12-08 (22:00–23:10 IST) — owner report "4 packs in Sticker.ly, 1 here"; Sticker.ly 3.29 review; creator templates
+
+- **What the owner saw:** Sticker.ly → Profile → History lists 4 downloaded packs (Romantic couple, friends 🫂,
+  Couples ❤️🔥, besos amor). Our QA library had imported both WhatsApp folders earlier today (977 stickers, 57 packs),
+  but those 4 packs were not among them as packs.
+- **Why:** WhatsApp's "WhatsApp Stickers" folder only holds stickers that went through chats (1–2 from each of those
+  packs; 709 files, 296 different pack names, 499 with none). "WhatsApp Backup Excluded Stickers" is WhatsApp's own
+  first-party packs (Howzat, Diwali…), not Sticker.ly's. Sticker.ly keeps its packs in its own storage and offers
+  them through a provider guarded by `com.whatsapp.sticker.READ`. That permission is protection level *normal*, so
+  StickerDock now holds it, but **Sticker.ly's provider returns nothing to any app but WhatsApp** (logged on the
+  phone: "Sticker.ly lists no packs (no answer)"). Whole Sticker.ly packs can't be brought in from the phone.
+- **Built anyway, for apps that do answer:** "Packs in your other sticker apps" in Mine → Add (only shown when an app
+  lists packs): reads `metadata` / `stickers/<id>` / `stickers_asset/<id>/<file>` like WhatsApp, imports each pack whole
+  with its name and publisher (`imports/OtherApps.kt`, `ImportWorker.MODE_APPS`, `Library.importAppPack`). Stickers
+  already in the library join the pack instead of being copied; bringing a pack in again only adds what's new.
+  Pack ids are kept as `app:<authority>/<id>` in `remote_id`, so `PackInfo.fromDiscover`/`fromOtherApp` now tell them
+  apart (Discover updates only follow Discover packs). On this phone only ChatGPT's (empty) provider answered.
+- **Imported names cleaned:** Sticker.ly's codes come off ("angry [ZBTPUA]" → "angry", "My stickers []" →
+  "My stickers", "likedPack_0 [c_likedSticker_0]" → "Liked stickers") and spellings of one pack merge before the
+  4-sticker rule (`PackNames`). File names that say nothing (STK-…-WA…, UUIDs, and now base64 hashes like
+  "q1fXWrBG2Wi89JBO+oyEG2KvTDo=") are no labels: new imports store none and saved ones are no longer read out
+  (Mine read "q1fX…=" to screen readers; now "Moving sticker").
+- **Sticker.ly 3.29 review (phone, read-only):** new **Fonts** tab (type once, copy in ~12 Unicode styles); **Create**
+  is template rows — Text styles, Highlight (cut-out on sunburst/gradient), Emotion (emoji on the chest), Disaster
+  (cut-out in a scene); Home has For you / Creator / Trending / Following and seasonal chips (Christmas); Search has
+  recent searches with Delete All (we have that). 
+- **Built from it:** the photo creator has **Backdrop** (None, Sunburst, Pink burst, Sky, Night), **Stamp** (💔 🔥 😂 💀
+  👉👈 🙏 ❤️ 😭 🤡 on the chest) and **Caption style** (Classic, Meme yellow, Label), all kept after process death.
+  The sticker keyboard has an **Aa** chip: the message in the chat box in 12 styles, a tap swaps it in place; with an
+  empty box, the letter pad writes the text (`core/FancyText.kt`).
+- **Next:** check the keyboard's Aa mode on the phone (needs the owner to switch to the StickerDock keyboard once);
+  a "tidy imported packs" action that regroups the earlier import with the new name rules; Disaster-style scenes;
+  seasonal chips on Discover.
+
 ## 2026-12-08 (05:30–06:15 IST) — phone pass of the builders' work; error log, margins, tile retry, pack namer
 
 - **Builders done, checked on the S24** (QA build; STATUS lists each check): Discover search, filters, recent

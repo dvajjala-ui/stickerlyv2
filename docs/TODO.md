@@ -1,0 +1,224 @@
+# To do: owner requests of 9 Dec 2026
+
+The owner's 15 points from 9 Dec, with what was found, what we do, and where each one stands.
+Status words: **done**, **doing**, **next**, **owner** (needs the owner), **later**.
+Live numbers are from read-only queries of the live project around 00:30 IST on 9 Dec.
+
+## 0. Deployments and security (from the 9 Dec review)
+- **Where things run:** GitHub `dvajjala-ui/stickerlyv2` (public repo): a push to main rebuilds the Android and
+  iPhone builds on the rolling release, redeploys the Pages site and admin, and the worker runs every 30 minutes in
+  GitHub Actions from main. Vercel `stickerlyv2.vercel.app` also builds from main. Supabase: one free-plan project
+  (39 of 500 MB database, 0.15 of 1 GB storage). Railway: HandNavigate's `daily-collector` (10:00 IST daily, deployed a
+  month ago) finds its own queue empty and collects nothing; Pinterest collection runs on the Oracle VM.
+- **Collection requests never collected:** the worker has queued 20 HandNavigate jobs in `collection_queue` since
+  4 Dec (trend topics of that day); all are still QUEUED. Correction (01:45 IST): nothing claims them. The HandNavigate
+  worker on this PC is connected to the v1 site (`stickerdock.vercel.app`), not to v2, and the v2 queue consumer was
+  paused unfinished in HandNavigate. Starting the PC worker would not help. The VM's two daily Pinterest jobs pick
+  random verified topics only (point 2).
+- **Worker runs (fixed, 9 Dec):** the "every 30 minutes" schedule actually fires 2 to 4 times a day (GitHub delays
+  and drops scheduled runs on busy runners; the last run before this fix was 8 hours old with 40 pictures waiting
+  and 6 read per run). A scheduled run that did work and leaves work waiting now starts a follow-up run itself, up to
+  4 in a row (repository variable `WORKER_CHAIN` changes the number); a run that could do nothing starts none.
+- **Worker failures 4 to 7 Dec (fixed 8 Dec):** 11 scheduled runs failed: the code read `stickers.topic` before the
+  live database had that column, so every create call failed (5 of 5 in a run) and the pack step crashed. The column
+  has been there since 8 Dec, and every run since then passed.
+- **Oracle (owner's email of 27 Nov):** the free trial ended on 27 Nov; only Always Free resources remain, and that
+  is all the account uses. The VM `handnavigate-browser-core` (Mumbai, 1 OCPU, 1 GB, Ubuntu 24.04 Minimal, launched
+  5 Nov) is marked Always Free and is running, so the trial ending removes nothing we use. Risk: Oracle may stop an
+  Always Free VM that stays idle for 7 days (CPU under 20% at the 95th percentile); this one sat near 0.3% CPU. If
+  the collector stops, look in Compute, Instances and press Start. No upgrade is needed or advised.
+- **Security (owner):** the open-admin demo is still live: with the publishable key, which ships in the app and is
+  in the public repo, anyone can write or delete stickers, packs, settings, reports and takedowns. No admin account
+  exists yet (`public.admins` is empty), so closing it now would lock the admin panel. Steps: (1) the owner signs in
+  to the admin with their email once; (2) their account goes into `public.admins`; (3) `backend/supabase/demo/close_admin.sql`
+  is applied and the Pages and Vercel builds stop using demo mode (`VITE_OPEN_ADMIN` empty).
+
+## 1. Packs: built from meta info, public only when full (done in the worker; live with the next worker run)
+- **Asked:** stop making packs daily. Keep sorting stickers by meta info and make a pack public only when 12 to 15
+  similar stickers are in it, or once a week.
+- **Found:** 39 packs, all drafts, none public. 33 of them hold 1 sticker. Packs are formed per topic group, named by
+  the AI, and go public at 8 (`packs.series_min`), which no group reached.
+- **Do:** each new sticker joins the building pack it matches best (same template, character, situation or reaction,
+  mood, language, rating and kind). A building pack goes public when it reaches `packs.publish_at` (12) and stops
+  taking stickers at `packs.max_size` (15), then a new volume starts. Optional weekly release of building packs with
+  at least `packs.weekly_min` stickers (off unless switched on). Names come from what the stickers share.
+- **Done (worker, 9 Dec):** `pipeline/packs.py` rewritten. A sticker joins the open pack of its kind and rating that
+  fits it best: same picture or person first (same source, same meme template by image fingerprint, same famous
+  person), then reaction, a shared mood (generic moods like "funny" don't count), language, topic, category. With no
+  fit it starts its own pack, so every sticker gets one. One sticker per source, file and caption per pack. Public at
+  12, full at 15, then Vol 2; counts, not dates, so no daily packs. The AI namer runs once, when a pack first goes
+  public; a refused or bad title keeps the plain built-in one, and 18+ packs always say 18+. Weekly release off by
+  default. The live row `{"series_min": 8}` is ignored now. Tests: `backend/worker/tests/test_packs.py` (37).
+
+## 2. No 18+ stickers seen (doing)
+- **Found:** 4 of 64 public stickers are 18+. No collected picture came from an 18+ topic (0 of 553 sources).
+  The 18+ topics exist and are switched on in `collection_topics` (dark_memes, adult_humor, dirty_jokes), but
+  HandNavigate only collects topics marked `pinterest_verified`, and only `deploy/free-vm/earn-topics.sh` on the VM
+  marks them (one signed-in 20-picture batch per topic). 11 switched-on topics are still unverified: the three 18+
+  ones, the three GIF ones (reaction_gifs, funny_gifs, movie_gifs), series_memes, old_movie_memes, girls_memes,
+  boys_memes, bro_code. All 409 collected pictures come from the verified topics. In the app, 18+ stickers stay
+  hidden until 18+ is switched on.
+- **Collection check (01:40 IST, 9 Dec):** the VM's two daily jobs (09:00 and 10:45 IST, 20 pictures each, a random
+  verified topic) delivered 40 pictures on 8 Dec, all "funny", and none from 25 Nov to 7 Dec. So the VM is now the
+  only Pinterest source and it gives at most 40 pictures a day.
+- **Done:** the 18+ switch is in the top bar (point 13). **Owner:** on the VM run
+  `deploy/free-vm/earn-topics.sh` (from the HandNavigate checkout); this PC has no SSH key for the VM, and the Oracle
+  console can't run it without a key or Run Command set up on the VM first.
+
+## 3. No review rounds; 3 reports hide an item (done; the re-queue runs after the push)
+- **Asked:** no screening, approval, rejection or selection rounds. Every collected image is stored and used by
+  its content; every sticker goes straight to the public catalogue. 3 reports hide a sticker or pack from everyone.
+- **Found:** stickers can wait as drafts or held (2 and 2 now). Sources were dropped by the AI's "skip" (93), by
+  an earlier generic-photo parking (167), by the animals switch (10) and by the hard rules (8). Auto-hide is at 5.
+- **Do:** remove every hold: no drafts, no held, no "review first" settings, no clip review. An AI "skip" makes a
+  sticker of the picture as it is. Parked pictures go back in the queue. Auto-hide at 3 different reporters, for
+  stickers and packs; hidden items are shown to nobody.
+- **Stays, automatically, with no human step:** sexually explicit material, hate or slurs, graphic violence,
+  people protected by court orders, sexualising a real person, and anything showing a child in 18+ are never
+  published. These are the project's fixed rules (AGENTS.md); they also keep the app within Indian law and the Play
+  Store's rules.
+- **Done (worker, 9 Dec):** no drafts or held stickers from any run: the policy never drafts, the quality gate
+  records scores but never holds, old "review" settings read as publish, politics publishes unless set to Never,
+  an AI skip or low score makes a plain sticker, and a clip checked only on its first frame publishes with a flag.
+  The hard rules above still reject. Tests: `test_policy.py`, `test_create.py`
+  (`test_create_makes_no_drafts_or_held_stickers`), `test_prescreen.py`, `test_recipes.py`.
+- **Done (database, 9 Dec):** migration `20261209000001_three_reports_hide.sql`, applied to live: the threshold's
+  fallback is 3, a stored 5 becomes 3 (live already stored 3), and anything already reported by 3 people is hidden
+  (live had no reports). Tests: `backend/supabase/test/migrations.test.mjs` (32 pass).
+- **After the push:** pictures the AI skipped go back to the queue as analysed (they become plain stickers) and
+  pictures parked as "generic" go back as new. The 2 draft and 2 held stickers from earlier runs stay as they are
+  until the owner says otherwise (the admin can still publish them; the clip draft's file is private).
+
+## 4. Sticker.ly: 4 packs exported, only a few stickers arrived (next)
+- **Found:** WhatsApp's "WhatsApp Stickers" folder only keeps stickers that went through a chat, so a pack added
+  from Sticker.ly leaves only the 1 or 2 stickers that were sent or received. Sticker.ly's sticker provider answers
+  WhatsApp only. Nothing on the phone holds the whole pack for another app.
+- **Do:** import from a Sticker.ly share link: in Sticker.ly tap Share on the pack, pick StickerDock (or paste the
+  link). The public pack page lists the pack's pictures. **Owner:** Sticker.ly's terms page could not be read; say
+  whether importing packs you already have this way is fine with you.
+
+## 5. Select many stickers or packs (done, not yet checked on the phone)
+- **Do:** a Select button in Mine (Stickers and Packs). Tap to pick, drag across the grid to pick a run, like
+  Gallery. Actions: Delete, Add to pack, Merge packs, Remove from pack, Share. Long-press keeps sharing (point 8).
+- **Done (9 Dec), stickers:** Mine → Stickers has a Select button. While selecting, a tap picks or drops a sticker;
+  hold one and drag to pick every sticker between, and the grid scrolls when the finger nears its top or bottom
+  edge. The bar offers All / None, Add to pack, Delete (with Undo) and More (favourite, mark 18+ or general, move
+  to the private vault). Outside selection a hold still shares.
+- **Done (9 Dec), packs:** Mine → Packs has a Select button, and holding a pack starts picking too. **Merge** joins
+  the picked packs into the first one picked, which keeps its place in WhatsApp and takes the name you type; each
+  sticker comes once, and no sticker is deleted. It says why when it can't: still and moving stickers mixed, vault
+  and library mixed, or more than 30 stickers together. **Delete** asks first and says the stickers stay in My
+  stickers and which packs leave WhatsApp. Starting a selection closes an old message that would cover the bar.
+  On a pack page the sheet's red action is Remove (from this pack, with Undo).
+- **Tests:** `DragSelectTest`, `LibraryTest` (merge keeps the first pack and every sticker, refuses mixed kinds and
+  over 30, deleting several packs keeps their stickers), `UiSnapshotTest.packsCanBePickedThenMergedOrDeleted`.
+
+## 6. Clean up WhatsApp's own sticker list (done, not yet checked on the phone)
+- **Found:** WhatsApp gives apps no way to remove a pack, ours or anyone's (WhatsApp/stickers issues 337 and 475).
+  Only you can, in WhatsApp: open stickers, My stickers, delete. WhatsApp keeps stickers you already sent.
+- **Already there:** the WhatsApp tab lists our packs offered to WhatsApp, each with an X that takes it out of
+  StickerDock's list (with Undo); the message says to delete it in WhatsApp if it still shows.
+- **Do:** add the 3 steps to remove packs inside WhatsApp to that tab, and say that packs from other apps and
+  WhatsApp's own packs can only be removed there. Nothing of WhatsApp's is deleted by us.
+- **Done (9 Dec):** the WhatsApp tab ends with **Remove a pack from WhatsApp** (tap to open): it says WhatsApp lets
+  no app remove its packs, then the steps from WhatsApp's own Android help (faq.whatsapp.com, "How to use
+  stickers"): in any chat tap the emoji button, then the sticker tab; tap + at the end of your packs, then My
+  stickers; tap the bin next to the pack, then Remove. Stickers already sent stay in chats. Test:
+  `UiSnapshotTest.homeCardsCloseAndComeBackAndTheWhatsAppTabSaysHowToRemoveAPack`.
+
+## 7. Moving stickers (doing)
+- **Found:** 0 moving stickers are public. Only 7 moving sources ever arrived (Wikimedia videos). The worker judged
+  them on a 6-frame filmstrip and the AI skipped 4 as not sticker material (a cassette tape, "mind blown"
+  scenes); 1 was blank, 1 a duplicate. HandNavigate's GIF topics were never
+  verified (point 2), so it has collected no GIF yet: all 409 collected pictures are JPEG stills. HandNavigate
+  already accepts GIF and animated WebP downloads and takes the largest rendition of each pin
+  (`windows-agent/core/browser.py`); whether that rendition is the GIF itself for a GIF pin will show on the first
+  GIF-topic run.
+- **Do:** with point 3 an AI skip no longer drops a clip, so the 4 skipped clips come back as moving stickers once
+  the new worker runs. **Owner:** run `earn-topics.sh` on the VM (point 2) so the GIF topics start collecting; if GIF pins
+  still arrive as stills, HandNavigate gets a change to fetch the pin's GIF or video. Sources where storing and
+  converting is allowed: Wikimedia Commons (with credit). Tenor's API shut down on 30 June 2026; GIPHY forbids storing
+  its files, so it can't feed stickers. You can upload your own short meme videos in the admin (Sources) or make one
+  in the app (Video or GIF).
+
+## 8. Tap opens a sticker, long-press shares it (done, not yet checked on the phone)
+- **Do:** everywhere in the app, a tap opens the sticker page (Send, Save, Add to pack, More like this, Report) and a
+  long-press shares the picture straight away. The keyboard keeps tap to send, since sending is its job.
+- **Done (9 Dec):** Home (On repeat, Just added, search, reply finder), Mine (grid, Saved, search), pack pages,
+  and Discover (stickers, search, pack and sticker pages) all open on tap and share on hold; TalkBack reads "Open
+  sticker" and "Share sticker". Selecting on a pack page starts from the sticker's menu (Select multiple), since hold
+  now shares. On a pack page the sheet's red action is "Remove" (from this pack, with Undo), not "Delete", so a
+  sticker is never deleted from the library by mistake there. Tests: `StickerGesturesTest`, `DiscoverFlowTest`,
+  `UiSnapshotTest`.
+
+## 9. Better generated stickers (doing)
+- **Found:** every captioned sticker has the same layout: the picture with a line under it, and lines read generic.
+- **Do:** (1) text on top for setups, at the bottom for punchlines, top and bottom for two-part jokes; (2) the writer
+  gets more of the picture: its own text (OCR), the face and mood, the meme template and how people use it, and 3 to
+  5 real example lines for that template as references; (3) a cheap check that drops lines that would fit any
+  picture; (4) cut-out looks with backdrops and stamps, like the app's Looks.
+- **Research:** MemeCap (EMNLP 2023, arxiv.org/abs/2305.13703): vision models read memes literally and miss the
+  metaphor, so ask first "what situation would someone send this in", then write the line. HUMOR (2025,
+  arxiv.org/abs/2512.24555): judge captions against others for the same template, not on one global "funny" score.
+  For us: write 6 to 8 lines per picture after a short "situation, feeling, who sends it" step, rank them against
+  each other for that picture, keep the best one or two, and drop any line that would fit any other picture.
+- **Done (worker, 9 Dec):** the writer now settles the moment first and returns `place` (top setup or bottom
+  punchline) and `fit` (how much the line needs this picture) for every line; lines it scores 4 or less lose
+  to better-fitting ones but a picture never loses its only line; the renderer puts a top line above the
+  picture or over its top band without covering the face (`tests/test_caption_fit.py`, `test_render.py`).
+  create.py now passes `place` to both layouts, and a cut-out puts a setup line above the subject
+  (`test_the_writers_place_for_a_line_reaches_the_layout`, `test_a_setup_line_goes_above_a_cutout`).
+  Still to do: references (real example lines per template), two-part top and bottom jokes.
+
+## 10. Admin pages (done)
+- **Do:** Sources (every collected picture), Stickers (every generated sticker), Packs with two tabs: Active packs
+  and Building packs. No review queue.
+- **Done (9 Dec):** menu Overview, Sources, Stickers, Packs, Collect, Reports, Trends, Settings. Sources and Stickers
+  list everything with filters; Packs has Active packs and Building packs ("9 of 12" with a bar). Removed: the
+  review tabs, approve and reject, Publishing mode, "Publish everything waiting". Settings: Celebrities and Politics
+  are Publish or Never; "Hide after N reports" (3); Packs (12, 15, weekly off, 6). Reports page kept (takedowns).
+  248 admin tests pass.
+
+## 11. More from Sticker.ly (later, needs the phone free)
+- **Known (docs/research/stickerly-live-tour.md 2.12):** Sticker.ly's Profile has a cover, avatar, Edit Profile,
+  follower counts and four icon tabs: packs, private, liked, history (backed-up packs by month, each with Share).
+  Empty tabs show a title and one line, no button.
+- **Do:** look again on the phone at how it manages and adds stickers and packs and how many taps "Add to WhatsApp"
+  takes; then give Mine the same shape: a short header (your counts, 18+ and vault state), tabs Packs, Stickers,
+  Saved (liked), Sent (history), and "Add to WhatsApp" one tap from every pack row.
+
+## 12. Plain app text (done)
+- **Do:** no long dashes, no AI words (seamless, unlock, elevate and the like), sentence case, short labels that
+  start with a verb, errors that say the fix. A test fails if a long dash comes back into app text.
+- **Done (9 Dec):** Android and shared app text, plus the iPhone messages; `PlainAppTextTest` scans the UI files and
+  `strings.xml`.
+
+## 13. Logo, first run, 18+ in the top bar, engagement (doing)
+- **Do:** a first run of at most 2 screens with Skip: pick what you like (moods, languages), then connect WhatsApp;
+  stickers show from the first second. A moving sticker collage behind it instead of a video (a video delays the
+  first sticker). 18+ as a chip in the top bar: turning it on asks to confirm age once (Play's rule), turning it off
+  is one tap. Bigger icons with labels (48 dp touch targets). Fair engagement: a weekly "your sticker week" recap,
+  new packs on a fixed day, a "for you" row. No tricks: India's 2023 dark-pattern rules ban false urgency, guilt
+  wording, nagging and disguised ads.
+- **Done (9 Dec):** the owner left the logo to us: **Stack** (a volt sticker with a peeled corner in front of a second
+  one, no face), now the launcher icon (with a themed-icon layer), the in-app mark, the site icon, the admin favicon
+  and the social preview image. First run: "Let's go" leads to one page (pick moods, optional 18+, Skip at the top),
+  then Home with the picked moods first. 18+ is a switch in the top bar on every tab: on asks the age question, off
+  is one tap. The Create sheet and the sticker sheet use our own drawn icons instead of emoji and text symbols, at
+  26 to 34 dp. Still to do: the weekly recap, a moving collage on the welcome screen, a "for you" row.
+
+## 14. Second WhatsApp without a laptop (next)
+- **Found:** Samsung's Dual Messenger accepts listed messenger apps only, and the setup needs two adb commands.
+  The StickerDock keyboard already works in the Dual Messenger WhatsApp with no setup.
+- **Do:** test Android's Wireless debugging with Shizuku on the S24 to run the setup from the phone itself (works on
+  paper, not yet proven for this command). Until then: use the keyboard there, or the one-time laptop setup.
+
+## 15. Home screen: placement, closing, quickest way to stickers (doing)
+- **Do:** stickers in the first screen; the cards (Find a reply, WhatsApp status, Tidy) get a close X (48 dp, top
+  right) and stay closed; fewer words; mood chips bigger. A full review of every screen against the research
+  (thumb reach, 48 dp targets, visible actions instead of hidden gestures) goes in docs/research.
+- **Done (9 Dec):** Find a reply and the WhatsApp card on Home have an X (48 dp) in place of their arrow; a closed
+  card stays closed (Undo in the message), and Settings → Appearance → **Home cards** shows them again. Test:
+  `UiSnapshotTest.homeCardsCloseAndComeBackAndTheWhatsAppTabSaysHowToRemoveAPack`. The mood chips on Home and in
+  Discover are bigger: 44 dp pills with a 22 sp emoji and 15 sp word, up from 34 dp (the same test checks the
+  height). Still to do: fewer words and the screen-by-screen review.
