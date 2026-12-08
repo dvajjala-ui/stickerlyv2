@@ -2,6 +2,35 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-09 (02:25–02:50 IST) — pushed, re-queue applied, one worker run, 18 non-stickers taken back out
+
+- **Pushed** `0dbaffd` (worker, backend, app, docs). GitHub Actions on that commit: App, Sticker worker (tests),
+  Supabase schema, Admin web, Pages and Storefront passed; Release builds and iOS were still queued.
+- **Live re-queue** (`live_apply_no_review.py --apply`, 02:27): settings `moderation.auto_hide_reports` 3,
+  `publish_policy.politics` "publish", `packs` publish at 12, max 15; 93 AI-skipped pictures back to `analyzed`, 167
+  parked pictures back to `new`.
+- **Worker run** #145 (dispatched with `chain` 4, 02:28 to 02:37) passed and started follow-up run #146 by itself, so
+  the follow-up chain works. #145 published 19 stickers: 18 came from HandNavigate's test collections of 6 to 8 Nov
+  (a Lonely Planet travel board, "food photography", "architecture photography"), scored 2 or 3 of 10 by the AI:
+  travel-blog graphics with the blog's own branding ("AUTUMN IN HOKKAIDO, JAPAN TRAVEL DUDES", "DANFLYING.COM DAY
+  TRIPS FROM GRAZ IN STYRIA"), food and building photos. #146 was cancelled at 02:40 before it published anything.
+- **Taken back out (02:45)** with `live_repark.py --apply` (scratch script, dry run first): those 18 stickers are
+  `rejected` with a `review_note` saying why (set them back to `published` to undo); 181 not-yet-used pictures from
+  the six test collections (travel board; architecture, wildlife, nature, digital art and food photography) are
+  parked again (`parked:generic_topic`), and 22 queued pictures the AI scored 0 to 2 ("not a sticker": a knitted
+  cardigan, a line graph, a box camera) are back to `low_sticker_score`. Every picture stays stored. Live after:
+  65 published stickers, 57 analysed pictures scored 3 or more still queued (they become plain stickers, as asked),
+  48 building packs (5 now empty).
+- **App tests (02:55):** `:shared:jvmTest` **201 tests, 0 failures** (was 194); `:androidApp:testDebugUnitTest` **62,
+  0 failures**; `:androidApp:assembleQa` builds. New: `UiSnapshotTest.homeShowsEightStickersInItsFirstScreen` (Home's
+  first screen shows 8 stickers, two rows of four, all on screen at 360 x 700 dp); `ForYouTest` (5: picked moods
+  first, then words on at least 2 recently sent stickers, most often first and ties to the most recent; filler and
+  number-only words left out; the row takes turns between words, skips stickers already saved or deleted, shows each
+  once, 18+ only after opting in); `UiSnapshotTest.forYouShowsDiscoverStickersForThePickedMoodsAndSaysWhichWords`
+  (with "chai" picked on the first-run page, Home asks Discover's search for "chai" and shows "For you", "Based on
+  chai" and both stickers). Home's labels still fit at font scale 1.3 with the shorter words
+  (`homeLabelsAreNotCutOffAtLargeFontSizes`). Not checked on the phone yet.
+
 ## 2026-12-09 (00:40–02:20 IST) — the owner's 15 points (docs/TODO.md): first batch
 
 - **App tests:** `:shared:jvmTest` **194 tests, 0 failures** (was 186 before this batch); `:androidApp:testDebugUnitTest` **62 tests, 0

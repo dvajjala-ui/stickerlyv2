@@ -2,6 +2,20 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-09 (02:25–02:50 IST) — push, live re-queue, first no-review run, a correction
+
+- **Pushed** and the CI passed (STATUS). Ran `live_apply_no_review.py --apply`, then dispatched the worker with
+  `chain` 4.
+- **What went wrong:** run #145 published 18 non-stickers. The re-queue sent back every AI-skipped and every parked
+  picture, and among them were HandNavigate's test collections of 6 to 8 Nov (travel board, architecture, wildlife,
+  nature, digital art and food photography searches; an earlier pass had parked them as generic topics) and
+  pictures the AI scored 0 to 2 of 10. With no review rounds they went straight to Discover.
+- **Fixed on live:** cancelled follow-up run #146; `live_repark.py` (dry run, then `--apply`) set the 18 stickers to
+  `rejected` with a note and parked 203 pictures again. Pictures scored 3 or more stay queued, as the owner asked.
+- **Still to do:** a code guard so a picture the AI scores 0 to 2 is stored but not published (recipes.py; waits
+  for the caption agent's change to the same files), and the owner's answer on that band (TODO 3). The 5 building
+  packs left empty go when the pack step next runs or by hand.
+
 ## 2026-12-09 (00:40–02:20 IST) — the owner's 15 points: no review rounds, building packs, admin, gestures, multi-select, first run, logo
 
 - **The owner's 15 points** are in `docs/TODO.md`: what was found, what we do, and where each stands. Work follows

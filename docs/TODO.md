@@ -85,6 +85,12 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
 - **Done (database, 9 Dec):** migration `20261209000001_three_reports_hide.sql`, applied to live: the threshold's
   fallback is 3, a stored 5 becomes 3 (live already stored 3), and anything already reported by 3 people is hidden
   (live had no reports). Tests: `backend/supabase/test/migrations.test.mjs` (32 pass).
+- **Correction (02:45, 9 Dec):** the re-queue also brought back HandNavigate's test collections of 6 to 8 Nov
+  (travel board, architecture, wildlife, nature, digital art and food photography searches, never sticker topics)
+  and pictures the AI scores 0 to 2 of 10 ("not a sticker": cardigans, line graphs). The first run published 18 of
+  them; they were taken back out and those pictures parked again (STATUS, 9 Dec 02:25). **Owner:** should the
+  worker keep publishing pictures the AI scores 0 to 2? Until you say otherwise they are stored but not published;
+  everything scored 3 or more is used as found, as you asked.
 - **After the push:** pictures the AI skipped go back to the queue as analysed (they become plain stickers) and
   pictures parked as "generic" go back as new. The 2 draft and 2 held stickers from earlier runs stay as they are
   until the owner says otherwise (the admin can still publish them; the clip draft's file is private).
@@ -205,7 +211,12 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   and the social preview image. First run: "Let's go" leads to one page (pick moods, optional 18+, Skip at the top),
   then Home with the picked moods first. 18+ is a switch in the top bar on every tab: on asks the age question, off
   is one tap. The Create sheet and the sticker sheet use our own drawn icons instead of emoji and text symbols, at
-  26 to 34 dp. Still to do: the weekly recap, a moving collage on the welcome screen, a "for you" row.
+  26 to 34 dp. **For you (9 Dec):** a row on Home under your own stickers: Discover stickers for the moods picked
+  on the first-run page, then for words that keep coming back on the stickers you send (2 sends or more), at most 3
+  words, never a sticker you already saved or deleted, 18+ only after opting in. The line under the title says
+  which words ("Based on chai · office"); See all opens Discover's search for the first word. No row when nothing is
+  known yet. Tests: `ForYouTest`, `UiSnapshotTest.forYouShowsDiscoverStickersForThePickedMoodsAndSaysWhichWords`.
+  Still to do: the weekly recap and a moving collage on the welcome screen.
 
 ## 14. Second WhatsApp without a laptop (next)
 - **Found:** Samsung's Dual Messenger accepts listed messenger apps only, and the setup needs two adb commands.
@@ -221,4 +232,8 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   card stays closed (Undo in the message), and Settings → Appearance → **Home cards** shows them again. Test:
   `UiSnapshotTest.homeCardsCloseAndComeBackAndTheWhatsAppTabSaysHowToRemoveAPack`. The mood chips on Home and in
   Discover are bigger: 44 dp pills with a 22 sp emoji and 15 sp word, up from 34 dp (the same test checks the
-  height). Still to do: fewer words and the screen-by-screen review.
+  height). **Fewer words, stickers first (9 Dec):** Home's first screen shows 8 of your stickers (two rows of four)
+  instead of one row to swipe; Home's fixed lines are shorter ("Paste a message, get a sticker reply"; "Keyboard
+  on: stickers work in every WhatsApp"); the Settings icon is a cog, since the sliders read as a filter. Tests:
+  `homeShowsEightStickersInItsFirstScreen`, `homeLabelsAreNotCutOffAtLargeFontSizes`. Still to do: the
+  screen-by-screen review.
