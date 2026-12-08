@@ -11,9 +11,11 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
@@ -238,6 +240,10 @@ class DiscoverFlowTest {
     private fun ComposeUiTest.tap(text: String, substring: Boolean = true) =
         onAllNodes(hasText(text, substring = substring) and hasClickAction()).onFirst().performClick()
 
+    /** A clickable item of the open dropdown menu (a popup), so a chip with the same word behind it is never hit. */
+    private fun ComposeUiTest.inMenu(text: String) =
+        onAllNodes(hasText(text, substring = false) and hasClickAction() and hasAnyAncestor(isPopup()))
+
     private fun ComposeUiTest.tapDescribed(description: String) =
         onAllNodes(hasContentDescription(description) and hasClickAction()).onFirst().performClick()
 
@@ -263,10 +269,15 @@ class DiscoverFlowTest {
 
     @Test fun aPackOpensItsPageAStickerOpensItsPageAndATagRunsASearch() = flow { feed, host, _ ->
         openDiscover()
+        // The first category chip is All: nothing is counted to rank a Trending by.
+        assertTrue(shows("All", substring = false))
+        assertFalse(shows("Trending", substring = false))
         // Still or moving is one Type chip on the Packs and Stickers row; its menu holds the three choices.
         tap(TypeChipText.TYPE, substring = false)
-        listOf("All", "Still", "Moving").forEach { waitFor(it, substring = false) }
-        tap("All", substring = false)
+        listOf("All", "Still", "Moving").forEach { item ->
+            await("“$item” in the type menu") { inMenu(item).fetchSemanticsNodes().isNotEmpty() }
+        }
+        inMenu("All").onFirst().performClick()
         await("the type menu to close") { !shows("Still", substring = false) }
         // The pack's page: title, count and motion, credit, the one action, and more like it.
         tap("Big feelings")
