@@ -130,7 +130,7 @@ def test_analysis_schema_enumerates_categories_and_safety_fields():
     item = analysis_schema(CATEGORIES)["properties"]["images"]["items"]["properties"]
     assert item["category"]["enum"] == CATEGORIES
     assert item["nsfw"]["enum"] == ["none", "suggestive", "explicit"]
-    for field in ("minors_likely", "real_person", "hate_or_slur", "has_text"):
+    for field in ("minors_likely", "real_person", "hate_or_slur", "politics", "has_text"):
         assert item[field] == {"type": "boolean"}
 
 

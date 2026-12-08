@@ -9,7 +9,7 @@ from typing import Any
 from ..analysis import Analysis, Caption
 from .base import CaptionRequest, PackNameRequest, QualityInput, VisionInput
 
-PER_IMAGE_OUTPUT = 375  # one analysis object; 375 since `template` (2026-12-09)
+PER_IMAGE_OUTPUT = 380  # one analysis object; 380 since `template` and `politics` (2026-12-09)
 PROMPT_OVERHEAD = 1250  # system prompt + JSON context; keep in step with ANALYZE_SYSTEM's length
 QUALITY_MAX_TOKENS = 200
 MAX_EXAMPLES = 5  # caption examples from the same meme template (pipeline/captions.py picks 3 to 5)

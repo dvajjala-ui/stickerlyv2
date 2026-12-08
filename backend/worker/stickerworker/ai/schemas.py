@@ -49,6 +49,9 @@ def analysis_schema(categories: Sequence[str]) -> dict[str, Any]:
         "public_figure": STRING,
         "violence_or_gore": _enum(vocab.VIOLENCE_LEVELS),
         "hate_or_slur": BOOLEAN,
+        # The prompt asks for `politics`, but strict output only returns listed fields, so until 9 Dec it was always
+        # missing (read as false). policy.politics_signal and the "Never" politics setting read it.
+        "politics": BOOLEAN,
         "sticker_score": {"type": "integer"},
         "best_recipe": _enum(vocab.BEST_RECIPES),
         "crop": strict_object({k: {"type": "number"} for k in ("x", "y", "w", "h")}),
