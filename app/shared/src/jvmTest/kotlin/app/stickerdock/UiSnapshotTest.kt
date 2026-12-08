@@ -4,6 +4,8 @@ import androidx.compose.ui.test.performScrollToKey
 import app.stickerdock.ui.RemoveInWhatsApp
 import app.stickerdock.ui.HomeCards
 import app.stickerdock.ui.HomeText
+import app.stickerdock.ui.ForYouText
+import app.stickerdock.discover.DiscoverSearch
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -434,6 +436,44 @@ class UiSnapshotTest {
             val tiles = onAllNodes(hasContentDescription("Reaction ", substring = true) and hasClickAction())
             waitUntil(timeoutMillis = 5_000) { tiles.fetchSemanticsNodes().size == 8 }
             repeat(8) { i -> tiles[i].assertIsDisplayed() }
+        }
+    }
+
+    /** Owner, 9 Dec (TODO 13): Home's "For you" row searches Discover with the moods picked on the first-run page. */
+    @Test fun forYouShowsDiscoverStickersForThePickedMoodsAndSaysWhichWords() {
+        val library = libraryWith(emptyList())
+        library.addSticker(TestWebp.vp8(salt = 1), Origin.IMPORT, label = "Arre yaar")
+        val host = FakeHost().apply {
+            prefs.putBoolean(AppModel.KEY_WELCOME, true)
+            prefs.putString(Onboarding.KEY_MOODS, "chai")
+        }
+        val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/rest/v1/rpc/${DiscoverSearch.RPC_SEARCH}") { request ->
+            asked += request.requestBody.readBytes().decodeToString()
+            val json = """[{"id":"r1","caption":"Chai time","file_path":"r1.webp"},""" +
+                """{"id":"r2","caption":"Ek cutting chai","file_path":"r2.webp"}]"""
+            request.respond("application/json", json.encodeToByteArray())
+        }
+        server.start()
+        try {
+            val discover = DiscoverClient.create("http://127.0.0.1:${server.address.port}", "dev")
+            clearLinkInbox()
+            runDesktopComposeUiTest(720, 1400, testTimeout = 3.minutes) {
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
+                }
+                waitUntil(timeoutMillis = 30_000) { onAllNodes(hasText(ForYouText.TITLE)).fetchSemanticsNodes().isNotEmpty() }
+                awaitText(ForYouText.from(listOf("chai")))
+                listOf("Chai time", "Ek cutting chai").forEach { caption ->
+                    waitUntil(timeoutMillis = 5_000) {
+                        onAllNodes(hasContentDescription(caption) and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+                    }
+                }
+                assertTrue(asked.isNotEmpty() && asked.all { "\"q\":\"chai\"" in it }, asked.toString())
+            }
+        } finally {
+            server.stop(0)
         }
     }
 

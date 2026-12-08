@@ -64,6 +64,7 @@ import app.stickerdock.core.StickerKind
 import app.stickerdock.core.Tags
 import app.stickerdock.host.Prefs
 import app.stickerdock.discover.DiscoverClient
+import app.stickerdock.discover.ForYou
 import app.stickerdock.discover.RemotePack
 import app.stickerdock.discover.RemoteSticker
 import app.stickerdock.library.PackInfo
@@ -160,6 +161,27 @@ internal fun ReactionHome(
             }
         }
     }
+    // "For you" (TODO 13): Discover stickers for the moods picked on the first-run page and the words that keep
+    // coming back on what you send. Hidden when nothing is known yet: a row "for you" built on nothing would be false.
+    var forYou by remember { mutableStateOf(emptyList<RemoteSticker>()) }
+    var forYouTerms by remember { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(app.discover, adult) {
+        if (!app.discover.configured) return@LaunchedEffect
+        val (terms, owned) = withContext(Dispatchers.Default) {
+            ForYou.terms(Onboarding.picks(prefs), app.library.recent(30, adult)) to app.library.discoverRefs()
+        }
+        val answers = terms.map { word ->
+            try {
+                app.discoverUi.search.searchStickers(word, adult, limit = 10)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+        forYouTerms = terms
+        forYou = ForYou.pick(answers, owned, adult)
+    }
     val gutter = PaddingValues(horizontal = Spacing.lg)
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -198,6 +220,15 @@ internal fun ReactionHome(
                 // Two rows of four in the first screen (owner, 9 Dec: stickers first), not one row to swipe.
                 item("quick") { QuickStickerGrid(app, quick.take(8), Modifier.padding(gutter)) }
             }
+            if (forYou.isNotEmpty()) {
+                item("for-you-title") {
+                    SectionRow(ForYouText.TITLE, Modifier.padding(gutter), action = "See all", onAction = {
+                        app.discoverUi.request = DiscoverRequest(query = forYouTerms.first())
+                        onDiscover()
+                    })
+                }
+                item("for-you") { ForYouRow(app, forYou, forYouTerms) { sticker -> onOpenRemoteSticker?.invoke(sticker) } }
+            }
             if (!replyClosed) item("reply") {
                 ReplyBanner(onFindReply, onClose = { close(HomeCards.KEY_REPLY_CLOSED) { replyClosed = it } }, Modifier.padding(gutter))
             }
@@ -229,6 +260,35 @@ internal fun ReactionHome(
     preview?.let { pack ->
         PackPreviewSheet(app, pack, onDismiss = { preview = null },
             onSaved = { id -> preview = null; onPackSaved(id) }, scope = scope, onOpenSticker = onOpenRemoteSticker)
+    }
+}
+
+/** The words of Home's "For you" row; tests read them from here. */
+internal object ForYouText {
+    const val TITLE = "For you"
+
+    /** The line under the title: the words the row was searched with, so it is never a mystery why a sticker is there. */
+    fun from(terms: List<String>) = "Based on " + terms.joinToString(" · ")
+}
+
+/** Discover stickers for your words in one swipeable row: a tap opens the sticker's page, a hold shares it. */
+@Composable
+private fun ForYouRow(app: AppModel, stickers: List<RemoteSticker>, terms: List<String>, onOpen: (RemoteSticker) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val snackbar = LocalSnackbar.current
+    var sending by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Text(ForYouText.from(terms), Modifier.padding(horizontal = Spacing.lg), style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        LazyRow(contentPadding = PaddingValues(horizontal = Spacing.lg), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            items(stickers, key = { it.id }) { sticker ->
+                StickerTile(app.discover.imageUrl(sticker.filePath), sticker.caption ?: "Sticker", Modifier.size(84.dp),
+                    animated = sticker.animated,
+                    onClickLabel = StickerGestures.OPEN, onLongClickLabel = StickerGestures.SHARE,
+                    onClick = { onOpen(sticker) },
+                    onLongClick = { if (!sending) SendFirst.sendRemote(app, sticker, scope, snackbar) { sending = it } })
+            }
+        }
     }
 }
 

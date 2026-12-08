@@ -295,6 +295,9 @@ class Library(
     fun recent(limit: Int = 24, includeAdult: Boolean = false): List<StickerItem> =
         q.recentStickers(false, if (includeAdult) 1L else 0L, limit.toLong(), ::Sticker).executeAsList().map { it.toItem() }
 
+    /** Discover ids of the stickers saved from Discover, deleted ones included: Home's "For you" skips them. */
+    fun discoverRefs(): Set<String> = q.discoverRefs().executeAsList().filter { it.isNotEmpty() }.toSet()
+
     fun recentFlow(limit: Int, includeAdult: Boolean = false): Flow<List<StickerItem>> =
         q.recentStickers(false, if (includeAdult) 1L else 0L, limit.toLong(), ::Sticker)
             .asFlow().settled().mapToList(Dispatchers.Default).map { rows -> rows.map { it.toItem() } }
