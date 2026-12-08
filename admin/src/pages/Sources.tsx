@@ -1,18 +1,18 @@
 import { useCallback, useMemo, useState, type DragEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
-import { NSFW_LEVELS, SOURCE_KINDS, SOURCE_STATUSES, type Nsfw, type SourceFilter, type SourceSort, type SourceStatus, type SourceSummary, type TriState } from '../api/types'
+import { SOURCE_KINDS, SOURCE_STATUSES, type SourceFilter, type SourceSort, type SourceStatus, type SourceSummary } from '../api/types'
 import { Drawer } from '../components/Drawer'
 import { Icon } from '../components/Icon'
 import { JsonView } from '../components/JsonView'
 import { SourceMedia, StickerImage } from '../components/Media'
 import { SearchBox } from '../components/SearchBox'
 import { Empty, ErrorNote, Kv, Pager, Pill, Spinner, StatusPill } from '../components/ui'
-import { fmtBytes, fmtDateTime, fmtDuration, plural, safeHref, timeAgo } from '../lib/format'
+import { fmtBytes, fmtDate, fmtDateTime, fmtDuration, plural, safeHref } from '../lib/format'
 import { prepareUpload } from '../lib/media'
 import { usePageFix } from '../lib/paging'
 import { useSelection, useUrlState } from '../lib/params'
-import { categoryOptions, useReference } from '../lib/reference'
+import { reasonText } from '../lib/reasons'
 import { COLLECTORS, collectorBadge, fmtBonus, fmtSignal, parseSignals } from '../lib/signals'
 import { isPrivateClip } from '../lib/stickerRules'
 import { useToast } from '../lib/toast'
@@ -21,19 +21,13 @@ import { toError, useAsync } from '../lib/useAsync'
 const PAGE = 48
 // sources.apply skips taken-down rows and rows the worker holds a lease on (W5).
 const SKIPPED_WHY = 'busy in the worker right now (try again in a few minutes) or taken down'
-const TRI: { value: TriState; label: string }[] = [
-  { value: 'any', label: 'any' },
-  { value: 'yes', label: 'yes' },
-  { value: 'no', label: 'no' },
-  { value: 'unknown', label: 'unknown' },
-]
 
 function Select({ label, value, options, onChange }: { label: string; value: string; options: (string | { value: string; label: string })[]; onChange: (v: string) => void }) {
   return (
     <label className="filter">
       <span>{label}</span>
       <select className="select" value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">any</option>
+        <option value="">Any</option>
         {options.map((o) => {
           const opt = typeof o === 'string' ? { value: o, label: o.replace(/_/g, ' ') } : o
           return (
@@ -167,11 +161,11 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
     return { src, url: urls[src.storage_path], stickers }
   }, [id])
 
-  const act = async (action: 'reject' | 'reanalyze') => {
+  const reanalyze = async () => {
     setBusy(true)
     try {
-      const changed = await api.sources.apply([id], action)
-      if (changed.length) toast(action === 'reject' ? 'Source rejected' : 'Queued for re-analysis (status screened)')
+      const changed = await api.sources.apply([id], 'reanalyze')
+      if (changed.length) toast('Queued for analysis again (status screened)')
       else toast(`Not changed: ${SKIPPED_WHY}`, 'error')
       reload()
       onChanged()
@@ -205,15 +199,17 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
       footer={
         s && (
           <>
-            <button className="btn" disabled={busy || s.status === 'taken_down' || s.status === 'new'} onClick={() => void act('reanalyze')} title="Sets status back to screened so the worker analyzes it again">
-              <Icon name="refresh" size={15} /> Re-analyze
+            <button className="btn" disabled={busy || s.status === 'taken_down' || s.status === 'new'} onClick={() => void reanalyze()} title="Sets status back to screened so the worker analyzes it again">
+              <Icon name="refresh" size={15} /> Analyze again
             </button>
-            <button className="btn btn-danger-outline" disabled={busy || s.status === 'rejected' || s.status === 'taken_down'} onClick={() => void act('reject')}>
-              Reject
-            </button>
+            {safeHref(s.page_url) && (
+              <a className="btn btn-ghost" href={safeHref(s.page_url)} target="_blank" rel="noopener noreferrer">
+                Open source page <Icon name="external" size={13} />
+              </a>
+            )}
             {data?.url && (
               <a className="btn btn-ghost" href={data.url} target="_blank" rel="noopener noreferrer">
-                Original <Icon name="external" size={13} />
+                Open file <Icon name="external" size={13} />
               </a>
             )}
           </>
@@ -238,7 +234,8 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
             {s.public_figure && <Pill tone="warn">{s.public_figure}</Pill>}
           </div>
           {s.description && <p className="lead">{s.description}</p>}
-          {s.last_error && <div className="note note-danger">Last error: {s.last_error}</div>}
+          {s.status === 'rejected' && <div className="note note-danger">Rejected: {reasonText(s.last_error) || 'no reason recorded'}</div>}
+          {s.status !== 'rejected' && s.last_error && <div className="note note-danger">Last error: {s.last_error}</div>}
 
           <h3>Provenance</h3>
           <Kv
@@ -303,7 +300,7 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
             <JsonView value={s.analysis} />
           </details>
           <details className="json-block">
-            <summary>prescreen (score {s.prescreen_score ?? '—'})</summary>
+            <summary>prescreen (score {s.prescreen_score ?? 'none'})</summary>
             <JsonView value={s.prescreen} />
           </details>
 
@@ -345,7 +342,6 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
 export function Sources() {
   const { params, get, num, set } = useUrlState()
   const toast = useToast()
-  const ref = useReference()
   const [showUpload, setShowUpload] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -355,16 +351,10 @@ export function Sources() {
       site: get('site'),
       collector: get('collector'),
       kind: get('kind'),
-      category: get('cat'),
-      nsfw: get('nsfw') as Nsfw | 'unknown' | undefined,
-      minors: get('minors') as TriState | undefined,
-      hasText: get('text') as TriState | undefined,
-      scoreMin: num('smin'),
-      scoreMax: num('smax'),
       q: get('q'),
       sort: (get('sort') as SourceSort | undefined) ?? 'collected',
     }),
-    [get, num],
+    [get],
   )
   const offset = num('offset') ?? 0
   const openId = get('id')
@@ -393,13 +383,13 @@ export function Sources() {
     void uploader.run([...e.dataTransfer.files])
   }
 
-  const bulk = async (action: 'reject' | 'reanalyze') => {
+  const reanalyzeSelected = async () => {
     setBusy(true)
     try {
-      const changed = await api.sources.apply(sel.ids, action)
+      const changed = await api.sources.apply(sel.ids, 'reanalyze')
       const skipped = sel.count - changed.length
       toast(
-        `${plural(changed.length, 'source')} ${action === 'reject' ? 'rejected' : 'queued for re-analysis'}` +
+        `${plural(changed.length, 'source')} queued for analysis again` +
           (skipped ? ` · ${skipped} not changed: ${SKIPPED_WHY}` : ''),
         skipped ? 'error' : 'ok',
       )
@@ -412,7 +402,7 @@ export function Sources() {
     }
   }
 
-  const activeFilters = ['status', 'site', 'collector', 'kind', 'cat', 'nsfw', 'minors', 'text', 'smin', 'smax', 'q'].filter((k) => params.get(k))
+  const activeFilters = ['status', 'site', 'collector', 'kind', 'q'].filter((k) => params.get(k))
 
   return (
     <div className="page" onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={onPageDrop}>
@@ -428,49 +418,32 @@ export function Sources() {
 
       {showUpload && <UploadPanel items={uploader.items} onFiles={(f) => void uploader.run(f)} onClear={uploader.clear} onOpen={(id) => set({ id })} />}
 
+      <p className="muted small">Every picture the collectors brought in. The worker analyzes each one and makes stickers from the good ones.</p>
+
       <div className="toolbar">
-        <SearchBox value={filter.q ?? ''} onSearch={(q) => set({ q })} placeholder="Search description, tags, text, topic…" />
+        <SearchBox value={filter.q ?? ''} onSearch={(q) => set({ q })} placeholder="Search topic or description…" />
+        <Select label="Status" value={filter.status ?? ''} options={[...SOURCE_STATUSES]} onChange={(v) => set({ status: v })} />
+        <Select label="Site" value={filter.site ?? ''} options={sites.data ?? []} onChange={(v) => set({ site: v })} />
+        <Select label="Kind" value={filter.kind ?? ''} options={[...SOURCE_KINDS]} onChange={(v) => set({ kind: v })} />
+        <Select label="Collector" value={filter.collector ?? ''} options={[...COLLECTORS]} onChange={(v) => set({ collector: v })} />
         <label className="filter">
-          <span>sort</span>
+          <span>Sort</span>
           <select className="select" value={filter.sort} onChange={(e) => set({ sort: e.target.value === 'collected' ? null : e.target.value })}>
-            <option value="collected">newest</option>
-            <option value="score">sticker score</option>
-            <option value="analyzed">recently analyzed</option>
+            <option value="collected">Newest</option>
+            <option value="score">Sticker score</option>
+            <option value="analyzed">Recently analyzed</option>
           </select>
         </label>
+        {activeFilters.length > 0 && (
+          <button className="btn btn-sm btn-ghost" onClick={() => set(Object.fromEntries(activeFilters.map((k) => [k, null])))}>
+            Clear filters
+          </button>
+        )}
       </div>
-      <details className="filters" open={activeFilters.length > 0 || undefined}>
-        <summary>
-          <Icon name="filter" size={14} /> Filters{activeFilters.length ? ` (${activeFilters.length})` : ''}
-        </summary>
-        <div className="filters-grid">
-          <Select label="status" value={filter.status ?? ''} options={[...SOURCE_STATUSES]} onChange={(v) => set({ status: v })} />
-          <Select label="site" value={filter.site ?? ''} options={sites.data ?? []} onChange={(v) => set({ site: v })} />
-          <Select label="collector" value={filter.collector ?? ''} options={[...COLLECTORS]} onChange={(v) => set({ collector: v })} />
-          <Select label="kind" value={filter.kind ?? ''} options={[...SOURCE_KINDS]} onChange={(v) => set({ kind: v })} />
-          <Select label="category" value={filter.category ?? ''} options={categoryOptions(ref.categories, filter.category)} onChange={(v) => set({ cat: v })} />
-          <Select label="nsfw" value={filter.nsfw ?? ''} options={[...NSFW_LEVELS, 'unknown']} onChange={(v) => set({ nsfw: v })} />
-          <Select label="minors" value={filter.minors ?? ''} options={TRI.slice(1)} onChange={(v) => set({ minors: v })} />
-          <Select label="has text" value={filter.hasText ?? ''} options={TRI.slice(1)} onChange={(v) => set({ text: v })} />
-          <label className="filter">
-            <span>score</span>
-            <span className="range">
-              <input className="input input-num" type="number" min={0} max={10} placeholder="0" value={filter.scoreMin ?? ''} onChange={(e) => set({ smin: e.target.value })} aria-label="Minimum score" />
-              –
-              <input className="input input-num" type="number" min={0} max={10} placeholder="10" value={filter.scoreMax ?? ''} onChange={(e) => set({ smax: e.target.value })} aria-label="Maximum score" />
-            </span>
-          </label>
-          {activeFilters.length > 0 && (
-            <button className="btn btn-sm btn-ghost" onClick={() => set(Object.fromEntries(activeFilters.map((k) => [k, null])))}>
-              Clear filters
-            </button>
-          )}
-        </div>
-      </details>
 
       {list.error && <ErrorNote error={list.error} onRetry={list.reload} />}
       {urls.error && <ErrorNote error={urls.error} onRetry={urls.reload} />}
-      {list.data && rows.length === 0 && offset === 0 && <Empty title="No sources match">Try fewer filters, or upload images.</Empty>}
+      {list.data && rows.length === 0 && offset === 0 && <Empty title="No sources match">Try fewer filters, or upload pictures.</Empty>}
 
       <div className="tiles">
         {rows.map((r) => {
@@ -493,23 +466,30 @@ export function Sources() {
               </button>
               <div className="tile-badges">
                 <StatusPill status={r.status} />
-                {r.sticker_score !== null && <Pill tone="ink">{r.sticker_score}</Pill>}
               </div>
               <div className="tile-meta">
                 <button type="button" className="tile-title tile-open" title={r.description ?? ''} onClick={() => set({ id: r.id })}>
-                  {r.description ?? <span className="faint">not analyzed yet</span>}
+                  {r.description ?? <span className="faint">Not analyzed yet</span>}
                 </button>
                 <div className="tile-sub">
-                  {r.site} · {timeAgo(r.collected_at)}
+                  <span>{r.site}</span>
+                  <span title={fmtDateTime(r.collected_at)}>{fmtDate(r.collected_at)}</span>
                 </div>
+                {r.topic_hint && <div className="tile-sub" title={r.topic_hint}>Topic: {r.topic_hint}</div>}
                 <div className="tile-flags">
                   <span title={collectorBadge(r.collector).title}>{collectorBadge(r.collector).label}</span>
-                  {r.kind && <span>{r.kind}</span>}
-                  {r.has_text && <span title="has text">T</span>}
-                  {r.nsfw && r.nsfw !== 'none' && <span className={r.nsfw === 'explicit' ? 'flag-danger' : 'flag-warn'}>{r.nsfw}</span>}
-                  {r.minors && <span className="flag-danger">minor</span>}
-                  {r.public_figure && <span className="flag-warn">{r.public_figure}</span>}
+                  {r.kind && <span>{r.kind.replace(/_/g, ' ')}</span>}
+                  {safeHref(r.page_url) && (
+                    <a href={safeHref(r.page_url)} target="_blank" rel="noopener noreferrer" title={`Open the page it came from: ${r.page_url}`}>
+                      Source page <Icon name="external" size={11} />
+                    </a>
+                  )}
                 </div>
+                {r.status === 'rejected' && (
+                  <div className="tile-reasons" title={reasonText(r.last_error) || 'No reason recorded'}>
+                    {reasonText(r.last_error) || 'No reason recorded'}
+                  </div>
+                )}
               </div>
             </article>
           )
@@ -524,14 +504,11 @@ export function Sources() {
             <strong>{sel.count}</strong> selected
           </span>
           <button className="btn btn-sm" onClick={sel.selectAll}>
-            All on page
+            Select page
           </button>
           <div className="spacer" />
-          <button className="btn btn-sm" disabled={busy} onClick={() => void bulk('reanalyze')}>
-            Re-analyze
-          </button>
-          <button className="btn btn-sm btn-danger-outline" disabled={busy} onClick={() => void bulk('reject')}>
-            Reject
+          <button className="btn btn-sm" disabled={busy} onClick={() => void reanalyzeSelected()} title="Sets status back to screened so the worker analyzes them again">
+            Analyze again
           </button>
           <button className="btn-icon" onClick={sel.clear} aria-label="Clear selection">
             <Icon name="x" />

@@ -3,7 +3,7 @@ import { createDemoApi, type Api } from '../api/compose'
 import type { DemoDb } from '../api/demo/db'
 import { seedDemoDb } from '../api/demo/fixtures'
 import {
-  ARCHIVE_NOTE, WAITING_STATUSES, hasArchiveNote, packConfirmText, planPackPublish, planStickerPublish, planTotal, runStickerPublish,
+  ARCHIVE_NOTE, WAITING_STATUSES, hasArchiveNote, planStickerPublish, planTotal, runStickerPublish,
   stickerConfirmText, type WaitingSticker,
 } from './bulkPublish'
 
@@ -66,9 +66,9 @@ describe('planStickerPublish', () => {
     expect(plan.skipped).toHaveLength(5)
   })
 
-  it('never bulk-publishes a private clip waiting for review — draft or held', () => {
-    // A clip is in clip-review/ only because its whole length was NOT safety-checked (poster-frame-only, or the
-    // owner set clip_review="always"). It must be reviewed one at a time, never waved through in bulk.
+  it('never bulk-publishes a private clip, draft or held', () => {
+    // A clip is in clip-review/ only because its whole length was NOT safety-checked (poster-frame-only, or
+    // clip_review was "always"). It is published one at a time from the drawer, never waved through in bulk.
     const draftClip = row({ kind: 'animated', file_path: 'clip-review/x.webp', review_note: 'clip_review_required', bytes: 300_000 })
     const heldClip = row({ kind: 'animated', status: 'held', file_path: 'clip-review/y.webp', bytes: 300_000 })
     const plan = planStickerPublish([draftClip, heldClip], [])
@@ -76,8 +76,9 @@ describe('planStickerPublish', () => {
     expect(plan.drafts).toHaveLength(0)
     expect(plan.held).toHaveLength(0)
     expect(plan.skipped.map((s) => s.id).sort()).toEqual([draftClip.id, heldClip.id].sort())
-    // and the owner is pointed at the per-clip review, not told it was already published
-    expect(plan.skipped.flatMap((s) => s.reasons).join(' ')).toMatch(/review the complete animation/i)
+    // and the owner is told to open the clip, not that it was already published
+    expect(plan.skipped.flatMap((s) => s.reasons).join(' ')).toMatch(/private clip: open it/i)
+    expect(stickerConfirmText(plan)).toBe('Publish 0 stickers now? They go live on Discover right away. 2 will be skipped (a private clip, or it breaks a publish rule).')
   })
 
   it('ignores duplicates and states the exact count in the confirmation', () => {
@@ -86,18 +87,6 @@ describe('planStickerPublish', () => {
     expect(planTotal(plan)).toBe(1)
     expect(stickerConfirmText(plan)).toContain('Publish 1 sticker now?')
     expect(stickerConfirmText(plan)).toContain('1 archived sticker stays archived')
-  })
-})
-
-describe('planPackPublish', () => {
-  it('takes only draft packs with enough live stickers', () => {
-    const plan = planPackPublish([
-      { id: 'a', status: 'draft', sticker_count: 5 }, { id: 'b', status: 'draft', sticker_count: 2 },
-      { id: 'c', status: 'archived', sticker_count: 9 }, { id: 'd', status: 'taken_down', sticker_count: 9 },
-      { id: 'e', status: 'published', sticker_count: 9 }, { id: 'a', status: 'draft', sticker_count: 5 },
-    ])
-    expect(plan).toEqual({ publish: ['a'], thin: 1 })
-    expect(packConfirmText(plan)).toContain('Publish 1 draft pack now?')
   })
 })
 

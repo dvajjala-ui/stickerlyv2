@@ -6,7 +6,6 @@ import {
   duplicateOf,
   effectiveQualityGate,
   gateTone,
-  heldReviewReport,
   judgeRange,
   judgeSummary,
   parseGateNote,
@@ -106,9 +105,9 @@ describe('quality_gate settings', () => {
   })
 
   it('rejects out-of-range, fractional, empty and non-numeric values', () => {
-    for (const min_score of [-1, 101, 60.5, Number.NaN]) expect(qualityGateError({ ...ok, min_score })).toMatch(/Minimum score/)
+    for (const min_score of [-1, 101, 60.5, Number.NaN]) expect(qualityGateError({ ...ok, min_score })).toMatch(/Low score line/)
     for (const judge_band of [-5, 120, 2.5, Number.NaN]) expect(qualityGateError({ ...ok, judge_band })).toMatch(/Judge band/)
-    expect(qualityGateError({ ...ok, min_score: '60' as unknown as number })).toMatch(/Minimum score/)
+    expect(qualityGateError({ ...ok, min_score: '60' as unknown as number })).toMatch(/Low score line/)
     expect(qualityGateError({ ...ok, vision_judge: 'yes' as unknown as boolean })).toMatch(/on or off/)
   })
 
@@ -126,46 +125,5 @@ describe('quality_gate settings', () => {
     expect(judgeRange({ min_score: 10, judge_band: 20 })).toEqual([0, 29])
     expect(judgeRange({ min_score: 60, judge_band: 0 })).toBeNull()
     expect(judgeRange({ min_score: Number.NaN, judge_band: 20 })).toBeNull()
-  })
-})
-
-describe('held review report', () => {
-  const rows = [
-    { id: 'a1', caption: 'Kitna late hai yaar' },
-    { id: 'b2', caption: 'Raat abhi baaki hai' },
-    { id: 'c3', caption: null },
-    { id: 'd4', caption: 'Chai break?' },
-    { id: 'e5', caption: 'Bas 5 minute' },
-  ]
-
-  it('is a plain success when every sticker changed', () => {
-    const r = heldReviewReport('approve', rows, [], { done: ['a1', 'b2'], notHeld: [], failed: [] })
-    expect(r).toEqual({ message: 'Approved 2 · live on Discover; the next compose run packs them', tone: 'ok', notice: null })
-    expect(heldReviewReport('reject', rows, [], { done: ['a1'], notHeld: [], failed: [] }).message).toBe('Rejected 1')
-  })
-
-  it('lists every sticker that did not change, with why', () => {
-    const r = heldReviewReport(
-      'approve',
-      rows,
-      [{ id: 'b2', reasons: ['Needs 1–3 emojis (WhatsApp requires at least one)'] }],
-      { done: ['a1'], notHeld: ['c3'], failed: [{ ids: ['d4', 'e5'], message: 'Approve held stickers: network error, check your connection' }] },
-    )
-    expect(r.tone).toBe('error') // a request failed
-    expect(r.message).toBe('Approved 1 of 5 · 4 not approved (see list)')
-    expect(r.notice?.title).toBe('Not approved (4 of 5)')
-    expect(r.notice?.items).toEqual([
-      { caption: 'Raat abhi baaki hai', reasons: ['Needs 1–3 emojis (WhatsApp requires at least one)'] },
-      { caption: 'c3', reasons: ['No longer held (changed elsewhere); left as it is'] },
-      { caption: 'Chai break?', reasons: ['Not saved: Approve held stickers: network error, check your connection'] },
-      { caption: 'Bas 5 minute', reasons: ['Not saved: Approve held stickers: network error, check your connection'] },
-    ])
-  })
-
-  it('stays ok when the only misses were changed elsewhere, and is an error when nothing changed', () => {
-    const some = heldReviewReport('reject', rows, [], { done: ['a1'], notHeld: ['b2'], failed: [] })
-    expect(some).toMatchObject({ tone: 'ok', message: 'Rejected 1 of 2 · 1 not rejected (see list)' })
-    const none = heldReviewReport('reject', rows, [], { done: [], notHeld: ['a1', 'b2'], failed: [] })
-    expect(none).toMatchObject({ tone: 'error', message: 'Nothing rejected · 2 not rejected (see list)' })
   })
 })

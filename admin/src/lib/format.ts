@@ -58,6 +58,18 @@ export function fmtDateTime(iso: string | null | undefined): string {
   return iso ? `${dateTime.format(new Date(iso))} IST` : '—'
 }
 
+const shortDate = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
+
+/** "9 Dec 2026" (IST); empty when there is no date. */
+export function fmtDate(iso: string | null | undefined): string {
+  return iso ? shortDate.format(new Date(iso)) : ''
+}
+
 export function fmtDay(day: string): string {
   return longDay.format(new Date(`${day}T12:00:00+05:30`))
 }

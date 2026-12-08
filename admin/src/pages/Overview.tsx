@@ -61,9 +61,9 @@ export function Overview() {
     ? [
         { label: 'New sources', value: data.newSources, to: '/sources?status=new' },
         { label: 'Analyzed', value: data.analyzed, to: '/sources?status=analyzed&sort=analyzed' },
-        { label: 'Stickers made', value: data.created, to: '/stickers?status=draft' },
+        { label: 'Stickers made', value: data.created, to: '/stickers' },
         { label: 'Published', value: data.published, to: '/stickers?status=published&sort=published' },
-        { label: 'Packs published', value: data.packsToday, sub: `${data.packsLive} live`, to: '/packs?status=published' },
+        { label: 'Packs published', value: data.packsToday, sub: `${data.packsLive} live`, to: '/packs' },
         { label: 'Open reports', value: data.openReports, to: '/reports', alert: data.openReports > 0 },
       ]
     : []

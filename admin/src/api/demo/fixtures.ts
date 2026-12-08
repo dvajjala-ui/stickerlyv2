@@ -252,16 +252,18 @@ export function seedDemoDb(opts: SeedOptions = {}): DemoDb {
 
   db.admins = [{ user_id: '5f0c6a1e-2d1b-4c55-9a51-0d6f2a7f9e01', email: DEMO_ADMIN_EMAIL }]
   db.settings = {
-    // The demo install is in review mode (gate on, minimum quality 6) so the held queue and the publishing-mode card have something to show.
-    publish_policy: { value: { ...DEFAULT_SETTINGS.publish_policy, min_quality: 6 }, updated_at: iso(when(72)) },
+    // Hands-off, as decided on 9 Dec 2026: nothing waits for a person. The draft and held stickers below are older rows.
+    publish_policy: { value: structuredClone(DEFAULT_SETTINGS.publish_policy), updated_at: iso(when(72)) },
     budgets: { value: structuredClone(DEFAULT_SETTINGS.budgets), updated_at: iso(when(72)) },
     // Animals unchecked, as on the owner's install: plain animal pictures are rejected at creation.
     categories: { value: { enabled: CATEGORY_CATALOG.filter((c) => c !== 'animals') }, updated_at: iso(when(72)) },
-    quality_gate: { value: { ...DEFAULT_SETTINGS.quality_gate, enabled: true }, updated_at: iso(when(30)) },
+    quality_gate: { value: structuredClone(DEFAULT_SETTINGS.quality_gate), updated_at: iso(when(30)) },
     pack_themes: { value: [], updated_at: iso(when(30)) },
-    recipes: { value: { motion: false, clip: true, clip_review: 'auto' }, updated_at: iso(when(30)) },
+    recipes: { value: structuredClone(DEFAULT_SETTINGS.recipes), updated_at: iso(when(30)) },
     harvest: { value: structuredClone(DEFAULT_SETTINGS.harvest), updated_at: iso(when(30)) },
     collect: { value: structuredClone(DEFAULT_SETTINGS.collect), updated_at: iso(when(30)) },
+    moderation: { value: structuredClone(DEFAULT_SETTINGS.moderation), updated_at: iso(when(30)) },
+    packs: { value: structuredClone(DEFAULT_SETTINGS.packs), updated_at: iso(when(30)) },
   }
   db.protectedPeople = [
     ['Amitabh Bachchan', 'Delhi HC 2022 order'], ['Anil Kapoor', 'Delhi HC 2023 order (incl. GIFs, jhakaas)'],

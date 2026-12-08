@@ -9,9 +9,9 @@ import { Icon, type IconName } from './Icon'
 const NAV: { to: string; label: string; icon: IconName }[] = [
   { to: '/', label: 'Overview', icon: 'overview' },
   { to: '/sources', label: 'Sources', icon: 'sources' },
-  { to: '/collect', label: 'Collect', icon: 'refresh' },
   { to: '/stickers', label: 'Stickers', icon: 'stickers' },
   { to: '/packs', label: 'Packs', icon: 'packs' },
+  { to: '/collect', label: 'Collect', icon: 'refresh' },
   { to: '/reports', label: 'Reports', icon: 'reports' },
   { to: '/trends', label: 'Trends', icon: 'trends' },
   { to: '/settings', label: 'Settings', icon: 'settings' },

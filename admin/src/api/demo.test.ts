@@ -174,9 +174,19 @@ describe('stickers (demo)', () => {
     const animated = await api.stickers.list({ kind: 'animated' }, PAGE)
     expect(animated.rows.every((r) => r.kind === 'animated')).toBe(true)
   })
+
+  it('filters by recipe', async () => {
+    const recipes = new Set(db.stickers.map((s) => s.recipe))
+    expect(recipes.size).toBeGreaterThan(1)
+    for (const recipe of recipes) {
+      const out = await api.stickers.list({ recipe }, PAGE)
+      expect(out.total).toBe(db.stickers.filter((s) => s.recipe === recipe).length)
+      expect(out.rows.every((r) => r.recipe === recipe)).toBe(true)
+    }
+  })
 })
 
-describe('held stickers (demo)', () => {
+describe('held stickers, older rows (demo)', () => {
   const held = () => db.stickers.filter((s) => s.status === 'held')
 
   it('fixtures look like the worker wrote them', () => {
@@ -198,7 +208,7 @@ describe('held stickers (demo)', () => {
     expect(db.stickers.some((s) => s.id === duplicateOf(dup.quality_signals)?.id && s.status === 'published')).toBe(true)
   })
 
-  it('lists the held queue newest first, or by gate score lowest first', async () => {
+  it('lists older held rows newest first, or by score lowest first', async () => {
     const newest = await api.stickers.list({ status: 'held', sort: 'created' }, PAGE)
     expect(newest.total).toBe(held().length)
     const times = newest.rows.map((r) => r.created_at)
@@ -232,11 +242,11 @@ describe('held stickers (demo)', () => {
 
   it('round-trips the quality_gate setting and fills it from defaults', async () => {
     const s = await api.settings.load()
-    expect(s.quality_gate).toEqual({ enabled: true, min_score: 60, vision_judge: false, judge_band: 20 })
+    expect(s.quality_gate).toEqual({ enabled: false, min_score: 60, vision_judge: false, judge_band: 20 })
     await api.settings.save('quality_gate', { ...s.quality_gate, min_score: 45, vision_judge: true })
     expect((await api.settings.load()).quality_gate).toMatchObject({ min_score: 45, vision_judge: true, judge_band: 20 })
-    const merged = mergeSettings([{ key: 'quality_gate', value: { enabled: false }, updated_at: NOW.toISOString() }])
-    expect(merged.quality_gate).toEqual({ enabled: false, min_score: 60, vision_judge: false, judge_band: 20 })
+    const merged = mergeSettings([{ key: 'quality_gate', value: { enabled: true }, updated_at: NOW.toISOString() }])
+    expect(merged.quality_gate).toEqual({ enabled: true, min_score: 60, vision_judge: false, judge_band: 20 })
     expect(merged.updated_at.quality_gate).toBe(NOW.toISOString())
   })
 })
@@ -346,8 +356,8 @@ describe('trends, settings, auth (demo)', () => {
     const s = await api.settings.load()
     await api.settings.save('budgets', { ...s.budgets, vision_per_day: 99 })
     expect((await api.settings.load()).budgets.vision_per_day).toBe(99)
-    const merged = mergeSettings([{ key: 'publish_policy', value: { auto_publish: false }, updated_at: NOW.toISOString() }])
-    expect(merged.publish_policy).toMatchObject({ auto_publish: false, min_quality: 0, celebrities: 'publish' })
+    const merged = mergeSettings([{ key: 'publish_policy', value: { adult_lane: false }, updated_at: NOW.toISOString() }])
+    expect(merged.publish_policy).toEqual({ adult_lane: false, celebrities: 'publish', politics: 'publish' })
     expect(merged.budgets.text_per_day).toBe(400)
   })
 

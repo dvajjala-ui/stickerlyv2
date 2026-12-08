@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest'
+import { reasonList, reasonText } from './reasons'
+
+describe('block reasons in plain words', () => {
+  it('reads the fixed rules the worker blocks on', () => {
+    expect(reasonText('explicit_image')).toBe('Sexually explicit picture')
+    expect(reasonText('hate_or_slur')).toBe('Hate or a slur')
+    expect(reasonText('graphic_violence')).toBe('Graphic violence')
+    expect(reasonText('protected_person:Amitabh Bachchan')).toBe('Court-protected person: Amitabh Bachchan')
+    expect(reasonText('real_person_sexualised')).toBe('Sexualises a real person')
+    expect(reasonText('minor_unsafe')).toBe('Child in adult content')
+    expect(reasonText('politics_blocked')).toBe('Politics (set to Never)')
+  })
+
+  it('drops the policy:, no_sticker: and rejected: wrappers and lists each reason once', () => {
+    expect(reasonList('policy:explicit_image,minor_unsafe')).toEqual(['Sexually explicit picture', 'Child in adult content'])
+    expect(reasonList('no_sticker:rejected:adult_lane_off,rejected:adult_lane_off')).toEqual(['The 18+ lane is off'])
+    expect(reasonText('no_sticker:none')).toBe('No sticker could be made')
+  })
+
+  it('reads source prescreen reasons and hides ids', () => {
+    expect(reasonText('too_small')).toBe('Picture too small')
+    expect(reasonText('duplicate_of:3f1c2a9e-0000-4000-8000-000000000001:4')).toBe('Same as an earlier picture')
+    expect(reasonText('no_visible_motion')).toBe('Clip with no visible motion')
+  })
+
+  it('shows unknown text as it is, and nothing for an empty note', () => {
+    expect(reasonText('Too blurry')).toBe('Too blurry')
+    expect(reasonText('prepare:cannot_decode')).toBe('prepare:cannot decode')
+    expect(reasonText(null)).toBe('')
+    expect(reasonText('  ,')).toBe('')
+    expect(reasonList(undefined)).toEqual([])
+  })
+})

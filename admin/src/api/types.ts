@@ -83,7 +83,7 @@ export const SOURCE_LIST_COLUMNS = [
   'id', 'sha256', 'storage_path', 'mime', 'width', 'height', 'bytes', 'frames', 'site', 'source_url', 'author',
   'license', 'collector', 'topic_hint', 'collected_at', 'status', 'kind', 'has_text', 'category', 'tags', 'nsfw',
   'minors', 'real_person', 'public_figure', 'sticker_score', 'prescreen_score', 'description', 'analyzed_at',
-  'last_error',
+  'last_error', 'page_url',
 ] as const satisfies readonly (keyof SourceImage)[]
 export type SourceSummary = Pick<SourceImage, (typeof SOURCE_LIST_COLUMNS)[number]>
 
@@ -115,11 +115,13 @@ export type UploadOutcome =
 // ------------------------------------------------------------------ stickers
 
 /**
- * `held` = the content policy would publish it, but the worker's quality gate scored it below
- * settings.quality_gate.min_score. Only the worker sets it; an admin approves (→ published) or rejects.
+ * Owner decision 9 Dec 2026: no review rounds. The worker publishes every sticker straight away, except ones its fixed
+ * rules block, which stay `rejected` with the reason in `review_note`.
+ * `draft` and `held` are only on older rows (held = scored below the old quality gate minimum); the admin offers
+ * Publish or Take down for them, nothing else.
  * `hidden` = community moderation (20261204000001): unpublished automatically once enough distinct people reported
- * it (settings.moderation.auto_hide_reports). Only the database sets it; an admin restores it (→ published) or
- * takes it down, from Reports.
+ * it (settings.moderation.auto_hide_reports, default 3). Only the database sets it; an admin restores it
+ * (→ published) or takes it down.
  */
 export const STICKER_STATUSES = ['draft', 'held', 'published', 'hidden', 'rejected', 'taken_down'] as const
 export type StickerStatus = (typeof STICKER_STATUSES)[number]
@@ -153,7 +155,7 @@ export interface Sticker {
   bytes: number
   ai_generated: boolean
   credit: Credit | null
-  /** AI sticker score of the source, 0–10 (publish_policy.min_quality). */
+  /** AI sticker score of the source, 0–10. */
   quality: number | null
   trend_id: Uuid | null
   status: StickerStatus
@@ -198,6 +200,7 @@ export interface StickerFilter {
   category?: string
   rating?: Rating
   kind?: StickerKind
+  recipe?: Recipe
   excludeRecipe?: Recipe
   q?: string
   excludeIds?: Uuid[]
@@ -334,12 +337,20 @@ export interface TrendInput {
 
 // ------------------------------------------------------------------ settings
 
+/** "publish": treated like any other sticker. "block": rejected automatically. A stored "review" reads as "publish". */
+export type PolicyChoice = 'publish' | 'block'
+
+/**
+ * settings.publish_policy. Owner decision 9 Dec 2026: no review rounds, so only these switches are edited. Older rows
+ * also carry auto_publish, min_quality and require_review_sites (no longer used) and adult_caption_share; the admin
+ * leaves them as stored and saves them back unchanged.
+ */
 export interface PublishPolicy {
-  auto_publish: boolean
-  min_quality: number
   adult_lane: boolean
-  celebrities: 'publish' | 'review'
-  require_review_sites: string[]
+  /** Celebrities that are not on the protected list (protected people are always blocked). */
+  celebrities: PolicyChoice
+  /** Politicians, parties and elections, even when no face is recognised. */
+  politics: PolicyChoice
 }
 
 export interface Budgets {
@@ -361,21 +372,23 @@ export interface PackTheme {
   sticker_ids: Uuid[]
 }
 
-/** auto: clips that passed multi-frame safety analysis publish themselves; always: every clip waits for review. */
-export type ClipReview = 'auto' | 'always'
-
-/** settings.recipes. Saved with all three keys every time. */
+/**
+ * settings.recipes. Older rows also carry `clip_review`, which no longer does anything (owner decision 9 Dec 2026:
+ * no clip review); it is saved back as stored.
+ */
 export interface RecipesSetting {
   motion: boolean
   clip: boolean
-  clip_review: ClipReview
 }
 
-/** settings.quality_gate (worker stage 3). Scores and the band are whole numbers 0–100. */
+/**
+ * settings.quality_gate (worker stage 3). Scores and the band are whole numbers 0–100. Owner decision 9 Dec 2026:
+ * the score never holds a sticker back any more.
+ */
 export interface QualityGate {
-  /** false: scores are still recorded, nothing is held. */
+  /** The gate's on/off. Before 9 Dec it also held low scores; the vision judge only runs while it is on. */
   enabled: boolean
-  /** A sticker the policy would publish but that scores below this is held. */
+  /** Scores below this show as low in the admin; the vision judge looks at stickers near it. */
   min_score: number
   /** Ask Groq vision about borderline stickers; one image of budgets.vision_per_day each. */
   vision_judge: boolean
@@ -410,6 +423,24 @@ export interface CollectSetting {
   owner_topics: string[]
 }
 
+/** settings.moderation, read by the database's auto-hide trigger (moderation_threshold(), 20261204000001). */
+export interface ModerationSetting {
+  /** Reports from this many different people hide a sticker or pack from everyone (status hidden). 0 turns it off. */
+  auto_hide_reports: number
+}
+
+/**
+ * settings.packs. A pack in status `draft` is a building pack: it goes public (`published`) at `publish_at` stickers
+ * and takes at most `max_size`. With `weekly` on, a weekly release also publishes building packs that have at least
+ * `weekly_min` stickers. Older rows also carry `series_min`, saved back as stored.
+ */
+export interface PacksSetting {
+  publish_at: number
+  max_size: number
+  weekly: boolean
+  weekly_min: number
+}
+
 export interface SettingValues {
   publish_policy: PublishPolicy
   budgets: Budgets
@@ -419,6 +450,8 @@ export interface SettingValues {
   recipes: RecipesSetting
   harvest: HarvestSetting
   collect: CollectSetting
+  moderation: ModerationSetting
+  packs: PacksSetting
 }
 export type SettingKey = keyof SettingValues
 
@@ -427,10 +460,13 @@ export interface SettingsBundle extends SettingValues {
 }
 
 /**
- * Used when a row is missing. Mirrors DEFAULT_ROWS in backend/worker/stickerworker/settings.py, which is authoritative:
- * a fresh install publishes every safe sticker with no quality hold. Only `categories` differs on purpose (no "animals"). */
+ * Used when a row is missing. Mirrors DEFAULT_ROWS in backend/worker/stickerworker/settings.py: a fresh install
+ * publishes every safe sticker with no hold. `categories` differs on purpose (no "animals"). The owner decisions of
+ * 9 Dec 2026 set politics "publish", moderation 3 reports and packs 12 / 15 / weekly off / 6; the worker and the
+ * database's moderation_threshold() must use the same defaults.
+ */
 export const DEFAULT_SETTINGS: SettingValues = {
-  publish_policy: { auto_publish: true, min_quality: 0, adult_lane: true, celebrities: 'publish', require_review_sites: [] },
+  publish_policy: { adult_lane: true, celebrities: 'publish', politics: 'publish' },
   budgets: { vision_per_day: 60, text_per_day: 400, image_gen_per_day: 0, max_new_stickers_per_day: 120 },
   categories: {
     enabled: [
@@ -440,10 +476,12 @@ export const DEFAULT_SETTINGS: SettingValues = {
   },
   quality_gate: { enabled: false, min_score: 60, vision_judge: false, judge_band: 20 },
   pack_themes: [],
-  recipes: { motion: false, clip: true, clip_review: 'auto' },
+  recipes: { motion: false, clip: true },
   // Mirrors the migrations: harvest runs by default, the HandNavigate plan stays off until pointed at this project.
   harvest: { enabled: true, daily_images: 30, per_run: 6, sources: ['imgflip', 'openverse', 'wikimedia'], topics: [], video: true, risk_sources: ['imgur'] },
   collect: { enabled: false, daily_images: 100, job_size: 25, topics_per_job: 3, sources: ['pinterest', 'reddit', 'imgflip', 'flickr'], owner_topics: [] },
+  moderation: { auto_hide_reports: 3 },
+  packs: { publish_at: 12, max_size: 15, weekly: false, weekly_min: 6 },
 }
 
 export interface ProtectedPerson {

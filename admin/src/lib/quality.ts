@@ -1,15 +1,8 @@
-// The worker's quality gate as the panel shows it: readable reasons, the hold note, the raw
-// signals, the settings card's rules, and the summary of a bulk review of held stickers.
+// The worker's quality score as the panel shows it: readable reasons, the note on older held rows, the raw
+// signals and the settings card's rules. Since 9 Dec 2026 the score never holds a sticker back.
 // Reasons and thresholds follow backend/worker/README.md (stage 3) and imaging/quality.py.
 
-import {
-  DEFAULT_SETTINGS,
-  type HeldDecision,
-  type HeldReviewOutcome,
-  type Json,
-  type QualityGate,
-  type Uuid,
-} from '../api/types'
+import { DEFAULT_SETTINGS, type Json, type QualityGate, type Uuid } from '../api/types'
 
 export const QUALITY_SCORE_MAX = 100
 
@@ -147,7 +140,7 @@ function isScore(v: unknown): v is number {
 /** Why the card can't save, or null. Mirrors the ranges the worker accepts (settings.py). */
 export function qualityGateError(v: QualityGate): string | null {
   if (typeof v.enabled !== 'boolean' || typeof v.vision_judge !== 'boolean') return 'Switches must be on or off'
-  if (!isScore(v.min_score)) return 'Minimum score must be a whole number from 0 to 100'
+  if (!isScore(v.min_score)) return 'Low score line must be a whole number from 0 to 100'
   if (!isScore(v.judge_band)) return 'Judge band must be a whole number from 0 to 100'
   return null
 }
@@ -173,49 +166,4 @@ export function effectiveQualityGate(raw: Partial<Record<keyof QualityGate, unkn
 export function judgeRange(v: Pick<QualityGate, 'min_score' | 'judge_band'>): [number, number] | null {
   if (!isScore(v.min_score) || !isScore(v.judge_band) || v.judge_band === 0) return null
   return [Math.max(0, v.min_score - v.judge_band), Math.min(QUALITY_SCORE_MAX, v.min_score + v.judge_band - 1)]
-}
-
-// ------------------------------------------------------------------ bulk review of held stickers
-
-export interface ReviewNotice {
-  title: string
-  items: { caption: string; reasons: string[] }[]
-}
-
-export interface ReviewReport {
-  message: string
-  tone: 'ok' | 'error'
-  /** Every selected sticker that did not change, with why; null when all of them did. */
-  notice: ReviewNotice | null
-}
-
-/**
- * Summary of approving/rejecting held stickers: `blocked` were never sent (an approval would break a
- * publish rule), the outcome says what happened to the rest.
- */
-export function heldReviewReport(
-  decision: HeldDecision,
-  rows: readonly { id: Uuid; caption: string | null }[],
-  blocked: readonly { id: Uuid; reasons: string[] }[],
-  outcome: HeldReviewOutcome,
-): ReviewReport {
-  const caption = (id: Uuid) => rows.find((r) => r.id === id)?.caption || id.slice(0, 8)
-  const items = [
-    ...blocked.map((b) => ({ caption: caption(b.id), reasons: b.reasons })),
-    ...outcome.notHeld.map((id) => ({ caption: caption(id), reasons: ['No longer held (changed elsewhere); left as it is'] })),
-    ...outcome.failed.flatMap((f) => f.ids.map((id) => ({ caption: caption(id), reasons: [`Not saved: ${f.message}`] }))),
-  ]
-  const verb = decision === 'approve' ? 'Approved' : 'Rejected'
-  const done = outcome.done.length
-  const total = done + items.length
-  const notice = items.length ? { title: `Not ${verb.toLowerCase()} (${items.length} of ${total})`, items } : null
-  if (!items.length) {
-    const next = decision === 'approve' ? ' · live on Discover; the next compose run packs them' : ''
-    return { message: `${verb} ${done}${next}`, tone: 'ok', notice }
-  }
-  const failed = outcome.failed.length > 0
-  const message = done
-    ? `${verb} ${done} of ${total} · ${items.length} not ${verb.toLowerCase()} (see list)`
-    : `Nothing ${verb.toLowerCase()} · ${items.length} not ${verb.toLowerCase()} (see list)`
-  return { message, tone: failed || !done ? 'error' : 'ok', notice }
 }

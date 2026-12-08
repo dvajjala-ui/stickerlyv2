@@ -67,7 +67,7 @@ export interface StickersApi {
    */
   removeFiles(bucket: StorageBucket, paths: string[]): Promise<string[]>
   /**
-   * Approve (publish) or reject held stickers. Only rows that are still `held` change, so a sticker
+   * Publish (approve) or reject held stickers, which only exist on older rows. Only rows that are still `held` change, so a sticker
    * changed elsewhere in the meantime is reported, never overwritten. Request failures are reported
    * per batch in the outcome instead of thrown, so one bad batch never hides the others' results.
    */
@@ -100,6 +100,7 @@ export function supabaseStickers(sb: SupabaseClient): StickersApi {
       if (f.category) q = q.eq('category', f.category)
       if (f.rating) q = q.eq('rating', f.rating)
       if (f.kind) q = q.eq('kind', f.kind)
+      if (f.recipe) q = q.eq('recipe', f.recipe)
       if (f.excludeRecipe) q = q.neq('recipe', f.excludeRecipe)
       if (f.excludeIds?.length) q = q.not('id', 'in', `(${f.excludeIds.slice(0, MAX_IN).join(',')})`)
       for (const term of searchTerms(f.q)) q = q.ilike('search_text', `%${term}%`)
@@ -190,7 +191,7 @@ export function supabaseStickers(sb: SupabaseClient): StickersApi {
       // No pack refresh: held stickers are never in packs (compose skips them), and migration 000002's
       // stickers_status_recount trigger recounts any pack that does hold one.
       const status = HELD_DECISION_STATUS[decision]
-      const what = decision === 'approve' ? 'Approve held stickers' : 'Reject held stickers'
+      const what = decision === 'approve' ? 'Publish held stickers' : 'Reject held stickers'
       const out: HeldReviewOutcome = { done: [], notHeld: [], failed: [] }
       for (const batch of chunk([...new Set(ids)], HELD_REVIEW_BATCH)) {
         const res = await sb.from('stickers').update({ status }).in('id', batch).eq('status', 'held').select('id')
@@ -259,6 +260,7 @@ export function demoStickers(db: DemoDb): StickersApi {
             (!f.category || s.category === f.category) &&
             (!f.rating || s.rating === f.rating) &&
             (!f.kind || s.kind === f.kind) &&
+            (!f.recipe || s.recipe === f.recipe) &&
             s.recipe !== f.excludeRecipe &&
             !f.excludeIds?.includes(s.id) &&
             (!terms.length || matchesTerms(stickerSearchText(s), terms)),

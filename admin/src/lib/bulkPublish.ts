@@ -1,14 +1,13 @@
-// "Publish everything that is waiting": which draft/held stickers and draft packs may go live, and how.
-// Selection is pure so it is unit-tested. Rows promote through the panel's existing single-row paths
-// (setStatus for drafts, reviewHeld for held rows), never by editing status directly, so the publish rules
-// and the database's own checks still apply. Private clips waiting for review are never bulk-published: each
-// one needs a person to watch the whole animation through the single-row approveClip path on the Stickers page.
+// Publishing older draft and held stickers in bulk (nothing new waits since 9 Dec 2026, but older rows still do):
+// which of them may go live, and how. Selection is pure so it is unit-tested. Rows promote through the panel's
+// existing single-row paths (setStatus for drafts, reviewHeld for held rows), never by editing status directly, so
+// the publish rules and the database's own checks still apply. Private clips are never bulk-published: each one is
+// published on its own from the Stickers drawer, once its animation has loaded (approveClip).
 
 import type { StickersApi } from '../api/stickers'
-import type { PackStatus, StickerRow, StickerStatus } from '../api/types'
+import type { StickerRow, StickerStatus } from '../api/types'
 import { runBatches } from './bulk'
 import { plural } from './format'
-import { PACK_MIN } from './packRules'
 import { errorsOf, stickerIssues } from './stickerRules'
 
 /** Stamped on the generic catalogue the owner archived on purpose. These rows are never bulk-published. */
@@ -37,7 +36,7 @@ export interface StickerPublishPlan {
   held: WaitingSticker[]
   /** Rows carrying the archive stamp: left alone, only counted. */
   archived: number
-  /** Rows a publish rule or the clip review blocks. */
+  /** Rows a publish rule blocks, and private clips (published one at a time). */
   skipped: Skipped[]
 }
 
@@ -54,11 +53,10 @@ export function planStickerPublish(rows: readonly WaitingSticker[], protectedNam
       plan.archived++
       continue
     }
-    // A private clip is in clip-review/ *because* the worker could not safety-check its whole length (it only
-    // saw the poster frame, or the owner set clip_review="always"): a clip that passed the filmstrip analysis
-    // was published straight away and never lands here as a draft. So bulk publish must never wave these
-    // through — each one needs a person to watch the animation, through the single-row approveClip path that
-    // carries that attestation. stickerIssues emits a clip_review error, so they fall into `skipped` below.
+    // A private clip is in clip-review/ because the worker could not safety-check its whole length (it only saw
+    // the poster frame, or clip_review was "always" at the time). Bulk publish never sends these: each one goes
+    // through the single-row approveClip path after its animation has loaded in the drawer. stickerIssues emits a
+    // clip_review error for them, so they fall into `skipped` below.
     const reasons = errorsOf(stickerIssues(r, { protectedNames })).map((i) => i.message)
     const label = r.caption || r.id.slice(0, 8)
     if (reasons.length) plan.skipped.push({ id: r.id, caption: label, reasons })
@@ -107,7 +105,7 @@ export function stickerConfirmText(plan: StickerPublishPlan): string {
   const n = planTotal(plan)
   const parts = [`Publish ${plural(n, 'sticker')} now? ${n === 1 ? 'It goes' : 'They go'} live on Discover right away.`]
   if (plan.archived) parts.push(`${plan.archived} archived ${plan.archived === 1 ? 'sticker stays' : 'stickers stay'} archived.`)
-  if (plan.skipped.length) parts.push(`${plan.skipped.length} will be skipped (a video needs you to watch it first, or it breaks a publish rule).`)
+  if (plan.skipped.length) parts.push(`${plan.skipped.length} will be skipped (a private clip, or it breaks a publish rule).`)
   return parts.join(' ')
 }
 
@@ -115,42 +113,8 @@ export function stickerSummaryText(summary: PublishSummary, plan: StickerPublish
   const total = planTotal(plan)
   const parts = [`Published ${summary.published} of ${total}`]
   if (plan.archived) parts.push(`${plan.archived} archived left alone`)
-  if (plan.skipped.length) parts.push(`${plan.skipped.length} skipped (rule)`)
+  if (plan.skipped.length) parts.push(`${plan.skipped.length} skipped (see list)`)
   if (summary.notChanged) parts.push(`${summary.notChanged} not changed (changed elsewhere)`)
   if (summary.failed) parts.push(`${summary.failed.count} failed: ${summary.failed.message}`)
   return parts.join(' · ')
-}
-
-// ------------------------------------------------------------------ packs
-
-export interface WaitingPack {
-  id: string
-  status: PackStatus
-  sticker_count: number
-}
-
-export interface PackPublishPlan {
-  publish: string[]
-  /** Draft packs with fewer than PACK_MIN live stickers: Discover would not show them. */
-  thin: number
-}
-
-/** Only `draft` packs, and only ones with enough live stickers. archived and taken_down packs are never listed. */
-export function planPackPublish(rows: readonly WaitingPack[]): PackPublishPlan {
-  const plan: PackPublishPlan = { publish: [], thin: 0 }
-  const seen = new Set<string>()
-  for (const p of rows) {
-    if (seen.has(p.id) || p.status !== 'draft') continue
-    seen.add(p.id)
-    if (p.sticker_count >= PACK_MIN) plan.publish.push(p.id)
-    else plan.thin++
-  }
-  return plan
-}
-
-export function packConfirmText(plan: PackPublishPlan): string {
-  const n = plan.publish.length
-  return `Publish ${plural(n, 'draft pack')} now? ${n === 1 ? 'It goes' : 'They go'} live on Discover right away.` +
-    (plan.thin ? ` ${plan.thin} with fewer than ${PACK_MIN} live stickers will be skipped.` : '') +
-    ' Archived packs stay archived.'
 }

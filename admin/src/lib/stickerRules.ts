@@ -80,7 +80,7 @@ export function stickerIssues(s: StickerLike, ctx: { protectedNames: readonly st
   const warning = (code: string, message: string) => out.push({ level: 'warning', code, message, stickerIds: [s.id] })
 
   if (s.status === 'taken_down') error('taken_down', 'Taken down; its fingerprint stays blocked')
-  if (isPrivateClip(s.file_path)) error('clip_review', 'Open the private clip and review the complete animation before publishing')
+  if (isPrivateClip(s.file_path)) error('clip_review', 'Private clip: open it and publish it there once the animation has loaded')
   if (s.source?.nsfw === 'explicit') error('explicit', 'Source is flagged sexually explicit; never publishable')
   if (s.rating === 'adult' && s.source?.minors === true) error('minor_adult', 'Shows a child; can never be 18+')
   const who = protectedMatch(s, ctx.protectedNames)

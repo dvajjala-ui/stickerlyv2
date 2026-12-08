@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { mergeSettings } from '../api/settings'
 import { DEFAULT_SETTINGS } from '../api/types'
 import {
-  CATEGORIES_EMPTY_ERROR, CATEGORY_CATALOG, categoriesError, categoriesPayload, categoryRows, normalizeClipReview, readRecipes, recipesPayload,
+  CATEGORIES_EMPTY_ERROR, CATEGORY_CATALOG, categoriesError, categoriesPayload, categoryRows, readRecipes,
 } from './generationScope'
 
 describe('categories row', () => {
@@ -35,32 +35,19 @@ describe('categories row', () => {
 })
 
 describe('recipes row', () => {
-  it('always carries all three keys, in a fixed order', () => {
-    const row = recipesPayload({ clip: true })
-    expect(row).toEqual({ motion: false, clip: true, clip_review: 'auto' })
-    expect(Object.keys(row)).toEqual(['motion', 'clip', 'clip_review'])
-    expect(recipesPayload({})).toEqual({ motion: false, clip: false, clip_review: 'auto' })
-    expect(recipesPayload({ motion: true, clip: false, clip_review: 'always' })).toEqual({ motion: true, clip: false, clip_review: 'always' })
+  it('defaults to clips on and still-image effects off', () => {
+    expect(DEFAULT_SETTINGS.recipes).toEqual({ motion: false, clip: true })
   })
 
-  it('only treats a real boolean true as on', () => {
-    expect(recipesPayload({ motion: 'true', clip: 1 })).toMatchObject({ motion: false, clip: false })
-  })
-
-  it('normalises unknown clip_review values to auto', () => {
-    for (const bad of ['sometimes', 'ALWAYS', '', null, undefined, 7, true, {}]) expect(normalizeClipReview(bad)).toBe('auto')
-    expect(normalizeClipReview('always')).toBe('always')
-    expect(recipesPayload({ clip_review: 'manual' }).clip_review).toBe('auto')
-  })
-
-  it('defaults to clips on, effects off, auto review', () => {
-    expect(DEFAULT_SETTINGS.recipes).toEqual({ motion: false, clip: true, clip_review: 'auto' })
-  })
-
-  it('reads a legacy two-key row without losing the defaults', () => {
-    expect(readRecipes({ clip: false, motion: false }, DEFAULT_SETTINGS.recipes)).toEqual({ motion: false, clip: false, clip_review: 'auto' })
-    expect(readRecipes({ motion: true }, DEFAULT_SETTINGS.recipes)).toEqual({ motion: true, clip: true, clip_review: 'auto' })
+  it('only treats a real boolean as on or off, otherwise the default', () => {
+    expect(readRecipes({ motion: 'true', clip: 1 }, DEFAULT_SETTINGS.recipes)).toEqual({ motion: false, clip: true })
+    expect(readRecipes({ clip: false, motion: true }, DEFAULT_SETTINGS.recipes)).toEqual({ motion: true, clip: false })
     expect(readRecipes(null, DEFAULT_SETTINGS.recipes)).toEqual(DEFAULT_SETTINGS.recipes)
+    expect(readRecipes([true], DEFAULT_SETTINGS.recipes)).toEqual(DEFAULT_SETTINGS.recipes)
+  })
+
+  it('keeps the retired clip_review as stored, so saving the card never drops it', () => {
+    expect(readRecipes({ clip: false, clip_review: 'always' }, DEFAULT_SETTINGS.recipes)).toEqual({ motion: false, clip: false, clip_review: 'always' })
   })
 })
 
@@ -68,9 +55,9 @@ describe('mergeSettings with the generation scope rows', () => {
   const at = '2026-12-01T00:00:00.000Z'
 
   it('normalises a stored recipes row and keeps the missing-row defaults', () => {
-    expect(mergeSettings([]).recipes).toEqual({ motion: false, clip: true, clip_review: 'auto' })
-    const merged = mergeSettings([{ key: 'recipes', value: { clip: false, clip_review: 'weird', extra: 1 }, updated_at: at }])
-    expect(merged.recipes).toEqual({ motion: false, clip: false, clip_review: 'auto' })
+    expect(mergeSettings([]).recipes).toEqual({ motion: false, clip: true })
+    const merged = mergeSettings([{ key: 'recipes', value: { clip: false, motion: 'yes', clip_review: 'always' }, updated_at: at }])
+    expect(merged.recipes).toEqual({ motion: false, clip: false, clip_review: 'always' })
     expect(merged.updated_at.recipes).toBe(at)
   })
 

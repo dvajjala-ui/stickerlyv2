@@ -169,7 +169,7 @@ export function Reports() {
                   {!g.sticker && !g.pack && <span className="faint">target no longer exists</span>}
                   {targetStatus && <StatusPill status={targetStatus} />}
                   {autoHidden && (
-                    <Pill tone="danger" title="Hidden from Discover automatically once enough different people reported it (settings row moderation.auto_hide_reports, default 5)">
+                    <Pill tone="danger" title="Hidden from everyone automatically once enough different people reported it (Settings, Reports: hide after N reports, default 3)">
                       auto-hidden · {distinctReporters(g.reports)} reporter{distinctReporters(g.reports) === 1 ? '' : 's'}
                     </Pill>
                   )}

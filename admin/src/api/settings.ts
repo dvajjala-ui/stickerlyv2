@@ -1,10 +1,11 @@
-// settings (jsonb key/value: publish_policy, budgets, categories, quality_gate).
+// settings (jsonb key/value: publish_policy, budgets, categories, quality_gate, recipes, moderation, packs, …).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { clone, delay, type DemoDb } from './demo/db'
 import { DEFAULT_SETTINGS, type Iso, type PackTheme, type SettingKey, type SettingValues, type SettingsBundle } from './types'
 import { unwrap } from './util'
 import { readRecipes } from '../lib/generationScope'
+import { policyChoice } from '../lib/settingsRules'
 
 export interface SettingsApi {
   load(): Promise<SettingsBundle>
@@ -25,7 +26,11 @@ function isPackTheme(value: unknown): value is PackTheme {
     && theme.sticker_ids.every((id) => typeof id === 'string')
 }
 
-/** Merges stored values over the migration defaults so a missing field never crashes the UI. */
+/**
+ * Merges stored values over the defaults so a missing field never crashes the UI. Stored fields the admin does not
+ * edit stay in the merged value, so saving a card writes them back unchanged. A stored "review" for celebrities or
+ * politics reads as "publish" (owner decision 9 Dec 2026: no review rounds).
+ */
 export function mergeSettings(rows: { key: string; value: unknown; updated_at: Iso }[]): SettingsBundle {
   const out: SettingsBundle = { ...clone(DEFAULT_SETTINGS), updated_at: {} }
   for (const r of rows) {
@@ -40,6 +45,8 @@ export function mergeSettings(rows: { key: string; value: unknown; updated_at: I
       Object.assign(out[key], r.value)
     }
   }
+  out.publish_policy.celebrities = policyChoice(out.publish_policy.celebrities)
+  out.publish_policy.politics = policyChoice(out.publish_policy.politics)
   return out
 }
 

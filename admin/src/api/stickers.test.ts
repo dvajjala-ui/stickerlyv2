@@ -92,7 +92,7 @@ describe('reviewHeld request shape (Supabase)', () => {
     expect(calls).toHaveLength(2)
     expect(out.failed).toHaveLength(1)
     expect(out.failed[0].ids).toEqual(picked.slice(0, HELD_REVIEW_BATCH))
-    expect(out.failed[0].message).toMatch(/^Approve held stickers: not allowed/)
+    expect(out.failed[0].message).toMatch(/^Publish held stickers: not allowed/)
     expect(out.done).toEqual(picked.slice(HELD_REVIEW_BATCH))
     expect(out.notHeld).toEqual([])
   })
@@ -163,6 +163,14 @@ describe('list with several statuses (Supabase)', () => {
     await api.list({ status: ['published', 'draft'], kind: 'static', sort: 'quality' }, { offset: 0, limit: 24 })
     expect(calls[0].url.searchParams.get('status')).toBe('in.(published,draft)')
     expect(calls[0].url.searchParams.get('kind')).toBe('eq.static')
+    expect(calls[0].url.searchParams.has('recipe')).toBe(false)
+  })
+
+  it('filters one recipe in the database', async () => {
+    const { api, calls } = fakeSupabase(() => json(200, [], { 'content-range': '*/0' }))
+    await api.list({ recipe: 'cutout' }, { offset: 0, limit: 60 })
+    expect(calls[0].url.searchParams.get('recipe')).toBe('eq.cutout')
+    expect(calls[0].url.searchParams.has('status')).toBe(false)
   })
 })
 

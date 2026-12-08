@@ -1350,7 +1350,7 @@ fieldset.form {
   background: var(--ok-bg);
   color: var(--ok);
 }
-/* Quality gate reasons on held / low-scoring tiles; above the stretched button so the tooltip shows. */
+/* Why a sticker or source was rejected, on its tile; above the stretched button so the tooltip shows. */
 .tile-reasons {
   position: relative;
   z-index: 2;
@@ -1759,6 +1759,12 @@ fieldset.form {
 }
 .pack-count {
   font-variant-numeric: tabular-nums;
+}
+/* Building packs: "9 of 12" with a progress bar under it. */
+.pack-count .meter-track {
+  display: block;
+  height: 6px;
+  margin-top: 4px;
 }
 .pack-updated {
   text-align: right;
