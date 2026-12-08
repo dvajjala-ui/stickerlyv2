@@ -44,7 +44,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -576,20 +585,28 @@ object DockIcons {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The welcome collage: three peeled stickers with Hinglish reactions, tilted like they were just slapped on.
+// The welcome collage: three peeled stickers with Hinglish reactions, tilted like they were just slapped on. Each one
+// bobs and sways a little at its own pace (owner, 9 Dec: a moving collage instead of a video, which would hold back
+// the first sticker); all three stay still when reduced motion is on.
 // ---------------------------------------------------------------------------------------------------------------------
 @Composable
 fun StickerCollage(modifier: Modifier = Modifier) {
     val sd = MaterialTheme.sd
+    val still = LocalReduceMotion.current
+    val left = sway(still, periodMs = 3_200, offsetMs = 0)
+    val middle = sway(still, periodMs = 2_700, offsetMs = 900)
+    val right = sway(still, periodMs = 3_600, offsetMs = 1_700)
     BoxWithConstraints(modifier) {
         val unit = minOf(maxWidth, maxHeight * 1.4f)
         val big = unit * 0.42f
         val flap = MaterialTheme.colorScheme.surface
         PeelSticker(sd.pop, Modifier.align(Alignment.CenterStart).offset(x = unit * 0.02f, y = -unit * 0.06f)
-            .size(big * 0.86f).graphicsLayer { rotationZ = -10f }, flap = flap, fold = 18.dp) {
+            .size(big * 0.86f).graphicsLayer { rotationZ = -10f + 3f * left.value; translationY = 5.dp.toPx() * left.value },
+            flap = flap, fold = 18.dp) {
             Text("arre\nyaar!", color = Color.White, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
         }
-        PeelSticker(sd.volt, Modifier.align(Alignment.Center).size(big).graphicsLayer { rotationZ = 4f },
+        PeelSticker(sd.volt, Modifier.align(Alignment.Center).size(big)
+            .graphicsLayer { rotationZ = 4f - 2f * middle.value; translationY = -4.dp.toPx() * middle.value },
             flap = flap, fold = 22.dp) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 StickerFace(big * 0.52f)
@@ -597,12 +614,24 @@ fun StickerCollage(modifier: Modifier = Modifier) {
             }
         }
         PeelSticker(Color(0xFFFF6B4A), Modifier.align(Alignment.CenterEnd)
-            .offset(x = -unit * 0.02f, y = unit * 0.08f).size(big * 0.8f).graphicsLayer { rotationZ = 12f },
+            .offset(x = -unit * 0.02f, y = unit * 0.08f).size(big * 0.8f)
+            .graphicsLayer { rotationZ = 12f + 3f * right.value; translationY = 6.dp.toPx() * right.value },
             flap = flap, fold = 16.dp) {
             Text("chai\npe\nchalein?", color = Color.White, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         }
     }
 }
+
+/**
+ * A slow back-and-forth between -1 and 1 for one collage sticker, read inside its graphics layer so only the layer
+ * redraws each frame. Always 0 when [still].
+ */
+@Composable
+private fun sway(still: Boolean, periodMs: Int, offsetMs: Int): State<Float> =
+    if (still) remember { mutableFloatStateOf(0f) }
+    else rememberInfiniteTransition(label = "collage").animateFloat(-1f, 1f,
+        infiniteRepeatable(tween(periodMs, easing = FastOutSlowInEasing), RepeatMode.Reverse, StartOffset(offsetMs)),
+        label = "sway")
 
 /** Draws a soft dotted texture behind content — used sparingly on hero surfaces. */
 fun Modifier.dotted(color: Color, step: Dp = 10.dp) = drawBehind {

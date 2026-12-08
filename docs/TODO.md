@@ -216,7 +216,10 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   words, never a sticker you already saved or deleted, 18+ only after opting in. The line under the title says
   which words ("Based on chai · office"); See all opens Discover's search for the first word. No row when nothing is
   known yet. Tests: `ForYouTest`, `UiSnapshotTest.forYouShowsDiscoverStickersForThePickedMoodsAndSaysWhichWords`.
-  Still to do: the weekly recap and a moving collage on the welcome screen.
+  **Welcome collage (9 Dec):** the three stickers behind "Let's go" now sway slowly, each on its own rhythm (2.7 to
+  3.6 seconds, a few degrees and a few dp), and stand still when the phone's reduce-motion setting is on. Built and
+  tested (201 shared and 62 Android tests); not yet looked at on the S24.
+  Still to do: the weekly recap.
 
 ## 14. Second WhatsApp without a laptop (next)
 - **Found:** Samsung's Dual Messenger accepts listed messenger apps only, and the setup needs two adb commands.
