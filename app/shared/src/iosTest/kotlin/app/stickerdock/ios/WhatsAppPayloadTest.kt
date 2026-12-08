@@ -60,7 +60,7 @@ class WhatsAppPayloadTest {
         val ids = (1..2).map { library.addTestSticker(TestWebp.vp8(salt = it)) }
         val pack = library.createPack("Too small", StickerKind.STATIC)
         library.addToPack(pack, ids)
-        assertTrue("Pack has 2 stickers (needs 3–30)" in WhatsAppPayload.problems(PackSnapshot.read(library, pack) { tray }))
+        assertTrue("Pack has 2 stickers (needs 3 to 30)" in WhatsAppPayload.problems(PackSnapshot.read(library, pack) { tray }))
         assertTrue(WhatsAppPayload.problems(PackSnapshot.read(library, pack) { null }).any { it.startsWith("Couldn't make the tray icon") })
         assertTrue("Tray icon must be a 96 × 96 PNG" in WhatsAppPayload.problems(PackSnapshot.read(library, pack) { TestWebp.pngHeader(100, 100) }))
     }
