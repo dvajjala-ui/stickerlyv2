@@ -2,6 +2,22 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-09 (03:55–04:40 IST) — phone checks, screen review, politics field
+
+- **Phone checks (TODO 5, 6, 8)** on the S24 with the QA build; the cut selection count was fixed in `21224cd` and
+  seen whole on the phone after `a311044`.
+- **Screen review (TODO 15):** Discover, Create, My stickers, a pack page and Settings, viewing only; findings with
+  priorities in docs/research/ux-review-2026-12-09.md. Fixed the same night in `a311044` (badges, pack strips, violet
+  contrast, 18+ chip colour). Sticker.ly's tour (stickerly-live-tour.md) backs both the small badge and a one-chip
+  type filter.
+- **Politics field (`d5d5415`):** found during the read-only live survey of political and religious stickers: the
+  prompt asked for `politics`, but the strict schema did not list it, so it never arrived. The religious-dress
+  sticker was taken out by hand (STATUS); the prompt already covers such jokes since `be17b03`.
+- **Editor drafts (`d19b990`)** and **admin fixes (`99b6783`)**: see STATUS.
+- **Next:** Discover's controls in two rows (a Type chip with All, Still and Moving; the edit is drafted), a visible
+  Select on the pack page, then points 4, 7, 11 and 14. When the next worker run lands, check two-part captions,
+  themes and that pack `3b8cf960` lost the rejected sticker.
+
 ## 2026-12-09 (03:25–03:55 IST) — weekly recap, two-part captions, scores 0 to 2 kept
 
 - **Weekly recap (TODO 13):** two read-only queries (`usedSince`, `weekCounts`), `Library.week()`, the pure

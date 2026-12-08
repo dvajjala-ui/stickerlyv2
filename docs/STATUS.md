@@ -2,6 +2,40 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-09 (03:55–04:40 IST) — phone checks, screen review fixes, politics field, editor drafts kept
+
+- **Phone (S24, QA build):** TODO 5, 6 and 8 checked. A tap on a sticker opened it and a hold opened Android's share
+  sheet (closed without picking an app); the WhatsApp tab's "Remove a pack from WhatsApp" opens with its three
+  steps; Select in My stickers picked stickers, but the bar cut its count to "2 selec…" on the S24's 384 dp.
+- **App (pushed `21224cd`):** the selection count is the tiles' check mark and the number; TalkBack says "2
+  selected" and hears it change. `:shared:jvmTest` 210, `:androidApp:testDebugUnitTest` 62, 0 failures;
+  `:androidApp:assembleQa` builds. GitHub "App" passed on `d5d5415`, which includes it.
+- **App (pushed `a311044`):** screen review fixes (TODO 15): round icon badges for moving and saved stickers
+  (`TileBadgesTest`), no grey boxes after a small pack's stickers, readable text on the violet and the 18+ chip in
+  the 18+ magenta (`ThemeTest.violetAndMagentaCarryReadableTextInBothThemes`: 4.5:1 or more in both themes).
+  `:shared:jvmTest` **212, 0 failures**, `:androidApp:testDebugUnitTest` **62, 0 failures**,
+  `:androidApp:assembleQa` builds. Seen on the S24 at 04:22: the badges in My stickers, pack strips of 3 without
+  empty boxes, the magenta 18+ chip, "Video / GIF" in dark violet, and the selection bar showing "2" in full.
+- **Worker (pushed `d19b990`):** a series draft whose key an editor typed in the admin (for example `office-pain`)
+  is never emptied or archived; only the worker's own keys are sorted again. New test
+  `test_a_series_draft_an_editor_named_is_never_emptied_or_archived`; **620 passed, 3 skipped**; ruff clean; GitHub
+  "Sticker worker" passed.
+- **Worker (pushed `d5d5415`):** the analysis schema lists `politics`. Strict JSON output only returns listed fields,
+  so the model's answer never arrived and every picture read as non-political; the "Never" politics setting gets it
+  now. **620 passed, 3 skipped**; ruff clean; GitHub "Sticker worker" passed.
+- **Admin (pushed `99b6783`):** only series drafts show "N of 12"; bulk take down skips stickers already down, asks
+  first above 25 and keeps only the failed ones picked; a pack take down says its stickers stay; Packs has a third
+  tab, Archived and down. `npm test` **260 pass** (26 files); typecheck and lint clean; GitHub "Admin web" and
+  "Pages" passed on `d19b990`.
+- **Live:** sticker `6f95c827` ("Modina Begam", a real politician edited into a hijab as the joke) is set to
+  rejected under content policy rule 4 (religious abuse); its review note says how to undo it. Read back later: still
+  rejected, and still in the never-public draft pack `3b8cf960` (savage) until the next compose run takes it out. Two political memes stay
+  published, since the owner allows politics.
+- **CI:** `b252e2c`: App, iOS app and worker passed. `d19b990`: Admin web, worker and Pages passed. `d5d5415`: App,
+  iOS app, worker and Release builds passed.
+- **Worker runs:** none on live since 21:02–21:09 UTC on 8 Dec (GitHub starts the half-hourly schedule only a few
+  times a day), so themes, two-part captions, the score guard and the politics field have not run on live yet.
+
 ## 2026-12-09 (03:25–03:55 IST) — weekly recap on Home, two-part captions, template examples, scores 0 to 2 kept
 
 - **App (pushed `e0a22da`):** Home shows "Your sticker week" once a week: stickers used and saved, and the four most

@@ -118,7 +118,7 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   link). The public pack page lists the pack's pictures. **Owner:** Sticker.ly's terms page could not be read; say
   whether importing packs you already have this way is fine with you.
 
-## 5. Select many stickers or packs (done, not yet checked on the phone)
+## 5. Select many stickers or packs (done, checked on the phone)
 - **Do:** a Select button in Mine (Stickers and Packs). Tap to pick, drag across the grid to pick a run, like
   Gallery. Actions: Delete, Add to pack, Merge packs, Remove from pack, Share. Long-press keeps sharing (point 8).
 - **Done (9 Dec), stickers:** Mine → Stickers has a Select button. While selecting, a tap picks or drops a sticker;
@@ -133,8 +133,10 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   On a pack page the sheet's red action is Remove (from this pack, with Undo).
 - **Tests:** `DragSelectTest`, `LibraryTest` (merge keeps the first pack and every sticker, refuses mixed kinds and
   over 30, deleting several packs keeps their stickers), `UiSnapshotTest.packsCanBePickedThenMergedOrDeleted`.
+- **Phone (S24, 9 Dec):** Select in My stickers picks stickers. The bar cut its count to "2 selec…", so the count
+  is now the check mark and the number (`21224cd`); seen in full on the phone after `a311044`.
 
-## 6. Clean up WhatsApp's own sticker list (done, not yet checked on the phone)
+## 6. Clean up WhatsApp's own sticker list (done, checked on the phone)
 - **Found:** WhatsApp gives apps no way to remove a pack, ours or anyone's (WhatsApp/stickers issues 337 and 475).
   Only you can, in WhatsApp: open stickers, My stickers, delete. WhatsApp keeps stickers you already sent.
 - **Already there:** the WhatsApp tab lists our packs offered to WhatsApp, each with an X that takes it out of
@@ -146,6 +148,7 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   stickers"): in any chat tap the emoji button, then the sticker tab; tap + at the end of your packs, then My
   stickers; tap the bin next to the pack, then Remove. Stickers already sent stay in chats. Test:
   `UiSnapshotTest.homeCardsCloseAndComeBackAndTheWhatsAppTabSaysHowToRemoveAPack`.
+- **Phone (S24, 9 Dec):** the WhatsApp tab's "Remove a pack from WhatsApp" opens with its three steps.
 
 ## 7. Moving stickers (doing)
 - **Found:** 0 moving stickers are public. Only 7 moving sources ever arrived (Wikimedia videos). The worker judged
@@ -162,7 +165,7 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   its files, so it can't feed stickers. You can upload your own short meme videos in the admin (Sources) or make one
   in the app (Video or GIF).
 
-## 8. Tap opens a sticker, long-press shares it (done, not yet checked on the phone)
+## 8. Tap opens a sticker, long-press shares it (done, checked on the phone)
 - **Do:** everywhere in the app, a tap opens the sticker page (Send, Save, Add to pack, More like this, Report) and a
   long-press shares the picture straight away. The keyboard keeps tap to send, since sending is its job.
 - **Done (9 Dec):** Home (On repeat, Just added, search, reply finder), Mine (grid, Saved, search), pack pages,
@@ -171,6 +174,8 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   now shares. On a pack page the sheet's red action is "Remove" (from this pack, with Undo), not "Delete", so a
   sticker is never deleted from the library by mistake there. Tests: `StickerGesturesTest`, `DiscoverFlowTest`,
   `UiSnapshotTest`.
+- **Phone (S24, 9 Dec):** a tap on a sticker opened it; a hold opened Android's share sheet, closed without
+  picking an app.
 
 ## 9. Better generated stickers (doing)
 - **Found:** every captioned sticker has the same layout: the picture with a line under it, and lines read generic.
@@ -207,6 +212,10 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   review tabs, approve and reject, Publishing mode, "Publish everything waiting". Settings: Celebrities and Politics
   are Publish or Never; "Hide after N reports" (3); Packs (12, 15, weekly off, 6). Reports page kept (takedowns).
   248 admin tests pass.
+- **Fixed (9 Dec, `99b6783`):** only series drafts show "N of 12"; bulk take down skips stickers already down,
+  asks first above 25 and keeps only failed ones picked after a partial failure; a pack take down says its stickers
+  stay; Packs has a third tab, Archived and down. 260 admin tests pass. The worker no longer empties or archives a
+  series draft whose key an editor typed (`d19b990`).
 
 ## 11. More from Sticker.ly (later, needs the phone free)
 - **Known (docs/research/stickerly-live-tour.md 2.12):** Sticker.ly's Profile has a cover, avatar, Edit Profile,
@@ -267,5 +276,10 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   height). **Fewer words, stickers first (9 Dec):** Home's first screen shows 8 of your stickers (two rows of four)
   instead of one row to swipe; Home's fixed lines are shorter ("Paste a message, get a sticker reply"; "Keyboard
   on: stickers work in every WhatsApp"); the Settings icon is a cog, since the sliders read as a filter. Tests:
-  `homeShowsEightStickersInItsFirstScreen`, `homeLabelsAreNotCutOffAtLargeFontSizes`. Still to do: the
-  screen-by-screen review.
+  `homeShowsEightStickersInItsFirstScreen`, `homeLabelsAreNotCutOffAtLargeFontSizes`.
+- **Screen review (9 Dec):** Discover, Create, My stickers, a pack page and Settings on the S24; findings with
+  priorities in docs/research/ux-review-2026-12-09.md (Screen by screen). Fixed the same night (`a311044`, seen on
+  the phone): round icon badges instead of the word "Moving" and the ★ label, no grey boxes after a small pack's
+  stickers, readable text on the violet, the 18+ chip in the 18+ magenta. Still to do: Discover's controls in two
+  rows instead of four (a Type chip, as Sticker.ly does), a visible Select on the pack page, violet only for AI, and
+  the small items (repeated pack title, vault text, digest switch).
