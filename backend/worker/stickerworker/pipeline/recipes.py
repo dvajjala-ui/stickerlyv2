@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from ..analysis import Analysis
 
-MIN_SCORE = 3  # below this the model doubts the picture is a sticker; it is used as found (2026-12-09)
+MIN_SCORE = 3  # below this the model says the picture is not a sticker: kept, not published (TODO 3, 9 Dec)
 MOTION_MIN_SCORE = 6
 
 
@@ -21,9 +21,12 @@ def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available:
     cutout when asked for and installed; clip for GIF/video; motion variants for strong stickers.
 
     Owner decision 2026-12-09: every collected picture is used for what it is, so nothing is dropped for being
-    dull. When the model says `skip` or scores it below MIN_SCORE, a still is published as found (`direct`; reason
-    `model_skip` / `low_sticker_score` records why), and a blank template is still captioned. Only the owner's clip
-    switch leaves a source without a recipe: with `clip_enabled` off an animated source gets none (`animated_paused`).
+    dull. When the model says `skip`, a still is published as found (`direct`, reason `model_skip`), and a blank
+    template is still captioned. Two things leave a source without a recipe: the owner's clip switch (with
+    `clip_enabled` off an animated source gets none, `animated_paused`), and a still the model scores below
+    MIN_SCORE (`low_sticker_score`: "not a sticker", like cardigans and line graphs; 18 of them went out on 9 Dec and
+    were taken back). Those are kept with their analysis, not published, until the owner decides (TODO 3); a blank
+    template with a low score is still captioned.
     `motion` (the zoom/pop variants of a still) stays off unless the owner turns it on, and then only for strong
     stickers.
 
@@ -33,8 +36,10 @@ def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available:
     if animated_source:
         return Plan(("clip",)) if clip_enabled else Plan((), "animated_paused")
     blank_template = template and not analysis.has_text
-    doubt = ("model_skip" if analysis.best_recipe == "skip"
-             else "low_sticker_score" if analysis.sticker_score < MIN_SCORE else "")
+    low = analysis.sticker_score < MIN_SCORE
+    if low and not blank_template:
+        return Plan((), "low_sticker_score")
+    doubt = "model_skip" if analysis.best_recipe == "skip" else "low_sticker_score" if low else ""
     if doubt:
         return Plan(("caption",) if blank_template else ("direct",), doubt)
     if blank_template:

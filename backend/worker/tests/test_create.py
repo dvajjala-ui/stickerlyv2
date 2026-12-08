@@ -222,7 +222,7 @@ def test_create_makes_no_drafts_or_held_stickers(ctx, store, monkeypatch):
     monkeypatch.setattr(ctx.ai, "judge_captions", judge_down)
     shapes = [make_analysis(category="office"), make_analysis(real_person=True, public_figure="Shah Rukh Khan"),
               make_analysis(politics=True, has_text=True, text="Election ke baad"),
-              make_analysis(best_recipe="skip", sticker_score=1)]
+              make_analysis(best_recipe="skip", sticker_score=3)]
     for seed, analysis in enumerate(shapes, start=80):
         store.update_source(add_analyzed(store, seed), {"analysis": analysis.to_json()})
     explicit = add_analyzed(store, 90)
@@ -239,11 +239,21 @@ def test_create_makes_no_drafts_or_held_stickers(ctx, store, monkeypatch):
 
 def test_a_doubtful_picture_is_published_as_found(ctx, store):
     sid = add_analyzed(store, 95)
-    store.update_source(sid, {"analysis": make_analysis(best_recipe="skip", sticker_score=1).to_json()})
+    store.update_source(sid, {"analysis": make_analysis(best_recipe="skip", sticker_score=3).to_json()})
     assert create.run(ctx, 10)["published"] == 1
     (sticker,) = store.rows("stickers")
     assert (sticker["recipe"], sticker["status"], sticker["caption"]) == ("direct", "published", None)
     assert store.source(sid)["status"] == "used"
+
+
+def test_a_picture_scored_below_three_is_kept_and_not_published(ctx, store):
+    # TODO 3 (9 Dec): kept with its analysis, parked with a reason that a requeue can find, never published.
+    sid = add_analyzed(store, 97)
+    store.update_source(sid, {"analysis": make_analysis(best_recipe="skip", sticker_score=1).to_json()})
+    summary = create.run(ctx, 10)
+    assert summary.get("published", 0) == 0 and store.rows("stickers") == []
+    row = store.source(sid)
+    assert (row["status"], row["last_error"]) == ("rejected", "low_sticker_score") and row["analysis"]
 
 
 def test_a_blank_template_without_a_usable_caption_is_kept_for_another_try(ctx, store, monkeypatch):

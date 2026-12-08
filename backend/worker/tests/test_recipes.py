@@ -61,15 +61,21 @@ def test_animated_sources_become_clips():
                         clip_enabled=True).recipes == ("clip",)
 
 
-@pytest.mark.parametrize("fields, reason", [({"best_recipe": "skip"}, "model_skip"),
-                                            ({"sticker_score": 2}, "low_sticker_score"),
-                                            ({"best_recipe": "skip", "sticker_score": 0}, "model_skip"),
-                                            ({"best_recipe": "caption", "sticker_score": 1}, "low_sticker_score")])
-def test_doubtful_pictures_are_used_as_found(fields, reason):
-    # Owner decision 2026-12-09: no selection rounds. The model's "skip" or a low score no longer drops a picture:
-    # a still is published as found (direct), never captioned over or turned into a motion variant.
+@pytest.mark.parametrize("fields", [{"best_recipe": "skip"}, {"best_recipe": "skip", "sticker_score": 3}])
+def test_doubtful_pictures_are_used_as_found(fields):
+    # Owner decision 2026-12-09: no selection rounds. The model's "skip" no longer drops a picture: a still is
+    # published as found (direct), never captioned over or turned into a motion variant.
     plan = plan_recipes(make_analysis(**fields), animated_source=False, cutout_available=True, motion_enabled=True)
-    assert plan.recipes == ("direct",) and plan.reason == reason
+    assert plan.recipes == ("direct",) and plan.reason == "model_skip"
+
+
+@pytest.mark.parametrize("fields", [{"sticker_score": 2}, {"best_recipe": "skip", "sticker_score": 0},
+                                    {"best_recipe": "caption", "sticker_score": 1}])
+def test_pictures_scored_below_three_are_kept_not_published(fields):
+    # TODO 3 (9 Dec): "not a sticker" pictures (cardigans, line graphs) went out on the first run and were taken back.
+    # Until the owner decides, a still scored 0 to 2 gets no recipe; create parks it with this reason.
+    plan = plan_recipes(make_analysis(**fields), animated_source=False, cutout_available=True, motion_enabled=True)
+    assert plan.recipes == () and plan.reason == "low_sticker_score"
 
 
 @pytest.mark.parametrize("fields", [{"best_recipe": "skip"}, {"sticker_score": 1}])
@@ -79,7 +85,8 @@ def test_a_doubtful_blank_template_is_still_captioned(fields):
     assert plan.recipes == ("caption",)
     worded = plan_recipes(make_analysis(has_text=True, text="WHEN THE WIFI DROPS", **fields),
                           animated_source=False, cutout_available=True, template=True)
-    assert worded.recipes == ("direct",)  # a template that already carries its joke is used as found
+    # A template that already carries its joke is used as found, unless the model scored it below 3 (kept, TODO 3).
+    assert worded.recipes == (() if fields.get("sticker_score", 8) < 3 else ("direct",))
 
 
 @pytest.mark.parametrize("fields", [{"best_recipe": "skip"}, {"sticker_score": 0}])
