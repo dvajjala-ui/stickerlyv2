@@ -2,6 +2,19 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-09 (04:25–05:00 IST) — Type chip, pack Select, run 152 checked, child-photo rule
+
+- **App:** the Type chip (`eb7dc75`) and the pack page's Select (`14b1b26`), both checked on the S24 before pushing.
+- **Run 152:** started by hand from GitHub after the pushes and read back with read-only scripts. 15 skipped
+  pictures went out as found; 5 photos of strangers' children (4 new, 1 older) were set to rejected by hand with an
+  undo note. The photos of private adults stay up: TODO 3 asks for skipped pictures to go out as found, so they are
+  put to the owner instead.
+- **Worker (`9b457f6`):** `policy.private_child_photo` and the planner's `private_child_photo` reason; the content
+  policy lists the rule.
+- **Next:** colours by meaning (the edit is drafted), Discover's first tab, then points 4, 7, 11 and 14. After the
+  next worker run: check that the 4 queued child photos are parked and that the draft packs lost the 5 rejected
+  stickers.
+
 ## 2026-12-09 (03:55–04:40 IST) — phone checks, screen review, politics field
 
 - **Phone checks (TODO 5, 6, 8)** on the S24 with the QA build; the cut selection count was fixed in `21224cd` and

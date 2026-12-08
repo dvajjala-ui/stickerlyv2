@@ -109,6 +109,13 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
 - **After the push:** pictures the AI skipped go back to the queue as analysed (they become plain stickers) and
   pictures parked as "generic" go back as new. The 2 draft and 2 held stickers from earlier runs stay as they are
   until the owner says otherwise (the admin can still publish them; the clip draft's file is private).
+- **Correction (04:50, 9 Dec):** the first run after the re-queue (152) published 15 skipped pictures as found.
+  Four were photos of strangers' children, and an older Openverse baby photo had gone out the same way. Those five
+  are taken back (reversible, STATUS), and since `9b457f6` a plain photo of a private child is never published
+  unchanged: it is kept with its analysis as `private_child_photo`. Captioned child stickers and memes are not
+  affected. **Owner:** the worker's own harvest (Openverse, Wikimedia) brings plain photos of private adults: group
+  selfies, a crowd, portraits. 5 are live and 13 more are queued. Publish them as found, or use "as found" only for
+  your HandNavigate collection and keep the harvest's skipped photos parked?
 
 ## 4. Sticker.ly: 4 packs exported, only a few stickers arrived (next)
 - **Found:** WhatsApp's "WhatsApp Stickers" folder only keeps stickers that went through a chat, so a pack added
@@ -280,6 +287,8 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
 - **Screen review (9 Dec):** Discover, Create, My stickers, a pack page and Settings on the S24; findings with
   priorities in docs/research/ux-review-2026-12-09.md (Screen by screen). Fixed the same night (`a311044`, seen on
   the phone): round icon badges instead of the word "Moving" and the ★ label, no grey boxes after a small pack's
-  stickers, readable text on the violet, the 18+ chip in the 18+ magenta. Still to do: Discover's controls in two
-  rows instead of four (a Type chip, as Sticker.ly does), a visible Select on the pack page, violet only for AI, and
-  the small items (repeated pack title, vault text, digest switch).
+  stickers, readable text on the violet, the 18+ chip in the 18+ magenta. Then, pushed and seen on the phone:
+  Discover's still or moving filter as one Type chip beside Packs | Stickers (`eb7dc75`, as Sticker.ly does) and a
+  visible Select on the pack page (`14b1b26`). Still to do: violet only for AI, the small items (repeated pack
+  title, vault text, digest switch), and Discover's first tab, "Trending", which lists the newest stickers first, so
+  whatever the last worker run made comes first.

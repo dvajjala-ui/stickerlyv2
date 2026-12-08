@@ -2,6 +2,39 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-09 (04:25–05:00 IST) — Type chip, pack Select, worker run 152, strangers' children taken back
+
+- **App (pushed `eb7dc75`):** Discover's still or moving filter is one **Type** chip beside Packs | Stickers, so the
+  controls take one row less (TODO 15). Its menu lists All, Still and Moving and marks the current one; TalkBack
+  reads "Sticker type: Moving". `DiscoverFlowTest` opens the menu and picks Moving. Seen on the S24 before the push.
+- **App (pushed `14b1b26`):** the pack page has a visible **Select** next to its hint (picking was hold-only). With
+  nothing picked the bar says "Tap stickers" and its actions wait; Cover and Remove end the selection.
+  `UiSnapshotTest.aTapOpensAStickerAHoldSharesItAndSelectingStillWorks` covers it. `:shared:jvmTest` **212**,
+  `:androidApp:testDebugUnitTest` **62**, 0 failures; `:androidApp:assembleQa` builds. Seen on the S24 before the
+  push.
+- **CI:** "App" passed on `1bdf3ef` (pushed together with `a311044`), `eb7dc75` and `14b1b26`; "iOS app" passed on
+  `14b1b26`. The iOS and Release runs of `1bdf3ef`, `eb7dc75` and `14b1b26` were cancelled when the next push
+  replaced them.
+- **Worker run 152** (started by hand at 04:32 on `eb7dc75`): all seven stages finished. The harvest found nothing
+  new (it stepped back to motion only). Create published 15 and turned 5 down (animals, which are switched off).
+  Compose took 19 rejected stickers out of draft packs (the Modina sticker is in no pack now), made 17 drafts,
+  updated 17 and published none. All 15 were pictures the AI had skipped, back in the queue since TODO 3 and
+  published as found, so no captions came out of this run and two-part captions are still unseen on live.
+- **Live, taken back (reversible):** 4 of the 15 showed strangers' children (two Openverse dance photos, an Openverse
+  portrait, a Pinterest photo of a teenager), and an Openverse baby photo from an earlier run had gone out unchanged
+  the same way. All 5 are set to rejected with a review note that says how to undo it. They sat only in draft packs,
+  never public. The other 11 stay, as TODO 3 asks: 5 photos of private adults (two group selfies, a crowd, two
+  portraits), 5 objects and scenes (two rangolis, two cassettes, a rock) and an edited photo of the Prime Minister.
+- **Worker (pushed `9b457f6`):** a plain photo of a private child (a real person, likely a minor, not a public
+  figure, no words, no known template) is never published unchanged, whether the AI said skip or direct. Create
+  parks it as `private_child_photo` with its analysis kept. Drawings, memes, templates and captioned stickers are not
+  affected (CONTENT_POLICY, Collected images). New tests in `test_recipes.py` and
+  `test_create.py::test_a_plain_photo_of_a_private_child_is_kept_and_not_published`; **632 passed, 3 skipped**;
+  ruff clean.
+- **Queue:** 43 analysed pictures wait for create. 4 are plain photos of private children (parked from the next run
+  by the rule above); 13 are plain photos of private adults from Openverse and Wikimedia, which go out as found
+  unless the owner says otherwise (TODO 3).
+
 ## 2026-12-09 (03:55–04:40 IST) — phone checks, screen review fixes, politics field, editor drafts kept
 
 - **Phone (S24, QA build):** TODO 5, 6 and 8 checked. A tap on a sticker opened it and a hold opened Android's share
