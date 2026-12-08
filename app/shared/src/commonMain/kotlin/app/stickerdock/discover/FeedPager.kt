@@ -1,5 +1,6 @@
 package app.stickerdock.discover
 
+import app.stickerdock.core.AppLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -66,6 +67,7 @@ class FeedPager<T>(
             if (gen == generation) _state.value = _state.value.copy(loading = false)
             throw e
         } catch (e: Throwable) {
+            AppLog.warn("discover", "page at ${before.size} didn't load", e)
             if (gen == generation) _state.value = _state.value.copy(loading = false, error = e, loaded = true)
             return
         }

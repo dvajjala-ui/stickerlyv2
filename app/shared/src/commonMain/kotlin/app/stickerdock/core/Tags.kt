@@ -94,6 +94,64 @@ object Tags {
         return prev[b.length] <= max
     }
 
+    // ---------- typo-tolerant search (phone check 8 Dec: "drma" found nothing although "drama" was there) ----------
+
+    /** Words shorter than this must be typed right: one slip in "lol" or "sad" is a different word. */
+    const val TYPO_MIN_LENGTH = 4
+
+    /** Whether [query] has a word long enough for [typoRank] to forgive a slip in it. */
+    fun typoCandidate(query: String): Boolean = plainWords(query).any { it.length >= TYPO_MIN_LENGTH }
+
+    /**
+     * How [query] matches [haystack] when one typing slip per word is forgiven. Every query word must be found:
+     * 0 = each is there as typed (inside any word, so whole words and beginnings count), 1 = at least one needed
+     * a slip forgiven, null = no match. A slip is one missing, extra or wrong letter, or two neighbours swapped,
+     * and only words of [TYPO_MIN_LENGTH]+ letters get one; another Hinglish spelling of the same word
+     * ([fold]: pyaar/pyar) counts as a slip too. The library lists rank-0 hits first.
+     */
+    fun typoRank(query: String, haystack: String): Int? {
+        val wanted = plainWords(query)
+        if (wanted.isEmpty()) return null
+        val words = plainWords(haystack)
+        if (words.isEmpty()) return null
+        var rank = 0
+        for (q in wanted) {
+            if (words.any { it.contains(q) }) continue
+            val folded = fold(q)
+            val close = words.any { w -> (q.length >= TYPO_MIN_LENGTH && oneSlip(q, w)) || (folded.length >= 2 && folded == fold(w)) }
+            if (!close) return null
+            rank = 1
+        }
+        return rank
+    }
+
+    /** True when [a] and [b] differ by at most one missing, extra or wrong letter, or one swap of neighbours. */
+    fun oneSlip(a: String, b: String): Boolean {
+        val extra = a.length - b.length
+        if (extra > 1 || extra < -1) return false
+        var i = 0
+        while (i < a.length && i < b.length && a[i] == b[i]) i++
+        if (i == a.length && i == b.length) return true
+        return when (extra) {
+            1 -> a.substring(i + 1) == b.substring(i)
+            -1 -> a.substring(i) == b.substring(i + 1)
+            else -> a.substring(i + 1) == b.substring(i + 1) ||
+                (i + 1 < a.length && a[i] == b[i + 1] && a[i + 1] == b[i] && a.substring(i + 2) == b.substring(i + 2))
+        }
+    }
+
+    /** Lowercase runs of letters and digits, in order (no length limits, unlike [split]). */
+    private fun plainWords(text: String): List<String> {
+        val words = mutableListOf<String>()
+        val b = StringBuilder()
+        for (ch in text.lowercase()) {
+            if (ch.isLetterOrDigit()) b.append(ch)
+            else if (b.isNotEmpty()) { words += b.toString(); b.clear() }
+        }
+        if (b.isNotEmpty()) words += b.toString()
+        return words
+    }
+
     // ---------- emoji ----------
 
     /** Extracts up to [max] emoji grapheme-ish clusters (base + modifiers/ZWJ sequences). */

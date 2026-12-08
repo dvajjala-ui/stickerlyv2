@@ -20,25 +20,34 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.luminance
+import kotlin.time.TimeSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,8 +55,11 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +75,7 @@ import app.stickerdock.resources.Res
 import app.stickerdock.resources.paper_reactions
 import coil3.compose.AsyncImage
 import org.jetbrains.compose.resources.painterResource
+import kotlinx.coroutines.delay
 
 /** Set from the user's Reduce-motion preference; components honour it instead of threading a flag. */
 val LocalReduceMotion = staticCompositionLocalOf { false }
@@ -110,54 +123,50 @@ fun StickerTile(
             .clip(shape)
             .background(if (isDarkSd()) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
             .then(if (selected) Modifier.border(2.5.dp, MaterialTheme.sd.ink, shape) else Modifier)
-            .combinedClickable(interactionSource = interaction, indication = null, onClick = onClick, onLongClick = onLongClick),
+            .combinedClickable(interactionSource = interaction, indication = null,
+                onClickLabel = if (sendHint) "Send" else null, onLongClickLabel = if (onLongClick != null) "More options" else null,
+                onClick = onClick, onLongClick = onLongClick)
+            // The sticker is the whole tile: Save and More stay reachable as screen-reader actions, not as buttons over the art.
+            .semantics {
+                val actions = buildList {
+                    if (onSave != null) add(CustomAccessibilityAction(if (saveActive) "Remove from favourites" else "Save") { onSave(); true })
+                    if (onMore != null) add(CustomAccessibilityAction("More") { onMore(); true })
+                }
+                if (actions.isNotEmpty()) customActions = actions
+            },
     ) {
-        AsyncImage(
-            model = model, contentDescription = description, contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize().padding(6.dp).then(if (blurred) Modifier.blur(18.dp) else Modifier),
-        )
+        // A picture that fails to load (a weak mobile connection, 8 Dec phone check) is tried once more by itself, then
+        // offers a retry, instead of leaving a blank tile until the whole list reloads. Coil never caches a failure,
+        // so a fresh AsyncImage (a new `attempt` key) asks again.
+        var failed by remember(model) { mutableStateOf(false) }
+        var attempt by remember(model) { mutableIntStateOf(0) }
+        LaunchedEffect(failed, attempt) {
+            if (failed && attempt == 0) { delay(AUTO_RETRY_MS); failed = false; attempt++ }
+        }
+        key(attempt) {
+            AsyncImage(
+                model = model, contentDescription = description, contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(6.dp).then(if (blurred) Modifier.blur(18.dp) else Modifier),
+                onSuccess = { failed = false }, onError = { failed = true },
+            )
+        }
+        if (failed && attempt > 0) Box(
+            Modifier.matchParentSize().clickable(onClickLabel = "Try loading again") { failed = false; attempt++ },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("↻", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 22.sp,
+                modifier = Modifier.semantics { contentDescription = "Couldn't load. Tap to try again." })
+        }
         if (blurred) Text("18+", Modifier.align(Alignment.Center).clip(CircleShape).background(MaterialTheme.sd.adult)
             .padding(horizontal = Spacing.sm, vertical = 3.dp), color = MaterialTheme.sd.onAdult, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         Row(Modifier.align(Alignment.TopEnd).padding(Spacing.xs), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             if (cover) Badge("Cover", MaterialTheme.sd.volt, MaterialTheme.sd.onVolt)
-            if (animated) Badge("GIF")
-            if (favorite && onSave == null) Badge("★", MaterialTheme.sd.volt, MaterialTheme.sd.onVolt)
-        }
-        if (sendHint || onSave != null || onMore != null) Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                if (sendHint) TileAction("Send", Icons.AutoMirrored.Filled.Send, accent = true, onClick = onClick)
-                if (onMore != null) TileAction("More", Icons.Filled.MoreVert, onClick = onMore)
-            }
-            if (onSave != null) TileAction(if (saveActive) "Saved" else "Save",
-                if (saveActive) Icons.Filled.Star else Icons.Outlined.Star, active = saveActive, onClick = onSave)
+            if (animated) Badge("Moving")
+            if (favorite || saveActive) Badge("★", MaterialTheme.sd.volt, MaterialTheme.sd.onVolt)
         }
         if (selected) Box(Modifier.align(Alignment.TopStart).padding(Spacing.xs).size(20.dp).clip(CircleShape)
             .background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
             Text("✓", color = MaterialTheme.colorScheme.onPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-/** Small round overlay button on a sticker tile (Send / ★ / ⋯). */
-@Composable
-private fun TileAction(label: String, icon: ImageVector, accent: Boolean = false, active: Boolean = false, onClick: () -> Unit) {
-    val bg = when {
-        accent -> MaterialTheme.colorScheme.primary
-        active -> MaterialTheme.sd.volt
-        else -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f)
-    }
-    val tint = when {
-        accent -> MaterialTheme.colorScheme.onPrimary
-        active -> MaterialTheme.sd.onVolt
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-    // 24 dp visual, 36 dp touch: the extra is transparent padding so the tile stays uncluttered.
-    Box(Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(24.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
-            Icon(icon, label, Modifier.size(14.dp), tint = tint)
         }
     }
 }
@@ -186,32 +195,106 @@ fun PackCard(
             Column(Modifier.weight(1f)) {
                 Text(pack.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(buildString {
-                    append("${pack.count} stickers")
+                    append("${pack.count} ${stickerWord(pack.count)}")
                     if (pack.kind == StickerKind.ANIMATED) append(" · moving")
                     if (pack.rating == Rating.ADULT) append(" · 18+")
                     if (pack.vault) append(" · vault")
                 }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (addedTo.isNotEmpty()) StatusPill("In ${addedTo.joinToString(" · ") { it.substringBefore(" ·") }}", MaterialTheme.sd.successSoft, MaterialTheme.sd.onSuccessSoft)
+            // Capped, so three WhatsApps in the pill can't squeeze the pack's name to nothing.
+            if (addedTo.isNotEmpty()) StatusPill("In ${addedTo.joinToString(" · ") { it.substringBefore(" ·") }}",
+                MaterialTheme.sd.successSoft, MaterialTheme.sd.onSuccessSoft, Modifier.widthIn(max = 170.dp))
             else if (pack.count > StickerRules.MAX_PACK) StatusPill("Too big", MaterialTheme.sd.warningSoft, MaterialTheme.sd.onWarningSoft)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            (0 until 5).forEach { index ->
+            (0 until PACK_CARD_THUMBS).forEach { index ->
                 val item = previews.getOrNull(index)
                 Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(Radius.sm))
                     .background(MaterialTheme.colorScheme.surfaceContainer)) {
-                    if (item != null) AsyncImage(modelFor(item), item.title, Modifier.fillMaxSize().padding(3.dp), contentScale = ContentScale.Fit)
+                    // Decoration: the card already says the pack's name and size, five sticker names would be noise.
+                    if (item != null) AsyncImage(modelFor(item), null, Modifier.fillMaxSize().padding(3.dp), contentScale = ContentScale.Fit)
                 }
             }
         }
     }
 }
 
+/** Thumbnails on a [PackCard]; [app.stickerdock.library.Library.packPreview] returns as many. */
+const val PACK_CARD_THUMBS = 5
+
+/** A tile whose picture failed waits this long, then asks once more by itself before offering a retry. */
+private const val AUTO_RETRY_MS = 1_500L
+
+/**
+ * What a screen reader says for [item] ([StickerItem.spokenName]). A sticker with no words of its own is told apart
+ * by a pack it is in, and only those cost a lookup. An 18+ pack's name stays out while 18+ is off.
+ */
+@Composable
+internal fun spokenName(app: AppModel, item: StickerItem): String {
+    if (!item.wordless) return item.spokenName()
+    val adult = app.adultEnabled || app.vaultOpen
+    return remember(item.id, adult) {
+        item.spokenName(app.library.packsContaining(item.id).firstOrNull { adult || it.rating == Rating.GENERAL }?.name)
+    }
+}
+
 /** A small rounded status label ("In WhatsApp", "Ready", "Setup"). */
 @Composable
-fun StatusPill(text: String, color: Color, textColor: Color) {
-    Text(text, Modifier.clip(RoundedCornerShape(Radius.pill)).background(color).padding(horizontal = Spacing.sm, vertical = 3.dp),
+fun StatusPill(text: String, color: Color, textColor: Color, modifier: Modifier = Modifier) {
+    Text(text, modifier.clip(RoundedCornerShape(Radius.pill)).background(color).padding(horizontal = Spacing.sm, vertical = 3.dp),
         color = textColor, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/**
+ * An outlined button for coloured cards (the volt keyboard card, the start card). Material's outline colour is a
+ * hairline grey that vanishes on a fill (phone check 8 Dec, "Switch to it"); this one draws the outline and the
+ * label in the card's own content colour, which the theme keeps at 4.5:1 or better against the card.
+ */
+@Composable
+fun CardOutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = LocalContentColor.current,
+                       enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
+    OutlinedButton(onClick, modifier.heightIn(min = 48.dp), enabled = enabled,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
+        border = BorderStroke(1.5.dp, if (enabled) color else color.copy(alpha = 0.38f)), content = content)
+}
+
+/** WCAG 2 contrast ratio between two opaque colours (1 to 21). */
+fun contrastRatio(a: Color, b: Color): Float {
+    val la = a.luminance()
+    val lb = b.luminance()
+    return (maxOf(la, lb) + 0.05f) / (minOf(la, lb) + 0.05f)
+}
+
+/**
+ * The green "goes to WhatsApp" button. The label stays white where white reads on the green (light theme, 4.7:1);
+ * the dark theme's green is light, white on it is 1.7:1, so the label turns to ink there. 4.5:1 is WCAG AA for
+ * text of a button label's size.
+ */
+@Composable
+fun whatsAppButtonColors(): ButtonColors {
+    val fill = MaterialTheme.sd.success
+    val label = if (contrastRatio(Color.White, fill) >= 4.5f) Color.White else MaterialTheme.sd.onVolt
+    return ButtonDefaults.buttonColors(containerColor = fill, contentColor = label)
+}
+
+/**
+ * Wraps [onClick] so a double tap runs it once: taps within [windowMs] of the last accepted one are dropped.
+ * For actions that leave the app or write (add to WhatsApp, create a pack), where a second run is a second result.
+ */
+@Composable
+fun rememberSingleClick(windowMs: Long = 700, onClick: () -> Unit): () -> Unit {
+    val latest by rememberUpdatedState(onClick)
+    return remember(windowMs) {
+        var last: TimeSource.Monotonic.ValueTimeMark? = null
+        val guarded: () -> Unit = {
+            val previous = last
+            if (previous == null || previous.elapsedNow().inWholeMilliseconds >= windowMs) {
+                last = TimeSource.Monotonic.markNow()
+                latest()
+            }
+        }
+        guarded
+    }
 }
 
 @Composable
@@ -223,7 +306,7 @@ fun ImportBanner(progress: ImportProgress, onCancel: () -> Unit, onDismiss: () -
         Column(Modifier.padding(Spacing.lg - 2.dp), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (progress.running) "Importing stickers…" else progress.label, Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                    style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 when {
                     progress.running -> TextButton(onCancel) { Text("Pause") }
                     // A paused import keeps its stickers unpacked until it is resumed or finished (review A19).

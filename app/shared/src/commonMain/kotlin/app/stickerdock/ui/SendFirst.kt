@@ -7,6 +7,7 @@ import app.stickerdock.library.AddResult
 import app.stickerdock.library.StickerItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlin.time.TimeSource
 
 /**
  * Send-first glue (docs/flows/send-first-spec.md): tap = Send, ★ = Save, ⋯ = power actions.
@@ -16,12 +17,25 @@ import kotlinx.coroutines.launch
 object SendFirst {
     const val PADDED_NOTICE = "WhatsApp needs 3+ in a tray, so we added your recent ones."
     const val THIN_NOTICE = "Save a couple more stickers and we'll fill your tray for WhatsApp."
+    private const val DOUBLE_TAP_MS = 600
 
-    /** Tap on a library/pack sticker: straight to the share sheet with the sticker MIME. */
+    private var lastSend: TimeSource.Monotonic.ValueTimeMark? = null
+    private var lastSentId: String? = null
+
+    /**
+     * Tap on a library/pack sticker: straight to the share sheet with the sticker MIME.
+     *
+     * The use is not counted here. Opening the sheet is not sending: counted here, a share the user backed out of
+     * still moved the sticker to the front of "On repeat" (phone check 8 Dec, defect 14). The host counts it
+     * ([app.stickerdock.library.Library.markUsed]) once an app was actually picked in the sheet.
+     */
     fun sendLocal(app: AppModel, id: String) {
+        // A double tap on a sticker must not open the share sheet twice.
+        if (id == lastSentId && lastSend?.let { it.elapsedNow().inWholeMilliseconds < DOUBLE_TAP_MS } == true) return
         val item = app.library.sticker(id) ?: return
         if (item.vault) return app.host.showMessage("Move this sticker out of the private vault before sending it.")
-        app.library.markUsed(id)
+        lastSend = TimeSource.Monotonic.markNow()
+        lastSentId = id
         app.host.shareStickers(listOf(id))
     }
 

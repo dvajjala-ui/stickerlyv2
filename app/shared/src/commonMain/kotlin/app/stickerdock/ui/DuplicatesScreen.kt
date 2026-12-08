@@ -33,10 +33,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.stickerdock.core.StickerKind
 import app.stickerdock.library.DuplicateGroup
@@ -52,7 +54,9 @@ fun DuplicatesScreen(app: AppModel, onBack: () -> Unit) {
     val snackbar = LocalSnackbar.current
     val scope = rememberCoroutineScope()
     var groups by remember { mutableStateOf<List<DuplicateGroup>?>(null) }
-    var keepers by remember { mutableStateOf(emptyMap<String, String>()) } // group's suggested keeper id → chosen id
+    // Group's suggested keeper id → chosen id. Saved, so the choices made so far survive rotation; the sets
+    // themselves are found again.
+    var keepers by rememberSaveable { mutableStateOf(emptyMap<String, String>()) }
     var scan by remember { mutableStateOf(0) }
     var working by remember { mutableStateOf(false) }
 
@@ -61,19 +65,25 @@ fun DuplicatesScreen(app: AppModel, onBack: () -> Unit) {
             app.host.backfillHashes() // stickers saved before hashing existed
             library.findDuplicates(includeAdult = app.adultEnabled, vault = app.vaultOpen)
         }
-        keepers = emptyMap()
+    }
+
+    /** The copy to keep: the user's choice while it is still one of the set, else the suggested one. */
+    fun keeperOf(group: DuplicateGroup): String {
+        val chosen = keepers[group.keeper.id]
+        return if (chosen != null && group.others.any { it.id == chosen }) chosen else group.keeper.id
     }
 
     fun merge(targets: List<DuplicateGroup>) {
         if (working) return
         working = true
         val plan = targets.map { group ->
-            val keep = keepers[group.keeper.id] ?: group.keeper.id
+            val keep = keeperOf(group)
             keep to (listOf(group.keeper) + group.others).map { it.id }.filter { it != keep }
         }
         scope.launch {
             val results = withContext(Dispatchers.Default) { plan.map { (keep, copies) -> library.mergeDuplicates(keep, copies) } }
             working = false
+            keepers = emptyMap()
             scan++
             val removed = results.sumOf { it.removed.size }
             val thin = results.flatMap { it.thinPacks }.toSet().size
@@ -94,7 +104,8 @@ fun DuplicatesScreen(app: AppModel, onBack: () -> Unit) {
                 LoadingState("Comparing your stickers…")
             }
             list.isEmpty() -> Box(Modifier.padding(inner).fillMaxSize(), contentAlignment = Alignment.Center) {
-                EmptyState("No duplicates", "Every sticker here is unique. Imports skip near-identical copies automatically.")
+                EmptyState("No duplicates", "Every sticker here is unique. Imports skip near-identical copies automatically.",
+                    "Done" to onBack, "Check again" to { groups = null; scan += 1 })
             }
             else -> LazyColumn(Modifier.padding(inner).fillMaxSize(), contentPadding = PaddingValues(Spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -110,18 +121,18 @@ fun DuplicatesScreen(app: AppModel, onBack: () -> Unit) {
                 }
                 itemsIndexed(list, key = { _, g -> g.keeper.id }) { _, group ->
                     val members = listOf(group.keeper) + group.others
-                    val keep = keepers[group.keeper.id] ?: group.keeper.id
+                    val keep = keeperOf(group)
                     PaperCard(spacing = Spacing.sm) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             items(members, key = { it.id }) { item ->
-                                StickerTile(app.model(item), item.title, Modifier.size(84.dp), selected = item.id == keep,
+                                StickerTile(app.model(item), spokenName(app, item), Modifier.size(84.dp), selected = item.id == keep,
                                     favorite = item.favorite, animated = item.kind == StickerKind.ANIMATED,
                                     onClick = { keepers = keepers + (group.keeper.id to item.id) })
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("${members.size} copies of “${members.first { it.id == keep }.title}”",
-                                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             TextButton({ merge(listOf(group)) }, enabled = !working) { Text("Merge") }
                         }
                     }

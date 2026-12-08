@@ -10,6 +10,7 @@ import app.stickerdock.library.Library
 import app.stickerdock.library.Origin
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
@@ -21,6 +22,7 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import io.ktor.http.encodedPath
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
@@ -87,7 +89,7 @@ private data class ReportArgs(
  * Read-only client for the public Discover feed (Supabase PostgREST + public storage).
  * Everything is optional: with no URL configured the app works fully offline.
  */
-class DiscoverClient private constructor(private val base: String, private val anonKey: String, private val http: HttpClient?) {
+class DiscoverClient private constructor(internal val base: String, private val anonKey: String, private val http: HttpClient?) {
     val configured: Boolean get() = http != null
 
     fun imageUrl(path: String) = "$base/storage/v1/object/public/stickers/$path"
@@ -141,7 +143,8 @@ class DiscoverClient private constructor(private val base: String, private val a
         return response.readRawBytes().also { require(it.size <= MAX_DOWNLOAD_BYTES) { "Sticker too large" } }
     }
 
-    private fun client() = http ?: error("Discover isn't configured in this build")
+    /** Internal so the search and related calls in DiscoverSearch.kt share this client. */
+    internal fun client() = http ?: error("Discover isn't configured in this build")
 
     companion object {
         /** Above WhatsApp's 500 KB so an animation just over the limit can still be repaired (see DiscoverSaver.repairAnimated). */
@@ -158,6 +161,15 @@ class DiscoverClient private constructor(private val base: String, private val a
             val http = HttpClient {
                 install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true; explicitNulls = false }) }
                 install(HttpTimeout) { requestTimeoutMillis = 20_000; connectTimeoutMillis = 10_000 }
+                // After the app sits idle the pooled connection is often dead, and the first request failed with
+                // "Couldn't load Discover" although the network was fine. One quick retry opens a fresh connection.
+                // Reports are not repeated: a retry there could file the same report twice.
+                install(HttpRequestRetry) {
+                    retryOnExceptionIf(maxRetries = 1) { request, cause ->
+                        cause !is kotlinx.coroutines.CancellationException && !request.url.encodedPath.endsWith("/report_content")
+                    }
+                    constantDelay(millis = 250)
+                }
                 defaultRequest {
                     header("apikey", anonKey)
                     // New publishable keys (sb_publishable_…) aren't JWTs: Supabase wants them in `apikey` only.
@@ -196,6 +208,8 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
             val id = (result as? AddResult.Added)?.id ?: (result as? AddResult.Duplicate)?.id ?: return@withContext result
             library.addToPack(library.savedPack(if (sticker.animated) StickerKind.ANIMATED else StickerKind.STATIC,
                 if (sticker.adult) Rating.ADULT else Rating.GENERAL), listOf(id))
+            // One meaning of "saved": what Discover's Save keeps is what My stickers lists under its Saved filter.
+            library.setFavorite(id, true)
             result
         }
     }

@@ -23,6 +23,10 @@ class MaintenanceWorker(context: Context, params: WorkerParameters) : CoroutineW
         java.io.File(applicationContext.filesDir, "trays").listFiles()
             ?.filter { it.name.endsWith(".png") && it.name.substringBeforeLast('-') !in packIds }
             ?.forEach { it.delete() }
+        // A sticker file is written as "<id>.tmp" and renamed into place, so a process killed mid-write leaves a
+        // .tmp and never a half-written sticker. No sticker is ever a .tmp; day-old ones are debris.
+        val dayAgo = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
+        graph.files.dir.listFiles { f -> f.isFile && f.name.endsWith(".tmp") && f.lastModified() < dayAgo }?.forEach { it.delete() }
         val client = DiscoverClient.create(BuildConfig.DISCOVER_URL, BuildConfig.DISCOVER_ANON_KEY)
         val updated = if (client.configured) runCatching { DiscoverSaver(graph.library, client).refreshFollowed() }.getOrDefault(0) else 0
         if (purged > 0 || updated > 0) graph.events.record("maintenance", "purged $purged deleted stickers, updated $updated followed packs")

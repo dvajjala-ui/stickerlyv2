@@ -82,12 +82,16 @@
             </intent-filter>
         </activity>
 
+        <!-- The creators handle rotation, resizing and a dark-mode switch themselves (Compose re-lays out), so a
+             cutout, a touch-up or a sticker being encoded is not thrown away by an activity restart. -->
         <activity
             android:name=".create.CreateStickerActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".create.CreateVideoStickerActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 

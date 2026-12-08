@@ -1,6 +1,14 @@
 package app.stickerdock
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,6 +27,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -29,10 +38,18 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.stickerdock.core.DeepLinkInbox
 import app.stickerdock.core.Rating
@@ -54,6 +71,7 @@ import app.stickerdock.library.StickerFiles
 import app.stickerdock.library.StickerFilter
 import app.stickerdock.ui.AppModel
 import app.stickerdock.ui.StickerDockRoot
+import app.stickerdock.ui.StickerDockTheme
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.map.Mapper
@@ -76,6 +94,13 @@ import kotlin.time.Duration.Companion.minutes
  * Opt-in: `STICKERDOCK_SNAPSHOTS=1 gradlew :shared:jvmTest --tests '*UiSnapshotTest*'`. Stickers come from
  * `work/dev-feed/stickers`; Discover shots need `tools/dev_discover.py` on :8787. Output: `shared/build/ui-snapshots/`.
  * Desktop fonts differ a little from Android; spacing, wrapping and states are what to look at.
+ *
+ * Runs on the v2 test API on purpose. The older `runDesktopComposeUiTest` runs the app's coroutines on an unconfined
+ * test dispatcher: a library flow that fetches its rows on `Dispatchers.Default` then carries on, and writes Compose
+ * state, on that worker thread while the UI thread lays out the frame. Home's list was left half-updated that way
+ * (an empty row where "Just added" belonged) and `replyScreenshotReview…` failed. v2 queues coroutines back to the
+ * UI thread, as the phone does; what the library answers therefore arrives a frame or two later, so lookups wait
+ * for their node ([action]) instead of expecting it in the same frame.
  */
 @OptIn(ExperimentalTestApi::class)
 class UiSnapshotTest {
@@ -144,6 +169,7 @@ class UiSnapshotTest {
             action("Find a reply").performScrollTo().performClick()
             if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("reply-entry-320dp")
             action("Warm").assertIsDisplayed().performClick()
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("No warm stickers in your library yet.")).fetchSemanticsNodes().isNotEmpty() }
             onAllNodes(hasText("No warm stickers in your library yet.")).onFirst().performScrollTo().assertIsDisplayed()
             action("Try an example").performScrollTo().performClick()
             action("Find stickers").performScrollTo().performClick()
@@ -220,7 +246,7 @@ class UiSnapshotTest {
                     StickerDockRoot(host, library, discover, dark = true)
                 }
             }
-            // The library loads off the main thread; Home swaps its start card for the "Just added" strip when it lands.
+            // The library loads off the main thread; Home shows the "Just added" strip once it has answered.
             runCatching { waitUntil(timeoutMillis = 30_000) { onAllNodes(hasText("Just added")).fetchSemanticsNodes().isNotEmpty() } }
                 .onFailure { File("build/debug-tree.txt").writeText(onAllNodes(isRoot()).onFirst().printToString(maxDepth = 40)); throw it }
             onAllNodes(hasText("Just added")).onFirst().performScrollTo().assertIsDisplayed()
@@ -289,6 +315,177 @@ class UiSnapshotTest {
             server.stop(0)
         }
     }
+
+    /** ★ Saved → "Add to WhatsApp": the line says which ones go, the button builds the pack and hands it to the host. */
+    @Test fun savedViewAddsItsNewestStickersToWhatsApp() {
+        val library = libraryWith(emptyList())
+        val saved = (1..4).map { n ->
+            (library.addSticker(TestWebp.vp8(salt = n), Origin.IMPORT, label = "Saved $n") as AddResult.Added).id
+                .also { library.setFavorite(it, true) }
+        }
+        library.addSticker(TestWebp.vp8(salt = 9), Origin.IMPORT, label = "Not saved")
+        val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
+        val discover = DiscoverClient.create("", "")
+        clearLinkInbox()
+        runDesktopComposeUiTest(720, 1400, testTimeout = 3.minutes) {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
+            }
+            tab("Mine")
+            tap("★ Saved")
+            awaitText("Goes to WhatsApp: 4 still stickers.")
+            tap("Add to WhatsApp")
+            waitUntil(timeoutMillis = 5_000) { host.addedToAll.isNotEmpty() || host.addedToOne.isNotEmpty() }
+            // One pack, the saved stickers newest first, offered through the same host call a pack page uses.
+            val pack = library.packs().single { it.origin == Library.STARRED }
+            assertEquals(saved.reversed(), library.packStickers(pack.id).map { it.id })
+            assertTrue(pack.onShelf)
+            assertEquals(listOf(pack.id), host.addedToAll)
+            assertTrue(host.addedToOne.isEmpty())
+            // WhatsApp has it everywhere and nothing new was saved: the button gives way to the state.
+            host.whatsApp.value = host.whatsApp.value.copy(added = mapOf(pack.id to setOf("0:com.whatsapp", "95:com.whatsapp")))
+            awaitText("In WhatsApp ✓ · up to date")
+            onAllNodes(hasText("Add to WhatsApp") and hasClickAction()).assertCountEquals(0)
+        }
+    }
+
+    /** Phone check 8 Dec: empty lists said nothing useful, and "drma" did not find "drama". */
+    @Test fun emptyListsOfferTheWayOutAndSearchForgivesATypo() {
+        val library = libraryWith(emptyList())
+        library.addSticker(TestWebp.vp8(salt = 1), Origin.IMPORT, label = "Full drama")
+        val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
+        val discover = DiscoverClient.create("", "")
+        val sticker = hasContentDescription("Full drama") and hasClickAction()
+        clearLinkInbox()
+        runDesktopComposeUiTest(720, 1400, testTimeout = 3.minutes) {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
+            }
+            tab("Mine")
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(sticker).fetchSemanticsNodes().isNotEmpty() }
+            // Nothing saved yet: how to save, and the way back to the stickers.
+            tap("★ Saved")
+            awaitText("Nothing saved yet")
+            tap("Show all stickers")
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(sticker).fetchSemanticsNodes().isNotEmpty() }
+            // A word that matches nothing says so; with one letter missing ("drma") the sticker is found again.
+            val search = onAllNodes(hasSetTextAction()).onFirst()
+            search.performTextInput("zzzz")
+            awaitText("Nothing for “zzzz”")
+            onAllNodes(sticker).assertCountEquals(0)
+            search.performTextReplacement("drma")
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(sticker).fetchSemanticsNodes().isNotEmpty() }
+            // The empty search offers to clear itself.
+            search.performTextReplacement("zzzz")
+            awaitText("Nothing for “zzzz”")
+            tap("Clear search")
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(sticker).fetchSemanticsNodes().isNotEmpty() }
+            // No packs yet: the empty list starts one.
+            tap("Packs")
+            awaitText("No packs yet")
+            tap("New pack")
+            onAllNodes(hasSetTextAction()).onLast().performTextInput("Office pain")
+            tap("Create pack")
+            waitUntil(timeoutMillis = 5_000) { library.packs().any { it.name == "Office pain" } }
+            // The new pack opens, empty, with its own next step.
+            awaitText("This pack is empty")
+            action("Add stickers").assertIsDisplayed()
+        }
+    }
+
+    /**
+     * Phone check 8 Dec: labels on Home were cut off ("Keyboard on — every sticker works in every acco…", a pack name
+     * after 14 letters). At the default font size and at 1.3 the fixed labels must show in full.
+     */
+    @Test fun homeLabelsAreNotCutOffAtLargeFontSizes() {
+        listOf(1f, 1.3f).forEach { fontScale ->
+            listOf(false, true).forEach { withPack ->
+                val library = libraryWith(emptyList())
+                if (withPack) {
+                    val id = (library.addSticker(TestWebp.vp8(salt = 1), Origin.IMPORT, label = "Kya baat hai") as AddResult.Added).id
+                    library.addToPack(library.createPack("Office Ke Dukh", StickerKind.STATIC), listOf(id))
+                }
+                val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
+                val discover = DiscoverClient.create("", "")
+                clearLinkInbox()
+                runDesktopComposeUiTest(720, 2000, testTimeout = 3.minutes) {
+                    setContent {
+                        CompositionLocalProvider(LocalDensity provides Density(2f, fontScale)) {
+                            StickerDockRoot(host, library, discover, dark = false)
+                        }
+                    }
+                    val labels = listOf("lol", "Find a reply", "Paste a message, get the sticker that answers it",
+                        "Add your first pack to WhatsApp", "Keyboard on — every sticker works in every account") +
+                        if (withPack) listOf("Office Ke Dukh") else listOf("Start your collection", "From WhatsApp", "Make one")
+                    awaitText(labels.last())
+                    labels.forEach { label -> assertNotCutOff(label, "font scale $fontScale") }
+                }
+            }
+        }
+    }
+
+    /**
+     * The check itself: it must catch a label that is cut, and leave a short one alone in a wide box or an endless row.
+     * Inside the app's theme, like the labels it is used on (see [cutOff] for why that matters).
+     */
+    @Test fun theCutOffCheckCatchesCutLabelsAndOnlyThose() {
+        runDesktopComposeUiTest(400, 400) {
+            setContent {
+                StickerDockTheme(dark = false) {
+                    Column {
+                        Text("short")
+                        Row(Modifier.horizontalScroll(rememberScrollState())) { Text("in a row") }
+                        Box(Modifier.width(80.dp)) { Text("wraps onto as many lines as it needs") }
+                        Box(Modifier.width(80.dp)) { Text("this one ends in three dots", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        Box(Modifier.width(80.dp)) { Text("this one loses its second line", maxLines = 1) }
+                        Box(Modifier.size(80.dp, 10.dp)) { Text("too tall for its box") }
+                    }
+                }
+            }
+            val whole = listOf("short", "in a row", "wraps onto as many lines as it needs")
+            val cut = listOf("this one ends in three dots", "this one loses its second line", "too tall for its box")
+            val verdicts = (whole + cut).associateWith { cutOff(it, "self-check") }
+            assertTrue(whole.all { verdicts[it] == null } && cut.all { verdicts[it] != null }, verdicts.entries.joinToString("\n"))
+        }
+    }
+
+    /** Fails when a text on screen needed more lines than it was given (an ellipsis included) or is taller than its box. */
+    private fun ComposeUiTest.assertNotCutOff(text: String, where: String) {
+        val why = cutOff(text, where)
+        assertTrue(why == null, "“$text” is cut off ($where): it $why")
+    }
+
+    /**
+     * What keeps [text] from showing in full, or null when all of it shows. For a plain string the semantics lay the
+     * text out a second time, at the widest width it was offered, so two of that layout's own answers cannot be used:
+     * `hasVisualOverflow` counts every label narrower than that width, a three-letter chip included, as overflowing,
+     * and the height only matches the first layout when the style sets a line height, as all of the app's do (a bare
+     * `Text` outside the theme comes out two pixels a line taller the second time). On desktop `isLineEllipsized` is
+     * always false; an ellipsis shows up as a line limit that was hit.
+     */
+    private fun ComposeUiTest.cutOff(text: String, where: String): String? {
+        val nodes = onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue(nodes.isNotEmpty(), "“$text” is not on screen ($where)")
+        return nodes.firstNotNullOfOrNull { node ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+            assertTrue(layouts.isNotEmpty(), "“$text” has no text layout ($where)")
+            layouts.firstNotNullOfOrNull { layout ->
+                val paragraph = layout.multiParagraph
+                val detail = "box ${layout.size}, text ${paragraph.width} x ${paragraph.height}, ${layout.lineCount} lines, " +
+                    "limit ${layout.layoutInput.maxLines}, ${layout.layoutInput.constraints}"
+                when {
+                    paragraph.didExceedMaxLines -> "needs more lines than it may use ($detail)"
+                    layout.size.height < paragraph.height -> "is taller than its box ($detail)"
+                    else -> null
+                }
+            }
+        }
+    }
+
+    /** Waits until [text] is on screen. */
+    private fun ComposeUiTest.awaitText(text: String) =
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
 
     private fun com.sun.net.httpserver.HttpExchange.respond(contentType: String, body: ByteArray) {
         requestBody.close()
@@ -360,7 +557,12 @@ class UiSnapshotTest {
 
     private fun ComposeUiTest.scrollList() = onAllNodes(hasScrollAction()).onFirst()
 
-    private fun ComposeUiTest.action(text: String) = onAllNodes(hasText(text, substring = true) and hasClickAction()).onFirst()
+    /** The first clickable with [text]; waits for it, because some arrive with a library answer, not with the tap. */
+    private fun ComposeUiTest.action(text: String): SemanticsNodeInteraction {
+        val matcher = hasText(text, substring = true) and hasClickAction()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        return onAllNodes(matcher).onFirst()
+    }
 
     private fun ComposeUiTest.tap(text: String) = action(text).performClick()
 
@@ -446,8 +648,10 @@ class UiSnapshotTest {
         override val appVersion = "snapshot"
         override val appId = "app.stickerdock.dev"
         override fun refreshWhatsApp() {}
-        override fun addToWhatsApp(packId: String, targetId: String) {}
-        override fun addToAllWhatsApps(packId: String) {}
+        val addedToOne = mutableListOf<Pair<String, String>>()
+        val addedToAll = mutableListOf<String>()
+        override fun addToWhatsApp(packId: String, targetId: String) { addedToOne += packId to targetId }
+        override fun addToAllWhatsApps(packId: String) { addedToAll += packId }
         override fun importPhoneFolder() {}
         override fun importArchives() {}
         override fun importImages() { imageImports++ }

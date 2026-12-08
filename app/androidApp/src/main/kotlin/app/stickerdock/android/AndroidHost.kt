@@ -24,6 +24,7 @@ import app.stickerdock.android.export.Exporters
 import app.stickerdock.android.imports.FolderImporter
 import app.stickerdock.android.imports.ImportWorker
 import app.stickerdock.android.keyboard.StickerMime
+import app.stickerdock.android.share.ShareResults
 import app.stickerdock.android.tags.ScreenshotText
 import app.stickerdock.android.whatsapp.WhatsAppDirectory
 import app.stickerdock.android.whatsapp.WhatsAppValidator
@@ -57,6 +58,9 @@ class AndroidPrefs(context: Context) : Prefs {
     override fun getString(key: String): String? = sp.getString(key, null)
     override fun putString(key: String, value: String?) = sp.edit().putString(key, value).apply()
 }
+
+/** Lasting read grants taken per pick; see [AndroidHost.keepReadable]. */
+private const val MAX_LASTING_GRANTS = 100
 
 /** Android implementation of everything the shared UI asks the platform to do. */
 class AndroidHost(private val activity: ComponentActivity, private val graph: AppGraph) : HostActions {
@@ -129,17 +133,30 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
         }
     }
 
+    /**
+     * Keeps read access to picked files after this screen is gone, so the background import can finish. Android
+     * keeps only so many lasting grants per app (128 before Android 11) and silently drops the oldest — which could
+     * be the WhatsApp folder's — so at most 100 ([MAX_LASTING_GRANTS]) are taken per pick; files past that are read with
+     * the ordinary grant, which holds while the app stays open. The import worker gives them all back when done.
+     */
+    private fun keepReadable(uris: List<Uri>) = uris.take(MAX_LASTING_GRANTS).forEach {
+        runCatching { activity.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+    }
+
     private val archiveLauncher = activity.registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
-            uris.forEach { runCatching { activity.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+            keepReadable(uris)
             ImportWorker.archives(activity, uris)
             askForNotifications()
         }
     }
 
+    // Pickers match what each flow does with the result (8 Dec check, defect 17): this one and the archive picker
+    // are multi-select because every picked file is imported (no cut-off; see SharedImageImporter); the two
+    // creators and the reply screenshot below take exactly one item, so they use the single-select photo picker.
     private val imageLauncher = activity.registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
-            uris.forEach { runCatching { activity.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+            keepReadable(uris)
             ImportWorker.shared(activity, uris)
             askForNotifications()
         }
@@ -149,8 +166,14 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
         if (uri != null) app.stickerdock.android.create.CreateStickerActivity.start(activity, uri)
     }
 
-    override fun createFromPhoto() = photoLauncher.launch(
-        androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    override fun createFromPhoto() = launchPicker(photoLauncher, ActivityResultContracts.PickVisualMedia.ImageOnly)
+
+    /** One photo or one video for a creator; a phone with no picker at all gets a sentence, not a crash. */
+    private fun launchPicker(launcher: androidx.activity.result.ActivityResultLauncher<PickVisualMediaRequest>,
+                             type: ActivityResultContracts.PickVisualMedia.VisualMediaType) {
+        runCatching { launcher.launch(PickVisualMediaRequest(type)) }
+            .onFailure { showMessage("This phone has no app to choose a photo or video with") }
+    }
 
     override val canReadReplyScreenshot: Boolean = true
     private var pendingScreenshot: CompletableDeferred<Uri?>? = null
@@ -185,8 +208,7 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
         if (uri != null) app.stickerdock.android.create.CreateVideoStickerActivity.start(activity, uri)
     }
 
-    override fun createFromVideo() = videoLauncher.launch(
-        androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+    override fun createFromVideo() = launchPicker(videoLauncher, ActivityResultContracts.PickVisualMedia.VideoOnly)
 
     /** Set only by [exportBackupWithVault] for the next backup; lost (so the vault stays out) if the process dies. */
     private var backupWithVault = false
@@ -286,8 +308,8 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
                 else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
             send.setType(mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             send.clipData = android.content.ClipData.newRawUri(null, uris.first()).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
-            graph.events.record("share", "sharing ${uris.size} sticker(s) as $mime")
-            activity.startActivity(Intent.createChooser(send, "Share to…"))
+            graph.events.record("share", "share sheet opened for ${uris.size} sticker(s) as $mime")
+            openChooser(send, "Share to…")
         }
     }
 
@@ -454,17 +476,18 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
             val uri: Uri = FileProvider.getUriForFile(activity, "${activity.packageName}.files", file)
             val send = Intent(Intent.ACTION_SEND).setType("application/x-wastickers").putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            activity.startActivity(Intent.createChooser(send, "Share pack"))
+            openChooser(send, "Share pack")
         }
     }
 
     override fun shareStickers(stickerIds: List<String>) {
         if (stickerIds.any { graph.library.sticker(it)?.vault == true }) return showMessage("Private vault stickers stay on this phone")
-        val uris = stickerIds.mapNotNull { id ->
-            graph.files.file(id).takeIf { it.isFile }?.let { FileProvider.getUriForFile(activity, "${activity.packageName}.files", it) }
+        val files = stickerIds.mapNotNull { id ->
+            graph.files.file(id).takeIf { it.isFile }?.let { id to FileProvider.getUriForFile(activity, "${activity.packageName}.files", it) }
         }
-        if (uris.isEmpty()) return showMessage("Nothing to share")
-        shareUris(uris)
+        if (files.isEmpty()) return showMessage("Nothing to share")
+        // The stickers count as used only once an app is picked in the sheet, not when the sheet opens (defect 14).
+        shareUris(files.map { it.second }, usedIds = files.map { it.first })
     }
 
     override fun shareStickerBytes(bytes: ByteArray) {
@@ -473,15 +496,24 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
         shareUris(listOf(FileProvider.getUriForFile(activity, "${activity.packageName}.files", file)))
     }
 
+    /**
+     * Opens the share sheet through [ShareResults], which hears whether an app was picked; [usedIds] are the library
+     * stickers to mark as used when one was. The app itself never opens a chat or sends anything.
+     */
+    private fun openChooser(send: Intent, title: String, usedIds: List<String> = emptyList()) {
+        runCatching { activity.startActivity(ShareResults.chooser(activity, send, title, usedIds)) }
+            .onFailure { showMessage("Couldn't open the share sheet") }
+    }
+
     /** One sticker goes out with the sticker MIME so WhatsApp receives it as a sticker, not a photo. */
-    private fun shareUris(uris: List<Uri>) {
+    private fun shareUris(uris: List<Uri>, usedIds: List<String> = emptyList()) {
         val send = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.first())
             else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
         send.setType(if (uris.size == 1) StickerMime.WHATSAPP_STICKER else "image/webp").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         // ClipData carries the read grant for every file through the chooser.
         send.clipData = android.content.ClipData.newRawUri(null, uris.first()).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
-        graph.events.record("share", "sharing ${uris.size} sticker(s)")
-        activity.startActivity(Intent.createChooser(send, if (uris.size == 1) "Send sticker" else "Share ${uris.size} stickers"))
+        graph.events.record("share", "share sheet opened for ${uris.size} sticker(s)")
+        openChooser(send, if (uris.size == 1) "Send sticker" else "Share ${uris.size} stickers", usedIds)
     }
 
     override fun exportBackup() = backupLauncher.launch("StickerDock-backup.zip")

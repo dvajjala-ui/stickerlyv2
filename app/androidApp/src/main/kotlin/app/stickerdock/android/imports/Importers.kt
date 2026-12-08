@@ -26,7 +26,7 @@ data class ImportSummary(val packs: Int, val added: Int, val duplicates: Int, va
         append("$added added")
         if (duplicates > 0) append(" · $duplicates already in library")
         if (rejected > 0) append(" · $rejected skipped")
-        if (packs > 0) append(" · $packs packs")
+        if (packs > 0) append(" · $packs ${if (packs == 1) "pack" else "packs"}")
     }
 }
 
@@ -332,23 +332,39 @@ class ArchiveImporter(private val context: Context) {
     }
 }
 
-/** Images shared into the app from another app's share sheet. */
+/**
+ * Pictures picked with "Use pictures as they are", or shared into the app from another app's share sheet. Every
+ * picked picture is tried — there used to be a silent cut-off at 100, so ticking more imported only some of them
+ * (defect 17's rule: multi-select only where every picked item is imported). A picture that can't be used (the
+ * read grant is gone, an empty or oversized file, not an image, damaged) is counted as skipped and the rest carry
+ * on; nothing the user owns is changed or deleted.
+ */
 class SharedImageImporter(private val context: Context) {
-    fun import(uris: List<Uri>): ImportSummary {
+    suspend fun import(uris: List<Uri>, stopped: () -> Boolean = { false }, tick: suspend (ImportTick) -> Unit = {}): ImportSummary {
         val library = AppGraph.get(context).library
         val ids = mutableListOf<String>()
-        var dup = 0; var rejected = 0
-        uris.take(100).forEach { uri ->
-            val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { readBounded(it, StickerNormalizer.MAX_INPUT_BYTES) } }.getOrNull()
-            val n = bytes?.let(StickerNormalizer::normalize)
-            if (n !is Normalized.Ok) { rejected++; return@forEach }
-            when (val r = library.addNormalized(n, Origin.SHARE, originRef = "Shared")) {
-                is AddResult.Added -> ids += r.id
-                is AddResult.Duplicate -> dup++
-                is AddResult.Rejected -> rejected++
+        var dup = 0; var rejected = 0; var packs = 0
+        try {
+            for (uri in uris.distinct()) {
+                if (stopped()) break
+                // runCatching also covers SecurityException (grant revoked) and running out of memory on one file.
+                val n = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { readBounded(it, StickerNormalizer.MAX_INPUT_BYTES) }
+                        ?.takeIf { it.isNotEmpty() }?.let(StickerNormalizer::normalize)
+                }.getOrNull()
+                if (n !is Normalized.Ok) rejected++
+                else when (val r = library.addNormalized(n, Origin.SHARE, originRef = "Shared")) {
+                    is AddResult.Added -> ids += r.id
+                    is AddResult.Duplicate -> dup++
+                    is AddResult.Rejected -> rejected++
+                }
+                val scanned = ids.size + dup + rejected
+                if (scanned % 10 == 0) tick(ImportTick(scanned, ids.size, dup, rejected, null))
             }
+        } finally {
+            // Stopped or cancelled part-way: what arrived is still packed, so no sticker is left loose.
+            if (ids.isNotEmpty()) packs = library.autoPack(ids, "My pictures · " + java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())), origin = "IMPORT").size
         }
-        val packs = if (ids.isNotEmpty()) library.autoPack(ids, "Shared with StickerDock", origin = "IMPORT").size else 0
         return ImportSummary(packs, ids.size, dup, rejected)
     }
 }

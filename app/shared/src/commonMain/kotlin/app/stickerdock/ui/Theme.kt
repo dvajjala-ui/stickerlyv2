@@ -75,7 +75,7 @@ private object Pop {                  // electric violet — AI and "made for yo
 }
 
 private object Green {                // "added to WhatsApp"
-    val Base = Color(0xFF14915A)
+    val Base = Color(0xFF0F8450)   // white on it 4.7:1 (was #14915A, 4.0:1: below 4.5:1 for button-size text)
     val Light = Color(0xFF5EDB9B)
     val Soft = Color(0xFFD5F5E3)
     val OnSoft = Color(0xFF0A3D25)

@@ -227,7 +227,8 @@ private fun ReplyStickerSuggestions(
     val suggestions: List<StickerItem>? by remember(app.library, tone, intent) {
         val intentWords = intent?.stickerWords.orEmpty()
         val words = (intentWords + tone.keywords).distinct()
-        combine(words.map { app.library.stickersFlow(StickerFilter(query = it, limit = 8)) }) { matches ->
+        // Exact words only: a near-miss ("call" for "calm") is a wrong suggestion here, not a forgiven typo.
+        combine(words.map { app.library.stickersFlow(StickerFilter(query = it, limit = 8, typos = false)) }) { matches ->
             val byWord = matches.map { stickers -> stickers.map { it.id }.toSet() }
             val candidates = matches.take(if (intent == null) matches.size else intentWords.size)
             candidates.flatten().distinctBy { it.id }.sortedByDescending { sticker ->

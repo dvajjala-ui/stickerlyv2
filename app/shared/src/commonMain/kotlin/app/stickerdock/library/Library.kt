@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 /**
  * Review A25: every row write (an import adds one sticker at a time) invalidates each live query, and each
@@ -73,6 +74,30 @@ data class StickerItem(
 
     /** What to call the sticker on screen. */
     val title: String get() = AutoTags.displayName(label).ifBlank { autoCaption }.ifBlank { tags.substringBefore(' ').ifBlank { "Sticker" } }
+
+    /**
+     * What a screen reader says for the sticker (phone check 8 Dec: uncaptioned ones were all just "Sticker"):
+     * its name or the caption read on it; else its first search words and emojis; else the pack it is in.
+     */
+    fun spokenName(packName: String? = null): String {
+        val named = AutoTags.displayName(label).ifBlank { autoCaption }.trim()
+        if (named.isNotEmpty()) return named
+        val what = if (kind == StickerKind.ANIMATED) "Moving sticker" else "Sticker"
+        val hints = spokenHints()
+        return when {
+            hints.isNotEmpty() -> "$what: ${hints.joinToString(", ")}"
+            !packName.isNullOrBlank() -> "$what from $packName"
+            else -> what
+        }
+    }
+
+    /** No name, caption, search words or emojis: only the pack it is in can tell it apart ([spokenName]). */
+    val wordless: Boolean get() = AutoTags.displayName(label).ifBlank { autoCaption }.isBlank() && spokenHints().isEmpty()
+
+    private fun spokenHints(): List<String> {
+        val words = (Tags.split(tags) + Tags.split(autoTags)).distinct().take(3)
+        return words + emojis.split(',').map { it.trim() }.filter { it.isNotEmpty() }.take(if (words.isEmpty()) 3 else 1)
+    }
     val whatsAppEmojis: List<String> get() = Tags.whatsAppEmojis(emojis, AutoTags.displayName(label).ifBlank { autoCaption }, "$tags $autoTags")
 }
 
@@ -114,6 +139,8 @@ data class StickerFilter(
     val vault: Boolean = false,
     val limit: Int = 600,
     val sort: StickerSort = StickerSort.NEWEST,
+    /** Search also forgives one typing slip per word ([Tags.typoRank]); such matches come after the exact ones. */
+    val typos: Boolean = true,
 )
 
 /** Near-identical stickers; [keeper] is the one to keep (in most packs, then most used, favourite, oldest). */
@@ -147,6 +174,12 @@ class Library(
     companion object {
         /** [addSticker] reason when `undelete = false` meets a sticker the user deleted. */
         const val DELETED_BY_USER = "You deleted this sticker"
+
+        /** How many of the newest stickers a search looks through for near-misses (typos). */
+        const val TYPO_POOL = 2000
+
+        /** Origin of the packs [syncSavedTray] keeps: the newest ★ Saved stickers, one pack per kind and rating. */
+        const val STARRED = "STARRED"
     }
 
     // ---------------- stickers ----------------
@@ -221,10 +254,33 @@ class Library(
     /** The live sticker with exactly these bytes (SHA-256 hex), so importers can skip decoding known files (review A32). */
     fun liveStickerIdBySha(sha256: String): String? = q.liveStickerIdBySha(sha256).executeAsOneOrNull()
 
-    fun stickers(filter: StickerFilter): List<StickerItem> = stickerQuery(filter).executeAsList().map { it.toItem() }
+    fun stickers(filter: StickerFilter): List<StickerItem> =
+        withNearMisses(filter, stickerQuery(filter).executeAsList().map { it.toItem() })
 
-    fun stickersFlow(filter: StickerFilter): Flow<List<StickerItem>> =
-        stickerQuery(filter).asFlow().settled().mapToList(Dispatchers.Default).map { rows -> rows.map { it.toItem() } }
+    fun stickersFlow(filter: StickerFilter): Flow<List<StickerItem>> {
+        val exact = stickerQuery(filter).asFlow().settled().mapToList(Dispatchers.Default).map { rows -> rows.map { it.toItem() } }
+        if (!filter.typos || !Tags.typoCandidate(filter.query)) return exact
+        return exact.map { found -> withContext(Dispatchers.Default) { withNearMisses(filter, found) } }
+    }
+
+    /**
+     * Search results with near-misses added after the exact ones: stickers whose words are one typing slip away
+     * from the query ("drma" finds "drama"). Same kind, favourite, 18+ and vault limits as the search itself.
+     */
+    private fun withNearMisses(f: StickerFilter, exact: List<StickerItem>): List<StickerItem> {
+        if (!f.typos || exact.size >= f.limit || !Tags.typoCandidate(f.query)) return exact
+        val have = exact.mapTo(HashSet()) { it.id }
+        val near = q.browseStickers(f.kind?.name, if (f.favoritesOnly) 1L else 0L, if (f.includeAdult) 1L else 0L, f.vault,
+            StickerSort.NEWEST.name, TYPO_POOL.toLong(), 0L).executeAsList().asSequence()
+            .filter { it.id !in have }
+            .mapNotNull { row ->
+                Tags.typoRank(f.query, "${row.label} ${row.tags} ${row.auto_tags} ${row.auto_caption} ${row.origin_ref.orEmpty()}")
+                    ?.let { rank -> rank to row }
+            }
+            .sortedBy { it.first }      // stable: newest first within a rank
+            .take(f.limit - exact.size).map { it.second.toItem() }.toList()
+        return if (near.isEmpty()) exact else exact + near
+    }
 
     fun recent(limit: Int = 24, includeAdult: Boolean = false): List<StickerItem> =
         q.recentStickers(false, if (includeAdult) 1L else 0L, limit.toLong(), ::Sticker).executeAsList().map { it.toItem() }
@@ -383,7 +439,13 @@ class Library(
     fun packStickersFlow(packId: String): Flow<List<StickerItem>> =
         q.packStickers(packId).asFlow().settled().mapToList(Dispatchers.Default).map { rows -> rows.map { it.toItem() } }
 
+    /** The pack's first five stickers, for its card. */
     fun packPreview(packId: String): List<StickerItem> = q.packPreview(packId).executeAsList().map { it.toItem() }
+
+    /** Sticker id → the name of a pack it is in (the oldest one), for [StickerItem.spokenName]. */
+    fun packNamesFlow(includeAdult: Boolean = false, vault: Boolean = false): Flow<Map<String, String>> =
+        q.stickerPackNames(vault, if (includeAdult) 1L else 0L).asFlow().settled().mapToList(Dispatchers.Default)
+            .map { rows -> buildMap { rows.forEach { if (it.sticker_id !in this) put(it.sticker_id, it.name) } } }
 
     fun packsContaining(stickerId: String): List<PackInfo> =
         q.packsContaining(stickerId).executeAsList().map { it.toInfo(countOf(it.id)) }
@@ -445,6 +507,29 @@ class Library(
         candidates.firstOrNull { it.count < StickerRules.MAX_PACK }?.let { return it.id }
         val name = if (candidates.isEmpty()) base else "$base ${candidates.size + 1}"
         return createPack(name, kind, rating, vault, origin = "SAVED")
+    }
+
+    /**
+     * Builds or refreshes the pack that carries the ★ Saved stickers of one kind and rating to WhatsApp, so that it
+     * holds exactly [stickerIds] in that order ([SavedTray.plan] picks them), and puts it on the shelf. Nothing is
+     * written when the pack already matches, so WhatsApp only reloads it after a real change. Stickers of another
+     * kind, vault stickers and deleted ones are left out by [addToPack]. Returns the pack id.
+     */
+    fun syncSavedTray(kind: StickerKind, rating: Rating, stickerIds: List<String>): String {
+        val wanted = stickerIds.distinct().take(StickerRules.MAX_PACK)
+        val packId = packs(includeAdult = true).firstOrNull { it.origin == STARRED && it.kind == kind && it.rating == rating }?.id
+            ?: createPack(SavedTray.packName(kind, rating), kind, rating, origin = STARRED)
+        val current = q.packStickers(packId).executeAsList().map { it.id }
+        if (current != wanted) {
+            val gone = current.filterNot { it in wanted }
+            if (gone.isNotEmpty()) removeFromPack(packId, gone)
+            addToPack(packId, wanted.filterNot { it in current })
+            val held = q.packStickers(packId).executeAsList().map { it.id }
+            val ordered = wanted.filter { it in held }
+            if (ordered != held) reorder(packId, ordered)
+        }
+        if (q.packById(packId).executeAsOneOrNull()?.on_shelf != true) setShelf(packId, true)
+        return packId
     }
 
     /** What [prepareTray] added on top of the pack's own stickers. */

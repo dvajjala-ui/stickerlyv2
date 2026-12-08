@@ -15,14 +15,18 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import app.stickerdock.android.AppGraph
+import java.io.File
 
 /** Runs folder and archive imports in a foreground job that survives leaving the app. */
 class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val graph = AppGraph.get(applicationContext)
         runCatching { setForeground(foreground("Importing stickers…")) }
-        return try {
-            val summary = when (inputData.getString(KEY_MODE)) {
+        val mode = inputData.getString(KEY_MODE)
+        // The files the user picked (archives or pictures); empty for a folder import.
+        var picked: List<Uri> = emptyList()
+        val result = try {
+            val summary = when (mode) {
                 MODE_FOLDER -> {
                     val tree = Uri.parse(requireNotNull(inputData.getString(KEY_URI)))
                     val session = inputData.getString(KEY_SESSION)
@@ -35,7 +39,7 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     }
                 }
                 MODE_ARCHIVES -> {
-                    val uris = inputData.getStringArray(KEY_URIS).orEmpty().map(Uri::parse)
+                    val uris = pickedUris().also { picked = it }
                     var total = ImportSummary(0, 0, 0, 0)
                     uris.forEachIndexed { index, uri ->
                         setProgress(workDataOf(P_LABEL to "Archive ${index + 1} of ${uris.size}", P_SCANNED to index))
@@ -45,17 +49,39 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     }
                     total
                 }
-                MODE_SHARED -> SharedImageImporter(applicationContext).import(inputData.getStringArray(KEY_URIS).orEmpty().map(Uri::parse))
+                MODE_SHARED -> SharedImageImporter(applicationContext).import(pickedUris().also { picked = it }, stopped = { isStopped }) { t ->
+                    setProgress(progressData(t))
+                }
                 else -> error("Unknown import mode")
             }
             graph.events.record("import", summary.describe())
             if (summary.added > 0) app.stickerdock.android.tags.AutoTagWorker.enqueue(applicationContext)
             Result.success(workDataOf(P_LABEL to summary.describe(), P_ADDED to summary.added, P_DUP to summary.duplicates,
                 P_REJECTED to summary.rejected, P_PAUSED to summary.paused))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e // stopped or cancelled: WorkManager may run this again, so the list and the grants stay
         } catch (e: Exception) {
             graph.events.record("import", "failed: ${e.message}")
-            Result.failure(workDataOf(P_LABEL to (e.message ?: "Import failed")))
+            Result.failure(workDataOf(P_LABEL to (e.message ?: "Import failed").take(500)))
         }
+        // Finished for good (done or failed, not stopped half-way — WorkManager runs a stopped job again): hand back
+        // what was only needed for this import. The user's own files are never touched; this drops our read grants
+        // and our list of them.
+        if (!isStopped) {
+            picked.forEach { uri ->
+                runCatching { applicationContext.contentResolver.releasePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            }
+            inputData.getString(KEY_URI_FILE)?.let { File(it).delete() }
+        }
+        return result
+    }
+
+    /** The picked files: inside the request when the list is short, in a list file when it is long ([ImportList]). */
+    private fun pickedUris(): List<Uri> {
+        val inline = inputData.getStringArray(KEY_URIS)?.toList()
+        val listed = inline ?: inputData.getString(KEY_URI_FILE)?.let { ImportList.read(File(it)) }
+            ?: error("The list of files to import was lost. Choose them again.")
+        return listed.map(Uri::parse)
     }
 
     private fun progressData(t: ImportTick) = workDataOf(P_LABEL to "Importing", P_SCANNED to t.scanned, P_ADDED to t.added,
@@ -77,6 +103,7 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     companion object {
         const val UNIQUE = "stickerdock-import"
         const val KEY_MODE = "mode"; const val KEY_URI = "uri"; const val KEY_URIS = "uris"; const val KEY_SESSION = "session"
+        const val KEY_URI_FILE = "uri_file"
         const val MODE_FOLDER = "FOLDER"; const val MODE_ARCHIVES = "ARCHIVES"; const val MODE_SHARED = "SHARED"
         const val P_LABEL = "label"; const val P_SCANNED = "scanned"; const val P_ADDED = "added"; const val P_DUP = "dup"
         const val P_REJECTED = "rejected"; const val P_CURRENT = "current"; const val P_PAUSED = "paused"
@@ -89,10 +116,17 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         }
 
         fun folder(context: Context, tree: Uri) = enqueue(context, workDataOf(KEY_MODE to MODE_FOLDER, KEY_URI to tree.toString()))
-        fun archives(context: Context, uris: List<Uri>) =
-            enqueue(context, workDataOf(KEY_MODE to MODE_ARCHIVES, KEY_URIS to uris.map(Uri::toString).toTypedArray()))
-        fun shared(context: Context, uris: List<Uri>) =
-            enqueue(context, workDataOf(KEY_MODE to MODE_SHARED, KEY_URIS to uris.map(Uri::toString).toTypedArray()))
+        fun archives(context: Context, uris: List<Uri>) = enqueue(context, pickedData(context, MODE_ARCHIVES, uris))
+        fun shared(context: Context, uris: List<Uri>) = enqueue(context, pickedData(context, MODE_SHARED, uris))
+
+        /** However many files were picked, the request stays under WorkManager's 10 KB input limit. */
+        private fun pickedData(context: Context, mode: String, uris: List<Uri>): Data {
+            val strings = uris.map(Uri::toString)
+            if (ImportList.fitsInline(strings)) return workDataOf(KEY_MODE to mode, KEY_URIS to strings.toTypedArray())
+            val dir = File(context.filesDir, "import-lists")
+            ImportList.sweep(dir, System.currentTimeMillis())
+            return workDataOf(KEY_MODE to mode, KEY_URI_FILE to ImportList.write(dir, strings).absolutePath)
+        }
         fun cancel(context: Context) = WorkManager.getInstance(context).cancelUniqueWork(UNIQUE)
     }
 }

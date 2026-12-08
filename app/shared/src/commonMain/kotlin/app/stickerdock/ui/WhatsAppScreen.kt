@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,7 +57,8 @@ import coil3.compose.AsyncImage
  * accounts the pack API can't target directly (keyboard, Dual Messenger companion).
  */
 @Composable
-fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Unit, onOpenSettings: () -> Unit) {
+fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Unit, onOpenSettings: () -> Unit,
+                   onOpenLibrary: (() -> Unit)? = null) {
     val host = app.host
     val state by host.whatsApp.collectAsState()
     val packs by remember(app.adultEnabled) { app.library.packsFlow(app.adultEnabled) }.collectAsState(emptyList())
@@ -78,17 +82,23 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
                 Text("StickerDock keyboard", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text("Send any sticker from your whole library — in every WhatsApp account, Business, Dual Messenger and other apps. " +
                     "No packs to add, and it always shows your latest edits.", style = MaterialTheme.typography.bodyMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    if (!state.keyboardEnabled) Button(host::openKeyboardSettings) { Text("Turn on") }
-                    else OutlinedButton(host::pickKeyboard) { Text(if (state.keyboardSelected) "In use ✓" else "Switch to it") }
-                    TextButton(host::openKeyboardTest) { Text("Try it") }
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                    if (!state.keyboardEnabled) Button(host::openKeyboardSettings, Modifier.heightIn(min = 48.dp)) { Text("Turn on") }
+                    // Outline and label in the card's own ink: the default grey outline was near-invisible on volt.
+                    else CardOutlinedButton(host::pickKeyboard) { Text(if (state.keyboardSelected) "In use ✓" else "Switch to it") }
+                    TextButton(host::openKeyboardTest, Modifier.heightIn(min = 48.dp),
+                        colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) { Text("Try it") }
                 }
             }
         }
         item {
             PaperCard(spacing = Spacing.md) {
                 Text("On this phone", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                if (state.targets.isEmpty() && !state.loading) Text("No WhatsApp or WhatsApp Business found.")
+                if (state.targets.isEmpty() && !state.loading) {
+                    Text("No WhatsApp or WhatsApp Business found. Install WhatsApp, open it once, then check again. " +
+                        "The StickerDock keyboard above works in other apps meanwhile.")
+                    OutlinedButton(host::refreshWhatsApp, Modifier.heightIn(min = 48.dp)) { Text("Check again") }
+                }
                 state.targets.forEach { target ->
                     val count = state.added.values.count { target.id in it }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -133,7 +143,7 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
         val limit = host.shelfGuideline
         if (shelf.isNotEmpty()) item {
             Row(Modifier.padding(top = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("In WhatsApp", Modifier.weight(1f))
+                SectionTitle("Offered to WhatsApp", Modifier.weight(1f))
                 if (limit != null) Text("$offered of $limit", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
                     color = if (offered > limit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -161,6 +171,20 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
         val ready = packs.filter { it.whatsAppReady && !it.onShelf }
         if (ready.isNotEmpty()) item { SectionTitle("Ready to add", Modifier.padding(top = Spacing.xs)) }
         items(ready, key = { it.id }) { pack -> PackTargetsRow(app, pack, state, onOpenPack, onRemove = null) }
+        // Nothing offered and nothing ready: say how a pack gets here instead of ending on a blank list.
+        if (shelf.isEmpty() && ready.isEmpty()) item("no-packs") {
+            PaperCard(spacing = Spacing.sm) {
+                Text("No packs for WhatsApp yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(if (packs.isEmpty()) "A pack needs 3 to 30 stickers. Make one in Mine: hold a sticker and choose Add to a pack, " +
+                        "or bring in the stickers already on this phone."
+                    else "Your packs need 3 to 30 stickers before WhatsApp takes them. Open one in Mine and add a few more.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    if (onOpenLibrary != null) Button(onOpenLibrary, Modifier.heightIn(min = 48.dp)) { Text("Open my packs") }
+                    if (packs.isEmpty()) OutlinedButton(host::importPhoneFolder, Modifier.heightIn(min = 48.dp)) { Text("Bring in stickers") }
+                }
+            }
+        }
         item {
             TextButton(onOpenSettings) { Text("More settings") }
         }
@@ -184,7 +208,7 @@ private fun PackTargetsRow(app: AppModel, pack: PackInfo, state: WhatsAppState, 
                     pack.count == 0 -> "Empty — add stickers first"
                     pack.count > StickerRules.MAX_PACK -> "Too big for WhatsApp (max 30)"
                     !pack.whatsAppReady -> "We'll fill it with your recent ones when you add it"
-                    else -> "${pack.count} stickers" + (if (pack.kind == StickerKind.ANIMATED) " · animated" else "") +
+                    else -> "${pack.count} ${stickerWord(pack.count)}" + (if (pack.kind == StickerKind.ANIMATED) " · moving" else "") +
                         (if (pack.rating == Rating.ADULT) " · 18+" else "") + (if (pack.vault) " · vault" else "")
                 }, style = MaterialTheme.typography.bodySmall,
                     color = if (pack.count > StickerRules.MAX_PACK) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -192,8 +216,8 @@ private fun PackTargetsRow(app: AppModel, pack: PackInfo, state: WhatsAppState, 
                     state.targets.filter { it.ready }.forEach { t ->
                         val shortName = when (t.kind) { TargetKind.WHATSAPP -> "WhatsApp"; TargetKind.BUSINESS -> "Business"; TargetKind.CLONE -> "Dual" }
                         if (t.id in addedTo) StatusPill("$shortName ✓", MaterialTheme.sd.successSoft, MaterialTheme.sd.onSuccessSoft)
-                        else TextButton({ app.host.addToWhatsApp(pack.id, t.id) }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
-                            Text("+ $shortName")
+                        else TextButton(rememberSingleClick { app.host.addToWhatsApp(pack.id, t.id) }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
+                            Text("+ $shortName", maxLines = 1)
                         }
                     }
                 }

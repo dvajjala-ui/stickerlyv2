@@ -294,11 +294,18 @@ SELECT s.* FROM pack_item pi JOIN sticker s ON s.id = pi.sticker_id
 WHERE pi.pack_id = ? AND s.deleted_at IS NULL
 ORDER BY pi.position, s.created_at;
 
+-- A pack card shows five thumbnails (with LIMIT 4 the fifth box stayed blank).
 packPreview:
 SELECT s.* FROM pack_item pi JOIN sticker s ON s.id = pi.sticker_id
 WHERE pi.pack_id = ? AND s.deleted_at IS NULL
 ORDER BY pi.position
-LIMIT 4;
+LIMIT 5;
+
+-- A pack name per sticker (oldest pack first), so a sticker without any words can be described by its pack.
+stickerPackNames:
+SELECT pi.sticker_id, p.name FROM pack_item pi JOIN pack p ON p.id = pi.pack_id
+WHERE p.vault = :vault AND (:includeAdult = 1 OR p.rating = 'GENERAL')
+ORDER BY p.created_at, p.id;
 
 isInPack:
 SELECT COUNT(*) FROM pack_item WHERE pack_id = ? AND sticker_id = ?;

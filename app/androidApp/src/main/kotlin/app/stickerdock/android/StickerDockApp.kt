@@ -19,6 +19,8 @@ import java.util.UUID
 class StickerDockApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
+        val events = AppGraph.get(this).events
+        app.stickerdock.core.AppLog.sink = { tag, message -> events.record(tag, message) }
         app.stickerdock.android.dual.CompanionRelayActivity.configure(this)
         MaintenanceWorker.schedule(this)
     }

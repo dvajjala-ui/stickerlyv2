@@ -29,7 +29,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -56,6 +56,7 @@ import app.stickerdock.core.Rating
 import app.stickerdock.discover.DiscoverClient
 import app.stickerdock.discover.DiscoverSaver
 import app.stickerdock.discover.RemotePack
+import app.stickerdock.discover.RemoteSticker
 import app.stickerdock.host.HostActions
 import app.stickerdock.library.Library
 import app.stickerdock.library.StickerItem
@@ -73,10 +74,14 @@ import kotlinx.serialization.Serializable
 @Serializable object SettingsRoute
 @Serializable object DuplicatesRoute
 @Serializable object WhatsNewRoute
+/** A Discover pack's page and a Discover sticker's page; each is pushed, so Back steps through what was opened. */
+@Serializable data class RemotePackRoute(val id: String)
+@Serializable data class RemoteStickerRoute(val id: String)
 
 /** UI-wide state and services. */
 class AppModel(val host: HostActions, val library: Library, val discover: DiscoverClient) {
     val saver = DiscoverSaver(library, discover)
+    val discoverUi = DiscoverUi(discover, host.prefs)
     var adultEnabled by mutableStateOf(host.prefs.getBoolean(KEY_ADULT))
         private set
     var vaultOpen by mutableStateOf(false)
@@ -120,7 +125,9 @@ fun CoroutineScope.notify(snackbar: SnackbarHostState, message: String, undo: ((
 /** Shows [message] with an optional [actionLabel] that runs [action]. */
 fun CoroutineScope.notifyAction(snackbar: SnackbarHostState, message: String, actionLabel: String?, action: (() -> Unit)?) = launch {
     snackbar.currentSnackbarData?.dismiss()
-    val result = snackbar.showSnackbar(message, actionLabel = actionLabel, withDismissAction = actionLabel == null)
+    // With an action Material's default is "stay until dismissed"; an Undo that never leaves hides the screen's bottom.
+    val result = snackbar.showSnackbar(message, actionLabel = actionLabel, withDismissAction = actionLabel == null,
+        duration = if (actionLabel != null) androidx.compose.material3.SnackbarDuration.Long else androidx.compose.material3.SnackbarDuration.Short)
     if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) action?.invoke()
 }
 
@@ -152,13 +159,42 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
             tab = target
             nav.navigate(HomeRoute) { popUpTo<WelcomeRoute> { inclusive = true } }
         }
+        // Back to Home from wherever we are. Already there, nothing needs popping, and a pop that removes nothing
+        // must not be read as "Home is missing" and open a second Home on top of the first.
+        val backToHome: (HomeTab) -> Unit = { ifAbsent ->
+            val atHome = nav.currentBackStackEntry?.destination?.hasRoute<HomeRoute>() == true
+            if (!atHome && !nav.popBackStack<HomeRoute>(inclusive = false)) enter(ifAbsent)
+        }
         val showHome: (HomeTab) -> Unit = { target ->
             tab = target
-            if (!nav.popBackStack<HomeRoute>(inclusive = false)) enter(target)
+            backToHome(target)
         }
         // WhatsApp setup is a tab now (the "WhatsApp everywhere" half of the product deserves one), so every
         // "WhatsApp setup" link jumps there instead of stacking a second copy of the screen.
         val openWhatsApp = { showHome(HomeTab.WHATSAPP) }
+        // Discover pages. The tapped item is kept so its page draws at once; a second tap on the same one is ignored.
+        val openRemotePack: (RemotePack) -> Unit = { pack ->
+            app.discoverUi.keep(pack)
+            nav.navigate(RemotePackRoute(pack.id)) { launchSingleTop = true }
+        }
+        val openRemoteSticker: (RemoteSticker) -> Unit = { sticker ->
+            app.discoverUi.keep(sticker)
+            nav.navigate(RemoteStickerRoute(sticker.id)) { launchSingleTop = true }
+        }
+        // A tag or a category chosen on a Discover page: Discover shows it.
+        val showInDiscover: (DiscoverRequest) -> Unit = { request ->
+            app.discoverUi.request = request
+            showHome(HomeTab.DISCOVER)
+        }
+        val packSaved: (String) -> Unit = { id ->
+            if (host.prefs.getBoolean(AppModel.KEY_PACK_CELEBRATION)) {
+                scope.notify(snackbar, "Pack saved")
+                openPack(id)
+            } else {
+                host.prefs.putBoolean(AppModel.KEY_PACK_CELEBRATION, true)
+                firstSavedPack = id
+            }
+        }
         // Add-to-WhatsApp results: plain words, and Try again when WhatsApp refused.
         LaunchedEffect(host) {
             host.addOutcomes.collect { o ->
@@ -167,20 +203,29 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
             }
         }
         // Share links (stickerdock://pack/<id>, or the storefront's ?pack=<id>) arrive through DeepLinkInbox.
-        val link by DeepLinkInbox.pending.collectAsState()
-        var linkedPack by remember { mutableStateOf<RemotePack?>(null) }
-        LaunchedEffect(link) {
-            val pack = link as? DeepLink.Pack ?: return@LaunchedEffect
-            DeepLinkInbox.consume(pack)
-            val fallback = if (discover.configured) HomeTab.DISCOVER else HomeTab.LIBRARY
-            val local = library.packByRemote(pack.id)?.takeIf { it.rating != Rating.ADULT || app.adultEnabled }
-            if (local != null) { openPack(local.id); return@LaunchedEffect }
-            val remote = if (!discover.configured) null else withContext(Dispatchers.Default) {
-                try { discover.pack(pack.id) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
+        // One effect collects them all. An effect keyed on the link was cancelled by its own consume() (the link going
+        // back to null is a new key) while the pack was still being fetched, so a link to a pack that had to be
+        // fetched opened nothing.
+        LaunchedEffect(app, nav) {
+            DeepLinkInbox.pending.collect { link ->
+                val pack = link as? DeepLink.Pack ?: return@collect
+                DeepLinkInbox.consume(pack)
+                val fallback = if (discover.configured) HomeTab.DISCOVER else HomeTab.LIBRARY
+                val local = library.packByRemote(pack.id)?.takeIf { it.rating != Rating.ADULT || app.adultEnabled }
+                if (local != null) { openPack(local.id); return@collect }
+                // A pack already on screen in a list (its sheet's "Open the full page") needs no second fetch.
+                val remote = if (!discover.configured) null else app.discoverUi.pack(pack.id) ?: withContext(Dispatchers.Default) {
+                    try { discover.pack(pack.id) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
+                }
+                if (remote == null) {
+                    showHome(fallback)
+                    scope.notify(snackbar, "That pack isn't available right now. Here's Discover.")
+                } else {
+                    // The pack's page opens over the tab the viewer was on, so Back returns there.
+                    backToHome(fallback)
+                    openRemotePack(remote)
+                }
             }
-            showHome(fallback)
-            if (remote == null) scope.notify(snackbar, "That pack isn't available right now. Here's Discover.")
-            else linkedPack = remote
         }
         CompositionLocalProvider(LocalSnackbar provides snackbar, LocalReduceMotion provides app.reduceMotion) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -199,15 +244,8 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
                         }, packsRequest = packsRequest,
                         onOpenPack = openPack, onOpenSettings = openSettings,
                         onFindReply = { nav.navigate(FindReplyRoute) },
-                        onPackSaved = { id ->
-                            if (host.prefs.getBoolean(AppModel.KEY_PACK_CELEBRATION)) {
-                                scope.notify(snackbar, "Pack saved")
-                                openPack(id)
-                            } else {
-                                host.prefs.putBoolean(AppModel.KEY_PACK_CELEBRATION, true)
-                                firstSavedPack = id
-                            }
-                        },
+                        onPackSaved = packSaved,
+                        onOpenRemotePack = openRemotePack, onOpenRemoteSticker = openRemoteSticker,
                     )
                     val saved = firstSavedPack?.let(library::pack)
                     if (saved != null) {
@@ -239,11 +277,25 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
                 }
                 composable<DuplicatesRoute> { DuplicatesScreen(app, onBack = goBack) }
                 composable<WhatsNewRoute> { WhatsNewScreen(app, onBack = goBack) }
+                composable<RemotePackRoute> { entry ->
+                    // Only pop while this page is still on top: a double Back must not take Home with it.
+                    val back = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack(); Unit }
+                    DiscoverPackPage(app, entry.toRoute<RemotePackRoute>().id, onBack = back,
+                        onOpenPack = openRemotePack, onOpenSticker = openRemoteSticker, onOpenLocal = openPack,
+                        onSaved = { id ->
+                            // The saved pack takes this page's place; the first ever save celebrates on Home instead.
+                            if (host.prefs.getBoolean(AppModel.KEY_PACK_CELEBRATION)) back()
+                            else nav.popBackStack<HomeRoute>(inclusive = false)
+                            packSaved(id)
+                        },
+                        onCategory = { showInDiscover(DiscoverRequest(category = it)) })
+                }
+                composable<RemoteStickerRoute> { entry ->
+                    DiscoverStickerPage(app, entry.toRoute<RemoteStickerRoute>().id,
+                        onBack = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() },
+                        onOpenSticker = openRemoteSticker, onSearch = { showInDiscover(DiscoverRequest(query = it)) })
+                }
             }
-            }
-            linkedPack?.let { pack ->
-                PackPreviewSheet(app, pack, onDismiss = { linkedPack = null }, scope = scope,
-                    onSaved = { localId -> linkedPack = null; scope.notify(snackbar, "Pack saved"); openPack(localId) })
             }
         }
     }
@@ -270,6 +322,8 @@ private fun HomeScreen(
     onOpenSettings: () -> Unit,
     onFindReply: () -> Unit,
     onPackSaved: (String) -> Unit,
+    onOpenRemotePack: (RemotePack) -> Unit,
+    onOpenRemoteSticker: (RemoteSticker) -> Unit,
 ) {
     val snackbar = LocalSnackbar.current
     val scope = rememberCoroutineScope()
@@ -300,10 +354,12 @@ private fun HomeScreen(
                 when (tab) {
                     HomeTab.HOME -> ReactionHome(app, content, onFindReply,
                         onLibrary = { onSelectTab(HomeTab.LIBRARY) }, onDiscover = { onSelectTab(HomeTab.DISCOVER) },
-                        onWhatsApp = { onSelectTab(HomeTab.WHATSAPP) }, onOpenPack = onOpenPack, onPackSaved = onPackSaved)
-                    HomeTab.DISCOVER -> DiscoverScreen(app, content, onPackSaved, scope)
+                        onWhatsApp = { onSelectTab(HomeTab.WHATSAPP) }, onOpenPack = onOpenPack, onPackSaved = onPackSaved,
+                        onOpenRemotePack = onOpenRemotePack)
+                    HomeTab.DISCOVER -> DiscoverScreen(app, content, scope, onOpenRemotePack, onOpenRemoteSticker)
                     HomeTab.LIBRARY -> LibraryScreen(app, content, onOpenPack, scope, if (inVault) 0 else packsRequest)
-                    HomeTab.WHATSAPP -> WhatsAppScreen(app, content, onOpenPack, onOpenSettings)
+                    HomeTab.WHATSAPP -> WhatsAppScreen(app, content, onOpenPack, onOpenSettings,
+                        onOpenLibrary = { onSelectTab(HomeTab.LIBRARY) })
                 }
             }
         }

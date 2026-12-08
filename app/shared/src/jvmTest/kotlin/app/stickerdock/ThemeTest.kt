@@ -3,10 +3,13 @@ package app.stickerdock
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import app.stickerdock.ui.StickerDockTheme
+import app.stickerdock.ui.contrastRatio
 import app.stickerdock.ui.sd
+import app.stickerdock.ui.whatsAppButtonColors
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -47,5 +50,42 @@ class ThemeTest {
         // The palette genuinely adapts between light and dark rather than reusing one set.
         assertNotEquals(lightAccent, darkAccent, "accent must adapt to dark mode")
         assertNotEquals(lightSurface, darkSurface, "surface must adapt to dark mode")
+    }
+
+    /**
+     * The keyboard card's "Switch to it" (phone check 8 Dec: its outline could hardly be seen). CardOutlinedButton
+     * draws the outline and the label in the card's content colour, so both must stand out from the card's fill:
+     * 3:1 for the outline, 4.5:1 for the text, in light and dark.
+     */
+    @Test fun outlinedButtonOnTheKeyboardCardIsReadableInBothThemes() = runDesktopComposeUiTest(200, 200) {
+        val ratios = mutableMapOf<String, Float>()
+        setContent {
+            listOf(false, true).forEach { dark ->
+                StickerDockTheme(dark = dark) {
+                    val scheme = MaterialTheme.colorScheme
+                    ratios[if (dark) "dark" else "light"] = contrastRatio(scheme.onPrimaryContainer, scheme.primaryContainer)
+                }
+            }
+        }
+        assertEquals(setOf("light", "dark"), ratios.keys)
+        ratios.forEach { (theme, ratio) -> assertTrue(ratio >= 4.5f, "outline and label on the keyboard card, $theme: $ratio") }
+    }
+
+    /** The green "Add to WhatsApp" label: white on the light theme's green, ink on the dark theme's lighter green. */
+    @Test fun whatsAppButtonLabelReadsOnItsGreenInBothThemes() = runDesktopComposeUiTest(200, 200) {
+        val ratios = mutableMapOf<String, Float>()
+        setContent {
+            listOf(false, true).forEach { dark ->
+                StickerDockTheme(dark = dark) {
+                    val colors = whatsAppButtonColors()
+                    ratios[if (dark) "dark" else "light"] = contrastRatio(colors.contentColor, colors.containerColor)
+                }
+            }
+        }
+        assertEquals(2, ratios.size)
+        ratios.forEach { (theme, ratio) -> assertTrue(ratio >= 3f, "WhatsApp button label, $theme: $ratio") }
+        assertTrue(ratios.getValue("dark") >= 4.5f, "dark: ${ratios["dark"]}")
+        assertEquals(21f, contrastRatio(Color.Black, Color.White), 0.01f)
+        assertEquals(1f, contrastRatio(Color.White, Color.White), 0.001f)
     }
 }

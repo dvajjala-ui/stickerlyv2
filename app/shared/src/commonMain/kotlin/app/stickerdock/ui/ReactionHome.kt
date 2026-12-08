@@ -18,9 +18,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,7 +54,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.stickerdock.core.StickerKind
@@ -63,6 +69,8 @@ import app.stickerdock.library.StickerItem
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 /** Quick moods on Home: tapping one searches your stickers for it (Hinglish and English words both match). */
 internal val MOODS = listOf(
@@ -85,27 +93,36 @@ internal fun ReactionHome(
     onWhatsApp: () -> Unit,
     onOpenPack: (String) -> Unit,
     onPackSaved: (String) -> Unit,
+    // Fresh packs open Discover's full pack page when the shell provides it; the quick sheet stays as the fallback.
+    onOpenRemotePack: ((RemotePack) -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val adult = app.adultEnabled
     val term = query.trim()
-    val recent by remember(adult) { app.library.recentFlow(12, adult) }.collectAsState(emptyList())
+    val focus = LocalFocusManager.current
+    // null until the library has answered. The start card is for an empty library, not for one that is still
+    // loading: with an empty list as the first value it flashed on every start before the stickers arrived.
+    val recent by remember(adult) { app.library.recentFlow(12, adult) }.collectAsState(null)
     val favourites by remember(adult) {
         app.library.stickersFlow(StickerFilter(favoritesOnly = true, includeAdult = adult, limit = 12))
-    }.collectAsState(emptyList())
+    }.collectAsState(null)
     val newest by remember(adult) {
         app.library.stickersFlow(StickerFilter(includeAdult = adult, limit = 12))
-    }.collectAsState(emptyList())
-    val results by remember(term, adult) {
-        app.library.stickersFlow(StickerFilter(query = term, includeAdult = adult, limit = 24))
-    }.collectAsState(emptyList())
+    }.collectAsState(null)
+    // Each answer carries the term it is for, so "Nothing for …" waits for that term's own answer.
+    val found by remember(term, adult) {
+        if (term.isBlank()) flowOf(term to emptyList<StickerItem>())
+        else app.library.stickersFlow(StickerFilter(query = term, includeAdult = adult, limit = 24)).map { term to it }
+    }.collectAsState(null)
+    val results = found?.second.orEmpty()
+    val searched = found?.first == term
     // Fallback pool for forgiving search: only subscribed while a search is typed, and only read when the
     // strict search found nothing. Kept small so the in-memory fuzzy pass stays cheap.
     val pool by remember(adult, term.isBlank()) {
         if (term.isBlank()) emptyFlow<List<StickerItem>>() else app.library.stickersFlow(StickerFilter(includeAdult = adult, limit = 120))
     }.collectAsState(emptyList())
-    val fuzzy = remember(term, results, pool) {
-        if (term.isBlank() || results.isNotEmpty()) emptyList()
+    val fuzzy = remember(term, results, pool, searched) {
+        if (term.isBlank() || !searched || results.isNotEmpty()) emptyList()
         else pool.asSequence()
             .filter { Tags.looseMatch(term, "${it.label} ${it.tags} ${it.autoTags} ${it.autoCaption}") }
             .take(24).toList()
@@ -130,7 +147,8 @@ internal fun ReactionHome(
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         item("search") {
-            SearchPill(query, { query = it }, "Search your stickers — try “arre yaar”", Modifier.padding(gutter))
+            SearchPill(query, { query = it }, "Search your stickers — try “arre yaar”", Modifier.padding(gutter),
+                onSearch = { focus.clearFocus() })
         }
         item("moods") {
             ChipRow(MOODS, selected = { it.second == term.lowercase() }, label = { it.second }, leading = { it.first },
@@ -143,17 +161,19 @@ internal fun ReactionHome(
                     Modifier.padding(gutter), action = "Open all", onAction = onLibrary)
             }
             if (shown.isNotEmpty()) item("results") { QuickStickerGrid(app, shown, Modifier.padding(gutter)) }
-            else item("no-results") {
-                NoResults(term, app.discover.configured, onDiscover, onLibrary, Modifier.padding(gutter))
+            else if (searched) item("no-results") {
+                NoResults(term, app.discover.configured, onDiscover, onClear = { query = "" }, Modifier.padding(gutter))
             }
         } else {
-            val quick = recent.ifEmpty { favourites }.ifEmpty { newest }
-            if (quick.isEmpty()) item("start") { StartCard(app, Modifier.padding(gutter)) }
-            else {
+            val quick = recent.orEmpty().ifEmpty { favourites.orEmpty() }.ifEmpty { newest.orEmpty() }
+            // All three have answered: one row with one title, instead of a title that changes as they arrive.
+            val loaded = recent != null && favourites != null && newest != null
+            if (loaded && quick.isEmpty()) item("start") { StartCard(app, Modifier.padding(gutter)) }
+            else if (loaded) {
                 item("quick-title") {
                     SectionRow(when {
-                        recent.isNotEmpty() -> "On repeat"
-                        favourites.isNotEmpty() -> "Favourites"
+                        !recent.isNullOrEmpty() -> "On repeat"
+                        !favourites.isNullOrEmpty() -> "Favourites"
                         else -> "Just added"
                     }, Modifier.padding(gutter), action = "See all", onAction = onLibrary)
                 }
@@ -164,7 +184,9 @@ internal fun ReactionHome(
                 item("fresh-title") { SectionRow("Fresh packs", Modifier.padding(gutter), action = "See all", onAction = onDiscover) }
                 val fresh = packsRow.take(3)
                 items(fresh, key = { "remote-${it.id}" }) { pack ->
-                    RemotePackCard(app, pack, blurred = pack.adult && !app.adultEnabled, divider = pack != fresh.last()) { preview = pack }
+                    RemotePackCard(app, pack, blurred = pack.adult && !app.adultEnabled, divider = pack != fresh.last()) {
+                        if (onOpenRemotePack != null) onOpenRemotePack(pack) else preview = pack
+                    }
                 }
             }
             if (myPacks.isNotEmpty()) {
@@ -189,20 +211,21 @@ internal fun ReactionHome(
 /** One swipeable row of big, tappable stickers — tap sends, long-press opens it. */
 @Composable
 private fun StickerStrip(app: AppModel, stickers: List<StickerItem>) {
-    var preview by remember { mutableStateOf<StickerItem?>(null) }
-    var addToPack by remember { mutableStateOf<String?>(null) }
+    // Ids, so an open sheet or dialog comes back after rotation.
+    var previewId by rememberSaveable { mutableStateOf<String?>(null) }
+    var addToPack by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbar.current
     LazyRow(contentPadding = PaddingValues(horizontal = Spacing.lg), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         items(stickers, key = { it.id }) { sticker ->
-            StickerTile(app.model(sticker), sticker.title, Modifier.size(84.dp),
+            StickerTile(app.model(sticker), spokenName(app, sticker), Modifier.size(84.dp),
                 animated = sticker.kind == StickerKind.ANIMATED,
-                onClick = { SendFirst.sendLocal(app, sticker.id) }, onLongClick = { preview = sticker })
+                onClick = { SendFirst.sendLocal(app, sticker.id) }, onLongClick = { previewId = sticker.id })
         }
     }
-    preview?.let { sticker ->
-        StickerSheet(app, sticker, onDismiss = { preview = null },
-            onAddToPack = { preview = null; addToPack = sticker.id }, scope = scope)
+    previewId?.let { id -> remember(id) { app.library.sticker(id) } }?.let { sticker ->
+        StickerSheet(app, sticker, onDismiss = { previewId = null },
+            onAddToPack = { previewId = null; addToPack = sticker.id }, scope = scope)
     }
     addToPack?.let { id ->
         AddToPackDialog(app, listOf(id), onDone = { message -> addToPack = null; message?.let { scope.notify(snackbar, it) } })
@@ -225,14 +248,20 @@ private fun StartCard(app: AppModel, modifier: Modifier) {
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.sd.onVolt.copy(alpha = 0.8f))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            Button(app.host::importPhoneFolder, Modifier.weight(1f).height(44.dp),
+        // 48 dp to touch, and a label that needs two lines at a large font gets them (it was cut off at 44 dp, one
+        // line); both buttons stay the same height.
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Button(app.host::importPhoneFolder, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.sd.onVolt, contentColor = MaterialTheme.sd.volt),
-                contentPadding = PaddingValues(horizontal = Spacing.sm)) { Text("From WhatsApp", maxLines = 1) }
-            OutlinedButton(app.host::createFromPhoto, Modifier.weight(1f).height(44.dp),
+                contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs)) {
+                Text("From WhatsApp", textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            OutlinedButton(app.host::createFromPhoto, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.sd.onVolt),
                 border = androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.sd.onVolt),
-                contentPadding = PaddingValues(horizontal = Spacing.sm)) { Text("Make one", maxLines = 1) }
+                contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs)) {
+                Text("Make one", textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -251,8 +280,9 @@ private fun ReplyBanner(onClick: () -> Unit, modifier: Modifier) {
         }
         Column(Modifier.weight(1f)) {
             Text("Find a reply", style = MaterialTheme.typography.titleMedium, color = sd.onPopSoft)
+            // No line cap: at a large font this sentence needs three lines, and two cut it mid-word.
             Text("Paste a message, get the sticker that answers it", style = MaterialTheme.typography.bodySmall,
-                color = sd.onPopSoft.copy(alpha = 0.8f), maxLines = 2)
+                color = sd.onPopSoft.copy(alpha = 0.8f))
         }
         Text("→", style = MaterialTheme.typography.titleLarge, color = sd.onPopSoft)
     }
@@ -277,26 +307,29 @@ private fun WhatsAppStrip(state: app.stickerdock.host.WhatsAppState, onClick: ()
                 ready.isEmpty() -> "WhatsApp not found"
                 packsIn > 0 -> "$packsIn ${if (packsIn == 1) "pack" else "packs"} in ${ready.joinToString(" · ") { it.label.substringBefore(" ·") }}"
                 else -> "Add your first pack to WhatsApp"
-            }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // Wraps instead of ending in "…": on the phone the line was cut at "every acco…" (phone check 8 Dec).
             Text(if (state.keyboardEnabled) "Keyboard on — every sticker works in every account"
                 else "Turn on the keyboard to send any sticker anywhere",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-                overflow = TextOverflow.Ellipsis)
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text("→", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun NoResults(term: String, discover: Boolean, onDiscover: () -> Unit, onLibrary: () -> Unit, modifier: Modifier) {
+private fun NoResults(term: String, discover: Boolean, onDiscover: () -> Unit, onClear: () -> Unit, modifier: Modifier) {
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.lg)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
         .padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text("Nothing for “$term” yet", style = MaterialTheme.typography.titleMedium)
-        Text("Try a mood above, or look in Discover — new stickers arrive every day.",
+        Text(if (discover) "Try a mood above, or look in Discover — new stickers arrive every day."
+            else "Try a mood above or another word.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            if (discover) Button(onDiscover, Modifier.height(40.dp)) { Text("Search Discover") }
-            OutlinedButton(onLibrary, Modifier.height(40.dp)) { Text("My stickers") }
+        // Side by side where they fit, one under the other on a narrow screen or at a large font (they were squeezed
+        // into a fixed 40 dp row and the second label was cut). "Open all" in the heading still opens My stickers.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            if (discover) Button(onDiscover, Modifier.heightIn(min = 48.dp)) { Text("Search Discover") }
+            OutlinedButton(onClear, Modifier.heightIn(min = 48.dp)) { Text("Clear search") }
         }
     }
 }
@@ -324,9 +357,13 @@ private fun PackCover(app: AppModel, pack: PackInfo, onClick: () -> Unit) {
         PeelSticker(MaterialTheme.colorScheme.surfaceContainerLowest, Modifier.size(92.dp),
             flap = MaterialTheme.colorScheme.surfaceContainerHigh, fold = 16.dp) {
             if (cover != null) AsyncImage(app.model(cover), null, Modifier.fillMaxSize().padding(Spacing.sm), contentScale = ContentScale.Fit)
+            // An empty pack drew a blank card (phone check 8 Dec: "Saved stickers · 0 stickers" looked broken).
+            else Text(if (pack.count == 0) "Empty" else "…", style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
-        Text(pack.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text("${pack.count} stickers", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Two lines: one cut most names short at this width ("Shared with St…", phone check 8 Dec).
+        Text(pack.name, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text("${pack.count} ${stickerWord(pack.count)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -402,7 +439,7 @@ internal fun RemotePackCard(app: AppModel, pack: RemotePack, modifier: Modifier 
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text(buildString {
-                        append("${pack.stickerCount} stickers")
+                        append("${pack.stickerCount} ${stickerWord(pack.stickerCount)}")
                         pack.category?.let { append(" · ").append(it.replaceFirstChar(Char::uppercase)) }
                         if (pack.animated) append(" · moving")
                         if (pack.adult) append(" · 18+")
@@ -456,24 +493,24 @@ internal fun QuickStickerGrid(app: AppModel, stickers: List<StickerItem>, modifi
                               previewOnTap: Boolean = false, columns: Int = 4) {
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbar.current
-    var preview by remember { mutableStateOf<StickerItem?>(null) }
-    var addToPack by remember { mutableStateOf<String?>(null) }
+    var previewId by rememberSaveable { mutableStateOf<String?>(null) }
+    var addToPack by rememberSaveable { mutableStateOf<String?>(null) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         stickers.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 row.forEach { sticker ->
-                    StickerTile(app.model(sticker), sticker.title, Modifier.weight(1f),
+                    StickerTile(app.model(sticker), spokenName(app, sticker), Modifier.weight(1f),
                         animated = sticker.kind == StickerKind.ANIMATED, favorite = sticker.favorite,
-                        onClick = { if (previewOnTap) preview = sticker else SendFirst.sendLocal(app, sticker.id) },
-                        onLongClick = { preview = sticker })
+                        onClick = { if (previewOnTap) previewId = sticker.id else SendFirst.sendLocal(app, sticker.id) },
+                        onLongClick = { previewId = sticker.id })
                 }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
-    preview?.let { sticker ->
-        StickerSheet(app, sticker, onDismiss = { preview = null },
-            onAddToPack = { preview = null; addToPack = sticker.id }, scope = scope)
+    previewId?.let { id -> remember(id) { app.library.sticker(id) } }?.let { sticker ->
+        StickerSheet(app, sticker, onDismiss = { previewId = null },
+            onAddToPack = { previewId = null; addToPack = sticker.id }, scope = scope)
     }
     addToPack?.let { id ->
         AddToPackDialog(app, listOf(id), onDone = { message ->

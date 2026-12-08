@@ -1,0 +1,390 @@
+package app.stickerdock
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import app.stickerdock.core.DeepLinkInbox
+import app.stickerdock.db.StickerDatabase
+import app.stickerdock.discover.DiscoverClient
+import app.stickerdock.discover.SearchHistory
+import app.stickerdock.host.HostActions
+import app.stickerdock.host.ImportProgress
+import app.stickerdock.host.Prefs
+import app.stickerdock.host.TargetKind
+import app.stickerdock.host.WhatsAppState
+import app.stickerdock.host.WhatsAppTarget
+import app.stickerdock.library.Library
+import app.stickerdock.library.StickerFiles
+import app.stickerdock.ui.AppModel
+import app.stickerdock.ui.StickerDockRoot
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.flow.MutableStateFlow
+import java.net.InetSocketAddress
+import java.util.Properties
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+
+/**
+ * Discover end to end on the desktop Compose runtime, against a local fake backend. By default the fake is the first
+ * backend: the feed, packs and the first search function, and "not found" for every newer function, so those flows
+ * prove the fallbacks. With `modern = true` it also has the five newer functions, as the live project does.
+ *
+ * Runs on the v2 test API, like UiSnapshotTest. The older runner carries the app's coroutines on after a network
+ * answer on the network thread, where they write Compose state while the test thread lays out the frame: lists were
+ * left half-updated and nothing further loaded. v2 queues them back to the UI thread, as the phone does.
+ */
+@OptIn(ExperimentalTestApi::class)
+class DiscoverFlowTest {
+    /** The fake backend. [down] makes every data request fail; images still load. */
+    private class Feed(private val modern: Boolean) : AutoCloseable {
+        @Volatile var down = false
+        /** Every request, as `path?query`. */
+        val seen = CopyOnWriteArrayList<String>()
+        /** What was posted to each function: its path and the JSON arguments. */
+        val posted = CopyOnWriteArrayList<Pair<String, String>>()
+        private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val url get() = "http://127.0.0.1:${server.address.port}"
+
+        private val stickers = (1..3).joinToString(",", "[", "]") { i ->
+            """{"id":"${STICKER.replace('0', '0' + i)}","file_path":"$i.webp","caption":"Sticker $i","category":"office",
+                "tags":["office","monday"],"credit":{"site":"Imgflip","url":"https://imgflip.com/i/$i"}}"""
+        }
+        private val general = listOf(
+            """{"id":"$PACK","title":"Big feelings","category":"office","sticker_count":3}""",
+            """{"id":"$SECOND","title":"Office hours","category":"office","sticker_count":3}""")
+        private val adult = """{"id":"$ADULT","title":"Savage replies","category":"dark","rating":"adult","sticker_count":3}"""
+
+        private fun packs(query: String): String {
+            val id = Regex("id=eq\\.([0-9a-f-]+)").find(query)?.groupValues?.get(1)
+            val rows = when {
+                id != null -> (general + adult).filter { "\"$id\"" in it }
+                "kind=eq.animated" in query || "title=" in query -> emptyList()
+                "rating=eq.general" in query -> general
+                else -> general + adult
+            }
+            return rows.joinToString(",", "[", "]")
+        }
+
+        /** Two thumbnails for every pack asked for, in the order asked, with a gap in the positions. */
+        private fun previews(body: String) = ID.findAll(body).map { it.value }.filter { it != ADULT || "\"include_adult\":true" in body }
+            .joinToString(",", "[", "]") { """{"pack_id":"$it","file_path":"1.webp","position":1},{"pack_id":"$it","file_path":"2.webp","position":5}""" }
+
+        /** The newer functions, when this backend has them. The new search understands one typo ("ofice"). */
+        private fun newer(path: String, body: String): String? = if (!modern) null else when (path) {
+            "/rest/v1/rpc/search_stickers_v2" -> if ("ofice" in body) stickers else "[]"
+            "/rest/v1/rpc/search_packs" -> if ("ofice" in body) "[${general[1]}]" else "[]"
+            "/rest/v1/rpc/related_packs" -> "[${if (PACK in body) general[1] else general[0]}]"
+            "/rest/v1/rpc/related_stickers" -> stickers
+            "/rest/v1/rpc/pack_previews" -> previews(body)
+            else -> null
+        }
+
+        init {
+            server.createContext("/") { exchange ->
+                val path = exchange.requestURI.path
+                val query = exchange.requestURI.query.orEmpty()
+                val body = exchange.requestBody.readBytes().decodeToString()
+                seen += "$path?$query"
+                if (exchange.requestMethod == "POST") posted += path to body
+                val answer = newer(path, body)
+                when {
+                    path.startsWith("/storage/") ->
+                        exchange.send(200, "image/webp", TestWebp.vp8(salt = path.substringAfterLast('/').first().digitToInt()))
+                    down -> exchange.send(500, "application/json", """{"message":"down"}""".encodeToByteArray())
+                    answer != null -> exchange.json(answer)
+                    path == "/rest/v1/discover_packs" -> exchange.json(packs(query))
+                    path == "/rest/v1/discover_stickers" -> exchange.json(if ("kind=eq.animated" in query) "[]" else stickers)
+                    path == "/rest/v1/rpc/discover_pack_stickers" -> exchange.json(stickers)
+                    path == "/rest/v1/rpc/search_stickers" -> exchange.json(if ("office" in body) stickers else "[]")
+                    else -> exchange.send(404, "application/json", """{"code":"PGRST202","message":"Could not find the function"}""".encodeToByteArray())
+                }
+            }
+            server.start()
+        }
+
+        private fun HttpExchange.json(text: String) = send(200, "application/json", text.encodeToByteArray())
+
+        private fun HttpExchange.send(code: Int, contentType: String, body: ByteArray) {
+            responseHeaders.set("Content-Type", contentType)
+            sendResponseHeaders(code, body.size.toLong())
+            responseBody.use { it.write(body) }
+        }
+
+        override fun close() = server.stop(0)
+    }
+
+    private class Host : HostActions {
+        val addedToWhatsApp = mutableListOf<String>()
+        override val whatsApp = MutableStateFlow(WhatsAppState(listOf(
+            WhatsAppTarget("0:com.whatsapp", "WhatsApp", "com.whatsapp", 0, TargetKind.WHATSAPP, ready = true))))
+        override val importProgress = MutableStateFlow<ImportProgress?>(null)
+        override val prefs = object : Prefs {
+            val map = mutableMapOf<String, Any?>()
+            override fun getBoolean(key: String, default: Boolean) = map[key] as? Boolean ?: default
+            override fun putBoolean(key: String, value: Boolean) { map[key] = value }
+            override fun getString(key: String) = map[key] as? String
+            override fun putString(key: String, value: String?) { map[key] = value }
+        }
+        override val appVersion = "test"
+        override val appId = "app.stickerdock.dev"
+        override fun refreshWhatsApp() {}
+        override fun addToWhatsApp(packId: String, targetId: String) {}
+        override fun addToAllWhatsApps(packId: String) { addedToWhatsApp += packId }
+        override fun importPhoneFolder() {}
+        override fun importArchives() {}
+        override fun importImages() {}
+        override fun createFromPhoto() {}
+        override fun createFromVideo() {}
+        override fun cancelImport() {}
+        override fun sharePack(packId: String) {}
+        override fun exportBackup() {}
+        override fun openKeyboardSettings() {}
+        override fun pickKeyboard() {}
+        override fun openKeyboardTest() {}
+        override fun showMessage(text: String) {}
+        override fun diagnostics() = ""
+    }
+
+    private class MemoryFiles : StickerFiles {
+        val data = mutableMapOf<String, ByteArray>()
+        override fun write(id: String, bytes: ByteArray) { data[id] = bytes }
+        override fun read(id: String) = data[id]
+        override fun delete(id: String) { data.remove(id) }
+        override fun path(id: String) = "/mem/$id.webp"
+    }
+
+    private var current: Feed? = null
+
+    /**
+     * Starts the app on Home against a fresh fake backend and library. The window is a phone's width and taller than
+     * one, so what a page puts below the fold (related packs, suggestions) is composed without scripted scrolling.
+     */
+    private fun flow(modern: Boolean = false, script: ComposeUiTest.(feed: Feed, host: Host, library: Library) -> Unit) {
+        DeepLinkInbox.pending.value?.let { DeepLinkInbox.consume(it) }
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties().apply { put("foreign_keys", "true") })
+        StickerDatabase.Schema.create(driver)
+        var clock = 1_000L
+        var seq = 0
+        val library = Library(StickerDatabase(driver), MemoryFiles(), now = { clock++ }, newId = { "id-${++seq}" })
+        val host = Host().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
+        Feed(modern).use { feed ->
+            current = feed
+            val discover = DiscoverClient.create(feed.url, "dev")
+            runDesktopComposeUiTest(640, 2000, testTimeout = 3.minutes) {
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
+                }
+                script(feed, host, library)
+            }
+        }
+    }
+
+    private fun ComposeUiTest.shows(text: String, substring: Boolean = true) =
+        onAllNodes(hasText(text, substring = substring)).fetchSemanticsNodes().isNotEmpty()
+
+    /** Every text and description on screen, for a failure message. */
+    private fun ComposeUiTest.screen(): String {
+        val found = mutableListOf<String>()
+        fun walk(node: SemanticsNode) {
+            node.config.getOrNull(SemanticsProperties.Text)?.forEach { found += it.text }
+            node.config.getOrNull(SemanticsProperties.ContentDescription)?.forEach { found += "[$it]" }
+            node.children.forEach(::walk)
+        }
+        onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes().forEach(::walk)
+        return found.joinToString(" | ").take(2500)
+    }
+
+    /** Waits for [condition]; when it never holds, the failure says what was on screen and what the backend was asked. */
+    private fun ComposeUiTest.await(what: String, condition: () -> Boolean) = try {
+        waitUntil(timeoutMillis = 30_000, condition = condition)
+    } catch (e: ComposeTimeoutException) {
+        throw AssertionError("$what never happened. ON SCREEN: ${screen()} REQUESTS: ${current?.seen?.joinToString(" , ")}", e)
+    }
+
+    private fun ComposeUiTest.waitFor(text: String, substring: Boolean = true) = await("“$text” on screen") { shows(text, substring) }
+
+    private fun ComposeUiTest.tap(text: String, substring: Boolean = true) =
+        onAllNodes(hasText(text, substring = substring) and hasClickAction()).onFirst().performClick()
+
+    private fun ComposeUiTest.tapDescribed(description: String) =
+        onAllNodes(hasContentDescription(description) and hasClickAction()).onFirst().performClick()
+
+    private fun ComposeUiTest.openDiscover() {
+        tap("Discover", substring = false)
+        waitFor("Big feelings")
+    }
+
+    private fun ComposeUiTest.searchField() = onAllNodes(hasContentDescription("Search, or paste a pack code")).onFirst()
+
+    @Test fun aPackOpensItsPageAStickerOpensItsPageAndATagRunsASearch() = flow { feed, host, _ ->
+        openDiscover()
+        listOf("All", "Still", "Moving").forEach { assertTrue(shows(it, substring = false), "the $it filter chip") }
+        // The pack's page: title, count and motion, credit, the one action, and more like it.
+        tap("Big feelings")
+        waitFor("Tap a sticker to open it")
+        assertTrue(shows("3 stickers · Still · Office"))
+        assertTrue(shows("Source: Imgflip"))
+        assertTrue(shows("Add to WhatsApp") && shows("Save only"))
+        waitFor("More like this")
+        assertTrue(shows("Office hours"), "related packs fall back to the same category")
+        assertFalse(shows("Savage replies"), "an 18+ pack is never a suggestion while 18+ is off")
+        // Back returns to the list as it was: the packs were kept, not fetched again.
+        tapDescribed("Back")
+        waitFor("Moving", substring = false)
+        waitFor("Big feelings")
+        assertEquals(1, feed.seen.count { it.startsWith("/rest/v1/discover_packs?") && "offset" !in it && "category" !in it && "limit=20" in it },
+            "the pack list is fetched once, not again on the way back")
+
+        tap("Big feelings")
+        waitFor("Tap a sticker to open it")
+        tapDescribed("Sticker 1")
+        waitFor("Sticker", substring = false)   // the page's own bar title
+        assertTrue(shows("Sticker 1") && shows("Send", substring = false) && shows("Save", substring = false))
+        assertTrue(shows("Still · Office"))
+        assertTrue(shows("Source: Imgflip"))
+        assertTrue(shows("#office") && shows("#monday"))
+        assertTrue(shows("More like this"))
+        // More like this falls back to the sticker's category: the other two stickers, never the sticker itself.
+        await("the related stickers") { onAllNodes(hasContentDescription("Sticker 2")).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(onAllNodes(hasContentDescription("Sticker 3")).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(shows("Report this sticker"))
+        // A tag is a search: Discover opens on it, on the Stickers tab, and the search is remembered on the device.
+        tap("#office", substring = false)
+        waitFor("Stickers · 3", substring = false)
+        waitFor("Packs · 0", substring = false)
+        assertEquals("""["office"]""", host.prefs.getString(SearchHistory.KEY))
+        assertEquals(1, feed.seen.count { it.startsWith("/rest/v1/rpc/search_stickers_v2") }, "the new search is tried first, once")
+    }
+
+    @Test fun aSearchWithNoResultsOffersMoodsAndNewStickersAndRecentSearchesCanBeRemoved() = flow { _, host, _ ->
+        openDiscover()
+        searchField().performTextInput("zzzz")
+        waitFor("No stickers for “zzzz” yet.")
+        assertTrue(shows("Try a mood") && shows("gussa", substring = false))
+        waitFor("Newest stickers")
+        await("the newest stickers") { onAllNodes(hasContentDescription("Sticker 1")).fetchSemanticsNodes().isNotEmpty() }
+        assertNull(host.prefs.getString(SearchHistory.KEY), "typing alone stores nothing")
+
+        // A mood is one tap to another search, and that one is remembered.
+        tap("gussa", substring = false)
+        waitFor("No stickers for “gussa” yet.")
+        assertEquals("""["gussa"]""", host.prefs.getString(SearchHistory.KEY))
+
+        // Empty the field and tap into it: the recent search is there, removable.
+        tapDescribed("Clear search")
+        waitFor("Big feelings")
+        searchField().performClick()
+        waitFor("Recent", substring = false)
+        assertTrue(shows("Clear all", substring = false))
+        tapDescribed("Remove gussa from recent searches")
+        await("the recent searches to go") { !shows("Recent", substring = false) }
+        assertNull(host.prefs.getString(SearchHistory.KEY))
+    }
+
+    @Test fun aFailedLoadSaysSoAndRetriesAndMovingFiltersBothLists() = flow { feed, _, _ ->
+        feed.down = true
+        tap("Discover", substring = false)
+        waitFor("Couldn't load.")
+        feed.down = false
+        tap("Try again", substring = false)
+        waitFor("Big feelings")
+
+        // Moving is a backend filter on both lists; this feed has nothing moving, so the screen offers the way back.
+        tap("Moving", substring = false)
+        waitFor("Clear filters", substring = false)
+        assertTrue(feed.seen.any { it.startsWith("/rest/v1/discover_packs?") && "kind=eq.animated" in it })
+        assertTrue(feed.seen.any { it.startsWith("/rest/v1/discover_stickers?") && "kind=eq.animated" in it })
+        waitFor("Newest stickers")
+        tap("Clear filters", substring = false)
+        waitFor("Big feelings")
+    }
+
+    @Test fun savingFromThePackPageStoresThePackAndSaysSo() = flow { _, host, library ->
+        openDiscover()
+        tap("Big feelings")
+        waitFor("Tap a sticker to open it")
+        tap("Save only", substring = false)
+        // The first pack ever saved gets the full "Pack saved" page, on Home.
+        waitFor("“Big feelings” is in My stickers")
+        val saved = requireNotNull(library.packByRemote(PACK))
+        assertEquals(3, library.packStickers(saved.id).size)
+        assertTrue(host.addedToWhatsApp.isEmpty(), "Save only does not start WhatsApp")
+    }
+
+    @Test fun anAdultPackLinkShowsTheAgeGateAndNothingElseUntilConfirmed() = flow { _, host, _ ->
+        waitFor("Search your stickers")
+        DeepLinkInbox.post("stickerdock://pack/$ADULT")
+        waitFor("18+ stickers", substring = false)
+        assertFalse(shows("Savage replies"), "not even the title before the viewer confirms")
+        tap("Not now", substring = false)
+        await("the gate to close") { !shows("18+ stickers", substring = false) && shows("Search your stickers") }
+        assertFalse(host.prefs.getBoolean(AppModel.KEY_ADULT))
+
+        DeepLinkInbox.post("stickerdock://pack/$ADULT")
+        waitFor("18+ stickers", substring = false)
+        tap("I'm 18 or older", substring = false)
+        waitFor("Savage replies")
+        assertTrue(host.prefs.getBoolean(AppModel.KEY_ADULT))
+        assertTrue(shows("18+"))
+    }
+
+    @Test fun withTheNewerFunctionsSearchThumbnailsAndRelatedComeFromThem() = flow(modern = true) { feed, _, _ ->
+        openDiscover()
+        // One request brings the thumbnails for the whole page of packs, and it carries the 18+ setting.
+        await("the thumbnails request") { feed.posted.any { it.first.endsWith("/pack_previews") } }
+        val previews = feed.posted.single { it.first.endsWith("/pack_previews") }.second
+        assertTrue(PACK in previews && SECOND in previews, "both packs in one call")
+        assertTrue("\"include_adult\":false" in previews)
+
+        // A typo only the new search understands, in packs as well as stickers.
+        searchField().performTextInput("ofice")
+        waitFor("Packs · 1", substring = false)
+        waitFor("Stickers · 3", substring = false)
+        assertTrue(shows("Office hours"))
+        assertFalse(shows("Big feelings"))
+        val search = feed.posted.single { it.first.endsWith("/search_stickers_v2") }.second
+        assertTrue("\"q\":\"ofice\"" in search && "\"include_adult\":false" in search)
+
+        // The found pack's page: more like it comes from the function.
+        tap("Office hours")
+        waitFor("Tap a sticker to open it")
+        waitFor("More like this")
+        assertTrue(shows("Big feelings"))
+        val related = feed.posted.single { it.first.endsWith("/related_packs") }.second
+        assertTrue(SECOND in related && "\"include_adult\":false" in related)
+
+        assertTrue(feed.seen.none { it.startsWith("/rest/v1/rpc/search_stickers?") }, "the first search function is not needed")
+        assertTrue(feed.seen.none { "title=" in it || "category=eq." in it }, "nor the title match, nor the category stand-in")
+        assertEquals(1, feed.posted.count { it.first.endsWith("/pack_previews") }, "thumbnails already loaded are not asked for again")
+    }
+
+    private companion object {
+        const val PACK = "11111111-1111-4111-8111-111111111111"
+        const val SECOND = "22222222-2222-4222-8222-222222222222"
+        const val ADULT = "44444444-4444-4444-8444-444444444444"
+        /** Sticker ids are this with every 0 replaced by the sticker's number. */
+        const val STICKER = "a000000a-0000-4000-8000-00000000000a"
+        val ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+    }
+}

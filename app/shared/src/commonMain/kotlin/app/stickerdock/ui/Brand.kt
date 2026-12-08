@@ -43,6 +43,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -230,8 +231,10 @@ fun SearchPill(
 fun DockChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, leading: String? = null) {
     val bg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer
     val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    // The pill is drawn 34 dp tall, but the layout reserves 48 dp so the touch target meets the 48 dp minimum
+    // (Compose widens a small target's touch area into the reserved space), as Material's own chips do.
     Row(
-        modifier.height(34.dp).clip(RoundedCornerShape(Radius.pill)).background(bg)
+        modifier.minimumInteractiveComponentSize().height(34.dp).clip(RoundedCornerShape(Radius.pill)).background(bg)
             .clickable(role = Role.Tab, onClick = onClick).padding(horizontal = Spacing.md),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

@@ -16,7 +16,7 @@ data class ImportSummary(
         append("$added added")
         if (duplicates > 0) append(" · $duplicates already in library")
         if (rejected > 0) append(" · $rejected skipped")
-        if (packs > 0) append(" · $packs packs")
+        if (packs > 0) append(" · $packs ${if (packs == 1) "pack" else "packs"}")
     }
 
     /** The most common skip reason, e.g. "12 skipped: PNG, JPEG … need converting". */

@@ -48,8 +48,13 @@ object AnimatedReencoder {
             StickerNormalizer.isGif(input) -> GifImage.createFromByteArray(input)
             else -> return null
         }
+        // Compositing keeps up to three full-size buffers; a canvas beyond 2048² (16 MB each) is no sticker and
+        // could exhaust memory, so it is refused here and the importer falls back or reports it.
+        if (image.width.toLong() * image.height > MAX_SOURCE_PIXELS) { image.dispose(); return null }
         FrescoSource(image).use { encode(it, maxBytes) }
     }.getOrNull()
+
+    private const val MAX_SOURCE_PIXELS = 2048L * 2048L
 
     /** WhatsApp `.was` (ZIP with animation/animation.json, Lottie) → sticker, or null. */
     fun fromWhatsAppLottie(input: ByteArray, maxBytes: Int = StickerRules.ANIMATED_MAX_BYTES): ByteArray? = runCatching {
@@ -61,29 +66,51 @@ object AnimatedReencoder {
 
     /** Outcome of making an animated sticker from a video, so the creator can give a plain next step. */
     sealed interface VideoResult {
-        data class Success(val bytes: ByteArray) : VideoResult
+        /**
+         * [fps] and [lengthMs] are what the size ladder ended on; [shortened] is true when it had to drop the end
+         * of the chosen section. The creator turns these into a sentence ([VideoStickerMath.fitNote]).
+         */
+        class Success(val bytes: ByteArray, val fps: Int = VideoStickerMath.FPS, val lengthMs: Long = 0L,
+                      val shortened: Boolean = false) : VideoResult
         /** The video couldn't be opened or decoded (unsupported format, missing codec, revoked access). */
         data object CantRead : VideoResult
         /** The chosen section doesn't move, so it would be a still, not an animation. */
         data object NoMotion : VideoResult
         /** Even at the lowest settings the clip stays over WhatsApp's 500 KB limit. */
         data object TooHeavy : VideoResult
+        /** The creator was closed (or the work was stopped) before the sticker was finished. */
+        data object Cancelled : VideoResult
     }
 
     /**
      * A section of a video → animated sticker at 10 fps, with an optional outlined caption on every frame.
-     * [startMs]/[lengthMs] pick the section; the size loop lowers quality, frame rate and then length until the
-     * result fits [maxBytes]. Returns a typed [VideoResult] so the creator never shows a raw exception.
+     * [startMs]/[lengthMs] pick the section (up to 5 s); the size loop lowers quality, then frame rate (to 5 fps),
+     * then length until the result fits [maxBytes], and [VideoResult.Success] says what it settled on. Returns a
+     * typed [VideoResult] so the creator never shows a raw exception. [cancelled] is polled before every frame so
+     * leaving the creator stops the work; [progress] reports frames read (done, of) during the first pass.
      */
     fun fromVideo(context: android.content.Context, uri: android.net.Uri, startMs: Long, lengthMs: Long,
-                  caption: String = "", maxBytes: Int = StickerRules.ANIMATED_MAX_BYTES): VideoResult {
+                  caption: String = "", maxBytes: Int = StickerRules.ANIMATED_MAX_BYTES,
+                  cancelled: () -> Boolean = { false }, progress: (done: Int, of: Int) -> Unit = { _, _ -> }): VideoResult {
         val length = VideoStickerMath.clampLength(lengthMs, Long.MAX_VALUE)
-        val source = runCatching { VideoSource(context, uri, startMs, length) }.getOrNull() ?: return VideoResult.CantRead
-        return source.use {
-            val captionLayer = if (caption.isBlank()) null else app.stickerdock.android.create.CaptionLayer(caption)
-            encodeVideo(source, maxBytes, captionLayer?.let { layer -> { canvas: Canvas -> layer.draw(canvas) } })
+        return try {
+            val lowRam = context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
+            val source = runCatching { VideoSource(context, uri, startMs, length, keepFrames = !lowRam, cancelled, progress) }
+                .getOrNull() ?: return VideoResult.CantRead
+            source.use {
+                val captionLayer = if (caption.isBlank()) null else app.stickerdock.android.create.CaptionLayer(caption)
+                encodeVideo(source, maxBytes, captionLayer?.let { layer -> { canvas: Canvas -> layer.draw(canvas) } })
+            }
+        } catch (_: StoppedException) {
+            VideoResult.Cancelled
+        } catch (_: OutOfMemoryError) {
+            // Out of memory is a "this section is too much for this phone" problem; a shorter section is the fix.
+            VideoResult.TooHeavy
         }
     }
+
+    /** Thrown from inside a frame loop when the caller's `cancelled` turns true. */
+    private class StoppedException : RuntimeException()
 
     fun isZip(data: ByteArray) = data.size > 4 && data[0] == 'P'.code.toByte() && data[1] == 'K'.code.toByte() &&
         data[2].toInt() == 3 && data[3].toInt() == 4
@@ -119,23 +146,30 @@ object AnimatedReencoder {
      */
     private fun encodeVideo(source: FrameSource, maxBytes: Int, overlay: ((Canvas) -> Unit)?): VideoResult {
         if (source.count < 2) return VideoResult.CantRead
-        var state = VideoStickerMath.firstEncode(source.count)
+        var state = VideoStickerMath.firstEncode(source.count, VideoStickerMath.VIDEO_MAX_FRAMES)
         var sawFrames = false
-        repeat(6) {
-            val pass = runCatching { attempt(source, state.step, state.quality, state.frameCap, overlay) }.getOrNull()
-                ?: return if (sawFrames) VideoResult.NoMotion else VideoResult.CantRead
+        repeat(VideoStickerMath.VIDEO_PASSES) {
+            val pass = try {
+                attempt(source, state.step, state.quality, state.frameCap, overlay, margin = VideoStickerMath.VIDEO_MARGIN)
+            } catch (e: StoppedException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: return if (sawFrames) VideoResult.NoMotion else VideoResult.CantRead
             sawFrames = true
             if (!pass.hasMotion) return VideoResult.NoMotion
             val out = pass.bytes
             if (out.size <= maxBytes && StickerRules.problem(StickerKind.ANIMATED, Webp.inspect(out), out.size) == null)
-                return VideoResult.Success(out)
-            state = VideoStickerMath.nextEncode(state, out.size, maxBytes, pass.keptFrames) ?: return VideoResult.TooHeavy
+                return VideoResult.Success(out, VideoStickerMath.fpsFor(state.step), pass.durationMs.toLong(),
+                    shortened = pass.keptFrames < VideoStickerMath.fullFrames(source.count, state.step))
+            state = VideoStickerMath.nextEncode(state, out.size, maxBytes, pass.keptFrames, VideoStickerMath.VIDEO_MAX_STEP)
+                ?: return VideoResult.TooHeavy
         }
         return VideoResult.TooHeavy
     }
 
     /** What one encode pass produced, plus what the size ladder needs to decide its next move. */
-    private class Pass(val bytes: ByteArray, val keptFrames: Int, val hasMotion: Boolean)
+    private class Pass(val bytes: ByteArray, val keptFrames: Int, val hasMotion: Boolean, val durationMs: Int)
 
     /**
      * One pass: render every frame in order (compositing needs it), keep every [step]-th up to [frameCap]
@@ -143,12 +177,11 @@ object AnimatedReencoder {
      * survive or the muxer rejects the result.
      */
     private fun attempt(source: FrameSource, step: Int, quality: Int, frameCap: Int = Int.MAX_VALUE,
-                        overlay: ((Canvas) -> Unit)? = null): Pass? {
+                        overlay: ((Canvas) -> Unit)? = null, margin: Int = 0): Pass? {
         val out512 = Bitmap.createBitmap(StickerRules.PIXELS, StickerRules.PIXELS, Bitmap.Config.ARGB_8888)
         val outCanvas = Canvas(out512)
-        val scale = min(StickerRules.PIXELS / source.width.toFloat(), StickerRules.PIXELS / source.height.toFloat())
-        val dst = RectF((StickerRules.PIXELS - source.width * scale) / 2, (StickerRules.PIXELS - source.height * scale) / 2,
-            (StickerRules.PIXELS + source.width * scale) / 2, (StickerRules.PIXELS + source.height * scale) / 2)
+        val place = VideoStickerMath.placement(source.width, source.height, margin)
+        val dst = RectF(place.left, place.top, place.right, place.bottom)
         val filter = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
         val frames = mutableListOf<ByteArray>()
         val times = mutableListOf<Int>()
@@ -180,7 +213,7 @@ object AnimatedReencoder {
             // Identical encoded frames mean the section never moved: a still, not an animation.
             val hasMotion = frames.drop(1).any { !it.contentEquals(frames.first()) }
             val muxed = runCatching { AnimatedWebpMuxer.mux(frames, times) }.getOrNull() ?: return null
-            return Pass(muxed, frames.size, hasMotion)
+            return Pass(muxed, frames.size, hasMotion, times.sum())
         } finally {
             out512.recycle()
         }
@@ -244,32 +277,76 @@ object AnimatedReencoder {
         }
     }
 
-    /** A video section sampled at 10 fps; frames are fetched pre-scaled (≤512 px) by the platform decoder. */
+    /**
+     * A video section sampled at 10 fps; frames are fetched pre-scaled (fitted inside 512 px) by the platform
+     * decoder, which also applies the clip's rotation metadata. The size comes from the first decoded frame, not
+     * from the width/height metadata, so a phone clip recorded upright (stored sideways, rotation 90) or a file
+     * with wrong metadata is never stretched. A clip whose first frame can't be decoded fails here, in the
+     * constructor, which the caller reports as "can't read".
+     *
+     * With [keepFrames] the decoded frames stay in memory (≤50 frames of ≤1 MB) so the size ladder's later passes
+     * only re-compress instead of seeking through the video again; on low-RAM phones, or if memory runs out, it
+     * falls back to decoding each frame every pass.
+     */
     private class VideoSource(context: android.content.Context, uri: android.net.Uri, private val startMs: Long,
-                              lengthMs: Long) : FrameSource {
-        private val retriever = android.media.MediaMetadataRetriever().apply { setDataSource(context, uri) }
-        private val rotation = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-        private val rawW = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 512
-        private val rawH = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 512
-        private val portrait = rotation == 90 || rotation == 270
-        override val width = if (portrait) rawH else rawW
-        override val height = if (portrait) rawW else rawH
+                              lengthMs: Long, keepFrames: Boolean, private val cancelled: () -> Boolean,
+                              private val progress: (Int, Int) -> Unit) : FrameSource {
+        private val retriever = android.media.MediaMetadataRetriever()
         override val count = VideoStickerMath.frameCount(lengthMs)
+        override val width: Int
+        override val height: Int
+        private var kept: Array<Bitmap?>? = if (keepFrames) arrayOfNulls(count) else null
         private var last: Bitmap? = null
+
+        init {
+            try {
+                retriever.setDataSource(context, uri)
+                val first = checkNotNull(fetch(0)) { "no decodable frame" }
+                width = first.width; height = first.height
+                kept?.set(0, first)
+                last = first
+            } catch (t: Throwable) {
+                runCatching { retriever.release() }
+                throw t
+            }
+        }
+
+        private fun fetch(index: Int): Bitmap? = retriever.getScaledFrameAtTime(
+            (startMs + VideoStickerMath.frameOffsetMs(index)) * 1000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST,
+            StickerRules.PIXELS, StickerRules.PIXELS)
 
         override fun duration(index: Int) = VideoStickerMath.frameDurationMs()
         override fun reset() {}
         override fun render(index: Int): Bitmap {
-            val timeUs = (startMs + VideoStickerMath.frameOffsetMs(index)) * 1000L
-            val scale = min(1f, StickerRules.PIXELS / max(width, height).toFloat())
-            val frame = retriever.getScaledFrameAtTime(timeUs, android.media.MediaMetadataRetriever.OPTION_CLOSEST,
-                max(1, (width * scale).toInt()), max(1, (height * scale).toInt()))
-                ?: last ?: Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-            if (frame !== last) last?.recycle()
+            if (cancelled()) throw StoppedException()
+            kept?.get(index)?.let { return it }
+            val frame = try {
+                fetch(index)
+            } catch (_: OutOfMemoryError) {
+                dropKept()
+                fetch(index)
+            } catch (_: RuntimeException) {
+                null // a damaged stretch of the file: repeat the frame before it rather than fail the whole clip
+            } ?: last ?: Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            val keep = kept
+            if (keep != null) keep[index] = frame
+            else if (frame !== last) last?.recycle()
             last = frame
+            progress(index + 1, count)
             return frame
         }
-        override fun close() { last?.recycle(); retriever.release() }
+
+        /** Memory ran short: stop holding frames (all but the newest) and decode per pass from here on. */
+        private fun dropKept() {
+            kept?.forEach { if (it !== last) it?.recycle() }
+            kept = null
+        }
+
+        override fun close() {
+            kept?.forEach { it?.recycle() } // recycling the same bitmap twice is harmless
+            last?.recycle()
+            runCatching { retriever.release() }
+        }
     }
 
     /** Lottie rendered straight at 512 px, sampled at 15 fps. */

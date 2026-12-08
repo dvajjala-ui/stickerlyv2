@@ -251,7 +251,7 @@ internal class IosHost(private val graph: IosGraph, private val presenter: Prese
             }
             summary += one
         }
-        val packs = if (ids.isNotEmpty()) library.autoPack(ids, "Shared with StickerDock", origin = "IMPORT").size else 0
+        val packs = if (ids.isNotEmpty()) library.autoPack(ids, "My pictures", origin = "IMPORT").size else 0
         return summary.copy(packs = packs)
     }
 
