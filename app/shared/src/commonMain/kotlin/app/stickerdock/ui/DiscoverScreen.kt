@@ -256,8 +256,11 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
                 ChipRow(DISCOVER_CATEGORIES, selected = { category == it.first }, label = { it.second },
                     onClick = { (key, _) -> if (key == "adult" && !adult) askAge = true else category = key },
                     modifier = Modifier.bleed(Spacing.lg))
-                PillTabs(DiscoverTab.entries, tab, ::tabLabel, { tabChoice = it })
-                MotionChips(motion, { motion = it }, Modifier.bleed(Spacing.lg))
+                // Still or moving is one chip beside the tabs, so the first stickers sit a row higher (screen review 9 Dec).
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    PillTabs(DiscoverTab.entries, tab, ::tabLabel, { tabChoice = it }, Modifier.weight(1f))
+                    TypeChip(motion, { motion = it })
+                }
                 val failed = if (tab == DiscoverTab.PACKS) packFeed.error != null && packFeed.items.isEmpty()
                     else feed.error != null && feed.items.isEmpty()
                 when {

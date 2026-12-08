@@ -22,9 +22,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +55,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -214,10 +220,42 @@ internal fun LoadFailed(onRetry: () -> Unit, modifier: Modifier = Modifier, text
     }
 }
 
-/** All · Still · Moving. */
+/** What Discover's [TypeChip] says. */
+internal object TypeChipText {
+    const val TYPE = "Type"
+    const val SPOKEN = "Sticker type"
+}
+
+/**
+ * Still or moving as one chip at the end of the Packs and Stickers row (screen review 9 Dec: four rows of controls came
+ * before the first sticker). It reads "Type" until a choice narrows the lists, then shows that choice; a tap lists all
+ * three, as the Type chip in Sticker.ly's filter band does.
+ */
 @Composable
-internal fun MotionChips(selected: MotionFilter, onSelect: (MotionFilter) -> Unit, modifier: Modifier = Modifier) {
-    ChipRow(MotionFilter.entries, selected = { it == selected }, label = { it.label }, onClick = onSelect, modifier = modifier)
+internal fun TypeChip(selected: MotionFilter, onSelect: (MotionFilter) -> Unit, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    val narrowed = selected != MotionFilter.ALL
+    val fg = if (narrowed) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    Box(modifier) {
+        Row(
+            Modifier.minimumInteractiveComponentSize().height(34.dp).clip(RoundedCornerShape(Radius.pill))
+                .background(if (narrowed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer)
+                .clickable(role = Role.DropdownList, onClickLabel = "Choose a sticker type") { open = true }
+                .semantics(mergeDescendants = true) { contentDescription = "${TypeChipText.SPOKEN}: ${selected.label}" }
+                .padding(start = Spacing.md, end = Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(if (narrowed) selected.label else TypeChipText.TYPE, style = MaterialTheme.typography.labelLarge,
+                color = fg, maxLines = 1)
+            Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(20.dp), tint = fg)
+        }
+        DropdownMenu(open, { open = false }) {
+            MotionFilter.entries.forEach { option ->
+                DropdownMenuItem({ Text(option.label) }, { open = false; onSelect(option) },
+                    trailingIcon = if (option == selected) { { Icon(Icons.Filled.Check, "Chosen") } } else null)
+            }
+        }
+    }
 }
 
 /** Mood words to try, so an empty search field or an empty result always leads somewhere. */

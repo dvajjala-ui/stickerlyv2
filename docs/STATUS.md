@@ -29,8 +29,8 @@ Only claims backed by a test run, build or device check appear here.
   "Pages" passed on `d19b990`.
 - **Live:** sticker `6f95c827` ("Modina Begam", a real politician edited into a hijab as the joke) is set to
   rejected under content policy rule 4 (religious abuse); its review note says how to undo it. Read back later: still
-  rejected, and still in the never-public draft pack `3b8cf960` (savage) until the next compose run takes it out. Two political memes stay
-  published, since the owner allows politics.
+  rejected, and still in the never-public draft pack `3b8cf960` (savage) until the next compose run takes it out.
+  Two political memes stay published, since the owner allows politics.
 - **CI:** `b252e2c`: App, iOS app and worker passed. `d19b990`: Admin web, worker and Pages passed. `d5d5415`: App,
   iOS app, worker and Release builds passed.
 - **Worker runs:** none on live since 21:02–21:09 UTC on 8 Dec (GitHub starts the half-hourly schedule only a few

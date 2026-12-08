@@ -294,7 +294,8 @@ fun <T> PillTabs(options: List<T>, selected: T, label: (T) -> String, onSelect: 
                 contentAlignment = Alignment.Center,
             ) {
                 Text(label(option), style = MaterialTheme.typography.labelLarge,
-                    color = if (on) MaterialTheme.sd.onInk else MaterialTheme.colorScheme.onSurfaceVariant)
+                    color = if (on) MaterialTheme.sd.onInk else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

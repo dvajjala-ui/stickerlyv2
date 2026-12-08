@@ -39,6 +39,7 @@ import app.stickerdock.library.StickerFiles
 import app.stickerdock.ui.AppModel
 import app.stickerdock.ui.StickerDockRoot
 import app.stickerdock.ui.StickerGestures
+import app.stickerdock.ui.TypeChipText
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -262,7 +263,11 @@ class DiscoverFlowTest {
 
     @Test fun aPackOpensItsPageAStickerOpensItsPageAndATagRunsASearch() = flow { feed, host, _ ->
         openDiscover()
-        listOf("All", "Still", "Moving").forEach { assertTrue(shows(it, substring = false), "the $it filter chip") }
+        // Still or moving is one Type chip on the Packs and Stickers row; its menu holds the three choices.
+        tap(TypeChipText.TYPE, substring = false)
+        listOf("All", "Still", "Moving").forEach { waitFor(it, substring = false) }
+        tap("All", substring = false)
+        await("the type menu to close") { !shows("Still", substring = false) }
         // The pack's page: title, count and motion, credit, the one action, and more like it.
         tap("Big feelings")
         waitFor("Tap a sticker to open it")
@@ -274,7 +279,7 @@ class DiscoverFlowTest {
         assertFalse(shows("Savage replies"), "an 18+ pack is never a suggestion while 18+ is off")
         // Back returns to the list as it was: the packs were kept, not fetched again.
         tapDescribed("Back")
-        waitFor("Moving", substring = false)
+        waitFor(TypeChipText.TYPE, substring = false)
         waitFor("Big feelings")
         assertEquals(1, feed.seen.count { it.startsWith("/rest/v1/discover_packs?") && "offset" !in it && "category" !in it && "limit=20" in it },
             "the pack list is fetched once, not again on the way back")
@@ -325,7 +330,7 @@ class DiscoverFlowTest {
         tapDescribed("Back")
         await("the pack's page again") { shows("Save only", substring = false) && !shows("Report this sticker") }
         tapDescribed("Back")
-        await("Discover again") { shows("Moving", substring = false) && !shows("Save only", substring = false) }
+        await("Discover again") { shows(TypeChipText.TYPE, substring = false) && !shows("Save only", substring = false) }
         tap("Stickers", substring = false)
         waitFor(StickerGestures.HINT)
         holdTile("Sticker 1")
@@ -370,8 +375,12 @@ class DiscoverFlowTest {
         waitFor("Big feelings")
 
         // Moving is a backend filter on both lists; this feed has nothing moving, so the screen offers the way back.
+        // The chip then says what it narrows to.
+        tap(TypeChipText.TYPE, substring = false)
+        waitFor("Moving", substring = false)
         tap("Moving", substring = false)
         waitFor("Clear filters", substring = false)
+        assertTrue(onAllNodes(hasContentDescription("${TypeChipText.SPOKEN}: Moving")).fetchSemanticsNodes().isNotEmpty())
         assertTrue(feed.seen.any { it.startsWith("/rest/v1/discover_packs?") && "kind=eq.animated" in it })
         assertTrue(feed.seen.any { it.startsWith("/rest/v1/discover_stickers?") && "kind=eq.animated" in it })
         waitFor("Newest stickers")
