@@ -2,6 +2,133 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-08 (05:30–06:15 IST) — the builders' work on the S24; margins, error log, tile retry, pack namer
+
+- **App tests:** `:shared:jvmTest` **161 tests, 0 failures** (new: `AppLogTest` 3, `StickerTileRetryTest` 1, plus the
+  builders' `DiscoverSearchTest` 25, `DiscoverUiTest` 6, `DiscoverFlowTest` 6, `SavedTrayTest` 8,
+  `LibraryTypoSearchTest` 8); `:androidApp:testDebugUnitTest` **58 tests, 0 failures** (new: 3 placement tests in
+  `VideoStickerMathTest`, plus `TrimMathTest` 13, `StickerPlacementTest` 7, `LeaveRuleTest` 4, `ImportListTest` 5).
+  `:androidApp:assembleQa` builds; installed on the S24 at 06:05.
+- **Worker tests:** **505 passed, 3 skipped** (new: the pack namer accepts one template with many jokes; a one-sticker
+  group waits for a second member before the namer is asked).
+- **Phone, Discover (QA build):** a typo search ("drma") finds both "drama" stickers, with counts on the tabs; the
+  Moving filter on it gives "No stickers for … yet." with Clear filters, moods and the newest stickers; recent
+  searches list with remove and Clear all; the keyboard's search key closes the keyboard; an empty pack list opens on
+  Stickers. Long-press opens the sticker page: source credit with Open, tags, More like this, Send and Save; a tag
+  chip runs that search ("cat": 6).
+- **Phone, Mine → ★ Saved:** one saved sticker says "a WhatsApp pack needs 3, so save 2 more"; three show "Goes to
+  WhatsApp: 3 still stickers." and the green Add to WhatsApp button (not pressed). The extra stars were removed again.
+- **Phone, video creator** (portrait and landscape): filmstrip, "0.0–2.0 s · 2.0 s" readout, ±0.1 s buttons, "Stickers
+  play without sound.", "Leave without saving?" after a change (an untouched creator closes at once). Saved stickers:
+  2.2 s, 22 frames × 100 ms, 145 KB, 512², looping. **Since the 06:05 build the picture keeps 16 px top and bottom on
+  every frame** (measured: 2.0 s, 20 frames, 117 KB; before, it touched both edges).
+- **Phone, photo creator:** background removal with white outline; the leave dialog; the saved sticker is 512², 17 KB,
+  with its picture exactly 16 px from every edge.
+- **Phone, share:** a Home sticker opens the system share sheet; backing out leaves "On repeat" unchanged, also after a
+  restart (defect 14, cancel path). Choosing a target was not tried (the sheet offers contacts).
+- **Phone, light theme:** Home, Mine and the video creator (dark status-bar icons) read correctly; set back to Match
+  phone. **Empty pack covers** now say "Empty" (06:05 build).
+- **Not reproduced:** the first Discover open (05:30) failed on both tabs after about 20 s and a later search (05:52)
+  returned the older function's answer: both are the phone's mobile connection (the same calls answer in
+  250–750 ms from the PC, and the shared code returns the right rows on the JVM). Such failures are now written to
+  the event log (below).
+- **Live pass from this PC (05:58 IST):** 7 queued, 6 analyzed, 5 published, 2 rejected; compose created 3 packs (drafts).
+  With the clarified namer, a compose-only run formed 3 more groups' packs; 7 groups stay refused (five have a single
+  sticker, the rest mix unrelated jokes). Catalogue: 55 published, no pack at 8 yet.
+
+## 2026-12-08 (later) — worker: pack gaps, empty cards, bare templates; live checks
+
+- **Worker tests:** `.venv\Scripts\python.exe -m pytest -o addopts=""` — **503 passed, 3 skipped** (was 484). New:
+  `tests/test_gaps.py` (8), `tests/test_empty_and_templates.py` (7), PIB off by default and HTML pages reported as
+  "not a feed" (`tests/test_trends.py`, 10 pass), one slower retry for a provider timeout (`tests/test_source_search.py`).
+- **Discover functions live:** `20261208000001_discover_search_related.sql` applied with `python -m stickerworker
+  migrate` (`--dry-run` afterwards lists nothing). Adds `search_stickers_v2` (category, kind, offset, one-typo
+  tolerance), `search_packs`, `related_packs`, `related_stickers` and `pack_previews` (with `include_adult`); read-only,
+  each filters published and 18+ itself. Database suite (`backend/supabase/test`, `npm test`): **31 of 31 pass** (17 new
+  in `discover.test.mjs`). Through the public API with the app's key (`tools/discover_smoke.py`): all five answer,
+  no 18+ row for a general caller, "drma" finds "drama", an 81-character query returns nothing.
+- **Second live pass from this PC (04:35 IST):** harvest used 1 pack-gap search and 2 18+ searches, create
+  published 5 and rejected 2, compose added 7 to series; still no pack at 8. Catalogue: 50 published (3 18+).
+- **Empty cards are rejected** (`imaging/metrics.py` `is_empty_card`, used by `imaging/validate.py` → problem
+  `empty_card`). Run over every published and draft sticker on the live project (49): it flags exactly the two broken
+  ones (a crop of a blank template panel, an unfilled "Marked Safe From ___ Today"); both were set to `held` and
+  left Discover. A sparse line drawing on white is not flagged (test).
+- **Blank Imgflip templates are caption-only** (`recipes.plan_recipes(template=…)`, `create.is_template`): a template
+  with no text is never published bare; if no caption fits it makes no sticker. Templates that already carry text
+  keep it (test).
+- **Pack gaps** (`pipeline/gaps.py`): learned searches now lead with the topic groups nearest to `packs.series_min`;
+  harvest gives them up to 2 arms per run (`arms_gap` in the run summary). Not yet observed in a live run.
+- **Live pass from this PC:** trends → compose ran clean: 5 stickers published, 6 groups started, no pack published
+  (none at 8 yet). Imgur inert (no client id), Openverse timed out twice, PIB feed rejects DTDs.
+- **Public API smoke test** (`tools/discover_smoke.py`, read-only, publishable key): feed, pack list, pack stickers,
+  search, blank and hostile search, and a WebP download all pass; no adult row in general results. **Fails:** the
+  publishable key can read drafts, sources, settings, runs and pack items, because the open-admin demo policies
+  (`backend/supabase/demo/open_admin.sql`) are live; with them it can also write and delete content.
+  `backend/supabase/demo/close_admin.sql` reverses them (not applied: owner decision).
+- **Phone (QA build of 01:40):** fixes 1, 2, 5, 6, 7, 8–9 from 8 Dec re-checked on the S24 and pass (WORKLOG).
+- **HandNavigate:** `stickerdock-topic-yield` committed (58c2ea1) and pushed; its suite 47 tests OK (2 skipped).
+  `funny_animals` disabled and both daily jobs re-enabled in the live tables. The VM still runs the old code.
+
+## 2026-12-08 — live project: migrations applied, worker unblocked
+
+Run from this PC against the live Supabase project (details:
+[REQUIREMENTS_2026-12-08_collection-18plus-video.md](REQUIREMENTS_2026-12-08_collection-18plus-video.md) §2).
+
+- **Migrations:** `python -m stickerworker migrate` applied `20261203000002_clip_review_and_no_animals`,
+  `20261203000003_topic_packs` and `20261204000001_community_moderation`; `migrate --dry-run` afterwards lists
+  nothing pending. Checked in the database: `stickers_status_check` allows `hidden`; `hidden_reason`, `hidden_at`,
+  `stickers.topic` and `reports.reporter` exist; `restore_hidden`, `hidden_republished` and `clear_hidden_marks`
+  exist; `settings.moderation.auto_hide_reports = 5`; `settings.recipes.clip_review = "auto"`.
+- **Worker:** every GitHub run since 4 Dec ended in failure because `stickers.topic` was missing (create could not
+  insert, compose crashed). After the migration, `run --stage create` from this PC published **12 stickers** (2
+  drafts) from 14 waiting sources, and `run --stage compose` completed (4 series started, none at 8 yet). The
+  public API returns the published stickers with the publishable key.
+- **Not checked:** a scheduled GitHub run after the fix (none had fired yet when this was written).
+
+### Same day — learning what to collect, 18+ lane, phone review, app fixes
+
+- **Worker tests:** `.venv\Scripts\python.exe -m pytest -o addopts=""` — **484 passed, 3 skipped** (was 398), re-run
+  after the change. New: `tests/test_taste.py`, `tests/test_plan.py`, and additions to harvest, prescreen, recipes
+  and create tests. `policy.py` and `lexicon.py` have no diff.
+- **Worker on live data:** `run --stage plan --dry-run` and `--stage harvest --dry-run` show the learned and 18+
+  searches and the dropped trends (REQUIREMENTS 2026-12-08 §3.2). A real pass (harvest → prescreen → analyze →
+  create → compose) and a 24-source HandNavigate trial ran from this PC: the catalogue now holds **42 published
+  stickers (40 general, 2 18+)**, 2 drafts and 14 draft packs. The two 18+ stickers were viewed.
+- **HandNavigate (other repo, branch `stickerdock-topic-yield`, uncommitted):** windows-agent suite 47 tests pass;
+  its new yield query ran read-only against the live database and returned the weights in REQUIREMENTS §3.1.
+- **Phone (S24):** second Sticker.ly tour ([stickerly-live-tour.md §6](research/stickerly-live-tour.md)) and a
+  re-test of the QA app: 21 defects listed in REQUIREMENTS §7. A 3 s test video became a 512×512 animated WebP
+  (20 frames × 100 ms, 168 KB); the photo creator removed a background in about 1 s; the age gate turns on and off.
+- **App fixes for defects 1–10 and 15:** `:androidApp:assembleQa` builds and the new APK is installed on the phone
+  (screen off, locked). `:androidApp:testDebugUnitTest` — 24 pass. `:shared:jvmTest` — 94 run, 93 pass.
+  **Not re-checked on screen** — the phone was in the owner's hands, then locked.
+- **Still failing:** `UiSnapshotTest.replyScreenshotReview…` failed in all three full runs on 7–8 Dec (Home never
+  shows "Just added" within 30 s). The saved tree shows Home with a zero-height row where the sticker strip or the
+  start card should be. It fails the same way with and without today's changes; cause not found.
+
+## 2026-12-07 — export and add checked on the S24; tile and sheet fixes
+
+QA build (`:androidApp:assembleQa`, R8) installed as `app.stickerdock.qa` on the S24 over USB; the CI-signed dev
+build was left alone.
+
+- **Device check, export and add (screenshots + pulled files):**
+  - Picking 8 pictures imports 8 stickers and makes a pack; the pack page shows all 8.
+  - Add to WhatsApp opens WhatsApp's own add sheet listing the 8 stickers (cancelled there; nothing was added).
+  - Save pack file: the pulled `.wastickers` is a valid zip of 12 entries (title.txt, author.txt, tray.png, 8 WebPs,
+    manifest.json). The test file was deleted from Downloads afterwards.
+  - Gallery: `Pictures/StickerDock/…png` is a 512×512 RGBA PNG. Share as image hands the chooser `image/png`.
+  - Discover shows its empty state; `packs` and `stickers` on the live API return HTTP 200 with `[]`.
+- **Device check, today's fixes:** pack grid without buttons over the stickers, header reads "Not in WhatsApp
+  yet"; long-press opens the sticker sheet fully above the navigation bar with Save / Share / Gallery / Pack /
+  Delete and the edit fields folded; Save there puts a ★ badge on the tile; a dismissed import banner stays gone
+  after leaving and returning to My stickers.
+- **Not checked on the phone:** "My pictures · 7 Dec" naming and the "1 pack" wording need a fresh import; the
+  add-result snackbar with Try again needs a confirmed add in WhatsApp, which we don't do on the owner's phone.
+- **Shared tests:** `./gradlew :shared:jvmTest` — 94 run, 93 pass. The failure is the known flaky
+  `UiSnapshotTest.replyScreenshotReview…`: Home never showed "Just added" within 30 s (same symptom as on 4 Dec,
+  before today's changes). All other UI tests pass, including the sticker-sheet and selection flow.
+- **Android tests:** `./gradlew :androidApp:testDebugUnitTest` — 24 passing.
+
 ## 2026-12-04 — "Volt" redesign, export, community moderation
 
 Run on this PC on 4 Dec (JDK 21 at `D:\dev\jdk`; the app now builds locally):

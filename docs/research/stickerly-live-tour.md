@@ -647,3 +647,207 @@ These are the rules for every item:
 | 8 | P1-8 Short codes and share sheet | Sharing packs by voice or chat; fixes the UUID "code" |
 | 9 | P1-12 No blank loading | Cheap and very visible; fixes one of their weak spots |
 | 10 | P1-9 Collapsing header with pinned search | Search and filters always one tap away in long feeds |
+
+## 6. Second tour (2026-12-08)
+
+This section covers what the first tour did not reach: animated stickers from feed to editor, 18+ handling, search
+edge cases, more pack-page states, and creator profiles and collections. Sections 1–5 stay as written. Where this tour
+contradicts them, 6.8 says so.
+
+### 6.1 Method and side effects
+- **When and what.** 8 Dec 2026, Sticker.ly **3.29.0** (versionCode 1032900, unchanged since the first tour), on the
+  same Galaxy S24 Ultra over USB debugging. The screen (384 × 832 dp) and the measuring methods are as in section 1.
+- **Test media.** Two synthetic test-pattern clips (640 × 640, 15 fps, 3 s and 12 s) with a large seconds counter
+  were pushed to a test folder for the video steps. The counter is how trim lengths were measured. The clips, their
+  folder and their media-index entries were deleted afterwards. The video picker's grid also showed the owner's own
+  videos. None was opened, and the screenshots that showed them were deleted.
+- **What I did not touch.** Everything listed in section 1. In addition:
+  - the animated editor was left through its own discard dialog, so nothing was saved;
+  - the paid "AI Cut" option, the "Give Feedback" circle and the filter screen's Apply were not tapped;
+  - Hide, Report and Block were only read in their menus.
+- **Side effect, for the owner.** My test searches were added to the recent-search list, and I removed each one with
+  its ×. Because the list keeps about nine entries, adding them pushed the oldest earlier entry out. I did not re-add
+  it, because that would have meant running that search again on the owner's account.
+- **Evidence.** Screenshots and dumps are kept only in the session scratchpad, not in the repo.
+
+### 6.2 Animated stickers: how they are shown
+- **No label anywhere.** Pack rows, pack pages and search grids draw no badge, label or count for motion. An animated
+  pack page ("Flork Meme GIF", last updated 15 May 2026) is laid out exactly like a still one. Motion is the only
+  signal, so creators put it in the title: "GIF", "animated", "anim".
+- **Where "animated" does appear.** In two places only: the Sticker Type option of the search filter (6.5) and a
+  built-in "Liked Animated Stickers" collection (6.7).
+- **A moving sticker's page is cut down.** It has two icons, Like and Add to collection (34.1 dp at a 70.4 dp pitch),
+  and **no Download**. Its ⋮ has Hide and Report, and **no Share**. So a moving sticker cannot be saved or shared on
+  its own; the only way out is adding its whole pack to WhatsApp. Still stickers have both (2.8).
+- **Sound.** A 96 dp Home banner says sound stickers are not available yet. It opens an in-app web page (a Notion
+  page) that says, in short: the app does not support sound, packs that show an audio icon are look-alikes that will
+  be taken down, and users should report them through ⋮ → Report. The page's iOS screenshot shows an extra pack menu
+  item for problems adding to WhatsApp, which the Android menu does not have.
+- **Look-alike packs are still live.** A pack titled "Stickers+Audio" (11 days old, 22.8K downloads, 189.1K views) is
+  made of clips from a short-video app, with that app's watermark and no credit. Another, titled "con audio", was
+  22 hours old. The app drew no speaker badge on either; any speaker icon is part of the art.
+- **Ours today.** `StickerTile` (`ui/Components.kt`) puts a "GIF" badge on moving stickers, and pack meta lines add
+  "· moving". Mine has Still and Moving filters; Discover has none. A single moving sticker can be sent, shared and
+  saved to the gallery as an animated WebP (`AndroidHost.kt`). On the QA build on 8 Dec, Send on a moving sticker
+  opened the system chooser with the WebP.
+
+### 6.3 Animated stickers: how they are made
+The path is Create → Animated → pick → Trim → Cut → editor → Save.
+- **Picker.** A sheet titled "Recents": 3 columns of 126.4 dp cells with a duration label on each video (`0:03`), a
+  "Select" button (95.5 × 52.3 dp) for picking several, and Library and GIF tabs (192 × 42 dp each). There is no AI
+  Cut toggle, unlike the still picker (2.9).
+- **Trim screen.** Dark (#111111), with "← Trim" at the top left and an accent "Done" at the top right.
+  - A 384 dp square preview loops the selected window.
+  - Near the bottom is a filmstrip about 60 dp tall and 343 dp wide at a 20 dp inset, with a white window frame and
+    handles about 16 dp wide.
+  - There is **no time readout** or length label, and no speed, frame-rate or sound control.
+- **Limits**, read from the test clips' own counter:
+  - The longest window is **about 5 s**. On the 12 s clip the preview counts 0 to 4 and wraps, and dragging the
+    right handle further does not grow the window.
+  - The shortest is **under 1 s**, about 0.5 s.
+  - A 3 s clip is selected whole by default.
+  - The APK review's limits (video up to 1 min, GIF up to 10 s) are input limits *(not verified live)*. The output is
+    about 5 s at most.
+- **Cut step.** The loop plays above two 88 dp tiles, "Original" and "AI Cut" (with a paid crown; not tapped), and
+  "Add" sits at the top right. Unlike the still flow (2.10), no template step follows.
+- **Editor.** An X, a 57 × 32 dp accent "Save" pill, and the still editor's tools as 40 dp icons at an 88 dp pitch:
+  Add, Text, Emoji, Sticker and GIF Sticker (both with a FREE badge) and Background. A 50 dp ad slot sits under the
+  tools. The Text tool is the same as in the still editor: four style chips (one paid) and colour swatches.
+- **Exit.** A "Discard edits?" dialog with Cancel and Discard buttons, 53.9 dp tall. I discarded.
+- **GIF tab.** The third-party GIF search still showed a connection error, even after a search, while the network
+  worked.
+- **Ours today** (`app/androidApp/.../create/CreateVideoStickerActivity.kt`): a start slider with a readout such as
+  "Start at 0.0 s of 12.0 s", length chips of 1, 2 or 3 s, 10 fps, a caption of up to 60 characters on every frame,
+  then Preview and Save. There is no filmstrip, no on-screen back and no discard guard. On the QA build, a 2 s test
+  sticker came out as a 512 × 512 animated WebP of 20 frames × 100 ms, 167,654 bytes.
+
+### 6.4 18+ and sensitive content
+- **Nothing in the app.** There is no setting, age gate, blur, warning or label anywhere I looked.
+  - Settings has Account, Notifications, Invite a friend, Privacy, Restore Purchase, the PLUS page, social sign-in
+    links, and About (About Sticker.ly, About Content, FAQs, Log Out).
+  - Privacy holds one switch, to hide your collections.
+- **On paper.** About Content has three pages: the Content Guidelines, a DMCA content dispute page and a DMCA counter
+  notice page. In short, the guidelines (effective 17 Apr 2024) ban nudity and sexually gratifying content, ask users
+  to report through ⋮, and describe no appeal.
+- **In practice.** A search for "18+" returns many packs titled "+18" with normal, unblurred thumbnails, and the
+  Stickers tab is not blurred either. The top result (55.2K downloads) is an adult-titled pack whose art includes a
+  photo of a toddler. The search filter (6.5) has no sensitivity option.
+- **Ours today.** 18+ stays off until the user passes `AgeGateDialog`, and adult items are blurred until then. The
+  worker never pairs adult text with a picture where minors may appear (`involves_minor` in
+  `backend/worker/stickerworker/policy.py`, `minors_likely` in `ai/prompts.py`, tested in
+  `backend/worker/tests/test_policy.py`). This is a real difference, and it should stay.
+
+### 6.5 Search
+- **Still no suggestions.** Typing ("dan") shows no list, and "Suggested For You" is still blank.
+- **Recent searches.** Newest first, each removable with ×. The list keeps about nine entries, and the oldest drops
+  off without notice *(inferred from one eviction)*. A category circle's OR query is stored like a typed search.
+- **No results, by tab.**
+  - Packs: a grey "No results found" band, then "Recommended For You" pack rows.
+  - Accounts: a 230 dp "No results found" block, then recommended rows.
+  - Stickers: the text only. This tab dead-ends.
+- **Grey layer.** In several captures taken right after submitting, the results sat under a light grey (#E6E6E6)
+  layer *(cause not verified)*.
+- **Filter screen.** It is titled "Smart Search", and its controls are those listed in 2.6. Details not recorded
+  there:
+  - the 13 languages are Spanish, Portuguese, English, Indonesian, Malay, Turkish, German, Arabic, Italian, Hindi,
+    Russian, Chinese and French, plus All;
+  - Sticker Type offers All, Regular and Animated, the only place in the app where motion can be filtered;
+  - the minimum-stickers heading has a spelling mistake;
+  - there is no sensitivity or 18+ option.
+
+  I closed it without applying.
+- **Ours today.** Discover search finds stickers only and keeps no recent list. No results is a single line
+  ("No stickers match … yet."). On the QA build on 8 Dec, the typo "drma" found nothing, although a live sticker's
+  caption contains "drama".
+
+### 6.6 Pack page details
+- **Placeholders do exist.** Each 80 dp slot shows a light grey (#E8E8E8) 60.8 dp smiley until the image loads. On
+  one pack, the first row stayed on placeholders after about 8 s while later rows had loaded, and the creator avatar
+  stayed blank. There was no retry.
+- **Paid packs.** The meta line shows a crown and "PLUS Exclusive" with the code, in place of views and downloads.
+- **Tray crown.** On one pack the crown sat under the 2nd sticker, so the tray icon is not always the first sticker.
+- **Counts.** The pack page still shows no sticker count. Counts do appear on creator profile rows
+  ("12 stickers • 2 downloads") and on collection rows.
+- **History and the add state.** History rows carry a Share pill in place of Add. A pack opened from History still
+  offered "Add to WhatsApp", and the page does not say whether the pack is already in WhatsApp *(not verified either
+  way)*.
+- **Pack ⋮ on Android.** See pack info, Hide and Report (56 dp rows), as in 2.7.
+- **Ours today.** The pack page shows "N/30 stickers", the WhatsApp state ("Not in WhatsApp yet") and a Cover badge
+  on the tray sticker.
+
+### 6.7 Creators, profiles and collections
+- **Creator profile.**
+  - A 153.6 dp cover with a gradient, with back, share and ⋮ in dark translucent circles.
+  - An 80 dp avatar in an 88 dp ring, and a Follow pill about 120 × 36 dp.
+  - The username with a verified mark, a display name, a bio and an external link (here a WhatsApp channel).
+  - Follower and following counts, then two icon tabs of 192 dp each: packs and liked.
+  - Pack rows here include the sticker count.
+- **Profile ⋮.** Block, Report, Copy Link and Share This Profile.
+- **Liked.** Three built-in collections (Liked Packs, Liked Stickers and Liked Animated Stickers) and the user's own
+  collections, each with a sticker count. Each row has a 69.9 dp tile holding a 48 dp image.
+- **Collection page.**
+  - A note says that the first 30 stickers from the top are the ones added to WhatsApp.
+  - A 3-column grid of about 89 dp images at a 122.7 × 137.6 dp pitch, with each sticker's author under it.
+  - A floating "Add to WhatsApp".
+
+  A collection is a pack the user curates from many creators, capped at WhatsApp's 30.
+- **Category circles.** The 5th circle is now "Give Feedback" (not opened).
+- **Ours today.** No accounts, by design. ★ Saved marks favourites in the library. Discover's Save puts a sticker in
+  a "Saved stickers" pack instead, which the ★ Saved filter does not show (QA build, 8 Dec).
+
+### 6.8 Corrections to the first tour
+| Where | First tour said | Seen on 8 Dec |
+|---|---|---|
+| 2.2 Pack row | Stickers with sound get a muted-speaker icon | The app draws no speaker icon on rows or pack pages. What I saw was probably part of the art *(inferred)* |
+| 2.7 Opening | The grid is blank, with no placeholders | Grey smiley placeholders show in each slot. One row stayed on them after 8 s |
+| 2.7 Grid | A crown under the first sticker marks the tray | The crown marks the tray sticker, which can be the 2nd |
+| 2.8 Sticker page | Like, Download and Add to collection; ⋮ has Share, Hide and Report | True for still stickers. Moving stickers have no Download and no Share |
+| 2.13 Age gating | Not seen, may be none | Confirmed none: no setting, gate, blur or label (6.4) |
+| 2.14 Video trim editor | Not reached | Reached with test clips (6.3) |
+| 2.14 About Content | Not opened | Opened (6.4) |
+| 2.14 GIF search, "Suggested For You" | An error; blank | Unchanged |
+
+### 6.9 Worth adding to StickerDock
+In order of value. S is about a day of work and M a few days. Every item follows the rules at the top of section 5.
+
+1. **One "saved" that reaches WhatsApp** (M).
+   - *What:* make Discover's Save and the library's ★ Saved the same thing. Give the ★ Saved view an "Add to
+     WhatsApp" that builds a pack from the 30 newest saved stickers, with still and moving kept apart (a WhatsApp
+     pack cannot mix them), and a line saying which 30 go in.
+   - *Why:* their collection page does exactly this, so the pattern is proven. On our QA build, Save from Discover
+     went to a "Saved stickers" pack that ★ Saved did not show.
+2. **"Moving" as one word, and a Still/Moving filter in Discover** (S).
+   - *What:* Still and Moving chips in Discover (both tabs) and in search, as Mine already has. Use one word: today
+     the tile badge says "GIF", pack meta says "moving", and the library's pack picker and the WhatsApp screen say
+     "animated".
+   - *Why:* they show motion nowhere, so their creators write "GIF" in titles and users must open the filter screen.
+     A clear label and filter cost little. The filter can start on the client; a `kind` argument on the feed and
+     search RPCs is an additive migration.
+3. **A filmstrip trimmer with a readout, up to 5 s when it fits** (M).
+   - *What:* in `CreateVideoStickerActivity`, replace the start slider and length chips with a filmstrip of 8–10
+     frames and a draggable window with 48 dp handles, and keep a readout such as "0.8–2.8 s · 2.0 s". Allow
+     0.5–5 s when the result fits WhatsApp's 500 KB limit; otherwise lower the frame rate or the length, and say so.
+   - *Why:* their trimmer is quick to aim but shows no times; ours shows times but not where you are in the clip.
+     Our 2 s test sticker was 167,654 bytes at 10 fps, so 5 s of similar content would come to about 420 KB
+     *(estimate)*.
+4. **Back, a discard guard and a sound note in the video creator** (S).
+   - *What:* an on-screen back; "Leave without saving?" once a trim or caption exists (reuse the P0-5 dialog); and
+     one line under the preview saying that stickers play without sound.
+   - *Why:* they guard the exit, and they had to publish a notice because people expected sound and look-alike
+     "audio" packs misled them. Our video creator has neither.
+5. **No-results that keep going** (S, part of P0-6).
+   - *What:* under the no-results line, mood chips and trending stickers, on every tab.
+   - *Why:* their Stickers tab dead-ends, and so does ours today.
+6. **Placeholders with retry** (S, part of P1-12).
+   - *What:* placeholders in every loading grid, then a tap-to-retry state on any tile or header image that has not
+     loaded after about 5 s.
+   - *Why:* their placeholders can stick for 8 s or more with no way to retry.
+7. **Source pages shaped like their creator profile** (S–M, P2-16).
+   - *What:* a cover band tinted from the source's top sticker, an 80 dp avatar or initial in an 88 dp ring, the
+     name, a link to the original, counts, two tabs (Stickers and Packs), and ⋮ with Copy link and Request removal.
+     No follow.
+   - *Why:* the profile is their clearest credit surface, with the external link up front. We need credit and
+     takedown, not followers.
+
+**Keep as is, and do not copy their gaps:** single moving stickers that can be sent and saved on their own, the age
+gate and blur, the worker's minors rule, and saves with no ads or watermark.

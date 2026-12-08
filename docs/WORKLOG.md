@@ -2,6 +2,133 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-08 (05:30–06:15 IST) — phone pass of the builders' work; error log, margins, tile retry, pack namer
+
+- **Builders done, checked on the S24** (QA build; STATUS lists each check): Discover search, filters, recent
+  searches, sticker page and tag search; ★ Saved → Add to WhatsApp; the video creator's filmstrip, fine adjust, sound
+  note and leave dialog; the photo creator's margin; a cancelled share no longer counts as a use.
+- **Discover failed once on the phone** ("Couldn't load. Check your connection." on both tabs after ~20 s, 05:30) and a
+  search later fell back to the older function (05:52, ~10 s). The phone was on mobile data; the same requests take
+  250–750 ms from the PC and the shared code returns the right rows on the JVM (a scratch probe, deleted). Lists and
+  searches swallowed these errors, so nothing said why. New `core/AppLog.kt`: the Android app sends it to the event
+  log (logcat tag `StickerDock`, Diagnostics screen); `FeedPager` and every search/related fallback in
+  `DiscoverSearch` write there. Next time, `adb logcat -s StickerDock` names the cause.
+- **Moving stickers keep WhatsApp's 16 px margin** (`VideoStickerMath.placement`, used by
+  `AnimatedReencoder.encodeVideo` only; imported animations keep their own framing). Measured on the phone.
+- **Tiles retry a failed picture** (`StickerTile`): once by itself after 1.5 s, then a ↻ mark that asks again on a tap
+  and never sends (`StickerTileRetryTest`). **Empty pack covers** on Home say "Empty" instead of a blank card.
+- **Pack namer** (`ai/prompts.py` PACK_SYSTEM): it refused every topic group as "not one situation" because one
+  meme template with different replies looked like a grab-bag to it. The prompt now says the members already share the
+  theme (template, character, scene, situation or reaction) and only a grab-bag is refused. Live compose-only run: 3
+  more groups formed packs. Groups of one sticker are no longer sent to the namer (`MIN_TO_NAME`), which saved 5
+  calls a pass. Still no pack at 8: the catalogue (55) is spread over many small groups.
+- **Repeated lines on Discover:** "Shanivaar raati hume neend nahi aati" appears on three different cat memes. All three
+  are `direct` stickers (the line was already on the meme), so the caption history (which covers written captions)
+  does not apply. Left as is; a near-duplicate check for `direct` text would be the fix if it bothers.
+- **Seen on the S24 only:** every Material button label draws as #4F504C instead of the theme's #12130F (Discover,
+  Saved, creators). The same button rendered on the PC is #12130F, so it is the phone's text rendering; the label
+  still meets 4.5:1 (4.6:1 on green, 7.2:1 on lime).
+- **Housekeeping:** the three test stickers were deleted in the QA app (purged after 7 days by design); the test clip
+  and picture were removed from the phone and the media index. The phone sat in landscape for part of the run, so the
+  creators were checked in both orientations.
+- **Next:** owner decisions (close the open-admin demo, logo, `packs.series_min`, commit and push so the scheduled
+  worker runs this code); sticker-page swipe, per-pack share link and the pack-code result card; restore of touch-up
+  strokes after the app is killed.
+
+## 2026-12-08 (later) — owner items, open demo policies found, pack gaps, builders on Discover and the creators
+
+- **Owner items done from this PC:** `funny_animals` switched off in `collection_topics` (`animals` already was);
+  both HandNavigate daily jobs (`Daily Pinterest rotation` 09:00 IST, `Daily Pinterest memes (2)` 10:45 IST)
+  re-enabled. The topic-weighting change is committed on HandNavigate's `stickerdock-topic-yield` branch (58c2ea1,
+  47 tests pass) and pushed; main there is untouched. Still the owner's: pull that branch on the VM, restart the
+  worker, run `earn-topics.sh` for the 18+ and GIF topics (no SSH key on this PC). Logo and Imgur id still open.
+- **Security finding (not changed, owner decision needed):** the open-admin demo (`backend/supabase/demo/open_admin.sql`,
+  applied 7 Nov for the Pages admin) is still live. With the publishable key that ships in the app, anyone can read
+  drafts, sources, settings and runs, and **write or delete** stickers, packs, pack items, settings, reports and
+  takedowns. `backend/supabase/demo/close_admin.sql` (new) reverses it; after it the admin panel needs a real
+  sign-in. `tools/discover_smoke.py` (new, read-only) checks this and the public API.
+- **Why the pack tab is empty:** 47 published stickers sit in about 27 topic groups and none reaches
+  `packs.series_min` (8). New `pipeline/gaps.py`: the taste profile now leads with searches for the groups nearest
+  to 8 (e.g. a group at 4 of 8 before one at 1), and harvest gives them up to 2 arms per run. 8 tests in
+  `tests/test_gaps.py`; whole worker suite 492 passed, 3 skipped.
+- **Worker pass from this PC (02:00 IST):** plan queued 4 topics for HandNavigate (100 planned today), harvest
+  queued 8, analyze 6, create published 5 (1 rejected), compose started 6 groups, published no pack.
+- **Phone re-check of the 8 Dec fixes (QA build of 01:40):** passed: Discover sheet opens fully with Send and Save
+  above the navigation bar (1); Saved · Undo clears by itself (2); a Discover save shows ★ in Mine (7); the WhatsApp
+  tab lists "Offered to WhatsApp · 1 of 10" (5); a never-added pack's menu has no Refresh/Remove (8–9). The 18+
+  chip stays visible with 18+ off by design: tapping it opens the age check (6). The test save was deleted again.
+- **Discover quality misses found on the phone:** a crop of the empty half of a two-panel template and an unfilled
+  "Marked Safe From ___ Today" were public. Both are `held` now; `imaging/validate.py` rejects such "empty cards" and
+  blank Imgflip templates are caption-only (STATUS). A tweet screenshot with a stranger's handle is still public: it
+  breaks no hard rule, but it is a weak sticker.
+- **Trends:** the PIB address began serving an HTML page, so every run logged "DTDs are not accepted". PIB is off by
+  default now (its real feed redirects to the Hindi edition through a session URL, has no dates, and never produced a
+  sticker topic); an HTML page is now reported as "not a feed". **Openverse** gets one slower retry after a timeout.
+- **GitHub schedule:** the worker workflow is active but has not fired since run #140 (11:26 UTC on 7 Dec), although
+  its cron is every 30 minutes; before that it fired about three times a day. Starting a run by hand needs a token
+  this PC does not have, so passes run from this PC for now.
+- **Mistake to remember:** in this shell a quoted heredoc still collapsed `\\` to `\`, so a Python patch wrote raw
+  BOM bytes and a newline into `trends.py` and its test. Repaired; scripts with backslashes now go into a file first.
+- **In progress:** four builder agents with fixed file ownership and one Gradle build at a time
+  (`gradle_locked.sh` in the session scratchpad): Discover (search history, Still/Moving, pack page, sticker
+  page, retry states), library/home defects and the failing UI test, the creators (video back/discard/sound note,
+  filmstrip trimmer, picker, margin, cancelled share), and the backend search/related functions.
+
+## 2026-12-08 — live project unblocked, learning what to collect, 18+ lane, second Sticker.ly tour
+
+Full write-up: [REQUIREMENTS_2026-12-08_collection-18plus-video.md](REQUIREMENTS_2026-12-08_collection-18plus-video.md).
+
+- **Live project.** The three pending migrations are applied (clip review + no animals, topic packs, community
+  moderation). The worker schedule was already on; every run since 4 Dec had failed on the missing
+  `stickers.topic` column, which is why Discover stayed empty after Start fresh. Sources that failed only on that
+  were re-queued and `create` / `compose` ran from this PC. Discover has content again: 42 published stickers.
+- **Learning what to collect.** Worker: `pipeline/taste.py` builds a profile from used sources and published
+  stickers (yield per collector and topic, an avoid list, learned still and GIF searches); `plan` and `harvest`
+  use it, raw trends that are names / lottery / fixtures are dropped, HandNavigate sources are analysed first and
+  harvest steps back while they wait. HandNavigate (its own repo, branch `stickerdock-topic-yield`): random topic
+  choice weighted by how many of a topic's pictures became stickers.
+- **18+ humour lane.** 18+ humour searches (never words that pull sexual imagery), 18+ caption variants for half of
+  the everyday humour sources, and clips can carry an 18+ caption. First two 18+ stickers published and viewed.
+  The lane is thin because no 18+ topic has ever been collected: HandNavigate has been stopped since 14 Nov and its
+  18+ topics were never verified. The hard rules are unchanged.
+- **Imgur** was the `provider_error_imgur` in every run (keyless search now answers 429). It uses the official API
+  now and stays off until a client id is set.
+- **Logo.** Compared with Sticker.ly's icon from its APK: both are a smiling sticker with a peeled bottom-right
+  corner. Not distinct enough; three face-free concepts are in `docs/research/logo/`.
+- **Phone.** Second Sticker.ly tour (animated stickers, 18+, search, packs, collections) in the tour doc §6. QA app
+  re-test found 21 defects; 1–10 and 15 fixed the same day (Discover sheet, timed Undo, retry after idle, creator
+  status bars, WhatsApp tab wording, 18+ chip, Save = ★ Saved, plurals, "moving" everywhere).
+- **Mistake to remember:** an edit script opened `DiscoverClient.kt` for writing before encoding the new text, hit
+  an encoding error and left the file empty; it was restored from git and the edits redone. Scripts now encode
+  first and write bytes.
+- **Next:** owner restarts HandNavigate on the VM, deploys the topic weighting and verifies the 18+ and GIF topics;
+  owner picks a logo; re-check today's app fixes on screen; the open defects (11–14, 16–20); the flaky Home test;
+  P0-3 pack page and P0-6 search from the tour plan, plus the Still/Moving filter and filmstrip trimmer from §6.9.
+
+## 2026-12-07 — S24 check of export and add, tile and sheet fixes
+
+- **Checked on the S24 (QA build, phone over USB):** picking 8 test pictures imports them and makes a pack; the pack
+  page shows them; "Add to WhatsApp" opens WhatsApp's own add sheet with all 8 (cancelled there, so nothing was
+  added); Share pack offers a `.wastickers` file; "Save pack file" writes a valid zip (title, author, tray.png,
+  8 WebPs, manifest.json — the test copy was deleted afterwards); Gallery saves a 512×512 PNG with transparency to
+  `Pictures/StickerDock`; Share sends `image/png`. Discover shows its empty state: the live API answers 200 with
+  `[]` for packs and stickers.
+- **Fixed from what the phone showed:**
+  - Sticker tiles no longer carry Send / ★ / ⋯ buttons over the art (they hid a third of each sticker at 4 columns).
+    Tap sends, hold opens the sticker sheet (or selects, on a pack page). A small ★ badge marks favourites. Save
+    and More stay available to screen readers as custom actions. Discover's pack sheet: hold a sticker to save it.
+  - The sticker sheet opens fully, scrolls, and folds the name / search words / emoji fields behind one button, so
+    Save, Share, Gallery, Pack and Delete are no longer under the navigation bar.
+  - The pack header says "In WhatsApp ✓" or "Not in WhatsApp yet" instead of a bare "WhatsApp".
+  - "1 packs" → "1 pack"; pictures you import now go into "My pictures · 7 Dec" instead of "Shared with StickerDock".
+  - A finished import's banner stays dismissed after "OK" (it came back on every visit to My stickers).
+- **Verified:** see STATUS 2026-12-07 (device screenshots, pulled files, 93/94 shared tests with the known flaky
+  Home test, 24/24 Android tests).
+- **Next:** the flaky Home "Just added" test (Home's sticker flows sometimes never deliver in the desktop test);
+  P0-3 full Discover pack page and P0-6 search history from the tour plan (P0-3 needs Discover content to check on
+  the phone); owner items unchanged — takedown email, moderation migration live, `WORKER_SCHEDULE=on`, the logo
+  question, and the watermarked Sticker.ly PNG in `/sdcard/Pictures/sticker.ly/`.
+
 ## 2026-12-04 — "Volt" redesign, export features, community moderation, Sticker.ly study
 
 - **Owner's brief (2026-12-04).** On the S24 the app looked like a web page: no brand, big and slow to scan. Fix the
