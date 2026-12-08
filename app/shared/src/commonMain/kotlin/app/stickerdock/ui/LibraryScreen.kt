@@ -500,8 +500,9 @@ internal fun pickedWords(count: Int) = "$count selected"
 /** The offer to tidy imported packs ([PackTidy]); it says what changes and that every sticker stays. */
 @Composable
 private fun TidyPacksCard(summary: PackTidy.Summary, busy: Boolean, onDismiss: () -> Unit, onTidy: () -> Unit) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer)) {
+    // A plain card: the theme's secondary is the AI violet, and tidying names uses no AI (screen review 9 Dec).
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface)) {
         Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Text("Tidy your imported packs", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(PackTidy.describe(summary) + " Every sticker stays, and packs already in WhatsApp aren't touched.",

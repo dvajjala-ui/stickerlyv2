@@ -425,7 +425,9 @@ private fun CreateSheet(onDismiss: () -> Unit, onPhoto: () -> Unit, onVideo: () 
             Text("Make a sticker", style = MaterialTheme.typography.headlineSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 CreateTile("Photo", "Cut out + caption", sd.volt, sd.onVolt, DockIcons.Cutout, Modifier.weight(1f), onPhoto)
-                CreateTile("Video / GIF", "A moving sticker", sd.pop, sd.onPop, DockIcons.Motion, Modifier.weight(1f), onVideo)
+                // Ink, not the AI violet: making a moving sticker uses no AI (screen review 9 Dec). Volt beside ink is
+                // the app icon's pair.
+                CreateTile("Video / GIF", "A moving sticker", sd.ink, sd.onInk, DockIcons.Motion, Modifier.weight(1f), onVideo)
             }
             CreateRow("Text sticker", "Type a line and pick a look. No photo needed", DockIcons.Lettering, onText)
             CreateRow("Use pictures as they are", "Photos and memes from this phone", DockIcons.Picture, onImport)
