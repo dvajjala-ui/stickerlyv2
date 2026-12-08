@@ -102,6 +102,10 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   them; they were taken back out and those pictures parked again (STATUS, 9 Dec 02:25). **Owner:** should the
   worker keep publishing pictures the AI scores 0 to 2? Until you say otherwise they are stored but not published;
   everything scored 3 or more is used as found, as you asked.
+- **Fixed (9 Dec, `b252e2c`):** the worker now does what the line above says. Until then it still published a still
+  scored 0 to 2 as found. Now it gets no recipe and is parked with `low_sticker_score`, its analysis kept, so one
+  re-queue brings it back if you say yes. A blank template is still captioned, and a model "skip" scored 3 or more
+  is still used as found (`test_recipes.py`, `test_create.py::test_a_picture_scored_below_three_is_kept_and_not_published`).
 - **After the push:** pictures the AI skipped go back to the queue as analysed (they become plain stickers) and
   pictures parked as "generic" go back as new. The 2 draft and 2 held stickers from earlier runs stay as they are
   until the owner says otherwise (the admin can still publish them; the clip draft's file is private).
@@ -185,7 +189,15 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   picture or over its top band without covering the face (`tests/test_caption_fit.py`, `test_render.py`).
   create.py now passes `place` to both layouts, and a cut-out puts a setup line above the subject
   (`test_the_writers_place_for_a_line_reaches_the_layout`, `test_a_setup_line_goes_above_a_cutout`).
-  Still to do: references (real example lines per template), two-part top and bottom jokes.
+- **Done (worker, 9 Dec, `b65c71c`):** two-part jokes and references. The writer may give a line a setup when a
+  setup and a payoff both fit; the setup goes at the top and the punchline at the bottom (around the picture, over
+  its bands when they cover at most 12% of the subject, or with the picture shrunk between them; cut-outs and clips
+  too, and the typewriter types the setup, holds, then the punchline). The caption is stored as one line, "setup /
+  punchline", so every rule, the safety judge and search read the whole joke. analyze now names the meme template,
+  and the writer gets 3 to 5 lines of our own published stickers on it, best first, as examples never to copy
+  (`tests/test_two_part.py`, `tests/test_references.py`). The template name also counts in the protected-person and
+  politics checks. Examples start empty: only pictures analysed from now on carry a template name.
+  Still to do: (4) cut-out looks with backdrops and stamps; check the first live runs with two-part jokes.
 
 ## 10. Admin pages (done)
 - **Do:** Sources (every collected picture), Stickers (every generated sticker), Packs with two tabs: Active packs
@@ -230,7 +242,13 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   **Welcome collage (9 Dec):** the three stickers behind "Let's go" now sway slowly, each on its own rhythm (2.7 to
   3.6 seconds, a few degrees and a few dp), and stand still when the phone's reduce-motion setting is on. Built and
   tested (201 shared and 62 Android tests); not yet looked at on the S24.
-  Still to do: the weekly recap.
+  **Weekly recap (9 Dec, `e0a22da`):** "Your sticker week" on Home once a week: how many stickers you used and
+  saved, and your four most used (a tap opens one, a hold shares it). The week starts the first time Home opens, so
+  it comes back on the same day; a quiet week (under 3 used) shows nothing; the card stays 3 days or until its X.
+  No streaks, no reminders. Tests: `WeeklyRecapTest`, `LibraryTest.aWeekCountsUsedAndSavedStickersAndListsTheMostUsed`,
+  `UiSnapshotTest.homeShowsYourStickerWeekAndItsXClosesItUntilNextWeek`.
+  Still to do: new packs on a fixed day waits on your answer about the weekly release (point 1); look at the
+  collage and the recap on the S24.
 
 ## 14. Second WhatsApp without a laptop (next)
 - **Found:** Samsung's Dual Messenger accepts listed messenger apps only, and the setup needs two adb commands.

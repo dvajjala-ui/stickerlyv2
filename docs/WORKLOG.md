@@ -2,6 +2,21 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-09 (03:25–03:55 IST) — weekly recap, two-part captions, scores 0 to 2 kept
+
+- **Weekly recap (TODO 13):** two read-only queries (`usedSince`, `weekCounts`), `Library.week()`, the pure
+  `WeeklyRecap` rule (a rolling week from the first Home visit, since the app has no date library; quiet weeks and
+  weeks that ended while the app was closed show nothing) and the Home card after "On repeat". Verified with the
+  full app build (STATUS). Pushed `e0a22da`.
+- **Captions agent (TODO 9):** reviewed its diff (policy only gets stricter: the template name now feeds the
+  protected-person and politics checks; the Supabase read uses columns that exist: `source_images.collected_at`,
+  `stickers.quality` and `quality_score` are smallint), ran the suite and ruff here, updated the README's compose
+  section to packs by theme. Pushed `b65c71c`.
+- **Score guard (TODO 3):** the TODO promised that stills scored 0 to 2 stay stored, not published, but the planner
+  still published them as found. Fixed and pushed `b252e2c`.
+- **Next:** review and commit the admin bug-fix agent's change when it reports; check CI for `b252e2c`; then the
+  phone checks (points 5, 6, 8, the collage and the recap) when the phone is free, and points 4, 7, 11, 14 and 15.
+
 ## 2026-12-09 (02:55–03:50 IST) — packs by theme, moving collage, admin README
 
 - **Packs (TODO 1):** the live survey showed why no pack reached 12: a sticker with no situation opened a pack

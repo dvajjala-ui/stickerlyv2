@@ -2,6 +2,23 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-09 (03:25–03:55 IST) — weekly recap on Home, two-part captions, template examples, scores 0 to 2 kept
+
+- **App (pushed `e0a22da`):** Home shows "Your sticker week" once a week: stickers used and saved, and the four most
+  used (tap opens, hold shares). `:shared:jvmTest` **210, 0 failures** (new: `WeeklyRecapTest` 7,
+  `LibraryTest.aWeekCountsUsedAndSavedStickersAndListsTheMostUsed`,
+  `UiSnapshotTest.homeShowsYourStickerWeekAndItsXClosesItUntilNextWeek`), `:androidApp:testDebugUnitTest` **62, 0
+  failures**, `:androidApp:assembleQa` builds. Not looked at on the phone.
+- **Worker (pushed `b65c71c`):** two-part jokes (setup at the top, punchline at the bottom, stored as "setup /
+  punchline") and 3 to 5 caption examples from our own published stickers on the same meme template. Worker tests
+  **617 passed, 3 skipped** (new: `tests/test_two_part.py` 28, `tests/test_references.py` 28); ruff clean; GitHub
+  "Sticker worker" passed on `b65c71c`. Only tested with the fake AI: how the live model uses `setup` and the
+  examples shows in the next runs (`quality_signals.caption_parts`).
+- **Worker (pushed `b252e2c`):** a still the model scores 0 to 2 gets no recipe and is parked with
+  `low_sticker_score`, its analysis kept, which is what TODO 3 already promised. **619 passed, 3 skipped**; ruff clean.
+- **CI:** on `f29a3b2` App, iOS app and Release builds passed, so the iOS test fix works. Runs for `b252e2c` were
+  queued at 03:49.
+
 ## 2026-12-09 (02:55–03:50 IST) — packs fill by theme, moving welcome collage, admin README
 
 - **Packs (worker, pushed `9111773`):** each published sticker now has one theme, its situation, else one of ten
