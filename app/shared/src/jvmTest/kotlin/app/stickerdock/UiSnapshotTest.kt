@@ -5,6 +5,7 @@ import app.stickerdock.ui.RemoveInWhatsApp
 import app.stickerdock.ui.HomeCards
 import app.stickerdock.ui.HomeText
 import app.stickerdock.ui.ForYouText
+import app.stickerdock.ui.WeeklyRecap
 import app.stickerdock.discover.DiscoverSearch
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -474,6 +475,31 @@ class UiSnapshotTest {
             }
         } finally {
             server.stop(0)
+        }
+    }
+
+    /** Owner, 9 Dec (TODO 13): once a week Home sums up the stickers you used and saved; its X closes it for the week. */
+    @Test fun homeShowsYourStickerWeekAndItsXClosesItUntilNextWeek() {
+        val library = libraryWith(emptyList())
+        val ids = (1..4).map { i -> (library.addSticker(TestWebp.vp8(salt = i), Origin.IMPORT, label = "Week $i") as AddResult.Added).id }
+        ids.take(3).forEach(library::markUsed)
+        val since = library.nowMillis() - 8 * 24 * 60 * 60 * 1000L
+        val host = FakeHost().apply {
+            prefs.putBoolean(AppModel.KEY_WELCOME, true)
+            prefs.putString(WeeklyRecap.KEY_SINCE, since.toString())
+        }
+        val discover = DiscoverClient.create("", "")
+        clearLinkInbox()
+        runDesktopComposeUiTest(720, 1400, testTimeout = 3.minutes) {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
+            }
+            awaitText(WeeklyRecap.TITLE)
+            awaitText(WeeklyRecap.line(3, 4))
+            press(hasContentDescription(WeeklyRecap.CLOSE) and hasClickAction())
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText(WeeklyRecap.TITLE)).fetchSemanticsNodes().isEmpty() }
+            assertEquals((since + WeeklyRecap.WEEK_MS).toString(), host.prefs.getString(WeeklyRecap.KEY_SINCE))
+            assertNull(host.prefs.getString(WeeklyRecap.KEY_SHOWN_AT))
         }
     }
 

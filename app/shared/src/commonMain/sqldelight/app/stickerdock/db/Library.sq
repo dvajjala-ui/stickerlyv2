@@ -194,6 +194,21 @@ WHERE deleted_at IS NULL AND last_used_at IS NOT NULL AND vault = :vault AND (:i
 ORDER BY last_used_at DESC
 LIMIT :limit;
 
+-- Home's weekly recap (TODO 13): the stickers used since :since, most used first. Library stickers only (no vault).
+usedSince:
+SELECT * FROM sticker
+WHERE deleted_at IS NULL AND last_used_at >= :since AND vault = 0 AND (:includeAdult = 1 OR rating = 'GENERAL')
+ORDER BY use_count DESC, last_used_at DESC
+LIMIT :limit;
+
+-- How many stickers were used and how many were saved since :since, for the same recap.
+weekCounts:
+SELECT
+    (SELECT COUNT(*) FROM sticker WHERE deleted_at IS NULL AND last_used_at >= :since AND vault = 0
+        AND (:includeAdult = 1 OR rating = 'GENERAL')) AS used,
+    (SELECT COUNT(*) FROM sticker WHERE deleted_at IS NULL AND created_at >= :since AND vault = 0
+        AND (:includeAdult = 1 OR rating = 'GENERAL')) AS added;
+
 -- Discover ids of every sticker saved from Discover, deleted ones too (Home's "For you" offers neither again).
 discoverRefs:
 SELECT DISTINCT coalesce(origin_ref, '') FROM sticker WHERE origin = 'DISCOVER' AND origin_ref IS NOT NULL;

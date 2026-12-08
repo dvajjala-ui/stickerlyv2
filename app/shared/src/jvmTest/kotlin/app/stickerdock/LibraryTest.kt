@@ -56,6 +56,31 @@ class LibraryTest {
         assertTrue(runBlocking { lib.shelfFlow().first() }.isEmpty())
     }
 
+    /** Home's weekly recap (TODO 13): stickers used and saved since a time, most used first; no vault, deleted or hidden 18+. */
+    @Test fun aWeekCountsUsedAndSavedStickersAndListsTheMostUsed() {
+        val old = addStatic(1)
+        clock = 10_000L
+        val since = clock
+        val a = addStatic(2)
+        val b = addStatic(3)
+        addStatic(4)
+        val adult = addStatic(5, rating = Rating.ADULT)
+        val vaulted = addStatic(6, vault = true)
+        val gone = addStatic(7)
+        repeat(3) { lib.markUsed(b) }
+        listOf(a, old, adult, vaulted, gone).forEach(lib::markUsed)
+        lib.deleteStickers(listOf(gone))
+
+        val week = lib.week(since)
+        assertEquals(3L, week.used, "b, a and the older one; a sticker counts once however often it was sent")
+        assertEquals(3L, week.added, "the three saved since, without the 18+, vault and deleted ones")
+        assertEquals(listOf(b, old, a), week.top.map { it.id }, "most used first, then the latest used")
+        val all = lib.week(since, includeAdult = true, top = 2)
+        assertEquals(4L to 4L, all.used to all.added)
+        assertEquals(listOf(b, adult), all.top.map { it.id })
+        assertEquals(0L, lib.week(clock + 1).used, "nothing used since now")
+    }
+
     private fun addStatic(salt: Int, label: String = "", rating: Rating = Rating.GENERAL, vault: Boolean = false): String =
         (lib.addSticker(TestWebp.vp8(salt = salt), Origin.IMPORT, label = label, rating = rating, vault = vault) as AddResult.Added).id
 

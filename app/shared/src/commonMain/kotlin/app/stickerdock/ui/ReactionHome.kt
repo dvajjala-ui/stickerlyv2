@@ -70,6 +70,7 @@ import app.stickerdock.discover.RemoteSticker
 import app.stickerdock.library.PackInfo
 import app.stickerdock.library.StickerFilter
 import app.stickerdock.library.StickerItem
+import app.stickerdock.library.StickerWeek
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.emptyFlow
@@ -182,6 +183,11 @@ internal fun ReactionHome(
         forYouTerms = terms
         forYou = ForYou.pick(answers, owned, adult)
     }
+    // Once a week (TODO 13): what you used and saved, and your most used stickers. Closes for the week with its X.
+    var week by remember { mutableStateOf<StickerWeek?>(null) }
+    LaunchedEffect(adult) {
+        week = withContext(Dispatchers.Default) { WeeklyRecap.load(prefs, app.library, adult) }
+    }
     val gutter = PaddingValues(horizontal = Spacing.lg)
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -219,6 +225,14 @@ internal fun ReactionHome(
                 }
                 // Two rows of four in the first screen (owner, 9 Dec: stickers first), not one row to swipe.
                 item("quick") { QuickStickerGrid(app, quick.take(8), Modifier.padding(gutter)) }
+                week?.let { shown ->
+                    item("week") {
+                        WeekCard(app, shown, onClose = {
+                            week = null
+                            WeeklyRecap.close(prefs, app.library.nowMillis())
+                        }, Modifier.padding(gutter))
+                    }
+                }
             }
             if (forYou.isNotEmpty()) {
                 item("for-you-title") {
@@ -385,6 +399,27 @@ private fun ReplyBanner(onClick: () -> Unit, onClose: () -> Unit, modifier: Modi
                 color = sd.onPopSoft.copy(alpha = 0.8f))
         }
         CloseCardButton(HomeCards.CLOSE_REPLY, sd.onPopSoft, onClose)
+    }
+}
+
+/** The weekly recap: the week's counts, then the most used stickers (a tap opens one, a hold shares it). */
+@Composable
+private fun WeekCard(app: AppModel, week: StickerWeek, onClose: () -> Unit, modifier: Modifier) {
+    val sd = MaterialTheme.sd
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.lg)).background(sd.accentSoft)
+            .padding(start = Spacing.md, bottom = Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(top = Spacing.md)) {
+                Text(WeeklyRecap.TITLE, style = MaterialTheme.typography.titleMedium, color = sd.onAccentSoft)
+                Text(WeeklyRecap.line(week.used, week.added), style = MaterialTheme.typography.bodySmall,
+                    color = sd.onAccentSoft.copy(alpha = 0.8f))
+            }
+            CloseCardButton(WeeklyRecap.CLOSE, sd.onAccentSoft, onClose)
+        }
+        QuickStickerGrid(app, week.top, Modifier.padding(end = Spacing.md))
     }
 }
 

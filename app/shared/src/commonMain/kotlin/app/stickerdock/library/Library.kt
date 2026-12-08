@@ -131,6 +131,9 @@ sealed interface AddResult {
 
 data class PackAddResult(val added: List<String>, val skipped: Map<String, String>)
 
+/** A week of use for Home's recap: stickers used, stickers saved, and the most used ones. */
+data class StickerWeek(val used: Long, val added: Long, val top: List<StickerItem>)
+
 /** Library grid order. Search results keep their own relevance order. */
 enum class StickerSort(val label: String) { NEWEST("Newest"), USED("Most used"), OLDEST("Oldest"), NAME("A to Z") }
 
@@ -294,6 +297,17 @@ class Library(
 
     fun recent(limit: Int = 24, includeAdult: Boolean = false): List<StickerItem> =
         q.recentStickers(false, if (includeAdult) 1L else 0L, limit.toLong(), ::Sticker).executeAsList().map { it.toItem() }
+
+    /**
+     * Home's weekly recap (TODO 13): how many stickers were used and saved since [since], and the [top] most used of
+     * the ones used. A sticker counts once however often it was sent; the vault never counts.
+     */
+    fun week(since: Long, includeAdult: Boolean = false, top: Int = 4): StickerWeek {
+        val adult = if (includeAdult) 1L else 0L
+        val counts = q.weekCounts(since = since, includeAdult = adult).executeAsOne()
+        val most = q.usedSince(since = since, includeAdult = adult, limit = top.toLong(), mapper = ::Sticker).executeAsList()
+        return StickerWeek(used = counts.used, added = counts.added, top = most.map { it.toItem() })
+    }
 
     /** Discover ids of the stickers saved from Discover, deleted ones included: Home's "For you" skips them. */
     fun discoverRefs(): Set<String> = q.discoverRefs().executeAsList().filter { it.isNotEmpty() }.toSet()
