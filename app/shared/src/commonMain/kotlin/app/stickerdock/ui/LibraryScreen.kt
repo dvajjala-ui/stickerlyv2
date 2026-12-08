@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -70,6 +71,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -202,8 +207,7 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
         bottomBar = {
             if (selecting && mode == LibraryMode.STICKERS) BottomAppBar {
                 IconButton(endSelection) { Icon(Icons.Filled.Clear, "Stop selecting") }
-                Text(if (selection.isEmpty()) "Tap or hold and drag" else "${selection.size} selected", Modifier.weight(1f),
-                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                PickedCount(selection.size, "Tap or hold and drag", Modifier.weight(1f))
                 // Gallery's "All": picks every sticker on screen and below, or drops them all when all are picked.
                 val allIds = stickers.map { it.id }
                 val allPicked = allIds.isNotEmpty() && selection.containsAll(allIds)
@@ -221,8 +225,7 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                 }
             } else if (pickingPacks) BottomAppBar {
                 IconButton(endPackPick) { Icon(Icons.Filled.Clear, "Stop selecting") }
-                Text(if (packPick.isEmpty()) "Tap packs to pick them" else "${packPick.size} selected", Modifier.weight(1f),
-                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                PickedCount(packPick.size, "Tap packs to pick them", Modifier.weight(1f))
                 val allIds = visiblePacks.map { it.id }
                 val allPicked = allIds.isNotEmpty() && packPick.containsAll(allIds)
                 TextButton({ packPick = if (allPicked) emptyList() else (packPick + allIds).distinct() }) { Text(if (allPicked) "None" else "All") }
@@ -464,6 +467,35 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
             dismissButton = { TextButton({ mergeName = null }) { Text("Cancel") } })
     }
 }
+
+/**
+ * How many are picked, as the tiles' check mark and the number. The words "2 selected" were cut to "2 selec…" next to
+ * the bar's actions on the S24 (384 dp wide; phone check, 9 Dec). TalkBack still hears "2 selected", and hears it
+ * change. With nothing picked, [hint] says how to pick.
+ */
+@Composable
+private fun PickedCount(count: Int, hint: String, modifier: Modifier) {
+    if (count == 0) {
+        Text(hint, modifier, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    Row(
+        modifier.clearAndSetSemantics {
+            contentDescription = pickedWords(count)
+            liveRegion = LiveRegionMode.Polite
+        },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        Box(Modifier.size(24.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
+        }
+        Text("$count", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** What a screen reader says for the selection bar's count. */
+internal fun pickedWords(count: Int) = "$count selected"
 
 /** The offer to tidy imported packs ([PackTidy]); it says what changes and that every sticker stays. */
 @Composable

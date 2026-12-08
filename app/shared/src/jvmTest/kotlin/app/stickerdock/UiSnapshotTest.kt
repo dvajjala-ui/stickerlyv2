@@ -6,6 +6,7 @@ import app.stickerdock.ui.HomeCards
 import app.stickerdock.ui.HomeText
 import app.stickerdock.ui.ForYouText
 import app.stickerdock.ui.WeeklyRecap
+import app.stickerdock.ui.pickedWords
 import app.stickerdock.discover.DiscoverSearch
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -335,14 +336,14 @@ class UiSnapshotTest {
             // now (drag-select, DragSelectTest), so the tile itself offers no long press while selecting.
             onAllNodes(hasContentDescription("More") and hasClickAction()).onLast().performClick()
             tap("Select multiple")
-            awaitText("1 selected")
+            awaitPicked(1)
             assertEquals(StickerGestures.select(true),
                 onAllNodes(tile("Arre yaar")).onFirst().fetchSemanticsNode().config[SemanticsActions.OnClick].label)
             onAllNodes(tile("Kya baat hai")).onFirst().tapTile()
-            awaitText("2 selected")
+            awaitPicked(2)
             assertFalse(SemanticsActions.OnLongClick in onAllNodes(tile("Monday mood")).onFirst().fetchSemanticsNode().config)
             onAllNodes(tile("Monday mood")).onFirst().tapTile()
-            awaitText("3 selected")
+            awaitPicked(3)
             assertEquals(1, host.sharedStickers.size)
             onAllNodes(hasContentDescription("Stop selecting") and hasClickAction()).onFirst().performClick()
 
@@ -393,9 +394,9 @@ class UiSnapshotTest {
             assertEquals(PackGestures.OPEN, onAllNodes(packCard("Office")).onFirst().fetchSemanticsNode().config[SemanticsActions.OnClick].label)
             // A long press starts picking; then a tap picks another pack instead of opening it.
             onAllNodes(packCard("Office")).onFirst().hold()
-            awaitText("1 selected")
+            awaitPicked(1)
             onAllNodes(packCard("Friends")).onFirst().tapTile()
-            awaitText("2 selected")
+            awaitPicked(2)
             assertEquals(PackGestures.select(true),
                 onAllNodes(packCard("Office")).onFirst().fetchSemanticsNode().config[SemanticsActions.OnClick].label)
             // Merge: the first pack picked keeps its place and takes the new name; every sticker stays.
@@ -412,7 +413,7 @@ class UiSnapshotTest {
             tap("Select")
             awaitText("Tap packs to pick them")
             onAllNodes(packCard("Old jokes")).onFirst().tapTile()
-            awaitText("1 selected")
+            awaitPicked(1)
             // Through the button's own action: the "Merged into" snackbar may still lie over the bar.
             onAllNodes(hasContentDescription("Delete packs") and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick)
             awaitText("Its stickers stay in My stickers.")
@@ -769,6 +770,10 @@ class UiSnapshotTest {
     /** Waits until [text] is on screen. */
     private fun ComposeUiTest.awaitText(text: String) =
         waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+
+    /** The selection bar's count: a check and the number on screen, read out as "N selected". */
+    private fun ComposeUiTest.awaitPicked(count: Int) =
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasContentDescription(pickedWords(count))).fetchSemanticsNodes().isNotEmpty() }
 
     private fun com.sun.net.httpserver.HttpExchange.respond(contentType: String, body: ByteArray) {
         requestBody.close()
