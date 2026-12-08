@@ -1,12 +1,16 @@
 """Stage 4 (`compose`): sort published stickers into building packs (owner decision 2026-12-09).
 
-- Every published sticker joins the open building pack whose meta matches it best. Kind and rating must be equal;
-  after that the composer compares, in this order: the same picture or character (a shared source, a near-identical
-  source picture, i.e. one meme template with new jokes, or the same famous person), the same situation or reaction
-  (grouping.keyword_bucket: "Office Ke Dukh", "Chai Pe Charcha", ...), a shared mood, the same language, the same
-  topic (the analysis' specific situation, grouping.topic_key) and finally the same category. A sticker joins only on
-  a picture, reaction, mood or topic match, and a shared mood does not count when both carry different reactions.
-  With no match it opens a new building pack filed under its own reaction, else mood, else topic, else category.
+- Every published sticker has one theme, read from its meta: its situation, else its feeling (grouping.keyword_bucket
+  over the caption, tags, topic and the source picture's moods: "Office Ke Dukh", "Chai Pe Charcha", "Shock Laga",
+  ...), else its category. It joins the building pack of that theme in its kind and rating, or opens it.
+- Themes come from two short, fixed lists (grouping.BUCKETS and grouping.FEELINGS) and the categories, so a lane has a
+  few dozen possible packs at most and they fill up. Until 9 Dec a sticker also joined any pack that shared a mood,
+  topic, template or famous face with it, and opened a pack under its own mood or topic word when nothing matched.
+  Those words are free text, so 65 stickers sat in 48 packs and none reached 12, and packs drifted away from their
+  names. Packs never group by a real person's face (personality rights; see docs/CONTENT_POLICY.md).
+- A building pack that never went public follows today's themes: a sticker whose theme is not the pack's leaves it
+  and is sorted again, and a pack filed under a retired series (a mood or topic word) is archived once empty. A pack
+  that was ever public keeps its series and its stickers.
 - A building pack is the newest volume of its series. It is a draft until `packs.publish_at` (12) of its stickers are
   published, then goes public and keeps taking similar stickers up to `packs.max_size` (15); the next similar sticker
   opens the series' next volume. Counts drive this, not dates, so nothing depends on compose running daily.
@@ -31,19 +35,17 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..ai.base import AIError, PackName, PackNameRequest
-from ..grouping import BUCKET_TITLES, TOPIC_PREFIX, intent_signature, keyword_bucket, topic_key
+from ..grouping import BUCKET_TITLES, TOPIC_PREFIX, intent_signature, keyword_bucket
 from ..imaging.decode import decode_image
 from ..imaging.encode import EncodeError, encode_tray
-from ..imaging.metrics import hamming
 from ..lexicon import lexical_flags
 from ..naming import fallback_pack_name, title_ok, topic_pack_name, volume_title
 from ..policy import mentions_protected
 from ..settings import PACK_SIZE_RANGE, PackTheme
 from ..store.base import STICKERS_BUCKET, Row, StoreError
-from ..textutil import caption_key, normalize_name, slugify, tokens
+from ..textutil import caption_key, slugify, tokens
 from ..timeutil import iso, ist_week_start
 from .context import Context
-from .fingerprints import NEAR_DUPLICATE, valid_phash
 
 MIN_PACK = PACK_SIZE_RANGE[0]  # WhatsApp: a pack needs at least 3 stickers
 MANAGED_TYPES = ("series", "daily")
@@ -56,7 +58,8 @@ WEEKLY_STAGE = "packs_weekly"  # worker_runs entry of the weekly release
 # Moods that every meme shares say nothing about which pack a sticker belongs in.
 GENERIC_MOODS = frozenset({"funny", "fun", "humor", "humour", "humorous", "hilarious", "comedy", "comedic", "comic",
                            "meme", "memes", "reaction", "reactions", "mood", "random", "lol", "playful", "amused",
-                           "amusing", "entertaining", "lighthearted", "light-hearted", "neutral", "casual"})
+                           "amusing", "entertaining", "lighthearted", "light-hearted", "neutral", "casual",
+                           "relatable", "pop-culture", "dank"})
 
 
 @dataclass
@@ -135,110 +138,24 @@ def mood_slugs(values: Any) -> tuple[str, ...]:
     return tuple(found[:3])
 
 
-@dataclass(frozen=True)
-class Traits:
-    """The meta a sticker is packed by: its row plus its source's mood and famous person (if any)."""
-    source: str | None = None
-    picture: str | None = None      # the source picture's pHash (stickers.phash): finds one template's other jokes
-    character: str | None = None    # normalised analysis.public_figure; never shown, only compared
-    reaction: str | None = None     # grouping.keyword_bucket id: the situation or reaction
-    moods: tuple[str, ...] = ()
-    language: str | None = None
-    topic: str | None = None        # grouping.topic_key: "topic:<slug>"
-    category: str = ""
-
-    def series(self) -> str:
-        """The series a new building pack for this sticker is filed under: its broadest shared theme first, so the
-        pack can fill up (a reaction, then a mood, then the specific topic, then the category)."""
-        if self.reaction:
-            return self.reaction
-        if self.moods:
-            return MOOD_PREFIX + self.moods[0]
-        if self.topic:
-            return self.topic
-        return CATEGORY_PREFIX + (self.category or "other")
-
-
-def traits_of(sticker: Row, meta: Row | None = None) -> Traits:
+def theme_of(sticker: Row, meta: Row | None = None) -> str:
+    """The theme a sticker's building pack is filed under: its situation, else its feeling (grouping.keyword_bucket
+    over the caption, tags, topic and its source's moods), else its category. Never a free mood or topic word, so
+    stickers share packs and the packs fill up."""
     moods = mood_slugs(meta.get("mood")) if meta else ()
     bucket = keyword_bucket(sticker, [m.replace("-", " ") for m in moods])
-    figure = meta.get("public_figure") if meta else None
-    language = str(sticker.get("language") or "").strip().lower()
-    phash = sticker.get("phash")
-    return Traits(source=str(sticker["source_id"]) if sticker.get("source_id") else None,
-                  picture=phash if valid_phash(phash) else None,
-                  character=normalize_name(figure) or None if isinstance(figure, str) else None,
-                  reaction=bucket.id if bucket is not None else None, moods=moods,
-                  language=language if language and language != "none" else None,
-                  topic=topic_key(sticker), category=str(sticker.get("category") or ""))
+    if bucket is not None:
+        return bucket.id
+    return CATEGORY_PREFIX + (str(sticker.get("category") or "") or "other")
+
+
+def theme_series(series: str) -> bool:
+    """True for a series a building pack is filed under today: a situation or feeling, or a category."""
+    return series in BUCKET_TITLES or series.startswith(CATEGORY_PREFIX)
 
 
 def _anchored(series: str, prefix: str) -> str | None:
     return series.removeprefix(prefix) if series.startswith(prefix) else None
-
-
-@dataclass
-class Profile:
-    """The meta of a building pack's members (and its series), kept current while stickers join."""
-    series: str
-    size: int = 0
-    sources: set[str] = field(default_factory=set)
-    pictures: list[str] = field(default_factory=list)
-    characters: set[str] = field(default_factory=set)
-    reactions: Counter[str] = field(default_factory=Counter)
-    moods: Counter[str] = field(default_factory=Counter)
-    languages: Counter[str] = field(default_factory=Counter)
-    topics: Counter[str] = field(default_factory=Counter)
-    categories: Counter[str] = field(default_factory=Counter)
-
-    def add(self, traits: Traits) -> None:
-        self.size += 1
-        if traits.source:
-            self.sources.add(traits.source)
-        if traits.picture:
-            self.pictures.append(traits.picture)
-        if traits.character:
-            self.characters.add(traits.character)
-        if traits.reaction:
-            self.reactions[traits.reaction] += 1
-        self.moods.update(traits.moods)
-        if traits.language:
-            self.languages[traits.language] += 1
-        if traits.topic:
-            self.topics[traits.topic] += 1
-        if traits.category:
-            self.categories[traits.category] += 1
-
-    def _shared(self, counts: Counter[str], anchor: str | None) -> set[str]:
-        """Values at least a third of the members carry (any member's while the pack is tiny), plus the series'."""
-        need = max(1, -(-self.size // 3))
-        found = {value for value, count in counts.items() if count >= need}
-        return found | {anchor} if anchor else found
-
-    def fit(self, traits: Traits) -> tuple[int, ...] | None:
-        """How well a sticker fits, field by field in the owner's order; None when it does not belong here."""
-        picture = bool((traits.source and traits.source in self.sources)
-                       or (traits.character and traits.character in self.characters)
-                       or (traits.picture and any(hamming(traits.picture, other) <= NEAR_DUPLICATE
-                                                  for other in self.pictures)))
-        reactions = self._shared(self.reactions, self.series if self.series in BUCKET_TITLES else None)
-        reaction = bool(traits.reaction and traits.reaction in reactions)
-        clash = bool(traits.reaction and reactions and not reaction)  # both have a reaction, and not the same one
-        moods = self._shared(self.moods, _anchored(self.series, MOOD_PREFIX))
-        mood = bool(moods.intersection(traits.moods)) and not clash
-        topics = self._shared(self.topics, self.series if self.series.startswith(TOPIC_PREFIX) else None)
-        topic = bool(traits.topic and traits.topic in topics)
-        category_series = _anchored(self.series, CATEGORY_PREFIX)
-        # A sticker with no reaction, mood or topic can still join a pack filed under its category.
-        plain = (category_series is not None and traits.category == category_series
-                 and not (traits.reaction or traits.moods or traits.topic))
-        if not (picture or reaction or mood or topic or plain):
-            return None
-        language = bool(traits.language and self.languages
-                        and traits.language == self.languages.most_common(1)[0][0])
-        category = bool(traits.category and (traits.category == category_series or (
-            self.categories and traits.category == self.categories.most_common(1)[0][0])))
-        return int(picture), int(reaction), int(mood), int(language), int(topic), int(category)
 
 
 # ------------------------------------------------------------------ names
@@ -337,24 +254,54 @@ def prune(ctx: Context, packs: list[PackState], info: dict[str, Row]) -> int:
     return removed
 
 
-def read_meta(ctx: Context, source_ids: set[str]) -> dict[str, Row]:
-    """Mood and famous person of these sources. Packing still works from the sticker rows if the read fails."""
+def refile_drafts(ctx: Context, packs: list[PackState], info: dict[str, Row],
+                  meta: dict[str, Row]) -> tuple[int, int]:
+    """Building packs that never went public follow today's themes. A sticker whose theme is not its pack's series
+    leaves the pack to be sorted again; a pack filed under a retired series (a free mood or topic word, the scheme
+    before 9 Dec) is archived once empty. A pack that was ever public keeps its series and its stickers.
+
+    Returns (packs archived, stickers freed). Nothing is deleted; an archived pack can be restored from the admin.
+    """
+    retired = freed = 0
+    for pack in packs:
+        row = pack.row
+        if (row.get("pack_type") != "series" or pack.themed or row.get("status") != "draft"
+                or row.get("published_at")):
+            continue
+        series = str(row.get("series") or "")
+        current = theme_series(series)
+        leaving = [sid for sid in pack.items if not current or (
+            sid in info and theme_of(info[sid], meta.get(str(info[sid].get("source_id")))) != series)]
+        if leaving:
+            ctx.store.remove_pack_items(pack.id, leaving)
+            pack.items = [sid for sid in pack.items if sid not in leaving]
+            freed += len(leaving)
+        if not current:
+            ctx.store.update_pack(pack.id, {"status": "archived", "version": int(row.get("version") or 1) + 1})
+            pack.row = {**row, "status": "archived"}
+            retired += 1
+    return retired, freed
+
+
+def read_meta(ctx: Context, source_ids: set[str]) -> dict[str, Row] | None:
+    """The moods of these sources, by source id. None when the read fails: packing then goes by the sticker rows
+    alone and leaves building packs as they are."""
     if not source_ids:
         return {}
     try:
         rows = ctx.store.source_meta(sorted(source_ids))
     except (StoreError, AttributeError) as error:
         ctx.log(f"compose: packing without source moods ({error})")
-        return {}
+        return None
     return {str(row["id"]): row for row in rows if row.get("id")}
 
 
-def sort_into_packs(ctx: Context, packs: list[PackState], stickers: list[Row],
-                    info: dict[str, Row]) -> tuple[int, int]:
-    """Every published sticker not yet in a series pack joins the best-matching building pack, or opens one.
+def sort_into_packs(ctx: Context, packs: list[PackState], stickers: list[Row], info: dict[str, Row],
+                    meta: dict[str, Row]) -> tuple[int, int]:
+    """Every published sticker not yet in a series pack joins the building pack of its theme, or opens it.
 
-    Returns (stickers added, stickers waiting). A sticker waits only when its own series' building pack already
-    holds its source picture, file or caption; it joins that series' next volume once the current one is full.
+    Returns (stickers added, stickers waiting). A sticker waits only when its theme's building pack already holds its
+    source picture, file or caption; it joins the theme's next volume once the current one is full.
     """
     limit = ctx.settings.packs.max_size
     automatic = [p for p in packs if p.row.get("pack_type") == "series" and not p.themed]
@@ -370,75 +317,29 @@ def sort_into_packs(ctx: Context, packs: list[PackState], stickers: list[Row],
     # Strongest render of a shared scene first (quality, then oldest), then rotate distinct intents.
     queue = diversify(sorted((s for s in stickers if s["id"] not in in_series),
                              key=lambda s: (-(s.get("quality") or 0), order[s["id"]])))
-    if not queue:
-        return 0, 0
-    meta = read_meta(ctx, {str(sid) for sid in (
-        *(s.get("source_id") for s in queue),
-        *(info.get(member, {}).get("source_id") for p in latest.values() for member in p.items)) if sid})
-    created = {p.id: i for i, p in enumerate(packs)}
-    profiles: dict[str, Profile] = {}
     seen: dict[str, set[tuple[str, str]]] = {}
-
-    def track(pack: PackState) -> None:
-        profile = Profile(str(pack.row.get("series") or ""))
-        for sid in pack.items:
-            member = info.get(sid)
-            if member is not None:
-                profile.add(traits_of(member, meta.get(str(member.get("source_id")))))
-        profiles[pack.id] = profile
-        seen[pack.id] = {key for sid in pack.items for key in sticker_keys(info.get(sid, {}))}
-
-    lanes: dict[tuple[str, str], list[PackState]] = defaultdict(list)
-    for pack in latest.values():
-        track(pack)
-        lanes[(pack.row["kind"], pack.row["rating"])].append(pack)
-
-    def open_volume(series: str, kind: str, rating: str, category: str) -> PackState:
-        key = (series, kind, rating)
-        volumes[key] += 1
-        pack = create_pack(ctx, packs, series=series, kind=kind, rating=rating, category=category,
-                           volume=volumes[key])
-        created[pack.id] = len(created)
-        previous = latest.get(key)
-        if previous is not None:  # the full volume stops taking stickers; the new one is the series' building pack
-            lanes[(kind, rating)].remove(previous)
-        latest[key] = pack
-        lanes[(kind, rating)].append(pack)
-        track(pack)
-        return pack
-
     added = waiting = 0
     for sticker in queue:
-        traits = traits_of(sticker, meta.get(str(sticker.get("source_id"))))
-        identities = sticker_keys(sticker)
+        series = theme_of(sticker, meta.get(str(sticker.get("source_id"))))
         kind, rating = sticker["kind"], sticker["rating"]
-        best: PackState | None = None
-        best_rank: tuple[int, ...] = ()
-        for pack in lanes[(kind, rating)]:
-            fit = profiles[pack.id].fit(traits)
-            if fit is None:
+        key = (series, kind, rating)
+        identities = sticker_keys(sticker)
+        pack = latest.get(key)
+        if pack is not None and len(pack.items) < limit:
+            if pack.id not in seen:
+                seen[pack.id] = {k for sid in pack.items for k in sticker_keys(info.get(sid, {}))}
+            if seen[pack.id] & identities:
+                waiting += 1  # one per source picture, file and caption in a pack: the next volume takes it
                 continue
-            room = len(pack.items) < limit
-            if room and seen[pack.id] & identities:
-                continue  # one per source picture, file and caption in a pack
-            rank = (*fit, int(room), len(pack.items), -created[pack.id])
-            if best is None or rank > best_rank:
-                best, best_rank = pack, rank
-        if best is not None and len(best.items) >= limit:
-            target = open_volume(str(best.row.get("series")), kind, rating, traits.category)
-        elif best is not None:
-            target = best
         else:
-            series = traits.series()
-            current = latest.get((series, kind, rating))
-            if current is not None and len(current.items) < limit:
-                waiting += 1  # its own series' building pack already has this picture/caption: next volume
-                continue
-            target = open_volume(series, kind, rating, traits.category)
-        target.items.append(sticker["id"])
-        target.added.append(sticker["id"])
-        profiles[target.id].add(traits)
-        seen[target.id].update(identities)
+            volumes[key] += 1
+            pack = create_pack(ctx, packs, series=series, kind=kind, rating=rating,
+                               category=str(sticker.get("category") or ""), volume=volumes[key])
+            latest[key] = pack
+            seen[pack.id] = set()
+        pack.items.append(sticker["id"])
+        pack.added.append(sticker["id"])
+        seen[pack.id].update(identities)
         added += 1
     return added, waiting
 
@@ -585,20 +486,29 @@ def run(ctx: Context, limit: int = 0) -> dict[str, Any]:
     pruned = prune(ctx, packs, info)
     themed_added, themed_removed, themed_reordered = compose_themes(ctx, packs, info)
     pruned += themed_removed
+    # Moods are read for the stickers that can still move: not yet packed, or in a pack that never went public.
+    settled = {sid for p in packs if p.row.get("pack_type") == "series"
+               and (p.frozen or p.themed or p.row.get("published_at") or p.row.get("status") == "published")
+               for sid in p.items}
+    meta = read_meta(ctx, {str(s["source_id"]) for s in stickers if s["id"] not in settled and s.get("source_id")})
+    retired, freed = refile_drafts(ctx, packs, info, meta) if meta is not None else (0, 0)
     curated = {theme.category for theme in ctx.settings.pack_themes}
     building = [s for s in stickers if s["rating"] != "general" or s["category"] not in curated]
-    added, waiting = sort_into_packs(ctx, packs, building, info)
+    added, waiting = sort_into_packs(ctx, packs, building, info, meta or {})
     for pack in packs:
         if pack.added:
             ctx.store.add_pack_items([{"pack_id": pack.id, "sticker_id": sid, "position": pack.next_position + i}
                                       for i, sid in enumerate(pack.added)])
     weekly = weekly_due(ctx)
-    changed = pruned or added or themed_added or themed_reordered
+    changed = pruned or added or themed_added or themed_reordered or retired or freed
     counts = finalize(ctx, packs, info, refresh=bool(changed) and ctx.store.kind != "dry-run", weekly=weekly)
     if weekly:
         record_weekly(ctx, counts["packs_released_weekly"])
     summary: dict[str, Any] = {"pruned": pruned, "series_added": added, "themed_added": themed_added,
                                "packs_created": len(packs) - before, **counts}
+    if retired or freed:
+        summary["drafts_retired"] = retired
+        summary["stickers_resorted"] = freed
     if waiting:
         summary["waiting_for_next_volume"] = waiting
     if weekly:

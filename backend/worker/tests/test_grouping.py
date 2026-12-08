@@ -3,7 +3,16 @@ from __future__ import annotations
 
 import pytest
 
-from stickerworker.grouping import BUCKET_BY_ID, group_key, intent_signature, is_specific_group, topic_key
+from stickerworker.grouping import (
+    BUCKET_BY_ID,
+    BUCKETS,
+    FEELINGS,
+    group_key,
+    intent_signature,
+    is_specific_group,
+    keyword_bucket,
+    topic_key,
+)
 
 
 def sticker(**over):
@@ -76,3 +85,23 @@ def test_intent_signature_still_spreads_reactions_inside_a_topic_pack():
     sulk = intent_signature(sticker(topic="monday office", tags=("office", "monday")))
     rush = intent_signature(sticker(topic="monday office", tags=("office", "deadline")))
     assert sulk != rush and sulk.startswith("office|") and rush.startswith("office|")
+
+
+def test_a_feeling_only_when_no_situation_is_named():
+    assert keyword_bucket(sticker(), mood=("disbelieving",)).id == "shocked"
+    assert keyword_bucket(sticker(), mood=("mildly annoyed",)).id == "unimpressed"
+    assert keyword_bucket(sticker(), mood=("smug",)).id == "savage"  # attitude faces are savage replies
+    assert keyword_bucket(sticker(tags=("office",)), mood=("shocked", "surprised")).id == "office"
+    assert keyword_bucket(sticker(caption="Arre waah"), mood=("scenic",)) is None
+
+
+def test_the_topic_words_count_like_tags():
+    assert keyword_bucket(sticker(topic="exam result")).id == "study"
+
+
+def test_every_feeling_has_a_title_and_no_word_sits_in_two_feelings():
+    words = [word for feeling in FEELINGS for word in feeling.keywords]
+    assert len(words) == len(set(words))
+    for feeling in FEELINGS:
+        assert BUCKET_BY_ID[feeling.id] is feeling and feeling.title and feeling.description
+        assert feeling.id not in {bucket.id for bucket in BUCKETS}

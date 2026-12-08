@@ -159,26 +159,52 @@ def test_series_are_grouped_by_reaction_not_just_category(ctx, store):
     assert (chai["title"], chai["status"], chai["sticker_count"]) == ("Chai Pe Charcha", "published", 12)
 
 
-def test_a_topic_forms_its_own_specifically_named_pack(ctx, store):
+def test_the_topic_words_name_the_situation(ctx, store):
     for n in range(12):
-        add_sticker(store, topic="monday office", tags=("misc",), caption=f"Line {n}")
+        add_sticker(store, category="memes", topic="monday office", tags=("misc",), caption=f"Line {n}")
     packs.run(ctx)
     (pack,) = store.packs()
-    assert pack["series"] == "topic:monday-office" and pack["status"] == "published"
-    assert pack["title"] == "Monday Office Wali Feeling"   # the situation in Hinglish, not "Office Ke Dukh"
+    assert (pack["series"], pack["title"], pack["status"]) == ("office", "Office Ke Dukh", "published")
 
 
-def test_stickers_sharing_a_mood_pack_together(ctx, store):
-    smug = [add_sticker(store, source_id=add_source(store, mood=["funny", "Smug"])["id"], tags=("misc",),
-                        caption=f"Line {n}") for n in range(3)]
-    deadpan = add_sticker(store, source_id=add_source(store, mood=["funny", "deadpan"])["id"], tags=("misc",),
-                          caption="Hmm")
+def test_free_topic_and_mood_words_never_open_packs_of_their_own(ctx, store):
+    # The live catalogue on 9 Dec: every picture carries its own topic and mood words, so filing packs under them
+    # made one pack per word and none filled. Words that name no situation or feeling now share the category's pack.
+    for n, word in enumerate(("scenic", "cinematic", "pastel", "violetish", "glossy", "foggy", "grainy", "tiny",
+                              "loud", "minty", "rusty", "sunny")):
+        add_sticker(store, category="memes", source_id=add_source(store, mood=[word])["id"], tags=("misc",),
+                    topic=f"thing number {n}", caption=f"Line {n}")
+    packs.run(ctx)
+    (pack,) = store.packs()
+    assert (pack["series"], pack["status"], pack["sticker_count"]) == ("category:memes", "published", 12)
+
+
+def test_mood_words_fold_into_a_few_feelings(ctx, store):
+    def from_mood(*mood):
+        return add_sticker(store, category="memes", source_id=add_source(store, mood=list(mood))["id"],
+                           tags=("misc",), caption=f"Line {next(_counter)}")
+
+    shocked = [from_mood("Shocked"), from_mood("disbelieving"), from_mood("funny", "surprised"),
+               from_mood("mildly stunned")]
+    smug = [from_mood("smug"), from_mood("sassy", "funny")]
+    deadpan = from_mood("deadpan")
+    plain = from_mood("funny")  # every meme's mood: it says nothing, so the sticker goes to its category's pack
     packs.run(ctx)
     by_series = {p["series"]: p for p in store.packs()}
-    assert set(by_series) == {"mood:smug", "mood:deadpan"}  # "funny" is every meme's mood: it groups nothing
-    assert member_ids(store, by_series["mood:smug"]) == {s["id"] for s in smug}
-    assert member_ids(store, by_series["mood:deadpan"]) == {deadpan["id"]}
-    assert by_series["mood:smug"]["title"] == "Smug Wali Feeling"
+    assert set(by_series) == {"shocked", "savage", "unimpressed", "category:memes"}
+    assert member_ids(store, by_series["shocked"]) == {s["id"] for s in shocked}
+    assert member_ids(store, by_series["savage"]) == {s["id"] for s in smug}
+    assert member_ids(store, by_series["unimpressed"]) == {deadpan["id"]}
+    assert member_ids(store, by_series["category:memes"]) == {plain["id"]}
+    assert (by_series["shocked"]["title"], by_series["savage"]["title"], by_series["unimpressed"]["title"]) == (
+        "Shock Laga", "Savage Replies", "Bas Kar Bhai")
+
+
+def test_a_situation_beats_a_feeling(ctx, store):
+    office = add_sticker(store, source_id=add_source(store, mood=["shocked"])["id"], caption="Boss ka drama")
+    packs.run(ctx)
+    (pack,) = store.packs()
+    assert pack["series"] == "office" and member_ids(store, pack) == {office["id"]}
 
 
 def test_a_shared_mood_does_not_join_stickers_about_different_situations(ctx, store):
@@ -190,34 +216,37 @@ def test_a_shared_mood_does_not_join_stickers_about_different_situations(ctx, st
     assert member_ids(store, by_series["chai"]) == {chai["id"]}
 
 
-def test_one_template_with_new_jokes_and_one_famous_face_pack_together(ctx, store):
+def test_packs_follow_the_theme_not_the_template_or_the_face(ctx, store):
+    # One meme template with a new joke, and one famous face in two situations: each sticker goes to its own theme.
+    # A pack built around a real person's face is a personality-rights risk, and a template pack drifts from its name.
     template = add_sticker(store, source_id=add_source(store)["id"], phash="f0f0f0f0f0f0f0f0", caption="Boss")
-    # The same meme template collected again (2 bits away), now with a cricket joke: it joins the template's pack.
     again = add_sticker(store, source_id=add_source(store)["id"], phash="f0f0f0f0f0f0f0f3", tags=("cricket",),
                         caption="Last ball")
-    stranger = add_sticker(store, source_id=add_source(store)["id"], phash="0f0f0f0f0f0f0f0f", tags=("festival",),
-                           caption="Diwali")
     face = add_sticker(store, source_id=add_source(store, public_figure="Babu Bhaiya")["id"], tags=("chai",),
                        caption="Chai lao")
     same_face = add_sticker(store, source_id=add_source(store, public_figure=" babu  BHAIYA ")["id"],
                             tags=("money",), caption="Paisa hi paisa")
     packs.run(ctx)
     by_series = {p["series"]: p for p in store.packs()}
-    assert member_ids(store, by_series["office"]) == {template["id"], again["id"]}
-    assert member_ids(store, by_series["festival"]) == {stranger["id"]}
-    assert member_ids(store, by_series["chai"]) == {face["id"], same_face["id"]}
+    assert set(by_series) == {"office", "cricket", "chai", "money"}
+    assert member_ids(store, by_series["office"]) == {template["id"]}
+    assert member_ids(store, by_series["cricket"]) == {again["id"]}
+    assert member_ids(store, by_series["chai"]) == {face["id"]}
+    assert member_ids(store, by_series["money"]) == {same_face["id"]}
 
 
-def test_language_decides_between_two_equally_good_packs(ctx, store):
-    add_sticker(store, source_id=add_source(store, mood=["deadpan"])["id"], tags=("misc",), caption="Haan ji",
-                language="hi")
-    english = add_sticker(store, source_id=add_source(store, mood=["smug"])["id"], tags=("misc",), caption="Sure",
-                          language="en")
-    both = add_sticker(store, source_id=add_source(store, mood=["deadpan", "smug"])["id"], tags=("misc",),
-                       caption="Okay then", language="en")
+def test_shared_mood_words_do_not_pull_a_sticker_out_of_its_theme(ctx, store):
+    # Two category packs, each sharing a free mood word with a third sticker of another category: it goes to its own.
+    add_sticker(store, category="movies", source_id=add_source(store, mood=["scenic"])["id"], tags=("misc",),
+                caption="Haan ji", language="hi")
+    add_sticker(store, category="songs", source_id=add_source(store, mood=["cinematic"])["id"], tags=("misc",),
+                caption="Sure", language="en")
+    both = add_sticker(store, category="funny", source_id=add_source(store, mood=["scenic", "cinematic"])["id"],
+                       tags=("misc",), caption="Okay then", language="en")
     packs.run(ctx)
-    smug = next(p for p in store.packs() if p["series"] == "mood:smug")
-    assert member_ids(store, smug) == {english["id"], both["id"]}
+    by_series = {p["series"]: p for p in store.packs()}
+    assert set(by_series) == {"category:movies", "category:songs", "category:funny"}
+    assert member_ids(store, by_series["category:funny"]) == {both["id"]}
 
 
 def test_stickers_with_only_a_category_still_get_a_pack(ctx, store):
@@ -337,8 +366,8 @@ def test_a_refused_failed_or_misshapen_name_keeps_the_building_title(ctx, store,
         add_sticker(store, topic="monday office", tags=("misc",), caption=f"Line {n}")
     packs.run(ctx)
     (pack,) = store.packs()
-    assert (pack["series"], pack["status"]) == ("topic:monday-office", "published")  # it still goes public
-    assert pack["title"] == "Monday Office Wali Feeling"
+    assert (pack["series"], pack["status"]) == ("office", "published")  # it still goes public
+    assert pack["title"] == "Office Ke Dukh"
 
 
 def test_an_adult_pack_title_always_carries_18_plus(ctx, store, monkeypatch):
@@ -356,7 +385,7 @@ def test_an_unsafe_topic_never_becomes_a_pack_title(ctx, store):
         add_sticker(store, topic="sexy boss", tags=("misc",), caption=f"Line {n}")
     packs.run(ctx)
     (pack,) = store.packs()
-    assert pack["series"] == "topic:sexy-boss" and pack["status"] == "published"
+    assert pack["series"] == "category:office" and pack["status"] == "published"
     assert "sexy" not in pack["title"].lower() and pack["title"] == "Office Ke Dukh"
 
 
@@ -411,6 +440,62 @@ def test_weekly_release_is_off_by_default(ctx, store):
 
 
 # ------------------------------------------------------------------ upkeep
+def test_old_mood_and_topic_drafts_are_archived_and_their_stickers_sorted_again(ctx, store):
+    shocked = [add_sticker(store, category="memes", source_id=add_source(store, mood=[mood])["id"], tags=("misc",),
+                           caption=f"Kya {n}") for n, mood in enumerate(("disbelieving", "stunned", "shocked", "omg"))]
+    old_mood = store.insert_pack({"slug": "mood-disbelieving", "title": "Disbelieving Wali Feeling", "kind": "static",
+                                  "series": "mood:disbelieving", "category": "memes"})
+    old_topic = store.insert_pack({"slug": "topic-shocking-news", "title": "Shocking News Ki Baat", "kind": "static",
+                                   "series": "topic:shocking-news", "category": "memes"})
+    store.add_pack_items([{"pack_id": old_mood["id"], "sticker_id": s["id"], "position": i}
+                          for i, s in enumerate(shocked[:2])])
+    store.add_pack_items([{"pack_id": old_topic["id"], "sticker_id": s["id"], "position": i}
+                          for i, s in enumerate(shocked[2:])])
+    # A pack that was public once keeps its series and its stickers, whatever it is filed under.
+    kept = [add_sticker(store, category="memes", tags=("misc",), caption=f"Purana {n}") for n in range(3)]
+    public = store.insert_pack({"slug": "topic-old-news", "title": "Old News", "kind": "static", "category": "memes",
+                                "series": "topic:old-news", "status": "draft", "published_at": "2026-12-01T00:00:00Z"})
+    store.add_pack_items([{"pack_id": public["id"], "sticker_id": s["id"], "position": i} for i, s in enumerate(kept)])
+    summary = packs.run(ctx)
+    assert (summary["drafts_retired"], summary["stickers_resorted"]) == (2, 4)
+    by_id = {p["id"]: p for p in store.packs()}
+    assert {by_id[old_mood["id"]]["status"], by_id[old_topic["id"]]["status"]} == {"archived"}
+    assert member_ids(store, by_id[old_mood["id"]]) == set() == member_ids(store, by_id[old_topic["id"]])
+    (theme,) = [p for p in store.packs() if p["series"] == "shocked"]
+    assert member_ids(store, theme) == {s["id"] for s in shocked} and theme["status"] == "draft"
+    assert member_ids(store, by_id[public["id"]]) == {s["id"] for s in kept}
+    again = packs.run(ctx)
+    assert "drafts_retired" not in again and again["series_added"] == 0
+
+
+def test_drafts_that_never_went_public_follow_todays_themes(ctx, store):
+    office = add_sticker(store, category="memes", caption="Boss ka drama")
+    shocked = add_sticker(store, category="memes", source_id=add_source(store, mood=["shocked"])["id"],
+                          tags=("misc",), caption="Kya")
+    draft = store.insert_pack({"slug": "office-draft", "title": "Office Ki Naa", "kind": "static", "series": "office",
+                               "category": "memes"})
+    store.add_pack_items([{"pack_id": draft["id"], "sticker_id": s["id"], "position": i}
+                          for i, s in enumerate((office, shocked))])
+    # The same mix in a pack that was public once stays exactly as it is.
+    old_office = add_sticker(store, category="memes", caption="Boss phir se")
+    old_shocked = add_sticker(store, category="memes", source_id=add_source(store, mood=["stunned"])["id"],
+                              tags=("misc",), caption="Arre")
+    once = store.insert_pack({"slug": "office-once", "title": "Office Ke Dukh Vol 2", "kind": "static",
+                              "series": "office", "volume": 2, "category": "memes",
+                              "published_at": "2026-12-01T00:00:00Z"})
+    store.add_pack_items([{"pack_id": once["id"], "sticker_id": s["id"], "position": i}
+                          for i, s in enumerate((old_office, old_shocked))])
+    summary = packs.run(ctx)
+    assert summary["stickers_resorted"] == 1 and summary["drafts_retired"] == 0
+    by_id = {p["id"]: p for p in store.packs()}
+    assert by_id[draft["id"]]["status"] == "draft" and member_ids(store, by_id[draft["id"]]) == {office["id"]}
+    assert member_ids(store, by_id[once["id"]]) == {old_office["id"], old_shocked["id"]}
+    (feeling,) = [p for p in store.packs() if p["series"] == "shocked"]
+    assert member_ids(store, feeling) == {shocked["id"]}
+    again = packs.run(ctx)
+    assert "stickers_resorted" not in again and again["series_added"] == 0 and again["packs_updated"] == 0
+
+
 def test_compose_is_idempotent(ctx, store):
     for n in range(12):
         add_sticker(store, caption=f"Boss ka drama {n}")

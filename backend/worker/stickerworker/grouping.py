@@ -11,6 +11,11 @@ Rules here are transparent keyword/intent buckets: no ML, no network, fully offl
 and unit-testable. `embedding_group()` is the seam where CLIP (or any embedding)
 can later refine or replace the keyword buckets without touching the composer:
 `group_key()` consults it first and falls back to the keyword rule.
+
+Two short, fixed lists (9 Dec 2026): situations (`BUCKETS`: office, chai, cricket, ...) and, for a sticker that
+names no situation, feelings (`FEELINGS`: shocked, confused, unimpressed, ...). The analysis' moods are free words
+("smug", "mildly annoyed", "disbelieving"); filing packs under them made one pack per word, so 65 stickers sat in
+48 packs and none reached 12. The feeling list folds those words into a few reactions people actually send.
 """
 from __future__ import annotations
 
@@ -36,10 +41,10 @@ class Bucket:
     phrases: tuple[str, ...] = ()
 
 
-# Order matters: on a tie in match count, the earlier bucket wins. Specific situations before broad moods.
+# Order matters: on a tie in match count, the earlier bucket wins. Situations only; attitudes are FEELINGS.
 BUCKETS: tuple[Bucket, ...] = (
     Bucket("office", "Office Ke Dukh", "Boss, deadline aur Monday ki kahani",
-           ("office", "boss", "kaam", "work", "deadline", "meeting", "salary", "colleague",
+           ("office", "kaam", "work", "deadline", "meeting", "colleague",
             "monday", "hr", "manager", "client", "appraisal", "overtime"),
            ("work from home", "office ke dukh")),
     Bucket("chai", "Chai Pe Charcha", "Chai, gossip aur timepass ka full maza",
@@ -50,7 +55,7 @@ BUCKETS: tuple[Bucket, ...] = (
            ("world cup", "team india", "last ball")),
     Bucket("relationship", "Pyaar Aur Lafde", "Crush, breakup aur rishton ke scene",
            ("love", "pyaar", "crush", "breakup", "girlfriend", "boyfriend", "shaadi", "rishta",
-            "single", "valentine", "dil", "ex", "propose"),
+            "single", "valentine", "dil", "ex", "propose", "romantic", "flirty", "flirting", "blushing"),
            ("ex girlfriend", "dil toot")),
     Bucket("festival", "Tyohaar Vibes", "Festival, chhutti aur celebration mood",
            ("festival", "diwali", "holi", "eid", "rakhi", "navratri", "pongal", "christmas",
@@ -67,27 +72,68 @@ BUCKETS: tuple[Bucket, ...] = (
            ("exam", "study", "padhai", "result", "marks", "college", "school", "homework",
             "syllabus", "viva", "backlog", "assignment"),
            ("last minute", "night before exam")),
-    Bucket("savage", "Savage Replies", "Seedhi baat, bina bakwaas ke",
-           ("savage", "roast", "taana", "sarcasm", "insult", "attitude", "aukaat", "burn", "bakwas", "ghamand"),
-           ("reh gaya", "seedhi baat")),
+    Bucket("fitness", "Gym Ka Junoon", "Gym, diet aur workout ke scene",
+           ("gym", "fitness", "workout", "protein", "diet", "exercise", "muscles", "bodybuilding", "gains",
+            "cardio"),
+           ("leg day", "gym bro")),
     Bucket("wholesome", "Dil Se Dil Tak", "Wholesome, cute aur feel-good moments",
-           ("wholesome", "cute", "hug", "support", "proud", "blessing", "sweet", "aww", "apna", "dost"),
+           ("wholesome", "cute", "hug", "support", "proud", "blessing", "sweet", "aww", "apna", "dost",
+            "adorable", "loving", "affectionate", "heartwarming", "grateful", "innocent"),
            ("love you", "feel good", "best friend")),
     Bucket("sleepy", "Neend Gang", "Neend, aalas aur weekend ke feels",
-           ("sleep", "neend", "tired", "thaka", "sunday", "weekend", "aalas", "lazy", "nap", "sona"),
+           ("sleep", "neend", "tired", "thaka", "sunday", "weekend", "aalas", "lazy", "nap", "sona",
+            "sleepy", "exhausted", "drowsy", "yawning"),
            ("so jao", "monday morning")),
 )
 
-BUCKET_BY_ID: dict[str, Bucket] = {b.id: b for b in BUCKETS}
+# Feelings, for a sticker that names no situation above: the reactions people send, in a few groups. The words are
+# the analysis' mood words and the plain words people tag them with. A situation always wins over a feeling.
+FEELINGS: tuple[Bucket, ...] = (
+    Bucket("shocked", "Shock Laga", "Kya! Sach mein? Wale reactions",
+           ("shocked", "surprised", "shock", "surprise", "stunned", "disbelief", "disbelieving", "speechless",
+            "astonished", "amazed", "panic", "panicked", "scared", "horrified", "alarmed", "startled", "omg",
+            "unbelievable", "afraid", "terrified", "nervous")),
+    Bucket("savage", "Savage Replies", "Seedhi baat, bina bakwaas ke",
+           ("savage", "roast", "taana", "sarcasm", "insult", "attitude", "aukaat", "burn", "bakwas", "ghamand",
+            "sarcastic", "smug", "sassy", "cocky", "smirk", "smirking", "scheming", "sly", "mischievous",
+            "confident", "arrogant", "swag", "boastful"),
+           ("reh gaya", "seedhi baat")),
+    Bucket("confused", "Kuch Samajh Nahi Aaya", "Confused, awkward aur lost moments",
+           ("confused", "puzzled", "perplexed", "bewildered", "awkward", "clueless", "unsure", "doubtful",
+            "skeptical", "questioning", "embarrassed")),
+    Bucket("unimpressed", "Bas Kar Bhai", "Unimpressed, bored aur judging wale replies",
+           ("unimpressed", "deadpan", "dismissive", "bored", "annoyed", "irritated", "judging", "judgmental",
+            "judgemental", "disgusted", "cringe", "eyeroll", "rejecting", "unamused", "indifferent", "suspicious")),
+    Bucket("chaos", "Full Pagalpan", "Chaos, absurd aur bina sense ke moments",
+           ("chaotic", "chaos", "absurd", "crazy", "unhinged", "silly", "goofy", "weird", "bizarre", "manic",
+            "hyper", "nonsense", "pagal", "dramatic")),
+    Bucket("sad", "Rona Aa Gaya", "Dukh, aansu aur emotional moments",
+           ("sad", "crying", "cry", "emotional", "heartbroken", "depressed", "upset", "hurt", "disappointed",
+            "betrayed", "tears", "rona", "lonely", "melancholy", "regret")),
+    Bucket("angry", "Gussa Mat Dilao", "Gussa, irritation aur rage wale replies",
+           ("angry", "furious", "rage", "frustrated", "gussa", "fuming", "aggressive", "threatening", "violent",
+            "slap", "thappad")),
+    Bucket("happy", "Khushi Ke Pal", "Khushi, josh aur jashn ke pal",
+           ("happy", "joyful", "excited", "celebrating", "cheerful", "laughing", "delighted", "ecstatic",
+            "clapping", "dancing", "yay", "victorious", "triumphant")),
+    Bucket("gyaan", "Gyaan Ki Baatein", "Serious face, deep thoughts aur free ki salah",
+           ("wise", "philosophical", "thoughtful", "serious", "stoic", "calm", "composed", "contemplative", "gyaan",
+            "advice", "motivational", "motivation", "inspirational", "knowing", "focused", "determined")),
+    Bucket("nostalgia", "Purani Yaadein", "Bachpan, 90s aur throwback wale moments",
+           ("nostalgic", "nostalgia", "retro", "throwback", "childhood", "bachpan", "90s", "vintage")),
+)
+
+BUCKET_BY_ID: dict[str, Bucket] = {b.id: b for b in (*BUCKETS, *FEELINGS)}
 # Theme titles the deterministic namer can reuse (see naming.fallback_pack_name).
-BUCKET_TITLES: dict[str, tuple[str, str]] = {b.id: (b.title, b.description) for b in BUCKETS}
+BUCKET_TITLES: dict[str, tuple[str, str]] = {b.id: (b.title, b.description) for b in (*BUCKETS, *FEELINGS)}
 
 
 def _bag(row: MappingRow, mood: Sequence[str] = ()) -> tuple[frozenset[str], str]:
     """Return the token set and a joined lower-case string used for phrase matching."""
     tags = row.get("tags") or ()
     parts: list[str] = []
-    for value in (row.get("caption"), row.get("description")):
+    # The analysis' topic ("monday office", "exam result") names the situation as well as the tags do.
+    for value in (row.get("caption"), row.get("description"), row.get("topic")):
         if isinstance(value, str):
             parts.append(value)
     text_tokens: set[str] = set()
@@ -137,15 +183,19 @@ def is_specific_group(key: str) -> bool:
 
 
 def keyword_bucket(row: MappingRow, mood: Sequence[str] = ()) -> Bucket | None:
-    """The best-matching reaction/theme bucket, or None. Deterministic: most hits wins, ties on BUCKETS order."""
+    """The best-matching situation bucket, else the best-matching feeling, else None. Deterministic: most hits
+    wins, ties on declaration order."""
     bag, joined = _bag(row, mood)
-    best: Bucket | None = None
-    best_score = 0
-    for bucket in BUCKETS:
-        score = len(_matched(bucket, bag, joined))
-        if score > best_score:
-            best, best_score = bucket, score
-    return best
+    for buckets in (BUCKETS, FEELINGS):
+        best: Bucket | None = None
+        best_score = 0
+        for bucket in buckets:
+            score = len(_matched(bucket, bag, joined))
+            if score > best_score:
+                best, best_score = bucket, score
+        if best is not None:
+            return best
+    return None
 
 
 def embedding_group(row: MappingRow, mood: Sequence[str] = ()) -> str | None:

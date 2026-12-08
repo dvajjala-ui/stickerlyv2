@@ -4,7 +4,8 @@ Building packs (pipeline/packs.py, owner decision 2026-12-09) go public at `pack
 take up to `packs.max_size` (15) before the next volume opens. On 8 Dec the live catalogue held 42 published
 stickers in 27 groups and not one pack had reached 8, so Discover's pack tab was empty. The collectors are pointed
 at the groups that are closest to going public: a group with 9 of 12 gets searched before a group with 1. Groups
-are approximated from the sticker rows the way building packs file them: a reaction bucket first, else the topic.
+are approximated from the sticker rows the way building packs file them: a situation bucket first, else a
+feeling (grouping.FEELINGS). Category packs are not searched for.
 
 Pure functions over published-sticker rows, so tests feed rows directly. The caller (taste.profile_from_rows) runs
 the result through the same query cleaning as every other learned search (protected names, explicit words, avoid
@@ -17,16 +18,15 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from ..grouping import BUCKETS, TOPIC_PREFIX, keyword_bucket, topic_key
+from ..grouping import BUCKET_BY_ID, keyword_bucket
 
 MAX_SIZE = 15  # settings.Packs.max_size default; a full volume opens the next one, which starts as a new gap
-BUCKET_BY_ID = {bucket.id: bucket for bucket in BUCKETS}
 QUERY_WORDS = 2  # bucket keywords per search: enough to aim, short enough for a provider to match
 
 
 @dataclass(frozen=True)
 class Gap:
-    group: str     # a grouping bucket id or "topic:<slug>"
+    group: str     # a grouping bucket id (a situation or a feeling)
     kind: str      # static / animated
     have: int      # stickers already in the unfinished volume
     need: int      # stickers missing before it can publish
@@ -37,10 +37,11 @@ class Gap:
 
 
 def pack_group(sticker: Mapping[str, Any]) -> str | None:
-    """The building-pack series a sticker most likely joins (packs.Traits.series without the source's mood):
-    its reaction bucket, else its topic. None for a sticker with neither (no useful search to aim at it)."""
+    """The building-pack series a sticker most likely joins (packs.Traits.series without the source's mood): its
+    situation or feeling bucket. None for a sticker with neither: it waits in a category pack, and a bare category
+    ("memes") is no useful search. Topics no longer open packs (9 Dec), so they are not gaps either."""
     bucket = keyword_bucket(sticker)
-    return bucket.id if bucket is not None else topic_key(sticker)
+    return bucket.id if bucket is not None else None
 
 
 def gaps_from(stickers: Iterable[Mapping[str, Any]], publish_at: int, max_size: int = MAX_SIZE) -> list[Gap]:
@@ -64,15 +65,12 @@ def gaps_from(stickers: Iterable[Mapping[str, Any]], publish_at: int, max_size: 
 
 def gap_query(gap: Gap, rotation: int = 0) -> str:
     """A search for one gap. Buckets rotate through their keywords day by day so the same pictures are not
-    fetched every run; a topic is searched by its own words."""
-    if gap.group.startswith(TOPIC_PREFIX):
-        words = gap.group[len(TOPIC_PREFIX):].replace("-", " ").strip()
-    else:
-        bucket = BUCKET_BY_ID.get(gap.group)
-        name = gap.group.replace("_", " ")
-        others = [word for word in (bucket.keywords if bucket else ()) if word != name]
-        extra = [others[(rotation + offset) % len(others)] for offset in range(min(QUERY_WORDS - 1, len(others)))]
-        words = " ".join([name, *extra])
+    fetched every run."""
+    bucket = BUCKET_BY_ID.get(gap.group)
+    name = gap.group.replace("_", " ")
+    others = [word for word in (bucket.keywords if bucket else ()) if word != name]
+    extra = [others[(rotation + offset) % len(others)] for offset in range(min(QUERY_WORDS - 1, len(others)))]
+    words = " ".join([name, *extra]).strip()
     if not words:
         return ""
     if gap.animated:

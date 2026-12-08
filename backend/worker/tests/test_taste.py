@@ -277,7 +277,7 @@ def test_build_never_raises_when_the_store_cannot_answer(ctx, store, monkeypatch
             return [sticker("salary day", category="office")]
 
     ctx.store, ctx._protected = OlderStore(), None
-    assert taste.build(ctx).still[0] == "salary day meme"
+    assert taste.build(ctx).still[0].startswith("money ")  # the gap search for the pack this sticker files into
 
 
 def test_local_source_signals_return_only_the_analysis_topic(store):

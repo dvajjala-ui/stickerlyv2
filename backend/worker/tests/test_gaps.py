@@ -34,12 +34,18 @@ def test_bare_categories_and_adult_stickers_are_not_gaps():
     assert gaps.gaps_from(rows, 12) == []
 
 
-def test_topic_groups_search_by_their_own_words_and_moving_packs_search_for_gifs():
-    rows = [sticker(["x"], topic="Monday office mood") for _ in range(3)]
-    rows += [sticker(["x"], topic="Monday office mood", kind="animated") for _ in range(2)]
+def test_feeling_groups_search_by_their_words_and_moving_packs_search_for_gifs():
+    rows = [sticker(["shocked"]) for _ in range(3)] + [sticker(["shocked"], kind="animated") for _ in range(2)]
     still, motion = gaps.gap_queries(rows, 12)
-    assert still == ["monday office mood meme"]
-    assert motion == ["monday office mood reaction gif"]
+    assert still == ["shocked surprised meme"]
+    assert motion == ["shocked surprised reaction gif"]
+
+
+def test_topics_count_through_the_situation_they_name():
+    # Topics no longer open packs of their own (9 Dec), so a topic is a gap only through its situation's words.
+    assert [(g.group, g.have) for g in gaps.gaps_from([sticker(["x"], topic="Monday office mood")], 12)] == [
+        ("office", 1)]
+    assert gaps.gaps_from([sticker(["x"], topic="situation number 1")], 12) == []
 
 
 def test_bucket_queries_rotate_but_always_name_the_theme():
@@ -52,8 +58,8 @@ def test_bucket_queries_rotate_but_always_name_the_theme():
 
 def test_limit_and_no_repeats():
     rows = []
-    for index in range(10):
-        rows += [sticker(["x"], topic=f"situation number {index}") for _ in range(2)]
+    for name in ("office", "chai", "cricket", "festival", "money", "study", "fitness", "savage", "wholesome", "sleepy"):
+        rows += [sticker([name]) for _ in range(2)]
     still, motion = gaps.gap_queries(rows, 12, limit=4)
     assert len(still) == 4 and len(set(still)) == 4 and motion == []
 
@@ -74,4 +80,5 @@ def test_gap_searches_never_name_a_protected_person():
     rows = [dict(sticker(["x"], topic="Famous Person crying"), id=f"p{i}", status="published",
                  published_at=now.isoformat()) for i in range(4)]
     profile = taste.profile_from_rows([], rows, now=now, pack_min=12, protected=["Famous Person"])
-    assert profile.gaps == ()
+    assert profile.gaps  # the crying face is a gap of the "sad" feeling, searched by the feeling's own words
+    assert not any("famous" in query or "person" in query for query in profile.gaps)
