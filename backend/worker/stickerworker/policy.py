@@ -107,7 +107,8 @@ def find_protected(analysis: Analysis, protected: Sequence[str], extra: Iterable
         for name in protected:
             if name_matches(analysis.public_figure, name):
                 return name
-    texts = [analysis.public_figure, analysis.text, analysis.description, " ".join(analysis.tags), *extra]
+    texts = [analysis.public_figure, analysis.text, analysis.description, " ".join(analysis.tags), analysis.template,
+             *extra]
     for text in texts:
         found = mentions_protected(text or "", protected)
         if found:
@@ -133,7 +134,8 @@ def politics_signal(analysis: Analysis, *extra: str) -> bool:
     """A politician, party, election or government is the subject or target (model flag or a name in the words)."""
     if analysis.politics:
         return True
-    texts = [analysis.public_figure, analysis.text, analysis.description, " ".join(analysis.tags), *extra]
+    texts = [analysis.public_figure, analysis.text, analysis.description, " ".join(analysis.tags), analysis.template,
+             *extra]
     return any(POLITICS_RE.search(t or "") for t in texts)
 
 
@@ -191,7 +193,11 @@ def is_adult_caption(caption: Caption) -> bool:
 
 def screen_caption(analysis: Analysis, caption: Caption, protected: Sequence[str],
                    policy: PublishPolicy) -> Verdict:
-    """Caption-level hard rules; a rejected caption only drops that sticker variant."""
+    """Caption-level hard rules; a rejected caption only drops that sticker variant.
+
+    caption.text is the whole caption, both halves of a two-part joke included ("setup / punchline"). The word
+    checks skip the slash; the politics names are also read with the halves run together, so a name split across
+    them still counts."""
     reasons: list[str] = []
     flags = caption_flags(caption)
     if "explicit" in flags:
@@ -200,7 +206,8 @@ def screen_caption(analysis: Analysis, caption: Caption, protected: Sequence[str
         reasons.append("slur_caption")
     if mentions_protected(caption.text, protected):
         reasons.append("protected_person_caption")
-    if policy.politics == "block" and POLITICS_RE.search(caption.text):
+    run_together = " ".join(caption.parts)
+    if policy.politics == "block" and (POLITICS_RE.search(caption.text) or POLITICS_RE.search(run_together)):
         reasons.append("politics_caption_blocked")
     if analysis.real_person and is_sexual_caption(caption):
         reasons.append("real_person_sexualised")

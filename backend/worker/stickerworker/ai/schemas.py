@@ -37,6 +37,7 @@ def analysis_schema(categories: Sequence[str]) -> dict[str, Any]:
         "language": _enum(vocab.LANGUAGES),
         "category": _enum(categories),
         "topic": STRING,
+        "template": STRING,
         "mood": _array(STRING),
         "tags": _array(STRING),
         "emojis": _array(STRING),
@@ -58,6 +59,7 @@ def analysis_schema(categories: Sequence[str]) -> dict[str, Any]:
 
 def caption_schema() -> dict[str, Any]:
     item = strict_object({
+        "setup": STRING,  # "" for a one-line caption; else the top half of a two-part joke and `text` its punchline
         "text": STRING,
         "language": _enum(vocab.CAPTION_LANGUAGES),
         "style": _enum(vocab.CAPTION_STYLES),

@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from ..ai.base import AI
+from ..analysis import Caption
 from ..config import Env
 from ..settings import Settings
 from ..store.base import Store
@@ -29,6 +30,9 @@ class Context:
     log: Callable[[str], None] = _stderr
     _protected: list[str] | None = field(default=None, repr=False)
     _takedowns: TakedownIndex | None = field(default=None, repr=False)
+    # Caption examples per meme template (pipeline/captions.TemplateReferences fills it): each template is read at
+    # most once per run, however many chunks create runs in.
+    template_lines: dict[str, tuple[Caption, ...]] = field(default_factory=dict, repr=False)
 
     @property
     def protected(self) -> list[str]:

@@ -175,7 +175,9 @@ them too.
    real_person, public_figure, violence_or_gore (`none|mild|graphic`), hate_or_slur, sticker_score, best_recipe, crop,
    caption ideas, a proposed incoming chat line for the reaction, and a **topic** — the specific situation/occasion the
    reaction is for ("monday office", "exam result"), 1–4 words, or `""` for a bare mood. The topic is stored on the
-   sticker and is one of the fields compose groups packs by (see *compose*). Safety fields are mandatory.
+   sticker, and compose reads it with the caption and tags to find the sticker's situation (see *compose*). Also `template`: the name people know a
+   meme template by ("distracted boyfriend"), lower case, or `""` (stored in the analysis jsonb; analyses from before
+   2026-12-09 have none). Safety fields are mandatory.
    With clips on, an animated source is judged on a **filmstrip**: up to 6 frames sampled evenly across the clip,
    laid out as one numbered grid and sent in a single vision call. Safety fields report the worst frame, and the
    grid's frame count is stored in the analysis jsonb as `frames_analyzed`, so create can record on the sticker
@@ -200,8 +202,23 @@ them too.
      line without a `place`, from caption ideas or an older provider, the band that covers less of the subject), or
      the picture shrinks and the two stack when that band would cover too much of the subject. A picture that already
      has text is never captioned.
-   * *cutout* (extra): rembg subject + 8 px white outline + caption below it, or above it for a `top` line.
-   * *motion*: pop / shake / zoom-punch / typewriter variants of a strong static sticker.
+     **Two-part jokes**: one line is the default; only when a setup and a payoff both fit the picture does the writer
+     return a `setup` (top text) with the punchline in `text`. The craft gate checks each half (6 words at most) and
+     both together (10 at most). The setup goes at the top and the punchline at the bottom, both at one font size and
+     two lines each at most: around a picture with room, over its top and bottom bands when together they cover at most
+     12% of the subject, else the picture shrinks between them. The caption is stored as one line, `setup / punchline`
+     (one-line admin input, one-line app label, and search skips the slash), so `stickers.caption`, search, history,
+     the AI caption judge and every rule in `policy.py` read the whole joke; `quality_signals.caption_parts` keeps the
+     two halves.
+     **Template examples**: when the analysis names a `template`, the writer also gets 3 to 5 captions of our own
+     published stickers on the same template (read from `stickers.caption`, so an admin's edit counts; best first by
+     `quality`, then `quality_score`, then newest) to learn tone and format from, with a rule never to copy them. They are read once per template per run, 18+ lines only go
+     to a picture that asks for 18+ lines, each must pass this picture's caption rules, and a writer line that repeats
+     one is dropped. With fewer than 3, the prompt is unchanged.
+   * *cutout* (extra): rembg subject + 8 px white outline + caption below it, or above it for a `top` line; a two-part
+     joke gets its setup above and punchline below.
+   * *motion*: pop / shake / zoom-punch / typewriter variants of a strong static sticker (the typewriter types a
+     two-part joke's setup, holds a beat, then the punchline).
    * *clip* uses source frames trimmed to ≤ 3 s at 10 fps. The worker checks for visible change before rendering and
      again in the encoded WebP. `quality_signals.motion_origin` records `source_clip` or `still_effect` on animated outputs.
    Every output is checked by `imaging/validate.py`: 512×512 WebP, static ≤ 100 KB, animated ≤ 500 KB, frames ≥ 8 ms,
@@ -225,7 +242,7 @@ them too.
    | Visible pixels | `mostly_transparent` (hard, −50) | < 8% of the canvas |
    | Alpha bounding box | `tiny_subject` (hard, −50) / `small_subject` (−0…20) | < 12% / 12–30% of the canvas |
    | Laplacian variance inside the subject (caption, card border, outline masked; both absolute and ÷ spread² must be low) | `blurry` (−45) / `soft` (−0…20) | < 12 and < 0.008 / < 60 and < 0.04 |
-   | Caption box (when we drew one): inside the canvas | `caption_clipped` (hard, −45) | > 1 px outside |
+   | Caption box (each one we drew; a two-part joke has two): inside the canvas | `caption_clipped` (hard, −45) | > 1 px outside |
    | Caption light vs dark pixels over WhatsApp's light and dark chat backgrounds | `caption_low_contrast` (hard, −45) | WCAG ratio < 3 |
    | Visible-area pHash vs published/draft stickers from other sources | `near_duplicate` (hard, −50) | ≤ 6 bits |
    | Animation timing | `animation_too_short` (hard, −45) / `animation_few_frames` (−15) / `animation_choppy` (−15) | < 300 ms / 2 frames / middle frames > 250 ms |
@@ -239,24 +256,25 @@ them too.
    spent, or the provider fails, the judge stops for the rest of the run and the local score is recorded.
 4. **compose** sorts published stickers into **building packs** (owner decision 2026-12-09, `pipeline/packs.py`).
    Packs fill by count, not by date, so nothing depends on compose running every day.
-   * A sticker that is not in a series pack yet joins the open building pack of the same kind and rating (they never
-     mix) that fits it best. Fit is compared in this order: the same picture or character (a shared source, a source
-     pHash within 8 bits, which is one meme template with new jokes, or the same famous person), the same situation
-     or reaction (the keyword buckets in `grouping.py`: "Office Ke Dukh", "Chai Pe Charcha", ...), a shared mood of
-     the source (moods every meme has, such as "funny", do not count, and a shared mood never joins two different
-     reactions), the same language, the same **topic** (the specific situation `analyze` wrote, e.g. "monday office"),
-     then the same category. A sticker joins only on a picture, reaction, mood or topic match. With none it opens a new
-     building pack filed under its reaction, else its mood (`mood:smug`), else its topic (`topic:monday-office`), else
-     its category (`category:movies`), so every published sticker ends up in a pack.
+   * Every published sticker has one **theme**: its situation (the keyword buckets in `grouping.BUCKETS`: "Office Ke
+     Dukh", "Chai Pe Charcha", "Gym Ka Junoon", ...; the **topic** `analyze` wrote counts as words of the sticker), else
+     one of a short list of feelings (`grouping.FEELINGS`: "Shock Laga", "Savage Replies", "Kuch Samajh Nahi Aaya",
+     "Bas Kar Bhai", ...) found in its words and the source's moods (moods every meme has, such as "funny", do not
+     count), else its category (`category:movies`). It joins the building pack of its theme in its kind and rating
+     (they never mix), or opens it, so every published sticker ends up in a pack. A shared picture, mood, topic or
+     famous face no longer joins packs: until 9 Dec they did, and 65 stickers sat in 48 packs with none near full.
+   * A draft that never went public follows today's themes: a sticker whose theme is not the pack's leaves it and is
+     sorted again, and a draft filed under a retired mood or topic series is archived once empty. A pack that was
+     ever public keeps its series and its stickers.
    * A pack takes one sticker per source picture, file and caption. A sticker that would repeat one waits for the
      series' next volume. The stronger render of a shared scene goes in first, and `intent_signature` spreads distinct
      reactions through a pack instead of stacking near-duplicates.
    * A building pack is a draft until `packs.publish_at` (12) of its stickers are published. It then goes public and
      keeps taking similar stickers up to `packs.max_size` (15). The next similar sticker opens the series' next volume
      ("Office Ke Dukh Vol 2").
-   * A pack opens with a deterministic title: its reaction's title, its topic or mood in the Hinglish topic style
-     ("Monday Office Wali Feeling"), else its category's title, with "(Moving)" for animated packs. Topic and mood words
-     are screened like any title. The small text model is asked for a title only when the pack first goes public, from
+   * A pack opens with a deterministic title: its theme's title ("Shock Laga", "Office Ke Dukh"), else its category's
+     title, with "(Moving)" for animated packs. (Older packs filed under a mood or topic word keep the Hinglish topic
+     style, "Monday Office Wali Feeling"; those words are screened like any title.) The small text model is asked for a title only when the pack first goes public, from
      the captions of its actual members. A title that breaks the naming rules (2-5 words, at most 40 characters, no
      catch-all word like Funny/Best/Mix/Pack; `naming.title_ok`) or the policy, a `coherent: false` answer, or a failed
      call keeps the deterministic title. 18+ packs always start with "18+". A pack that went back to draft keeps its
@@ -362,7 +380,8 @@ adds `clip_review` and removes `animals`, both additively). `clip_review` is ign
    category, recipe, and safety over the worst frame. It stores `frames_analyzed` in the analysis jsonb.
 4. **create** runs the `clip` recipe (`pipeline/create._clip`): `imaging/clip.clip_frames` takes a 1–3 s beat,
    resamples to 10 fps (`imaging/clip.FPS`), moves past blank/fade-in frames to a complete first frame, fits every
-   frame the same way onto the 512×512 canvas, and optionally drops a caption below. It rechecks the stricter
+   frame the same way onto the 512×512 canvas, and optionally drops a caption below (a two-part joke's setup goes
+   above the clip). It rechecks the stricter
    preview-size motion (`has_visible_motion`) before and after encoding, so a sticker that does not actually move is
    dropped (`clip_no_visible_motion`). The silent animated WebP targets < 500 KB and falls back to the 1 MB ceiling
    the app now accepts (`imaging/encode.ANIMATED_MAX`; `imaging/validate.py` accepts ≤ 1 MB, `over_1mb` above it).

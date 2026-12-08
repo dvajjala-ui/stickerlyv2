@@ -46,15 +46,16 @@ class QualityGate:
 
     # ------------------------------------------------------------ scoring
     def check(self, data: bytes, *, kind: str, source_id: str | None, caption_box: Box4 | None = None,
-              caption: str = "", hints: Sequence[str] = ()) -> QualityReport:
-        """Score one validated sticker that is about to publish (rejected variants never reach the gate)."""
+              caption: str = "", hints: Sequence[str] = (), caption_boxes: Sequence[Box4] = ()) -> QualityReport:
+        """Score one validated sticker that is about to publish (rejected variants never reach the gate).
+        `caption_boxes`: every caption box, top first (a two-part joke has two); `caption_box` is one of them."""
         try:
             image, durations = decode_frames(data)
             phash = render_phash(image)
             others = [(sid, ph) for sid, ph, src in self.known if source_id is None or src != source_id]
             duplicate = nearest(phash, others, limit=RENDER_NEAR_DUPLICATE)
             report = score_image(image, caption_box=caption_box, durations=durations, duplicate=duplicate,
-                                 phash=phash)
+                                 phash=phash, caption_boxes=caption_boxes)
         except (OSError, ValueError, ArithmeticError) as error:
             self.ctx.log(f"quality: check failed ({type(error).__name__}); score 0 is recorded")
             report = QualityReport(0, ("quality_check_failed",), {"error": type(error).__name__}, 0, 0)

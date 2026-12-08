@@ -45,6 +45,9 @@ class CaptionRequest:
     adult_styles: tuple[str, ...] = ()
     avoid: tuple[str, ...] = ()
     avoid_endings: tuple[str, ...] = ()
+    # Captions of our own published stickers on the same meme template, best first: tone and format to learn from,
+    # never lines to copy. Empty leaves the prompt as it is without them.
+    examples: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

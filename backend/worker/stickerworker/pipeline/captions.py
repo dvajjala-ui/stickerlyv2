@@ -7,6 +7,15 @@ publish_policy.adult_lane is on, a source asks the writer for 18+ humour variant
   figure: for a publish_policy.adult_caption_share of sources, chosen by a hash of the source so a rerun asks the same.
 Never when minors may appear, and real people only get the non-sexual styles (savage, dark). Every adult caption
 still passes policy.screen_caption, the craft gate and the safety judge; at most one adult variant is kept.
+
+Two-part jokes (owner, 9 Dec 2026): the writer may give a line a setup (top text) when a setup and a payoff both fit
+the picture. Caption.text holds both halves ("setup / punchline"), so the hard rules, the judge, history and search
+all read the whole joke; the craft gate checks each half and both together.
+
+Template examples (owner, 9 Dec 2026: learn from what became stickers): when the analysis names a meme template, the
+writer gets 3 to 5 lines of our own published stickers on that template, best first, to learn tone and format from.
+They are read once per template per run (TemplateReferences), pass the caption hard rules for this picture, and a
+writer line that repeats one of them is dropped.
 """
 from __future__ import annotations
 
@@ -17,10 +26,11 @@ from dataclasses import dataclass, replace
 
 from .. import vocab
 from ..ai.base import AIError, CaptionRequest, TrendBrief
-from ..analysis import Analysis, Caption
+from ..ai.prompts import MAX_EXAMPLES
+from ..analysis import Analysis, Caption, normalize_caption
 from ..imaging.text import complex_shaping_available
 from ..policy import involves_minor, rate, screen_caption
-from ..store.base import Row
+from ..store.base import Row, StoreError
 from ..textutil import caption_key, has_devanagari, tokens
 from .context import Context
 
@@ -39,6 +49,7 @@ WORN_LIMIT = 8
 # Craft gate (owner review of live Discover, 2026-12-03): a caption is a 2-6 word reply someone would send, not a
 # line about the picture. These deterministic checks drop the shapes the owner flagged even when the writer slips.
 MAX_CAPTION_WORDS = 6
+TWO_PART_MAX_WORDS = 10  # a two-part joke: each half at most MAX_CAPTION_WORDS, both halves together at most this
 WEAK_OPENERS = ("me when", "when you", "when your", "kya hua")  # cliché setup / a question put to the picture
 FILLER_LINES = frozenset({"kuch bhi nahi bas dekho", "bas dekho", "so true", "lol", "same", "relatable", "mood"})
 # Naming what is in the picture (animals, the image itself) is describing, not replying; no animal stickers either.
@@ -60,6 +71,17 @@ def weak_caption(text: str) -> str | None:
     if PICTURE_WORDS.intersection(words) or "eye contact" in key:
         return "describes_picture"
     return None
+
+
+def craft_problem(caption: Caption) -> str | None:
+    """weak_caption for a whole caption: a one-line caption as it is, a two-part joke half by half and both halves
+    together (at most TWO_PART_MAX_WORDS)."""
+    setup, punchline = caption.parts
+    if not setup:
+        return weak_caption(punchline)
+    if len(tokens(setup)) + len(tokens(punchline)) > TWO_PART_MAX_WORDS:
+        return "too_long"
+    return weak_caption(setup) or weak_caption(punchline)
 
 
 @dataclass(frozen=True)
@@ -156,9 +178,72 @@ def adult_wanted(ctx: Context, analysis: Analysis, *, source_key: str = "", adul
             and share_pick(source_key, ctx.settings.publish.adult_caption_share))
 
 
+REFERENCE_MIN = 3  # fewer usable lines on a template than this and the writer gets none (it would copy one)
+REFERENCE_MAX = MAX_EXAMPLES  # 5
+REFERENCE_FETCH = 40  # published rows read per template; the best usable lines among them are kept
+
+
+def _number(value: object) -> float:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
+
+
+def reference_captions(rows: Sequence[Row]) -> tuple[Caption, ...]:
+    """Published captions of one template as Caption objects, best first: higher stickers.quality, then higher
+    quality_score, then newest (there are no engagement counts yet). Lines the craft gate would refuse today and
+    repeats are left out. Only stickers.caption is read, so an admin's edit counts; a stored "setup / punchline" is
+    read back as a two-part joke."""
+    ranked = sorted(rows, key=lambda r: str(r.get("published_at") or ""), reverse=True)
+    ranked.sort(key=lambda r: (-_number(r.get("quality")), -_number(r.get("quality_score"))))
+    found: dict[str, Caption] = {}
+    for row in ranked:
+        caption = normalize_caption({"text": row.get("caption"), "rating": row.get("rating")})
+        if caption is not None and craft_problem(caption) is None:
+            found.setdefault(caption_key(caption.text), caption)
+    return tuple(found.values())
+
+
+class TemplateReferences:
+    """Example lines per meme template, read from the store at most once per template per run, never once per
+    picture: the cache is the run's Context.template_lines, so every create.run chunk of a run shares it. A failed
+    read counts as no examples for the run."""
+
+    def __init__(self, ctx: Context) -> None:
+        self.ctx = ctx
+        self.cache = ctx.template_lines
+
+    def lookup(self, template: str) -> tuple[Caption, ...]:
+        if not template:
+            return ()
+        if template not in self.cache:
+            try:
+                rows = self.ctx.store.template_captions(template, REFERENCE_FETCH)
+            except StoreError as error:
+                self.ctx.log(f"captions: no template examples this run for {template!r} ({error})")
+                rows = []
+            self.cache[template] = reference_captions(rows)
+        return self.cache[template]
+
+
+def template_examples(ctx: Context, analysis: Analysis, references: Sequence[Caption],
+                      allow_adult: bool) -> tuple[str, ...]:
+    """3 to 5 example lines for this picture's writer, best first, or () when fewer qualify. 18+ lines only when this
+    picture asks for 18+ lines, and every example must pass this picture's caption hard rules (no adult line near a
+    child, no protected names, no politics while blocked), the same as a line the writer would return."""
+    fitting = [ref.text for ref in references
+               if (ref.rating == "general" or allow_adult)
+               and screen_caption(analysis, ref, ctx.protected, ctx.settings.publish).allowed]
+    return tuple(fitting[:REFERENCE_MAX]) if len(fitting) >= REFERENCE_MIN else ()
+
+
+def copies_reference(caption: Caption, copied: set[str]) -> bool:
+    """The line repeats a published line on this template: the same words, or the same punchline."""
+    return caption_key(caption.text) in copied or caption_key(caption.parts[1]) in copied
+
+
 def get_captions(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
                  avoid: Sequence[str] = (), *, adult_floor: bool = False, source_key: str = "",
-                 worn: Sequence[str] = ()) -> CaptionSet:
+                 worn: Sequence[str] = (), references: Sequence[Caption] = ()) -> CaptionSet:
+    """`references`: published lines on this picture's meme template (TemplateReferences.lookup), best first."""
     allow_adult = adult_wanted(ctx, analysis, source_key=source_key, adult_floor=adult_floor)
     captions: list[Caption] | None = None
     origin = "none"
@@ -167,21 +252,23 @@ def get_captions(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
             captions = ctx.ai.write_captions(CaptionRequest(
                 analysis, tuple(trends), general=3, adult=ADULT_VARIANTS if allow_adult else 0,
                 adult_styles=adult_styles(analysis) if allow_adult else (), avoid=tuple(avoid),
-                avoid_endings=tuple(worn)))
+                avoid_endings=tuple(worn), examples=template_examples(ctx, analysis, references, allow_adult)))
             origin = "ai"
         except AIError as error:
             ctx.log(f"captions: falling back to caption ideas ({error})")
     if captions is None:
         captions, origin = _ideas(analysis), "ideas" if analysis.caption_ideas else "none"
     blocked = {caption_key(text) for text in avoid}
+    copied = {key for ref in references for key in (caption_key(ref.text), caption_key(ref.parts[1]))}
     seen: set[str] = set()
     eligible = []
     has_shaping = complex_shaping_available()
     for caption in sorted(captions, key=lambda c: c.rating != "general"):
         key = caption_key(caption.text)
         rating = rate(analysis, caption, adult_floor=adult_floor)
-        if (not tokens(caption.text) or weak_caption(caption.text) is not None or key in seen
+        if (not tokens(caption.text) or craft_problem(caption) is not None or key in seen
                 or (rating == "general" and key in blocked)
+                or copies_reference(caption, copied)
                 or (caption.rating == "adult" and not allow_adult)
                 or (not has_shaping and has_devanagari(caption.text))
                 or not screen_caption(analysis, caption, ctx.protected, ctx.settings.publish).allowed):

@@ -16,6 +16,7 @@ from .base import Row, StoreError
 
 MAX_DOWNLOAD_BYTES = 12_000_000
 _RETRY_STATUSES = {500, 502, 503, 504}
+TEMPLATE_SOURCE_LIMIT = 100  # newest used sources of one meme template read for its caption examples
 
 
 def _in(values: Sequence[str]) -> str:
@@ -252,6 +253,27 @@ class SupabaseStore:
             "recipe": "in.(caption,cutout)", "caption": "not.is.null", "created_at": f"gte.{iso(since)}",
             "order": "created_at.desc,id.desc", "limit": str(limit),
         })
+
+    def template_captions(self, template: str, limit: int) -> list[Row]:
+        # Two reads, like source_meta and stickers_by_id: the newest used sources whose analysis names this template
+        # (a JSON path filter, no index needed at this size; one read per template per run), then their published
+        # captions. Batches of ids are merged best first here.
+        if not template or limit <= 0:
+            return []
+        sources = self._select("source_images", {
+            "select": "id", "analysis->>template": f"eq.{template}", "status": "eq.used",
+            "order": "collected_at.desc,id.desc", "limit": str(TEMPLATE_SOURCE_LIMIT)})
+        rows: list[Row] = []
+        for batch in _batches([str(r["id"]) for r in sources if r.get("id")], 50):
+            rows += self._select("stickers", {
+                "select": "caption,rating,quality,quality_score,published_at",
+                "source_id": _in(batch), "status": "eq.published", "caption": "not.is.null",
+                "recipe": "in.(caption,cutout,direct)",
+                "order": "quality.desc.nullslast,quality_score.desc.nullslast,published_at.desc,id.desc",
+                "limit": str(limit)})
+        rows.sort(key=lambda r: str(r.get("published_at") or ""), reverse=True)
+        rows.sort(key=lambda r: (-(r.get("quality") or 0), -(r.get("quality_score") or 0)))
+        return rows[:limit]
 
     def sticker_counts(self) -> dict[str, int]:
         return {s: self._count("stickers", {"status": f"eq.{s}"})

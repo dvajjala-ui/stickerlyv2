@@ -11,13 +11,23 @@ from .layout import CANVAS, INNER, MARGIN, Box, blank, crop_to, is_cutout, map_c
 from .text import CaptionLayout, draw_caption, ink_box, layout_caption
 
 CAPTION_MAX_HEIGHT = 168
+# Each half of a two-part joke: at most two lines and this tall, so the picture keeps about half the canvas even
+# when both halves sit outside it. Both halves are set at one font size.
+PART_MAX_HEIGHT = 112
+PART_MAX_SIZE = 72
 GAP = 6
-OVERLAY_MAX_OVERLAP = 0.12  # share of the subject a caption may cover before we stack instead
+OVERLAY_MAX_OVERLAP = 0.12  # share of the subject a caption (both halves together) may cover before we stack instead
 FULL = Box(MARGIN, MARGIN, CANVAS - MARGIN, CANVAS - MARGIN)
 
+Box4 = tuple[int, int, int, int]
 
-def _caption_box(layout: CaptionLayout | None, top: int | None) -> tuple[int, int, int, int] | None:
+
+def _caption_box(layout: CaptionLayout | None, top: int | None) -> Box4 | None:
     return ink_box(layout, top) if layout is not None and top is not None else None
+
+
+def _boxes(*placed: tuple[CaptionLayout | None, int | None]) -> tuple[Box4, ...]:
+    return tuple(box for layout, top in placed if (box := _caption_box(layout, top)) is not None)
 
 
 @dataclass
@@ -26,12 +36,22 @@ class Composed:
     plain: Image.Image | None = None  # same picture without caption (typewriter effect)
     layout: CaptionLayout | None = None
     caption_top: int | None = None
-    position: str | None = None  # above | below | top | bottom | stacked-top | stacked-bottom
+    # above | below | top | bottom | stacked-top | stacked-bottom, and for a two-part joke around | top-bottom |
+    # stacked-top-bottom
+    position: str | None = None
+    # A two-part joke's setup, drawn at the top; `layout` and `caption_top` are then its punchline at the bottom.
+    setup_layout: CaptionLayout | None = None
+    setup_top: int | None = None
 
     @property
-    def caption_box(self) -> tuple[int, int, int, int] | None:
-        """Where the caption was inked on the canvas (for the quality gate), None without a caption."""
+    def caption_box(self) -> Box4 | None:
+        """Where the caption (a two-part joke's punchline) was inked on the canvas, None without a caption."""
         return _caption_box(self.layout, self.caption_top)
+
+    @property
+    def caption_boxes(self) -> tuple[Box4, ...]:
+        """Every caption box on the canvas, top first (for the quality gate): a setup, then the line or punchline."""
+        return _boxes((self.setup_layout, self.setup_top), (self.layout, self.caption_top))
 
 
 @dataclass
@@ -39,10 +59,16 @@ class ComposedClip:
     frames: list[Image.Image]
     layout: CaptionLayout | None = None
     caption_top: int | None = None
+    setup_layout: CaptionLayout | None = None
+    setup_top: int | None = None
 
     @property
-    def caption_box(self) -> tuple[int, int, int, int] | None:
+    def caption_box(self) -> Box4 | None:
         return _caption_box(self.layout, self.caption_top)
+
+    @property
+    def caption_boxes(self) -> tuple[Box4, ...]:
+        return _boxes((self.setup_layout, self.setup_top), (self.layout, self.caption_top))
 
 
 def limit_aspect(image: Image.Image, crop: Crop, max_aspect: float = 1.8) -> tuple[Image.Image, Crop]:
@@ -138,6 +164,64 @@ def captioned(image: Image.Image, crop: Crop, text: str, where: str = "") -> Com
     return Composed(canvas, plain, layout, top, position)
 
 
+def _part_layouts(setup: str, punchline: str) -> tuple[CaptionLayout, CaptionLayout] | None:
+    """Both halves of a two-part joke, two lines each at most, at one font size (the larger half shrinks to match).
+    None when either half cannot fit."""
+    def fit(text: str, max_size: int) -> CaptionLayout | None:
+        return layout_caption(text, INNER, PART_MAX_HEIGHT, max_lines=2, max_size=max_size)
+
+    top, bottom = fit(setup, PART_MAX_SIZE), fit(punchline, PART_MAX_SIZE)
+    if top is None or bottom is None:
+        return None
+    size = min(top.size, bottom.size)
+    if top.size > size:
+        top = fit(setup, size) or top
+    if bottom.size > size:
+        bottom = fit(punchline, size) or bottom
+    return top, bottom
+
+
+def captioned_two_part(image: Image.Image, crop: Crop, setup: str, punchline: str) -> Composed | None:
+    """A two-part joke on a picture: the setup at the top, the punchline at the bottom.
+
+    A picture with room keeps its size with one half above it and one below ("around"). Otherwise both halves go
+    over the picture's top and bottom bands when together they cover at most OVERLAY_MAX_OVERLAP of the subject (the
+    analysis crop, the same face-aware rule as one line), else the picture shrinks between them and neither half
+    covers it ("stacked-top-bottom")."""
+    layouts = _part_layouts(setup, punchline)
+    if layouts is None:
+        return None
+    top_layout, bottom_layout = layouts
+    text_h = top_layout.height + bottom_layout.height + 2 * GAP
+    source, subject_crop = limit_aspect(image, crop)
+    visual = subject_visual(source, INNER, INNER)
+    canvas = blank()
+    if visual.height + text_h <= INNER:
+        top = MARGIN + (INNER - visual.height - text_h) // 2
+        y0 = top + top_layout.height + GAP
+        placed = place(canvas, visual, Box(MARGIN, y0, CANVAS - MARGIN, y0 + visual.height))
+        bottom, position = placed.y1 + GAP, "around"
+    else:
+        subject = map_crop(subject_crop, _centered(visual, FULL))
+        top_band = Box(MARGIN, MARGIN, CANVAS - MARGIN, MARGIN + top_layout.height)
+        bottom_band = Box(MARGIN, CANVAS - MARGIN - bottom_layout.height, CANVAS - MARGIN, CANVAS - MARGIN)
+        covered = (top_band.intersection(subject) + bottom_band.intersection(subject)) / max(1, subject.area)
+        if covered <= OVERLAY_MAX_OVERLAP:
+            place(canvas, visual, FULL)
+            top, bottom, position = top_band.y0, bottom_band.y0, "top-bottom"
+        else:
+            visual = subject_visual(source, INNER, INNER - text_h)
+            placed = place(canvas, visual, Box(MARGIN, MARGIN + top_layout.height + GAP, CANVAS - MARGIN,
+                                               CANVAS - MARGIN - bottom_layout.height - GAP))
+            top = max(MARGIN, placed.y0 - GAP - top_layout.height)
+            bottom = min(CANVAS - MARGIN - bottom_layout.height, placed.y1 + GAP)
+            position = "stacked-top-bottom"
+    plain = canvas.copy()
+    draw_caption(canvas, top_layout, top)
+    draw_caption(canvas, bottom_layout, bottom)
+    return Composed(canvas, plain, bottom_layout, bottom, position, top_layout, top)
+
+
 def cutout(subject: Image.Image, text: str | None, where: str = "") -> Composed | None:
     """Cut-out subject with a white 8 px outline (via subject_visual), caption underneath when given, or above it
     when the writer marked the line a setup (`where` "top")."""
@@ -163,18 +247,48 @@ def cutout(subject: Image.Image, text: str | None, where: str = "") -> Composed 
     return Composed(canvas, plain, layout, top, "stacked-bottom")
 
 
-def clip_composed(frames: list[Image.Image], text: str | None) -> ComposedClip | None:
-    """Animated clip on the canvas; with a caption, the clip shrinks and the caption sits below."""
+def cutout_two_part(subject: Image.Image, setup: str, punchline: str) -> Composed | None:
+    """Cut-out subject between a two-part joke's setup (above) and punchline (below); neither half covers it."""
+    layouts = _part_layouts(setup, punchline)
+    if layouts is None:
+        return None
+    top_layout, bottom_layout = layouts
+    canvas = blank()
+    area = Box(MARGIN, MARGIN + top_layout.height + GAP, CANVAS - MARGIN, CANVAS - MARGIN - bottom_layout.height - GAP)
+    placed = place(canvas, subject_visual(subject, INNER, area.height), area)
+    top = max(MARGIN, placed.y0 - GAP - top_layout.height)
+    bottom = min(CANVAS - MARGIN - bottom_layout.height, placed.y1 + GAP)
+    plain = canvas.copy()
+    draw_caption(canvas, top_layout, top)
+    draw_caption(canvas, bottom_layout, bottom)
+    return Composed(canvas, plain, bottom_layout, bottom, "stacked-top-bottom", top_layout, top)
+
+
+def clip_composed(frames: list[Image.Image], text: str | None, setup: str = "") -> ComposedClip | None:
+    """Animated clip on the canvas; with a caption, the clip shrinks and the caption sits below it, and a two-part
+    joke's `setup` sits above it."""
     if not text:
         return ComposedClip(to_canvas(frames)[0])
-    layout = layout_caption(text, INNER, CAPTION_MAX_HEIGHT)
-    if layout is None:
-        return None
-    canvases, box = to_canvas(frames, box_h=INNER - layout.height - GAP)
+    if setup:
+        layouts = _part_layouts(setup, text)
+        if layouts is None:
+            return None
+        setup_layout, layout = layouts
+        canvases, box = to_canvas(frames, box_h=INNER - setup_layout.height - layout.height - 2 * GAP,
+                                  top=MARGIN + setup_layout.height + GAP)
+        setup_top: int | None = max(MARGIN, box[1] - GAP - setup_layout.height)
+    else:
+        single = layout_caption(text, INNER, CAPTION_MAX_HEIGHT)
+        if single is None:
+            return None
+        setup_layout, layout, setup_top = None, single, None
+        canvases, box = to_canvas(frames, box_h=INNER - layout.height - GAP)
     top = min(CANVAS - MARGIN - layout.height, box[3] + GAP)
     for canvas in canvases:
+        if setup_layout is not None and setup_top is not None:
+            draw_caption(canvas, setup_layout, setup_top)
         draw_caption(canvas, layout, top)
-    return ComposedClip(canvases, layout, top)
+    return ComposedClip(canvases, layout, top, setup_layout, setup_top)
 
 
 def clip_with_caption(frames: list[Image.Image], text: str | None) -> list[Image.Image] | None:

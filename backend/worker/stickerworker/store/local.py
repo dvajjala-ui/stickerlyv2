@@ -370,6 +370,17 @@ class LocalStore:
                             "and caption is not null and created_at >= ? order by created_at desc, id desc limit ?",
                             (iso(since), limit))
 
+    def template_captions(self, template: str, limit: int) -> list[Row]:
+        if not template or limit <= 0:
+            return []
+        return self._select("stickers", "select s.caption, s.rating, s.quality, s.quality_score, s.published_at "
+                            "from stickers s join source_images i on i.id = s.source_id "
+                            "where s.status = 'published' and s.caption is not null "
+                            "and s.recipe in ('caption', 'cutout', 'direct') and i.status = 'used' "
+                            "and json_extract(i.analysis, '$.template') = ? "
+                            "order by coalesce(s.quality, -1) desc, coalesce(s.quality_score, -1) desc, "
+                            "s.published_at desc, s.id desc limit ?", (template, limit))
+
     def sticker_counts(self) -> dict[str, int]:
         rows = self.db.execute("select status, count(*) as n from stickers group by status")
         return {r["status"]: r["n"] for r in rows}

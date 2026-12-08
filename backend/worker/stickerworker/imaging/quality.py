@@ -153,8 +153,13 @@ def _finish(penalties: dict[str, float], signals: dict[str, Any], phash: str | N
 
 
 def score_image(image: Image.Image, *, caption_box: Box4 | None = None, durations: Sequence[int] = (),
-                duplicate: tuple[str, int] | None = None, phash: str | None = None) -> QualityReport:
-    """Score one finished sticker canvas (expects 512x512 RGBA; thresholds are calibrated for that size)."""
+                duplicate: tuple[str, int] | None = None, phash: str | None = None,
+                caption_boxes: Sequence[Box4] = ()) -> QualityReport:
+    """Score one finished sticker canvas (expects 512x512 RGBA; thresholds are calibrated for that size).
+
+    `caption_box` is one caption's box; `caption_boxes` all of them, top first (a two-part joke has two). Every box
+    is masked out of the sharpness measure and checked for clipping and contrast; the weakest contrast counts."""
+    boxes = [*([caption_box] if caption_box is not None else []), *caption_boxes]
     rgba = image.convert("RGBA")
     width, height = rgba.size
     alpha = np.asarray(rgba.getchannel("A"))
@@ -167,8 +172,7 @@ def score_image(image: Image.Image, *, caption_box: Box4 | None = None, duration
     bbox_share = (box[2] - box[0]) * (box[3] - box[1]) / float(width * height) if box else 0.0
     fill = visible / bbox_share if bbox_share else 0.0
     body = erode(alpha >= ALPHA_SOLID, EDGE_MASK_PX)
-    if caption_box is not None:
-        x0, y0, x1, y1 = caption_box
+    for x0, y0, x1, y1 in boxes:
         body[max(0, y0 - CAPTION_PAD_PX):max(0, y1 + CAPTION_PAD_PX),
              max(0, x0 - CAPTION_PAD_PX):max(0, x1 + CAPTION_PAD_PX)] = False
     measured = float(body.mean())
@@ -196,17 +200,21 @@ def score_image(image: Image.Image, *, caption_box: Box4 | None = None, duration
         if blur is not None:
             penalties[blur[0]] = blur[1]
 
-    if caption_box is not None:
-        x0, y0, x1, y1 = (int(v) for v in caption_box)
-        signals["caption_box"] = [x0, y0, x1, y1]
+    contrasts: list[float] = []
+    for box in boxes:
+        x0, y0, x1, y1 = (int(v) for v in box)
         tolerance = CAPTION_EDGE_TOLERANCE
         if x1 <= x0 or y1 <= y0 or x0 < -tolerance or y0 < -tolerance or x1 > width + tolerance \
                 or y1 > height + tolerance:
             penalties["caption_clipped"] = PENALTIES["caption_clipped"]
         inside = (max(0, x0), max(0, y0), min(width, x1), min(height, y1))
-        contrast = text_contrast(rgba.crop(inside)) if inside[2] > inside[0] and inside[3] > inside[1] else 1.0
-        signals["caption_contrast"] = round(contrast, 2)
-        if contrast < MIN_CAPTION_CONTRAST:
+        contrasts.append(text_contrast(rgba.crop(inside)) if inside[2] > inside[0] and inside[3] > inside[1] else 1.0)
+    if boxes:
+        signals["caption_box"] = [int(v) for v in boxes[0]]
+        if len(boxes) > 1:
+            signals["caption_boxes"] = [[int(v) for v in box] for box in boxes]
+        signals["caption_contrast"] = round(min(contrasts), 2)
+        if min(contrasts) < MIN_CAPTION_CONTRAST:
             penalties["caption_low_contrast"] = PENALTIES["caption_low_contrast"]
 
     if duplicate is not None:
@@ -229,10 +237,11 @@ def score_image(image: Image.Image, *, caption_box: Box4 | None = None, duration
 
 
 def score_sticker(data: bytes, *, caption_box: Box4 | None = None,
-                  duplicate: tuple[str, int] | None = None) -> QualityReport:
+                  duplicate: tuple[str, int] | None = None, caption_boxes: Sequence[Box4] = ()) -> QualityReport:
     """Decode an encoded sticker (WebP) and score its first frame and timing."""
     image, durations = decode_frames(data)
-    return score_image(image, caption_box=caption_box, durations=durations, duplicate=duplicate)
+    return score_image(image, caption_box=caption_box, durations=durations, duplicate=duplicate,
+                       caption_boxes=caption_boxes)
 
 
 def with_judge(report: QualityReport, judge_score: int, issues: Sequence[str] = ()) -> QualityReport:

@@ -19,7 +19,7 @@ from PIL import Image, ImageSequence
 
 from .. import vocab
 from ..ai.base import TrendBrief
-from ..analysis import Analysis, Caption, InvalidAnalysis, analysis_from_row
+from ..analysis import Analysis, Caption, Crop, InvalidAnalysis, analysis_from_row
 from ..imaging import clip, compose, cutout, motion
 from ..imaging.decode import DecodeError, decode_image, open_image, sniff_mime
 from ..imaging.encode import ANIMATED_MAX, EncodeError, encode_animated, encode_static
@@ -29,7 +29,7 @@ from ..store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
 from ..textutil import unique
 from . import taste
 from .analyze import hints, is_animated_source
-from .captions import CaptionHistory, CaptionSet, get_captions
+from .captions import CaptionHistory, CaptionSet, TemplateReferences, get_captions
 from .context import Context
 from .gate import QualityGate
 from .recipes import Plan, plan_recipes
@@ -56,7 +56,8 @@ class Draft:
     ai_generated: bool = True
     judged: bool = True
     text: str = ""
-    caption_box: tuple[int, int, int, int] | None = None  # where our caption was drawn (first frame)
+    # where our caption was drawn on the first frame, top first: one box, or a two-part joke's setup and punchline
+    caption_boxes: tuple[compose.Box4, ...] = ()
 
 
 def raw_prescreen(row: Row) -> float:
@@ -111,18 +112,22 @@ def source_trends(analysis: Analysis, trends: Sequence[TrendBrief]) -> list[Tren
 def _motion(base: Draft, composed: compose.Composed, seed: str) -> Draft:
     effect = motion.choose_effect(seed, composed.layout is not None and composed.plain is not None)
     if effect == "typewriter" and composed.layout and composed.plain and composed.caption_top is not None:
-        frames, durations = motion.typewriter(composed.image, composed.plain, composed.layout, composed.caption_top)
+        setup = ((composed.setup_layout, composed.setup_top)
+                 if composed.setup_layout is not None and composed.setup_top is not None else None)
+        frames, durations = motion.typewriter(composed.image, composed.plain, composed.layout, composed.caption_top,
+                                              setup=setup)
     else:
         frames, durations = motion.SIMPLE_EFFECTS.get(effect, motion.pop)(composed.image)
-    # Every effect starts on the complete static sticker, so the caption box is the static one.
+    # Every effect starts on the complete static sticker, so the caption boxes are the static ones.
     return Draft("motion", "animated", encode_animated(frames, durations), base.caption, base.ai_generated,
-                 base.judged, base.text, composed.caption_box)
+                 base.judged, base.text, composed.caption_boxes)
 
 
 def _clip_variant(frames: list[Image.Image], caption: Caption | None) -> tuple[bytes, Caption | None, Any]:
     """One animated WebP of the clip with this caption (or none when it cannot fit). Returns bytes, the caption that
-    was actually drawn and its box."""
-    made = compose.clip_composed(frames, caption.text if caption else None)
+    was actually drawn and its boxes."""
+    setup, line = caption.parts if caption else ("", None)
+    made = compose.clip_composed(frames, line, setup)
     if made is None:  # caption could not fit: keep the clip without it
         caption = None
         made = compose.clip_composed(frames, None) or compose.ComposedClip([])
@@ -136,11 +141,12 @@ def _clip_variant(frames: list[Image.Image], caption: Caption | None) -> tuple[b
     with open_image(animated) as output:
         if not clip.has_visible_motion(ImageSequence.Iterator(output)):
             raise clip.ClipError("clip_motion_lost_in_render")
-    return animated, caption, made.caption_box
+    return animated, caption, made.caption_boxes
 
 
 def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequence[TrendBrief],
-          avoid: Sequence[str], *, adult_floor: bool, source_key: str = "", worn: Sequence[str] = ()) -> list[Draft]:
+          avoid: Sequence[str], *, adult_floor: bool, source_key: str = "", worn: Sequence[str] = (),
+          references: Sequence[Caption] = ()) -> list[Draft]:
     """One animated sticker per chosen caption (a general and, when the 18+ lane asks for one, an adult one), or
     a single uncaptioned clip."""
     frames = clip.clip_frames(data, mime)
@@ -149,31 +155,44 @@ def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequ
     if not clip.has_visible_motion(frames):
         raise clip.ClipError("clip_no_visible_motion")
     found = (CaptionSet((), True, "none") if analysis.has_text
-             else get_captions(ctx, analysis, trends, avoid, adult_floor=adult_floor, source_key=source_key, worn=worn))
+             else get_captions(ctx, analysis, trends, avoid, adult_floor=adult_floor, source_key=source_key, worn=worn,
+                               references=references))
     drafts: list[Draft] = []
     uncaptioned = False
     for wanted in found.captions or (None,):
-        animated, caption, box = _clip_variant(frames, wanted)
+        animated, caption, boxes = _clip_variant(frames, wanted)
         if caption is None:
             if uncaptioned:  # a second caption that does not fit would only repeat the plain clip
                 continue
             uncaptioned = True
         drafts.append(Draft("caption" if caption else "direct", "animated", animated, caption,
                             ai_generated=caption is not None, judged=found.judged,
-                            text="" if caption else analysis.text, caption_box=box))
+                            text="" if caption else analysis.text, caption_boxes=boxes))
     return drafts
+
+
+def _composed(image: Image.Image, subject: Image.Image | None, crop: Crop,
+              caption: Caption) -> compose.Composed | None:
+    """The static sticker for one caption: a two-part joke with its setup on top and punchline at the bottom, else
+    the line where the writer placed it. On the cut-out subject when there is one."""
+    setup, line = caption.parts
+    if subject is not None:
+        return compose.cutout_two_part(subject, setup, line) if setup else compose.cutout(subject, line, caption.place)
+    if setup:
+        return compose.captioned_two_part(image, crop, setup, line)
+    return compose.captioned(image, crop, line, caption.place)
 
 
 def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Image.Image,
              trends: Sequence[TrendBrief], avoid: Sequence[str],
-             worn: Sequence[str] = ()) -> list[tuple[Draft, compose.Composed]]:
+             worn: Sequence[str] = (), references: Sequence[Caption] = ()) -> list[tuple[Draft, compose.Composed]]:
     base = plan.recipes[0]
     if base == "direct":
         composed = compose.direct(image, analysis.crop, analysis.has_text)
         return [(Draft("direct", "static", encode_static(composed.image), ai_generated=False, text=analysis.text),
                  composed)]
     found = get_captions(ctx, analysis, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row),
-                         worn=worn)
+                         worn=worn, references=references)
     subject = None
     if base == "cutout":
         try:
@@ -182,12 +201,11 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
             ctx.log(f"create: cutout skipped for {row['id']} ({error})")
     out: list[tuple[Draft, compose.Composed]] = []
     for caption in found.captions:
-        made = compose.cutout(subject, caption.text, caption.place) if subject is not None else \
-            compose.captioned(image, analysis.crop, caption.text, caption.place)
+        made = _composed(image, subject, analysis.crop, caption)
         if made is not None:
             recipe = "cutout" if subject is not None else "caption"
             out.append((Draft(recipe, "static", encode_static(made.image), caption, True, found.judged,
-                              caption_box=made.caption_box), made))
+                              caption_boxes=made.caption_boxes), made))
     if not out and is_template(row) and not analysis.has_text:
         ctx.log(f"create: template {row['id']} got no usable caption; not published bare")
         return []
@@ -204,13 +222,21 @@ def is_template(row: Row) -> bool:
     return str(row.get("site") or "").lower() == "imgflip"
 
 
+def writes_captions(plan: Plan, analysis: Analysis) -> bool:
+    """Will render() ask the caption writer for lines? (a clip without text, or a still that is not used as found)"""
+    if "clip" in plan.recipes:
+        return not analysis.has_text
+    return bool(plan.recipes) and plan.recipes[0] != "direct"
+
+
 def render(ctx: Context, row: Row, analysis: Analysis, plan: Plan, data: bytes,
-           trends: Sequence[TrendBrief], avoid: Sequence[str] = (), worn: Sequence[str] = ()) -> list[Draft]:
+           trends: Sequence[TrendBrief], avoid: Sequence[str] = (), worn: Sequence[str] = (),
+           references: Sequence[Caption] = ()) -> list[Draft]:
     mime = sniff_mime(data) or row.get("mime", "")
     if "clip" in plan.recipes:
         return _clip(ctx, analysis, data, mime, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row),
-                     worn=worn)
-    statics = _statics(ctx, row, analysis, plan, decode_image(data).image, trends, avoid, worn)
+                     worn=worn, references=references)
+    statics = _statics(ctx, row, analysis, plan, decode_image(data).image, trends, avoid, worn, references)
     drafts = [draft for draft, _ in statics]
     if "motion" in plan.recipes:
         drafts.append(_motion(*statics[0], seed=row["id"]))
@@ -243,10 +269,15 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
                       adult_floor=adult_topic(row))
     if decision.rejected:
         return "rejected:" + ",".join(decision.reasons)
+    # A two-part joke is stored as one line, "setup / punchline" (analysis.TWO_PART_JOIN), with its exact halves in
+    # quality_signals.caption_parts. The quality judge gets the words as drawn, top then bottom, without the "/".
     caption_text = draft.caption.text if draft.caption else (draft.text[:200] or None)
-    report = gate.check(draft.data, kind=draft.kind, source_id=row["id"], caption_box=draft.caption_box,
-                        caption=caption_text or "", hints=hints(row))
+    drawn = " ".join(draft.caption.parts).strip() if draft.caption else (caption_text or "")
+    report = gate.check(draft.data, kind=draft.kind, source_id=row["id"], caption_boxes=draft.caption_boxes,
+                        caption=drawn, hints=hints(row))
     signals = dict(report.signals)
+    if draft.caption is not None and draft.caption.is_two_part:
+        signals["caption_parts"] = list(draft.caption.parts)
     if draft.caption is not None and not draft.judged:
         # The AI caption judge was unavailable: the caption passed the hard rules in policy.py only. Recorded, not held.
         signals["caption_judged"] = False
@@ -284,8 +315,10 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
 
 
 def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: QualityGate | None = None,
-            history: CaptionHistory | None = None) -> tuple[dict[str, Any], Counter[str]]:
-    """Returns the source update and per-sticker outcome counts."""
+            history: CaptionHistory | None = None,
+            references: TemplateReferences | None = None) -> tuple[dict[str, Any], Counter[str]]:
+    """Returns the source update and per-sticker outcome counts. `references` (one per run) gives the caption writer
+    our published lines on this picture's meme template."""
     gate = gate or QualityGate(ctx)
     done: dict[str, Any] = {"locked_until": None}
     try:
@@ -310,7 +343,9 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
     compatible_trends = source_trends(analysis, trends)
     avoid = history.avoid_for(analysis.category, row["id"]) if history is not None else ()
     worn = history.worn_endings() if history is not None else ()
-    drafts = render(ctx, row, analysis, plan, data, compatible_trends, avoid, worn)
+    examples = (references.lookup(analysis.template)
+                if references is not None and analysis.template and writes_captions(plan, analysis) else ())
+    drafts = render(ctx, row, analysis, plan, data, compatible_trends, avoid, worn, examples)
     if not drafts:
         # Only a blank template makes nothing: it is never published bare, and no caption fitted this time (the
         # writer may be back, or write differently, on the next run). The source is kept for another try and only
@@ -358,6 +393,7 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
         ctx.log(f"create: using in-run caption history ({error})")
         recent = []
     history = CaptionHistory(recent)
+    references = TemplateReferences(ctx)  # each template's published lines are read once per run (cached on ctx)
     for row in rows:
         if room <= 0:
             ctx.store.update_source(row["id"], {"locked_until": None,
@@ -365,7 +401,7 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
             totals["deferred"] += 1
             continue
         try:
-            fields, outcomes = process(ctx, row, trends, room, gate, history)
+            fields, outcomes = process(ctx, row, trends, room, gate, history, references)
         except (DecodeError, clip.ClipError, EncodeError) as error:
             fields, outcomes = {"locked_until": None, "status": "failed", "last_error": f"render:{error}"}, Counter()
         except Exception as error:  # noqa: BLE001 - keep the queue moving; retry later

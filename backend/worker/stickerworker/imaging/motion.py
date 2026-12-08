@@ -45,16 +45,28 @@ def zoom_punch(base: Image.Image) -> Frames:
     return frames, [650] + [45] * len(scales) + [900]
 
 
-def typewriter(base: Image.Image, plain: Image.Image, layout: CaptionLayout, top: int, max_steps: int = 18) -> Frames:
-    """Complete sticker first, then the caption types itself in over the caption-free picture."""
-    units = visible_units(layout)
+SETUP_BEAT_MS = 450  # a two-part joke holds its finished setup this long before the punchline types in
+
+
+def typewriter(base: Image.Image, plain: Image.Image, layout: CaptionLayout, top: int, max_steps: int = 18,
+               setup: tuple[CaptionLayout, int] | None = None) -> Frames:
+    """Complete sticker first, then the caption types itself in over the caption-free picture. A two-part joke
+    (`setup` = its top layout and position) types the setup first, holds a beat, then types the punchline."""
+    parts = [setup, (layout, top)] if setup is not None else [(layout, top)]
+    setup_units = visible_units(setup[0]) if setup is not None else 0
+    units = setup_units + visible_units(layout)
     step = max(1, -(-units // max_steps))
+    stops = sorted({*range(step, units, step), *([setup_units] if 0 < setup_units < units else [])})
     frames, durations = [base.copy(), plain.copy()], [600, 150]
-    for shown in range(step, units, step):
+    for shown in stops:
         frame = plain.copy()
-        draw_caption(frame, layout, top, upto=shown)
+        left = shown
+        for part_layout, part_top in parts:
+            if left > 0:
+                draw_caption(frame, part_layout, part_top, upto=left)
+            left -= visible_units(part_layout)
         frames.append(frame)
-        durations.append(70)
+        durations.append(SETUP_BEAT_MS if shown == setup_units else 70)
     frames.append(base.copy())
     durations.append(1300)
     return frames, durations

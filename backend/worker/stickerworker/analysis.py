@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from . import vocab
-from .textutil import clean_tag, clean_text, emoji_list, strip_emoji, tidy_caption, tokens, unique
+from .textutil import caption_key, clean_tag, clean_text, emoji_list, strip_emoji, tidy_caption, tokens, unique
 
 _FILLER_STOP = frozenset({"the", "and", "with", "for", "from", "this", "that", "his", "her", "are", "picture",
                           "image", "photo", "showing", "shows"})
@@ -21,6 +21,17 @@ _FILLER_STOP = frozenset({"the", "and", "with", "for", "from", "this", "that", "
 _TOPIC_MOODS = frozenset({"happy", "sad", "angry", "shocked", "excited", "funny", "reaction", "reactions",
                           "sarcastic", "scared", "surprised", "confused", "bored", "mood", "meme", "cute",
                           "khush", "gussa", "udaas", "hairan", "josh"})
+# Words that carry no template identity ("Drake meme template" and "drake" name the same template) and answers that
+# mean "no template". A template name is a lookup key, so these are dropped before comparing.
+_TEMPLATE_FILLER = frozenset({"meme", "memes", "template", "templates", "format", "the", "a", "an"})
+_TEMPLATE_NONE = frozenset({"none", "no", "not", "unknown", "na", "n", "nil", "null", "other", "generic", "custom",
+                            "reaction", "photo", "picture", "image"})
+# Two-part jokes (owner, 9 Dec 2026): a short setup at the top and the punchline at the bottom. Both parts travel as
+# one line, "setup / punchline", in Caption.text and so in stickers.caption, search text, caption history and every
+# policy check: nothing that reads a caption can miss a part. Why " / ": the admin edits a caption in a one-line
+# input that drops line breaks, the app shows it on one line, search skips the slash, and "top / bottom" is how
+# people already write a two-part meme. The exact parts are also kept in quality_signals.caption_parts.
+TWO_PART_JOIN = " / "
 
 
 class InvalidAnalysis(ValueError):
@@ -83,6 +94,9 @@ class Analysis:
     caption_ideas: tuple[str, ...] = ()
     reply_context: str = ""
     topic: str = ""  # the specific situation/occasion this reaction is for ("monday office", "exam result")
+    # The known meme template this picture is ("distracted boyfriend"), lower case, or "". Analyses stored before
+    # 2026-12-09 have none. The caption writer gets our own published lines on the same template as examples.
+    template: str = ""
 
     def to_json(self) -> dict[str, Any]:
         data = asdict(self)
@@ -93,6 +107,7 @@ class Analysis:
 
 @dataclass(frozen=True)
 class Caption:
+    # The whole caption. A two-part joke is "setup / punchline" (TWO_PART_JOIN) with `setup` set; see `parts`.
     text: str
     language: str = "hinglish"
     style: str = "reaction"
@@ -107,6 +122,27 @@ class Caption:
     # How much the line needs this exact picture, 0-10, as the writer judged it; None when it didn't say. A line that
     # would fit any reaction picture scores 4 or less and loses to better-fitting ones (pipeline/captions.py).
     fit: int | None = None
+    # The top half of a two-part joke, "" for a one-line caption. Build two-part captions with two_part().
+    setup: str = ""
+
+    @property
+    def parts(self) -> tuple[str, str]:
+        """(setup, punchline) of a two-part joke; ("", text) for a one-line caption."""
+        head = self.setup + TWO_PART_JOIN
+        if self.setup and self.text.startswith(head) and len(self.text) > len(head):
+            return self.setup, self.text[len(head):]
+        return "", self.text
+
+    @property
+    def is_two_part(self) -> bool:
+        return bool(self.parts[0])
+
+
+def two_part(setup: str, punchline: str, **fields: Any) -> Caption:
+    """A two-part joke: `setup` drawn at the top, `punchline` at the bottom. With no setup it is a one-line caption."""
+    if not setup:
+        return Caption(punchline, **fields)
+    return Caption(f"{setup}{TWO_PART_JOIN}{punchline}", **fields, setup=setup)
 
 
 def _enum(value: Any, allowed: Sequence[str]) -> str | None:
@@ -150,6 +186,17 @@ def normalize_topic(value: Any) -> str:
     if not words or (len(words) == 1 and words[0] in _TOPIC_MOODS):
         return ""
     return " ".join(words[:4])
+
+
+def normalize_template(value: Any) -> str:
+    """A meme template's name as a lookup key: lower-case words without "meme"/"template" (at most 6), or "" when
+    the value is not a string or only says there is no template."""
+    if not isinstance(value, str):
+        return ""
+    words = [w for w in tokens(clean_text(strip_emoji(clean_text(value, 160)), 120)) if w not in _TEMPLATE_FILLER]
+    if not words or all(w in _TEMPLATE_NONE for w in words):
+        return ""
+    return " ".join(words[:6])
 
 
 def normalize_analysis(item: Any, categories: Sequence[str]) -> Analysis:
@@ -205,6 +252,7 @@ def normalize_analysis(item: Any, categories: Sequence[str]) -> Analysis:
         caption_ideas=tuple(i for i in ideas if i),
         reply_context=clean_text(item.get("reply_context"), 120) if isinstance(item.get("reply_context"), str) else "",
         topic=normalize_topic(item.get("topic")),
+        template=normalize_template(item.get("template")),
     )
 
 
@@ -238,21 +286,35 @@ def analysis_from_row(row: Mapping[str, Any], categories: Sequence[str]) -> Anal
     return normalize_analysis(stored, allowed)
 
 
+def _caption_line(value: Any) -> str:
+    return tidy_caption(clean_text(strip_emoji(clean_text(value, 160)), 90))
+
+
 def normalize_caption(item: Any, *, origin: str = "ai") -> Caption | None:
+    """One writer line. `setup` (optional) makes it a two-part joke with `text` as the punchline; a line written as
+    "setup / punchline" in `text` alone is read the same way."""
     if not isinstance(item, Mapping):
         return None
-    text = tidy_caption(clean_text(strip_emoji(clean_text(item.get("text"), 160)), 90))
+    text = _caption_line(item.get("text"))
+    setup = _caption_line(item.get("setup"))
+    if not setup and text.count(TWO_PART_JOIN) == 1:
+        setup, text = text.split(TWO_PART_JOIN)
+    # A spaced slash left inside a part would read as a third part; a half that repeats the other is one line.
+    setup, text = (" ".join(part.replace(TWO_PART_JOIN, " ").split()) for part in (setup, text))
+    if setup and caption_key(setup) == caption_key(text):
+        setup = ""
     if not text:
         return None
-    return Caption(
-        text=text,
+    return two_part(
+        setup, text,
         language=_enum(item.get("language"), vocab.CAPTION_LANGUAGES) or "hinglish",
         style=_enum(item.get("style"), vocab.CAPTION_STYLES) or "reaction",
         rating=_enum(item.get("rating"), vocab.RATINGS) or "general",
         emojis=emoji_list(item.get("emojis"), 3),
         trend=clean_text(item.get("trend"), 120),
         origin=origin,
-        place=_enum(item.get("place"), ("top", "bottom")) or "",
+        # a two-part joke always puts its setup on top and its punchline at the bottom
+        place="" if setup else _enum(item.get("place"), ("top", "bottom")) or "",
         fit=_score(item.get("fit")),
     )
 

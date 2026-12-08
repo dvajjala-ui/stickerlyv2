@@ -12,9 +12,9 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from .. import vocab
-from ..analysis import Analysis, Caption, normalize_analysis
+from ..analysis import Analysis, Caption, normalize_analysis, two_part
 from ..lexicon import lexical_flags
-from ..textutil import normalize_name, tokens
+from ..textutil import caption_key, normalize_name, tokens
 from .base import CaptionRequest, PackName, PackNameRequest, QualityInput, QualityVerdict, VisionInput
 
 MOODS = ("happy", "angry", "shocked", "sarcastic", "sad", "excited")
@@ -39,6 +39,15 @@ TOPIC_HINTS: tuple[tuple[frozenset[str], str], ...] = (
     (frozenset({"monday"}), "monday mood"),
     (frozenset({"holi", "diwali", "festival", "eid"}), "festival vibes"),
 )
+# Known meme templates from hint words (`distracted_boyfriend_1.jpg`), so tests and local runs see template examples
+# and two-part jokes: the fake writer answers a template picture with a setup and a punchline first.
+TEMPLATE_HINTS: tuple[tuple[frozenset[str], str], ...] = (
+    (frozenset({"boyfriend"}), "distracted boyfriend"),
+    (frozenset({"buttons"}), "two buttons"),
+    (frozenset({"thisisfine"}), "this is fine"),
+)
+TWO_PART_LINES = (("Salary aate hi", "Kahan gayi pata nahi"), ("Plan tha gym jaana", "Bistar ne mana kiya"),
+                  ("Diet kal se pakka", "Aaj toh samosa banta hai"))
 FULL_CROP = {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}  # pictures with text keep everything
 SUBJECT_CROP = {"x": 0.12, "y": 0.1, "w": 0.76, "h": 0.8}
 
@@ -89,9 +98,11 @@ class FakeAI:
         best = ("skip" if "skip" in words else "direct" if has_text else "cutout" if "cutout" in words else "caption")
         tag_words = [w for w in sorted(words) if len(w) > 2 and w not in _STOP and not w.isdigit()]
         topic = next((name for keys, name in TOPIC_HINTS if words & keys), "")
+        template = next((name for keys, name in TEMPLATE_HINTS if words & keys), "")
         return {
             "kind": kind, "has_text": has_text, "text": item.ocr_text[:120] if has_text else "",
-            "language": "hinglish" if has_text else "none", "category": category, "topic": topic, "mood": [mood],
+            "language": "hinglish" if has_text else "none", "category": category, "topic": topic,
+            "template": template, "mood": [mood],
             "tags": [*tag_words[:8], mood, HINGLISH_MOOD[mood], kind, category],
             "emojis": [MOOD_EMOJI[mood]],
             "description": f"{kind} picture with a {mood} vibe",
@@ -114,6 +125,12 @@ class FakeAI:
         lines = [line for line in GENERAL_LINES if line not in avoid] or list(GENERAL_LINES)
         captions = [Caption(lines[(seed + i) % len(lines)], "hinglish", "reaction", "general", analysis.emojis[:1])
                     for i in range(request.general)]
+        if analysis.template:  # a known template: a setup and a punchline both fit, so that line leads
+            examples = {caption_key(text) for text in request.examples}
+            pool = [pair for pair in TWO_PART_LINES if caption_key(" ".join(pair)) not in examples] or \
+                list(TWO_PART_LINES)
+            setup, punchline = pool[seed % len(pool)]
+            captions.insert(0, two_part(setup, punchline, language="hinglish", style="desi", fit=8))
         if "hindi" in analysis.tags:
             captions.append(Caption(HINDI_LINES[seed % len(HINDI_LINES)], "hi", "desi", "general"))
         if request.adult and request.adult_styles:

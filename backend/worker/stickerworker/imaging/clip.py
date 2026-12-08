@@ -180,8 +180,10 @@ def complete_start(frames: list[Image.Image]) -> list[Image.Image]:
     return frames
 
 
-def to_canvas(frames: list[Image.Image], box_h: int = INNER) -> tuple[list[Image.Image], tuple[int, int, int, int]]:
-    """Fit every frame the same way (card or plain) into the canvas; returns frames and the picture box."""
+def to_canvas(frames: list[Image.Image], box_h: int = INNER,
+              top: int = MARGIN) -> tuple[list[Image.Image], tuple[int, int, int, int]]:
+    """Fit every frame the same way (card or plain) into the canvas, in a box_h tall band starting at `top`;
+    returns frames and the picture box."""
     cut = is_cutout(frames[0])
     out: list[Image.Image] = []
     box = (0, 0, 0, 0)
@@ -192,7 +194,7 @@ def to_canvas(frames: list[Image.Image], box_h: int = INNER) -> tuple[list[Image
             visual = photo_card(frame, INNER, box_h)
         canvas = blank()
         x = (CANVAS - visual.width) // 2
-        y = MARGIN + (box_h - visual.height) // 2
+        y = top + (box_h - visual.height) // 2
         canvas.alpha_composite(visual, (x, y))
         out.append(canvas)
         box = (x, y, x + visual.width, y + visual.height)
