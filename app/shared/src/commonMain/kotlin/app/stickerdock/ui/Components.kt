@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -55,6 +57,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -181,10 +184,12 @@ fun StickerTile(
         }
         if (blurred) Text("18+", Modifier.align(Alignment.Center).clip(CircleShape).background(MaterialTheme.sd.adult)
             .padding(horizontal = Spacing.sm, vertical = 3.dp), color = MaterialTheme.sd.onAdult, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Row(Modifier.align(Alignment.TopEnd).padding(Spacing.xs), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        // Moving and saved are round icons: the word "Moving" covered half the top of a small tile (screen review, 9 Dec).
+        Row(Modifier.align(Alignment.TopEnd).padding(Spacing.xs), horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically) {
             if (cover) Badge("Cover", MaterialTheme.sd.volt, MaterialTheme.sd.onVolt)
-            if (animated) Badge("Moving")
-            if (favorite || saveActive) Badge("★", MaterialTheme.sd.volt, MaterialTheme.sd.onVolt)
+            if (animated) IconBadge(DockIcons.Moving, TileBadges.MOVING)
+            if (favorite || saveActive) IconBadge(DockIcons.StarFilled, TileBadges.SAVED, MaterialTheme.sd.volt, MaterialTheme.sd.onVolt)
         }
         if (selected) Box(Modifier.align(Alignment.TopStart).padding(Spacing.xs).size(20.dp).clip(CircleShape)
             .background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
@@ -212,6 +217,21 @@ fun Badge(text: String, color: Color = MaterialTheme.sd.ink.copy(alpha = 0.82f),
         color = textColor, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
 }
 
+/** What TalkBack says for the round badges on a [StickerTile]. */
+object TileBadges {
+    const val MOVING = "Moving"
+    const val SAVED = "Saved"
+}
+
+/** An 18 dp round badge with a 12 dp icon for a tile's corner, where a word would cover the art. */
+@Composable
+fun IconBadge(icon: ImageVector, description: String, color: Color = MaterialTheme.sd.ink.copy(alpha = 0.82f),
+              tint: Color = MaterialTheme.sd.onInk) {
+    Box(Modifier.size(18.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+        Icon(icon, description, Modifier.size(12.dp), tint = tint)
+    }
+}
+
 /** What a tap and a long press on a [PackCard] do, as TalkBack says them. */
 object PackGestures {
     const val OPEN = "Open pack"
@@ -222,8 +242,9 @@ object PackGestures {
 }
 
 /**
- * A local pack in My stickers: name, count and WhatsApp status above a strip of its first five stickers. [selected]
- * is null unless packs are being picked; then a round check box shows before the name.
+ * A local pack in My stickers: name, count and WhatsApp status above a strip of its first five stickers. A pack with
+ * fewer than five leaves the rest of the strip blank, and an empty pack has no strip. [selected] is null unless packs
+ * are being picked; then a round check box shows before the name.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -271,13 +292,16 @@ fun PackCard(
                 MaterialTheme.sd.successSoft, MaterialTheme.sd.onSuccessSoft, Modifier.widthIn(max = 170.dp))
             else if (pack.count > StickerRules.MAX_PACK) StatusPill("Too big", MaterialTheme.sd.warningSoft, MaterialTheme.sd.onWarningSoft)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Grey boxes after the last sticker read as pictures still loading (screen review, 9 Dec): the slots keep their
+        // width so every card's thumbnails line up, but only real stickers get a box.
+        if (previews.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             (0 until PACK_CARD_THUMBS).forEach { index ->
                 val item = previews.getOrNull(index)
-                Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(Radius.sm))
+                if (item == null) Spacer(Modifier.weight(1f))
+                else Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(Radius.sm))
                     .background(MaterialTheme.colorScheme.surfaceContainer)) {
                     // Decoration: the card already says the pack's name and size, five sticker names would be noise.
-                    if (item != null) AsyncImage(modelFor(item), null, Modifier.fillMaxSize().padding(3.dp), contentScale = ContentScale.Fit)
+                    AsyncImage(modelFor(item), null, Modifier.fillMaxSize().padding(3.dp), contentScale = ContentScale.Fit)
                 }
             }
         }

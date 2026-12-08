@@ -493,6 +493,24 @@ object DockIcons {
         }.build()
     }
 
+    /**
+     * A ball with three speed lines: the corner badge on a moving sticker. A play mark would read as "tap to play",
+     * and the sticker already plays in the grid.
+     */
+    val Moving: ImageVector by lazy {
+        ImageVector.Builder("Moving", 24.dp, 24.dp, 24f, 24f).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(21f, 12f); arcToRelative(5.5f, 5.5f, 0f, true, true, -11f, 0f); arcToRelative(5.5f, 5.5f, 0f, true, true, 11f, 0f)
+                close()
+            }
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 2.4f, strokeLineCap = StrokeCap.Round) {
+                moveTo(3.5f, 7.5f); horizontalLineTo(7.5f)
+                moveTo(2f, 12f); horizontalLineTo(7f)
+                moveTo(3.5f, 16.5f); horizontalLineTo(7.5f)
+            }
+        }.build()
+    }
+
     /** "Aa": a text sticker. */
     val Lettering: ImageVector by lazy {
         stroked("Lettering") {
@@ -603,7 +621,7 @@ fun StickerCollage(modifier: Modifier = Modifier) {
         PeelSticker(sd.pop, Modifier.align(Alignment.CenterStart).offset(x = unit * 0.02f, y = -unit * 0.06f)
             .size(big * 0.86f).graphicsLayer { rotationZ = -10f + 3f * left.value; translationY = 5.dp.toPx() * left.value },
             flap = flap, fold = 18.dp) {
-            Text("arre\nyaar!", color = Color.White, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+            Text("arre\nyaar!", color = sd.onPop, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
         }
         PeelSticker(sd.volt, Modifier.align(Alignment.Center).size(big)
             .graphicsLayer { rotationZ = 4f - 2f * middle.value; translationY = -4.dp.toPx() * middle.value },

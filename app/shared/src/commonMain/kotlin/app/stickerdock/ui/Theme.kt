@@ -124,6 +124,8 @@ data class SdColors(
     val onInk: Color,
     /** Electric violet for AI features. */
     val pop: Color,
+    /** Text and icons on [pop]: white on the light theme's violet, dark violet on the dark theme's lighter one. */
+    val onPop: Color,
     val popSoft: Color,
     val onPopSoft: Color,
     val accentPressed: Color,
@@ -146,7 +148,7 @@ data class SdColors(
 internal val LightSdColors = SdColors(
     volt = Volt.Base, onVolt = Volt.Ink,
     ink = Ink.Black, onInk = Paper.White,
-    pop = Pop.Base, popSoft = Pop.Soft, onPopSoft = Pop.OnSoft,
+    pop = Pop.Base, onPop = Paper.White, popSoft = Pop.Soft, onPopSoft = Pop.OnSoft,
     accentPressed = Volt.Deep, accentSoft = Volt.Soft, onAccentSoft = Volt.Ink,
     success = Green.Base, successSoft = Green.Soft, onSuccessSoft = Green.OnSoft,
     warning = Amber.Base, warningSoft = Amber.Soft, onWarningSoft = Amber.OnSoft,
@@ -158,7 +160,8 @@ internal val LightSdColors = SdColors(
 internal val DarkSdColors = SdColors(
     volt = Volt.Base, onVolt = Volt.Ink,
     ink = InkD.Text, onInk = InkD.Base,
-    pop = Pop.Light, popSoft = Pop.SoftDark, onPopSoft = Pop.OnSoftDark,
+    // White on Pop.Light was 2.1:1 (screen review 9 Dec); Pop.OnSoft on it is 7.2:1.
+    pop = Pop.Light, onPop = Pop.OnSoft, popSoft = Pop.SoftDark, onPopSoft = Pop.OnSoftDark,
     accentPressed = Volt.Deep, accentSoft = Volt.Shadow, onAccentSoft = Volt.OnShadow,
     success = Green.Light, successSoft = Green.SoftDark, onSuccessSoft = Green.OnSoftDark,
     warning = Amber.Light, warningSoft = Amber.SoftDark, onWarningSoft = Amber.OnSoftDark,

@@ -71,6 +71,25 @@ class ThemeTest {
         ratios.forEach { (theme, ratio) -> assertTrue(ratio >= 4.5f, "outline and label on the keyboard card, $theme: $ratio") }
     }
 
+    /**
+     * Screen review 9 Dec: the 18+ chip and the Video / GIF tile were white on the dark theme's light violet, 2.1:1.
+     * Text on the violet and on the 18+ magenta must reach 4.5:1 in both themes.
+     */
+    @Test fun violetAndMagentaCarryReadableTextInBothThemes() = runDesktopComposeUiTest(200, 200) {
+        val ratios = mutableMapOf<String, Float>()
+        setContent {
+            listOf(false, true).forEach { dark ->
+                StickerDockTheme(dark = dark) {
+                    val theme = if (dark) "dark" else "light"
+                    ratios["violet, $theme"] = contrastRatio(MaterialTheme.sd.onPop, MaterialTheme.sd.pop)
+                    ratios["18+, $theme"] = contrastRatio(MaterialTheme.sd.onAdult, MaterialTheme.sd.adult)
+                }
+            }
+        }
+        assertEquals(4, ratios.size)
+        ratios.forEach { (what, ratio) -> assertTrue(ratio >= 4.5f, "$what: $ratio") }
+    }
+
     /** The green "Add to WhatsApp" label: white on the light theme's green, ink on the dark theme's lighter green. */
     @Test fun whatsAppButtonLabelReadsOnItsGreenInBothThemes() = runDesktopComposeUiTest(200, 200) {
         val ratios = mutableMapOf<String, Float>()

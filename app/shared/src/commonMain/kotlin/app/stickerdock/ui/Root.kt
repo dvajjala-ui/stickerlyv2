@@ -388,7 +388,8 @@ private fun HomeScreen(
 
 /**
  * 18+ humour in the header (owner, 9 Dec: "bring it from Settings to the header"). Turning it on asks for the age
- * confirmation every time; turning it off is one tap. Reads as a switch to TalkBack, 48 dp tall to touch.
+ * confirmation every time; turning it off is one tap. Reads as a switch to TalkBack, 48 dp tall to touch. When on it
+ * is in the 18+ magenta, like the 18+ mark on blurred tiles; the AI violet with white text was 2.1:1 in dark mode.
  */
 @Composable
 internal fun AdultSwitch(on: Boolean, onTurnOn: () -> Unit, onTurnOff: () -> Unit) {
@@ -402,11 +403,11 @@ internal fun AdultSwitch(on: Boolean, onTurnOn: () -> Unit, onTurnOff: () -> Uni
     ) {
         Text(
             "18+", Modifier.clip(RoundedCornerShape(Radius.pill))
-                .background(if (on) sd.pop else Color.Transparent)
-                .border(1.5.dp, if (on) sd.pop else colors.outline, RoundedCornerShape(Radius.pill))
+                .background(if (on) sd.adult else Color.Transparent)
+                .border(1.5.dp, if (on) sd.adult else colors.outline, RoundedCornerShape(Radius.pill))
                 .padding(horizontal = 12.dp, vertical = 5.dp),
             style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
-            color = if (on) Color.White else colors.onSurfaceVariant,
+            color = if (on) sd.onAdult else colors.onSurfaceVariant,
         )
     }
 }
@@ -424,7 +425,7 @@ private fun CreateSheet(onDismiss: () -> Unit, onPhoto: () -> Unit, onVideo: () 
             Text("Make a sticker", style = MaterialTheme.typography.headlineSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 CreateTile("Photo", "Cut out + caption", sd.volt, sd.onVolt, DockIcons.Cutout, Modifier.weight(1f), onPhoto)
-                CreateTile("Video / GIF", "A moving sticker", sd.pop, Color.White, DockIcons.Motion, Modifier.weight(1f), onVideo)
+                CreateTile("Video / GIF", "A moving sticker", sd.pop, sd.onPop, DockIcons.Motion, Modifier.weight(1f), onVideo)
             }
             CreateRow("Text sticker", "Type a line and pick a look. No photo needed", DockIcons.Lettering, onText)
             CreateRow("Use pictures as they are", "Photos and memes from this phone", DockIcons.Picture, onImport)
