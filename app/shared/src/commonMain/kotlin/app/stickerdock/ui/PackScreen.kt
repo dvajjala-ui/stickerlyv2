@@ -73,11 +73,18 @@ import app.stickerdock.library.PackOrder
 import app.stickerdock.library.StickerFilter
 import coil3.compose.AsyncImage
 
+/** What the pack page says while picking. */
+internal object PackPageText {
+    const val SELECT = "Select"
+    const val PICK = "Tap stickers to pick them. Then move them, make one the cover or remove them."
+    const val PICK_SHORT = "Tap stickers"
+}
+
 /**
  * A pack: cover, name and where it is in WhatsApp up top; the stickers; and one pinned Add to WhatsApp bar at the
  * bottom (research: a pack screen should have one obvious action, and adding must never hide). A tap opens a sticker,
- * a long press shares it. Select multiple in a sticker's ⋮ menu starts a selection; then a tap or a long press picks
- * stickers, which can be reordered, made the cover or removed.
+ * a long press shares it. Select above the stickers, or Select multiple in a sticker's ⋮ menu, starts a selection; then
+ * a tap or a long press picks stickers, which can be reordered, made the cover or removed.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,6 +104,8 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
     var picking by rememberSaveable { mutableStateOf(false) }
     var details by rememberSaveable { mutableStateOf(false) }
     var selection by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    // Select (screen review 9 Dec: reordering was hidden behind a sticker's menu) starts picking before anything is picked.
+    var selectOn by rememberSaveable { mutableStateOf(false) }
     // The sticker whose sheet is open, and the one being added to another pack from it.
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var addToPack by rememberSaveable { mutableStateOf<String?>(null) }
@@ -107,6 +116,8 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
     val readyTargets = whatsApp.targets.filter { it.ready }
     val missing = readyTargets.filter { it.id !in added }
     val ids = stickers.map { it.id }
+    val selectMode = selectOn || selection.isNotEmpty()
+    fun stopSelecting() { selection = emptySet(); selectOn = false }
     // A sticker removed elsewhere while selected must not keep the selection bar up for something that is gone.
     LaunchedEffect(ids) {
         if (ids.isNotEmpty() && selection.any { it !in ids }) selection = selection.filterTo(LinkedHashSet()) { it in ids }
@@ -155,17 +166,18 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
             }
         },
         bottomBar = {
-            if (selection.isNotEmpty()) SelectionBar(
+            if (selectMode) SelectionBar(
                 count = selection.size,
-                onClear = { selection = emptySet() },
+                onClear = ::stopSelecting,
                 onLeft = if (selection.size == 1) ({ library.reorder(packId, PackOrder.move(ids, selection.first(), -1)) }) else null,
                 onRight = if (selection.size == 1) ({ library.reorder(packId, PackOrder.move(ids, selection.first(), 1)) }) else null,
-                onFront = { library.reorder(packId, PackOrder.toFront(ids, selection)); scope.notify(snackbar, "Moved to the front") },
-                onCover = if (selection.size == 1) ({ library.setTray(packId, selection.first()); selection = emptySet() }) else null,
-                onRemove = {
-                    val removed = selection.toList(); library.removeFromPack(packId, removed); selection = emptySet()
+                onFront = if (selection.isEmpty()) null
+                    else ({ library.reorder(packId, PackOrder.toFront(ids, selection)); scope.notify(snackbar, "Moved to the front") }),
+                onCover = if (selection.size == 1) ({ library.setTray(packId, selection.first()); stopSelecting() }) else null,
+                onRemove = if (selection.isEmpty()) null else ({
+                    val removed = selection.toList(); library.removeFromPack(packId, removed); stopSelecting()
                     scope.notify(snackbar, "Removed ${removed.size} from pack") { library.addToPack(packId, removed) }
-                },
+                }),
             ) else if (!current.vault) AddBar(current, missing, readyTargets.isNotEmpty(),
                 onAdd = addToWhatsApp, onDetails = { details = true }, onPick = { picking = true }, onShare = sharePack)
         },
@@ -183,23 +195,28 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
                     "Choose stickers from your library. With ${StickerRules.MIN_PACK} or more, the pack can go to WhatsApp.",
                     "Add stickers" to { picking = true })
             } else item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(if (selection.isEmpty()) "${StickerGestures.HINT} To reorder, open one and choose Select multiple."
-                    else "${selection.size} selected. Use the bar below.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(when {
+                        !selectMode -> StickerGestures.HINT
+                        selection.isEmpty() -> PackPageText.PICK
+                        else -> "${selection.size} selected. Use the bar below."
+                    }, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!selectMode) TextButton({ selectOn = true }) { Text(PackPageText.SELECT) }
+                }
             }
             items(stickers, key = { it.id }) { item ->
                 // A tap opens the sticker's sheet, a long press shares it; while selecting, both pick or drop it.
                 val picked = item.id in selection
-                val selecting = selection.isNotEmpty()
+                val selecting = selectMode
                 StickerTile(app.model(item), item.spokenName(current.name), selected = picked, cover = item.id == current.trayStickerId,
                     favorite = item.favorite, animated = item.kind == StickerKind.ANIMATED, saveActive = item.favorite,
                     onSave = if (selecting) null else ({ SendFirst.toggleFavorite(app, item) }),
                     onClickLabel = if (selecting) StickerGestures.select(picked) else StickerGestures.OPEN,
                     onLongClickLabel = if (selecting) StickerGestures.select(picked) else StickerGestures.SHARE,
-                    onClick = { if (selection.isNotEmpty()) selection = selection.toggle(item.id) else openId = item.id },
-                    onLongClick = { if (selection.isNotEmpty()) selection = selection.toggle(item.id) else SendFirst.sendLocal(app, item.id) })
+                    onClick = { if (selecting) selection = selection.toggle(item.id) else openId = item.id },
+                    onLongClick = { if (selecting) selection = selection.toggle(item.id) else SendFirst.sendLocal(app, item.id) })
             }
-            if (current.count in 1 until StickerRules.MAX_PACK && selection.isEmpty()) item {
+            if (current.count in 1 until StickerRules.MAX_PACK && !selectMode) item {
                 AddTile { picking = true }
             }
         }
@@ -323,19 +340,22 @@ private fun AddBar(pack: PackInfo, missing: List<WhatsAppTarget>, anyWhatsApp: B
 }
 
 @Composable
-private fun SelectionBar(count: Int, onClear: () -> Unit, onLeft: (() -> Unit)?, onRight: (() -> Unit)?, onFront: () -> Unit,
-                         onCover: (() -> Unit)?, onRemove: () -> Unit) {
+private fun SelectionBar(count: Int, onClear: () -> Unit, onLeft: (() -> Unit)?, onRight: (() -> Unit)?, onFront: (() -> Unit)?,
+                         onCover: (() -> Unit)?, onRemove: (() -> Unit)?) {
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.inverseSurface)) {
         Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(60.dp).padding(horizontal = Spacing.xs),
             verticalAlignment = Alignment.CenterVertically) {
             val on = MaterialTheme.colorScheme.inverseOnSurface
             IconButton(onClear) { Icon(Icons.Filled.Clear, "Clear selection", tint = on) }
-            Text("$count", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = on)
+            // Nothing picked yet (Select was tapped): the bar says what to do instead of offering actions on nothing.
+            if (count == 0) Text(PackPageText.PICK_SHORT, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                color = on, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else Text("$count", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = on)
             if (onLeft != null) IconButton(onLeft) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Move earlier", tint = on) }
             if (onRight != null) IconButton(onRight) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Move later", tint = on) }
-            TextButton(onFront) { Text("To front", color = on) }
+            if (onFront != null) TextButton(onFront) { Text("To front", color = on) }
             if (onCover != null) TextButton(onCover) { Text("Cover", color = on) }
-            TextButton(onRemove) { Text("Remove", color = MaterialTheme.sd.volt) }
+            if (onRemove != null) TextButton(onRemove) { Text("Remove", color = MaterialTheme.sd.volt) }
         }
     }
 }

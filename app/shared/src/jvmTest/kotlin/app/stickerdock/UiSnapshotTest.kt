@@ -5,6 +5,7 @@ import app.stickerdock.ui.RemoveInWhatsApp
 import app.stickerdock.ui.HomeCards
 import app.stickerdock.ui.HomeText
 import app.stickerdock.ui.ForYouText
+import app.stickerdock.ui.PackPageText
 import app.stickerdock.ui.WeeklyRecap
 import app.stickerdock.ui.pickedWords
 import app.stickerdock.discover.DiscoverSearch
@@ -368,6 +369,18 @@ class UiSnapshotTest {
             onAllNodes(tile(labels[ids.indexOf(before[2])])).onFirst().hold()
             awaitText("3 selected. Use the bar below.")
             assertEquals(2, host.sharedStickers.size)
+
+            // Select on the page itself (screen review 9 Dec) starts picking with nothing picked: no actions yet, then
+            // the first tap picks instead of opening.
+            onAllNodes(hasContentDescription("Clear selection") and hasClickAction()).onFirst().performClick()
+            tap(PackPageText.SELECT)
+            awaitText(PackPageText.PICK)
+            assertTrue(onAllNodes(hasText("Remove") and hasClickAction()).fetchSemanticsNodes().isEmpty())
+            onAllNodes(tile(firstLabel)).onFirst().tapTile()
+            awaitText("1 selected. Use the bar below.")
+            assertTrue(onAllNodes(hasText("Edit name, search words and emojis")).fetchSemanticsNodes().isEmpty())
+            onAllNodes(hasContentDescription("Clear selection") and hasClickAction()).onFirst().performClick()
+            awaitText(StickerGestures.HINT)
         }
     }
 
