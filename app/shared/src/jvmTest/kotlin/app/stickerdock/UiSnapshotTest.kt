@@ -1,5 +1,8 @@
 package app.stickerdock
 
+import androidx.compose.ui.test.performScrollToKey
+import app.stickerdock.ui.RemoveInWhatsApp
+import app.stickerdock.ui.HomeCards
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +54,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.stickerdock.core.DeepLinkInbox
@@ -414,6 +418,38 @@ class UiSnapshotTest {
         }
     }
 
+    @Test fun homeCardsCloseAndComeBackAndTheWhatsAppTabSaysHowToRemoveAPack() {
+        val library = libraryWith(emptyList())
+        library.addSticker(TestWebp.vp8(salt = 1), Origin.IMPORT, label = "Arre yaar")
+        val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
+        val discover = DiscoverClient.create("", "")
+        clearLinkInbox()
+        runDesktopComposeUiTest(720, 1400, testTimeout = 3.minutes) {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
+            }
+            // Owner, 9 Dec (TODO 15): the mood chips are the big ones, and a Home card closes with its X and stays closed.
+            awaitText("Find a reply")
+            assertTrue(heightOf("lol") >= 44.dp, "the lol mood chip is ${heightOf("lol")} tall")
+            press(hasContentDescription(HomeCards.CLOSE_REPLY) and hasClickAction())
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Find a reply")).fetchSemanticsNodes().isEmpty() }
+            assertTrue(host.prefs.getBoolean(HomeCards.KEY_REPLY_CLOSED))
+            awaitText("Card closed. You can bring it back in Settings.")
+            // Settings → Appearance → Home cards brings it back.
+            press(hasContentDescription("Settings") and hasClickAction())
+            press(hasText("Home cards") and hasClickAction())
+            assertFalse(HomeCards.anyClosed(host.prefs))
+            back()
+            awaitText("Find a reply")
+            // TODO 6: WhatsApp lets no app remove a pack, so its tab says how to do it in WhatsApp.
+            tab("WhatsApp")
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasScrollAction()).fetchSemanticsNodes().isNotEmpty() }
+            scrollList().performScrollToKey("remove-help")
+            press(hasText(RemoveInWhatsApp.TITLE) and hasClickAction())
+            RemoveInWhatsApp.STEPS.forEach { awaitText(it) }
+        }
+    }
+
     /** A pack card in the Packs list: the clickable whose text starts with the pack's name. */
     private fun packCard(name: String) = hasText(name) and hasClickAction() and
         SemanticsMatcher("is a pack card") { node -> SemanticsActions.OnClick in node.config &&
@@ -735,6 +771,18 @@ class UiSnapshotTest {
     private fun ComposeUiTest.homeSearch() = onAllNodes(hasText("Search your stickers", substring = true)).onFirst()
 
     private fun ComposeUiTest.back() = onAllNodes(hasContentDescription("Back") and hasClickAction()).onFirst().performClick()
+
+    /** The height of the first clickable showing [text], in the dp of its own layout. */
+    private fun ComposeUiTest.heightOf(text: String): Dp {
+        val node = onAllNodes(hasText(text) and hasClickAction()).onFirst().fetchSemanticsNode()
+        return with(node.layoutInfo.density) { node.size.height.toDp() }
+    }
+
+    /** Waits for the first node [matcher] finds and clicks it through its own action, past any snackbar over it. */
+    private fun ComposeUiTest.press(matcher: SemanticsMatcher) {
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        onAllNodes(matcher).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+    }
 
     /** A scripted step that may not apply (e.g. fewer Discover items than expected): carry on. */
     private fun step(action: () -> Unit) = runCatching(action)

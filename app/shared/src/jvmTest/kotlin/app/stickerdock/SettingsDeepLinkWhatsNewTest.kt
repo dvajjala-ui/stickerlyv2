@@ -93,6 +93,7 @@ class SettingsLayoutTest {
             SettingId.BACKUP_EXPORT, SettingId.BACKUP_RESTORE, SettingId.BACKUP_VAULT, SettingId.VAULT, SettingId.ADULT,
             SettingId.KEYBOARD, SettingId.KEYBOARD_TEST, SettingId.REDUCE_MOTION, SettingId.WHATSAPP_SETUP,
             SettingId.DUPLICATES, SettingId.AUTO_TAG, SettingId.DIAGNOSTICS, SettingId.WHATS_NEW, SettingId.THEME,
+            SettingId.HOME_CARDS,
         ).forEach { assertTrue(it in all, "$it missing") }
         assertEquals(SettingId.entries.size, all.size)
         assertEquals(SettingId.entries.size, rows().sumOf { it.rows.size })   // each row in exactly one group

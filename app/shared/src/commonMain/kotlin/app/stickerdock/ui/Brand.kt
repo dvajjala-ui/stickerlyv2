@@ -228,18 +228,27 @@ fun SearchPill(
 
 /** A compact chip: ink when selected (volt in dark), quiet container otherwise. 34 dp tall, 48 dp touch via padding. */
 @Composable
-fun DockChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, leading: String? = null) {
+fun DockChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leading: String? = null,
+    big: Boolean = false,
+) {
     val bg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer
     val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-    // The pill is drawn 34 dp tall, but the layout reserves 48 dp so the touch target meets the 48 dp minimum
-    // (Compose widens a small target's touch area into the reserved space), as Material's own chips do.
+    // The pill is drawn 34 dp tall (44 dp when big), but the layout reserves 48 dp so the touch target meets the
+    // 48 dp minimum (Compose widens a small target's touch area into the reserved space), as Material's own chips do.
     Row(
-        modifier.minimumInteractiveComponentSize().height(34.dp).clip(RoundedCornerShape(Radius.pill)).background(bg)
-            .clickable(role = Role.Tab, onClick = onClick).padding(horizontal = Spacing.md),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier.minimumInteractiveComponentSize().height(if (big) 44.dp else 34.dp).clip(RoundedCornerShape(Radius.pill))
+            .background(bg).clickable(role = Role.Tab, onClick = onClick)
+            .padding(start = if (big && leading != null) 12.dp else Spacing.md, end = if (big) 16.dp else Spacing.md),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (big) 8.dp else 6.dp),
     ) {
-        if (leading != null) Text(leading, fontSize = 15.sp)
-        Text(label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
+        if (leading != null) Text(leading, fontSize = if (big) 22.sp else 15.sp)
+        Text(label, style = if (big) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
+            color = fg, maxLines = 1)
     }
 }
 
@@ -253,9 +262,10 @@ fun <T> ChipRow(
     modifier: Modifier = Modifier,
     leading: (T) -> String? = { null },
     contentPadding: PaddingValues = PaddingValues(horizontal = Spacing.lg),
+    big: Boolean = false,
 ) {
     LazyRow(modifier.fillMaxWidth(), contentPadding = contentPadding, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        items(items) { item -> DockChip(label(item), selected(item), { onClick(item) }, leading = leading(item)) }
+        items(items) { item -> DockChip(label(item), selected(item), { onClick(item) }, leading = leading(item), big = big) }
     }
 }
 

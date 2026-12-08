@@ -224,7 +224,7 @@ internal fun MotionChips(selected: MotionFilter, onSelect: (MotionFilter) -> Uni
 @Composable
 internal fun MoodChips(onPick: (String) -> Unit, modifier: Modifier = Modifier) {
     ChipRow(MOODS, selected = { false }, label = { it.second }, leading = { it.first }, onClick = { onPick(it.second) },
-        modifier = modifier)
+        modifier = modifier, big = true)
 }
 
 /** Recent searches: tap one to run it again, × to forget it, Clear all to forget everything. */

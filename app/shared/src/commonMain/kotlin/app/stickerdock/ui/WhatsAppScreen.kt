@@ -1,5 +1,10 @@
 package app.stickerdock.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -185,8 +190,46 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
                 }
             }
         }
+        item("remove-help") { RemoveInWhatsAppHelp() }
         item {
             TextButton(onOpenSettings) { Text("Open settings") }
+        }
+    }
+}
+
+/** What [RemoveInWhatsAppHelp] says, kept together so a test can check the steps. */
+object RemoveInWhatsApp {
+    const val TITLE = "Remove a pack from WhatsApp"
+    const val WHY = "WhatsApp doesn't let any app remove its packs, so this is done in WhatsApp. It works for every " +
+        "pack there, whichever app it came from."
+    val STEPS = listOf(
+        "1. In any chat, tap the emoji button, then the sticker tab.",
+        "2. Tap + at the end of your packs, then My stickers.",
+        "3. Tap the bin next to the pack, then Remove.",
+    )
+    const val AFTER = "Stickers you already sent stay in your chats."
+}
+
+/**
+ * Owner, 9 Dec (TODO point 6): WhatsApp gives apps no way to remove a pack, ours or anyone's, so the WhatsApp tab
+ * says how to do it in WhatsApp. The steps follow WhatsApp's own help page for Android ("How to use stickers").
+ */
+@Composable
+private fun RemoveInWhatsAppHelp() {
+    var open by rememberSaveable { mutableStateOf(false) }
+    PaperCard(spacing = Spacing.sm) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .clickable(role = Role.Button, onClickLabel = if (open) "Hide the steps" else "Show the steps") { open = !open },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(RemoveInWhatsApp.TITLE, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null)
+        }
+        if (open) {
+            Text(RemoveInWhatsApp.WHY, style = MaterialTheme.typography.bodyMedium)
+            RemoveInWhatsApp.STEPS.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            Text(RemoveInWhatsApp.AFTER, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
