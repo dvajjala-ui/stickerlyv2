@@ -2,6 +2,24 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-09 (02:55–03:50 IST) — packs fill by theme, moving welcome collage, admin README
+
+- **Packs (worker, pushed `9111773`):** each published sticker now has one theme, its situation, else one of ten
+  feelings (shocked, savage, unimpressed, confused, chaos, sad, angry, happy, gyaan, nostalgia), else its category,
+  and joins that theme's building pack. Worker tests **616 passed, 3 skipped** (`tests/test_packs.py` 41,
+  `test_grouping.py` 20, `test_gaps.py` 8); ruff clean. New tests: free topic and mood words never open packs of
+  their own; mood words fold into a few feelings; a situation beats a feeling; a template or a famous face no longer
+  pulls a sticker out of its theme; old mood and topic drafts are archived and their stickers sorted again; drafts
+  that never went public follow today's themes while a pack that was public once keeps its stickers.
+- **Dry run on live** (read only, 03:40): the next compose run takes 18 rejected stickers out of packs, archives 40
+  drafts filed under mood or topic words (empty, nothing deleted), sorts 49 stickers again and leaves 22 building
+  packs: savage 11, office 7, shocked 7, then 4 or fewer. Before: 48 drafts, the largest 6. No pack is public yet;
+  savage goes public at 12.
+- **App (pushed `f6d1d28`):** the welcome collage sways; `:shared:jvmTest` **201, 0 failures**,
+  `:androidApp:testDebugUnitTest` **62, 0 failures**, `:androidApp:assembleQa` builds. Not looked at on the phone.
+- **Admin README** (pushed `4d4a948`) describes the panel as it is now (no review rounds, auto-hide at 3 reports,
+  Collect, Building packs, every Settings card). Text only.
+
 ## 2026-12-09 (02:25–02:50 IST) — pushed, re-queue applied, one worker run, 18 non-stickers taken back out
 
 - **Pushed** `0dbaffd` (worker, backend, app, docs). GitHub Actions on that commit: App, Sticker worker (tests),

@@ -49,6 +49,17 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   12, full at 15, then Vol 2; counts, not dates, so no daily packs. The AI namer runs once, when a pack first goes
   public; a refused or bad title keeps the plain built-in one, and 18+ packs always say 18+. Weekly release off by
   default. The live row `{"series_min": 8}` is ignored now. Tests: `backend/worker/tests/test_packs.py` (37).
+- **Found after the first runs (9 Dec, 03:00):** 65 published stickers in 48 draft packs, the largest 6. A sticker
+  with no situation opened a pack under its own mood or topic word, and those are free text ("disbelieving",
+  "shocking news"), so almost every sticker got a pack of its own. Packs also took in anything that shared a mood,
+  topic, template or face, so "Cricket Josh" would have filled with non-cricket stickers.
+- **Fixed (9 Dec, `9111773`):** one theme per sticker: its situation (office, chai, cricket, ...), else one of ten
+  feelings (Shock Laga, Savage Replies, Bas Kar Bhai, Kuch Samajh Nahi Aaya, Full Pagalpan, Rona Aa Gaya, Gussa
+  Mat Dilao, Khushi Ke Pal, Gyaan Ki Baatein, Purani Yaadein), else its category. The sticker joins that theme's
+  building pack. No pack is built around a real person's face. Drafts that never went public are re-filed; the
+  ones under mood or topic words are archived empty. Dry run on live: 22 packs, savage 11, office 7, shocked 7.
+  **Owner question:** switch on the weekly release (Settings, Packs) so packs of 6 or more go public every Sunday?
+  Today only savage is close to 12.
 
 ## 2. No 18+ stickers seen (doing)
 - **Found:** 4 of 64 public stickers are 18+. No collected picture came from an 18+ topic (0 of 553 sources).

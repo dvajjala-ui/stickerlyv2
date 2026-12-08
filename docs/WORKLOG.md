@@ -2,6 +2,23 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-09 (02:55–03:50 IST) — packs by theme, moving collage, admin README
+
+- **Packs (TODO 1):** the live survey showed why no pack reached 12: a sticker with no situation opened a pack
+  under its own free mood or topic word, so 65 stickers sat in 48 packs. `grouping.FEELINGS` folds mood words into
+  ten feelings; the analysis topic now counts like tags; a sticker joins only its theme's pack (situation, else
+  feeling, else category). A first version kept the old "shares a mood, topic, template or face" joins, and the dry
+  run showed "Cricket Josh" filling with non-cricket stickers, so those joins went. "boss" left the office words
+  (Hinglish captions use it for "bro"); savage moved to the feelings so a wise Yoda face is gyaan, not savage.
+  Verified: 616 worker tests, ruff, and a dry run on live (STATUS). Pushed `9111773`; the next worker run applies it.
+- **Collage (TODO 13)** and **admin README** (agent, reviewed here) pushed; see STATUS.
+- **Seen on this PC:** `D:\5. GitUploaded\sticker` (the v1 repo AGENTS.md keeps as reference) is no longer on disk
+  and not in the Recycle Bin; the parent folder changed at 02:51. Nothing in this project's sessions removed it.
+  The worker venv still runs (its base Python is elsewhere); ruff now comes from the worker venv
+  (`.venv/Scripts/python.exe -m ruff`).
+- **Next:** the caption agent's worker change (two-part captions, references; TODO 9), then the score 0 to 2 guard
+  in recipes.py, then the worker README's pack section.
+
 ## 2026-12-09 (02:25–02:50 IST) — push, live re-queue, first no-review run, a correction
 
 - **Pushed** and the CI passed (STATUS). Ran `live_apply_no_review.py --apply`, then dispatched the worker with
