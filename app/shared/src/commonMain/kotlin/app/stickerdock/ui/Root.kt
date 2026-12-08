@@ -1,6 +1,7 @@
 package app.stickerdock.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -44,6 +46,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
@@ -69,6 +75,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable object HomeRoute
 @Serializable object WelcomeRoute
+@Serializable object OnboardingRoute
 @Serializable object FindReplyRoute
 @Serializable data class PackRoute(val id: String)
 @Serializable object SettingsRoute
@@ -232,10 +239,12 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
             NavHost(nav, startDestination = startDestination) {
                 composable<WelcomeRoute> {
                     PaperWelcome(
-                        onExplore = { enter(HomeTab.HOME) },
+                        // One short page of moods (and 18+, if wanted) on the way in; enter() pops it with the welcome.
+                        onExplore = { if (Onboarding.needed(host.prefs)) nav.navigate(OnboardingRoute) else enter(HomeTab.HOME) },
                         onImport = { enter(HomeTab.LIBRARY); host.importPhoneFolder() },
                     )
                 }
+                composable<OnboardingRoute> { OnboardingScreen(app, onDone = { enter(HomeTab.HOME) }) }
                 composable<HomeRoute> {
                     HomeScreen(
                         app, tab, onSelectTab = {
@@ -329,6 +338,7 @@ private fun HomeScreen(
     val scope = rememberCoroutineScope()
     val tabs = rememberSaveableStateHolder()
     var createOpen by rememberSaveable { mutableStateOf(false) }
+    var askAge by remember { mutableStateOf(false) }
     val dockItems = remember { HomeTab.entries.map { DockItem(it.name, it.label, it.icon) } }
     Scaffold(
         topBar = {
@@ -337,6 +347,7 @@ private fun HomeScreen(
                 tab == HomeTab.LIBRARY && app.vaultOpen -> "Private vault"
                 else -> tab.title
             }) {
+                AdultSwitch(app.adultEnabled, onTurnOn = { askAge = true }, onTurnOff = { app.setAdult(false) })
                 IconButton(onOpenSettings) { Icon(DockIcons.Settings, "Settings", tint = MaterialTheme.colorScheme.onSurface) }
             }
         },
@@ -355,7 +366,7 @@ private fun HomeScreen(
                     HomeTab.HOME -> ReactionHome(app, content, onFindReply,
                         onLibrary = { onSelectTab(HomeTab.LIBRARY) }, onDiscover = { onSelectTab(HomeTab.DISCOVER) },
                         onWhatsApp = { onSelectTab(HomeTab.WHATSAPP) }, onOpenPack = onOpenPack, onPackSaved = onPackSaved,
-                        onOpenRemotePack = onOpenRemotePack)
+                        onOpenRemotePack = onOpenRemotePack, onOpenRemoteSticker = onOpenRemoteSticker)
                     HomeTab.DISCOVER -> DiscoverScreen(app, content, scope, onOpenRemotePack, onOpenRemoteSticker)
                     HomeTab.LIBRARY -> LibraryScreen(app, content, onOpenPack, scope, if (inVault) 0 else packsRequest)
                     HomeTab.WHATSAPP -> WhatsAppScreen(app, content, onOpenPack, onOpenSettings,
@@ -368,15 +379,42 @@ private fun HomeScreen(
         onDismiss = { createOpen = false },
         onPhoto = { createOpen = false; app.host.createFromPhoto() },
         onVideo = { createOpen = false; app.host.createFromVideo() },
+        onText = { createOpen = false; app.host.createTextSticker() },
         onImport = { createOpen = false; app.host.importImages() },
         onWhatsAppFolder = { createOpen = false; onSelectTab(HomeTab.LIBRARY); app.host.importPhoneFolder() },
     )
+    if (askAge) AgeGateDialog(onConfirm = { app.setAdult(true); askAge = false }, onDismiss = { askAge = false })
+}
+
+/**
+ * 18+ humour in the header (owner, 9 Dec: "bring it from Settings to the header"). Turning it on asks for the age
+ * confirmation every time; turning it off is one tap. Reads as a switch to TalkBack, 48 dp tall to touch.
+ */
+@Composable
+internal fun AdultSwitch(on: Boolean, onTurnOn: () -> Unit, onTurnOff: () -> Unit) {
+    val sd = MaterialTheme.sd
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.height(48.dp).padding(horizontal = Spacing.xs)
+            .toggleable(on, role = Role.Switch) { want -> if (want) onTurnOn() else onTurnOff() }
+            .semantics { contentDescription = "18+ humour"; stateDescription = if (on) "On" else "Off" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "18+", Modifier.clip(RoundedCornerShape(Radius.pill))
+                .background(if (on) sd.pop else Color.Transparent)
+                .border(1.5.dp, if (on) sd.pop else colors.outline, RoundedCornerShape(Radius.pill))
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+            color = if (on) Color.White else colors.onSurfaceVariant,
+        )
+    }
 }
 
 /** The Create entry: a photo or a short video becomes a sticker, or bring in what's already on the phone. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CreateSheet(onDismiss: () -> Unit, onPhoto: () -> Unit, onVideo: () -> Unit, onImport: () -> Unit,
+private fun CreateSheet(onDismiss: () -> Unit, onPhoto: () -> Unit, onVideo: () -> Unit, onText: () -> Unit, onImport: () -> Unit,
                         onWhatsAppFolder: () -> Unit) {
     val sd = MaterialTheme.sd
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -385,21 +423,22 @@ private fun CreateSheet(onDismiss: () -> Unit, onPhoto: () -> Unit, onVideo: () 
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Text("Make a sticker", style = MaterialTheme.typography.headlineSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                CreateTile("Photo", "Cut out + caption", sd.volt, sd.onVolt, "✂️", Modifier.weight(1f), onPhoto)
-                CreateTile("Video / GIF", "A moving sticker", sd.pop, Color.White, "🎬", Modifier.weight(1f), onVideo)
+                CreateTile("Photo", "Cut out + caption", sd.volt, sd.onVolt, DockIcons.Cutout, Modifier.weight(1f), onPhoto)
+                CreateTile("Video / GIF", "A moving sticker", sd.pop, Color.White, DockIcons.Motion, Modifier.weight(1f), onVideo)
             }
-            CreateRow("Use pictures as they are", "Photos and memes from this phone", "🖼️", onImport)
-            CreateRow("Bring in WhatsApp stickers", "Pack names come along", "📥", onWhatsAppFolder)
+            CreateRow("Text sticker", "Type a line and pick a look. No photo needed", DockIcons.Lettering, onText)
+            CreateRow("Use pictures as they are", "Photos and memes from this phone", DockIcons.Picture, onImport)
+            CreateRow("Bring in WhatsApp stickers", "Pack names come along", DockIcons.BringIn, onWhatsAppFolder)
         }
     }
 }
 
 @Composable
-private fun CreateTile(title: String, subtitle: String, color: Color, onColor: Color, emoji: String, modifier: Modifier, onClick: () -> Unit) {
-    PeelSticker(color, modifier.height(120.dp).clickable(role = Role.Button, onClick = onClick),
+private fun CreateTile(title: String, subtitle: String, color: Color, onColor: Color, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    PeelSticker(color, modifier.height(128.dp).clickable(role = Role.Button, onClick = onClick),
         flap = MaterialTheme.colorScheme.surface, fold = 20.dp) {
         Column(Modifier.fillMaxSize().padding(Spacing.md), verticalArrangement = Arrangement.SpaceBetween) {
-            Text(emoji, style = MaterialTheme.typography.headlineMedium)
+            Icon(icon, null, Modifier.size(34.dp), tint = onColor)
             Column {
                 Text(title, style = MaterialTheme.typography.titleLarge, color = onColor)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = onColor.copy(alpha = 0.8f))
@@ -409,14 +448,14 @@ private fun CreateTile(title: String, subtitle: String, color: Color, onColor: C
 }
 
 @Composable
-private fun CreateRow(title: String, subtitle: String, emoji: String, onClick: () -> Unit) {
+private fun CreateRow(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md)).background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = Spacing.md, vertical = Spacing.md),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(Radius.sm)).background(MaterialTheme.colorScheme.surfaceContainerLowest),
-            contentAlignment = Alignment.Center) { Text(emoji) }
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(Radius.sm)).background(MaterialTheme.colorScheme.surfaceContainerLowest),
+            contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.onSurface) }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

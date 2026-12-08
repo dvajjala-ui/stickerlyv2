@@ -10,7 +10,7 @@ object AnimatedWebpMuxer {
 
     /** Per-frame durations (ms); each ≥8, total ≤10 s. */
     fun mux(frames: List<ByteArray>, durations: List<Int>, maximumBytes: Int = StickerRules.ANIMATED_MAX_BYTES): ByteArray {
-        require(frames.size in 2..120) { "Use 2–120 frames" }
+        require(frames.size in 2..120) { "Use 2 to 120 frames" }
         require(durations.size == frames.size && durations.all { it in StickerRules.MIN_FRAME_MS..65_535 } &&
             durations.sum() <= StickerRules.MAX_ANIMATION_MS) { "Choose a shorter moving clip" }
         val payloads = frames.map(::imageChunks)

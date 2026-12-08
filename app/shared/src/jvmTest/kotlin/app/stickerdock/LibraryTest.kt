@@ -7,6 +7,7 @@ import app.stickerdock.db.StickerDatabase
 import app.stickerdock.library.AddResult
 import app.stickerdock.library.Library
 import app.stickerdock.library.Origin
+import app.stickerdock.library.PackTidy
 import app.stickerdock.library.StickerFiles
 import app.stickerdock.library.StickerFilter
 import app.stickerdock.library.StickerSort
@@ -121,6 +122,60 @@ class LibraryTest {
         lib.setShelf(pack, false)
         assertTrue(lib.shelfPacks().isEmpty())
         assertTrue(runBlocking { lib.shelfFlow().first() }.isEmpty())
+    }
+
+    @Test fun stickerLySpellingsOfOnePackBecomeOnePack() {
+        val ids = (1..8).map { addStatic(it) }
+        val packs = lib.packImported(mapOf(
+            "angry [ZBTPUA]" to ids.take(3), "angry" to ids.subList(3, 5),
+            "My stickers []" to ids.subList(5, 7), "" to ids.subList(7, 8)), fallback = "From WhatsApp")
+        val names = packs.map { lib.pack(it)!!.name to lib.pack(it)!!.count }
+        assertEquals(listOf("angry" to 5, "From WhatsApp" to 3), names, "2 of \"My stickers\" is under the 4 a pack of its own needs")
+    }
+
+    @Test fun aPackFromAnotherAppComesInOnceAndThenOnlyGrows() {
+        val have = addStatic(1)                     // already here from the WhatsApp folder
+        val fresh = (2..4).map { addStatic(it) }
+        val key = "com.example.stickers.provider/42"
+        val pack = lib.importAppPack(key, "Couples 🔥 [YQKXWZ]", "felipestickers", listOf(have) + fresh)!!
+        val info = lib.pack(pack)!!
+        assertEquals("Couples 🔥", info.name)
+        assertEquals("felipestickers", info.publisher)
+        assertEquals(4, info.count)
+        assertTrue(info.fromOtherApp)
+        assertFalse(info.fromDiscover)
+        assertFalse(info.followUpdates)
+
+        val later = addStatic(5)
+        assertEquals(pack, lib.importAppPack(key, "Couples 🔥 [YQKXWZ]", "felipestickers", listOf(have) + fresh + later))
+        assertEquals(5, lib.pack(pack)!!.count, "bringing it in again adds what's new, no second pack")
+        assertEquals(1, lib.packs().count { it.fromOtherApp })
+        assertNull(lib.importAppPack("other/1", "Empty", "x", emptyList()))
+    }
+
+    @Test fun tidyFoldsRepeatedImportsAndLeavesWhatsAppAndOwnPacksAlone() {
+        val ids = (1..40).map { addStatic(it) }
+        fun imported(name: String, items: List<String>) =
+            lib.createPack(name, StickerKind.STATIC, origin = Library.IMPORT_ORIGIN).also { lib.addToPack(it, items) }
+        val first = imported("From WhatsApp", ids.take(30))
+        val second = imported("From WhatsApp", ids.subList(30, 35))   // the folder imported a second time
+        val third = imported("From WhatsApp 2", ids.subList(35, 40))
+        val coded = imported("angry [ZBTPUA]", ids.take(3))
+        val inWhatsApp = imported("Couples 🔥 [YQKXWZ]", ids.take(4)).also { lib.setShelf(it, true) }
+        val mine = lib.createPack("Office [x]", StickerKind.STATIC).also { lib.addToPack(it, ids.take(3)) }
+
+        assertEquals(PackTidy.Summary(renamed = 2, folded = 1), lib.importedPackTidy())
+        assertEquals(PackTidy.Summary(renamed = 2, folded = 1), lib.tidyImportedPacks())
+
+        assertEquals("From WhatsApp" to 30, lib.pack(first)!!.let { it.name to it.count })
+        assertEquals("From WhatsApp 2", lib.pack(second)!!.name)
+        assertEquals(ids.subList(30, 40), lib.packStickers(second).map { it.id }, "the third pack's stickers moved in, in order")
+        assertNull(lib.pack(third), "the emptied pack is the only row that goes")
+        assertEquals("angry", lib.pack(coded)!!.name)
+        assertEquals("Couples 🔥 [YQKXWZ]", lib.pack(inWhatsApp)!!.name, "a pack in WhatsApp keeps its identity and name")
+        assertEquals("Office [x]", lib.pack(mine)!!.name, "the user's own packs are theirs")
+        assertEquals(40, lib.stickers(StickerFilter()).size, "no sticker is removed")
+        assertTrue(lib.importedPackTidy().isEmpty)
     }
 
     @Test fun autoPackSplitsByKindAndSize() {
@@ -450,5 +505,66 @@ class LibraryTest {
         assertNull(lib.prepareTray(lib.createPack("Empty", StickerKind.STATIC)))
         assertNull(lib.prepareTray("missing"))
         assertTrue(animated !in prep.padded)
+    }
+
+    @Test fun mergingPacksKeepsTheFirstPackAndEverySticker() {
+        val ids = (1..6).map { addStatic(it) }
+        val adult = addStatic(7, rating = Rating.ADULT)
+        val office = lib.createPack("Office", StickerKind.STATIC)
+        val friends = lib.createPack("Friends", StickerKind.STATIC)
+        val spicy = lib.createPack("Spicy", StickerKind.STATIC, Rating.ADULT)
+        lib.addToPack(office, ids.take(3))
+        lib.addToPack(friends, listOf(ids[2], ids[3], ids[4]))     // ids[2] is in both
+        lib.addToPack(spicy, listOf(ids[5], adult))
+        lib.setFollowUpdates(office, true)
+        assertNull(lib.mergeProblem(listOf(office, friends, spicy)))
+        changed.clear()
+
+        val result = lib.mergePacks(listOf(office, friends, spicy), "  Office   and friends ")!!
+
+        assertEquals(Library.PackMerge(office, added = 4, removedPacks = 2), result)
+        assertEquals(ids + adult, lib.packStickers(office).map { it.id }, "own stickers first, then each pack's, each once")
+        val merged = lib.pack(office)!!
+        assertEquals("Office and friends", merged.name)
+        assertEquals(Rating.ADULT, merged.rating, "an 18+ sticker makes the merged pack 18+")
+        assertFalse(merged.followUpdates)
+        assertNull(lib.pack(friends))
+        assertNull(lib.pack(spicy))
+        assertEquals(7, lib.stickers(StickerFilter(includeAdult = true)).size, "no sticker is deleted")
+        assertEquals(setOf(office, friends, spicy), changed.toSet())
+    }
+
+    @Test fun mergeRefusesMixedKindsAndPacksOverThirty() {
+        val still = lib.createPack("Still", StickerKind.STATIC)
+        val moving = lib.createPack("Moving", StickerKind.ANIMATED)
+        assertEquals("Still and moving stickers can't share a pack", lib.mergeProblem(listOf(still, moving)))
+        assertEquals("Pick two or more packs to merge", lib.mergeProblem(listOf(still)))
+        assertEquals("Pick two or more packs to merge", lib.mergeProblem(listOf(still, still)))
+        val vault = lib.createPack("Private", StickerKind.STATIC, vault = true)
+        assertEquals("Vault packs only merge with other vault packs", lib.mergeProblem(listOf(still, vault)))
+
+        val big = lib.createPack("Big", StickerKind.STATIC)
+        val ids = (1..31).map { addStatic(it) }
+        lib.addToPack(big, ids.take(30))
+        lib.addToPack(still, listOf(ids[29], ids[30]))     // ids[29] is already in Big
+        assertEquals("Together they hold 31 stickers, and a pack takes 30", lib.mergeProblem(listOf(big, still)))
+        assertNull(lib.mergePacks(listOf(big, still), "Big"))
+        assertEquals(30, lib.pack(big)!!.count)
+        assertEquals(2, lib.pack(still)!!.count, "a refused merge changes nothing")
+    }
+
+    @Test fun deletingSeveralPacksKeepsTheirStickers() {
+        val ids = (1..4).map { addStatic(it) }
+        val a = lib.createPack("A", StickerKind.STATIC)
+        val b = lib.createPack("B", StickerKind.STATIC)
+        val keep = lib.createPack("Keep", StickerKind.STATIC)
+        lib.addToPack(a, ids.take(2))
+        lib.addToPack(b, ids.drop(2))
+        lib.addToPack(keep, ids.take(1))
+        changed.clear()
+        lib.deletePacks(listOf(a, b))
+        assertEquals(listOf(keep), lib.packs().map { it.id })
+        assertEquals(4, lib.stickers(StickerFilter()).size)
+        assertEquals(setOf(a, b), changed.toSet())
     }
 }

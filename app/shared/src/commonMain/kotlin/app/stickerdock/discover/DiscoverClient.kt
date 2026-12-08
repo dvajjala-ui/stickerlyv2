@@ -222,7 +222,7 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
      */
     suspend fun refreshFollowed(): Int {
         var updated = 0
-        val followed = library.packs(includeAdult = true).filter { it.followUpdates && it.remoteId != null }
+        val followed = library.packs(includeAdult = true).filter { it.followUpdates && it.fromDiscover }
         for (local in followed) {
             val remote = runCatching { client.pack(requireNotNull(local.remoteId)) }.getOrNull() ?: continue
             if (remote.version <= (library.remoteVersion(local.id) ?: 0L)) continue

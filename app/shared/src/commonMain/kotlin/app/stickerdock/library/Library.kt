@@ -86,7 +86,7 @@ data class StickerItem(
         val hints = spokenHints()
         return when {
             hints.isNotEmpty() -> "$what: ${hints.joinToString(", ")}"
-            !packName.isNullOrBlank() -> "$what from $packName"
+            !packName.isNullOrBlank() -> "$what from ${PackNames.clean(packName)}"
             else -> what
         }
     }
@@ -118,6 +118,9 @@ data class PackInfo(
     val updatedAt: Long,
 ) {
     val whatsAppReady: Boolean get() = count in StickerRules.MIN_PACK..StickerRules.MAX_PACK
+    /** Saved from Discover (remoteId is a Discover pack id). Packs from other sticker apps carry an "app:" key instead. */
+    val fromDiscover: Boolean get() = remoteId != null && !remoteId.startsWith(Library.APP_PACK_PREFIX)
+    val fromOtherApp: Boolean get() = remoteId?.startsWith(Library.APP_PACK_PREFIX) == true
 }
 
 sealed interface AddResult {
@@ -129,7 +132,7 @@ sealed interface AddResult {
 data class PackAddResult(val added: List<String>, val skipped: Map<String, String>)
 
 /** Library grid order. Search results keep their own relevance order. */
-enum class StickerSort(val label: String) { NEWEST("Newest"), USED("Most used"), OLDEST("Oldest"), NAME("A–Z") }
+enum class StickerSort(val label: String) { NEWEST("Newest"), USED("Most used"), OLDEST("Oldest"), NAME("A to Z") }
 
 data class StickerFilter(
     val query: String = "",
@@ -180,6 +183,13 @@ class Library(
 
         /** Origin of the packs [syncSavedTray] keeps: the newest ★ Saved stickers, one pack per kind and rating. */
         const val STARRED = "STARRED"
+
+        /** remoteId prefix of packs brought in from another sticker app: "app:<provider authority>/<pack identifier>". */
+        const val APP_PACK_PREFIX = "app:"
+        const val APP_ORIGIN = "APP"
+
+        /** Origin of packs an import made (archives, the WhatsApp folder, shared stickers). */
+        const val IMPORT_ORIGIN = "IMPORT"
     }
 
     // ---------------- stickers ----------------
@@ -616,13 +626,94 @@ class Library(
      * pack name only becomes its own pack when it has at least [minGroup] stickers; the rest are merged
      * into [fallback] packs of 30 (static and animated apart). Original names stay searchable via originRef.
      */
-    fun packImported(groups: Map<String, List<String>>, fallback: String, minGroup: Int = 4): List<String> {
+    fun packImported(raw: Map<String, List<String>>, fallback: String, minGroup: Int = 4): List<String> {
+        // "angry [ZBTPUA]" and "My Stickers []" are Sticker.ly spellings of "angry" and "My stickers": one pack each.
+        val groups = raw.entries.groupBy { PackNames.key(it.key) }.values.associate { spellings ->
+            val name = PackNames.clean(spellings.maxBy { it.value.size }.key)
+            name to spellings.flatMap { it.value }
+        }
         val own = groups.filter { (name, ids) -> name.isNotBlank() && ids.size >= minGroup }
         val rest = groups.filterKeys { it !in own.keys }.values.flatten()
         val created = mutableListOf<String>()
         own.forEach { (name, ids) -> created += autoPack(ids, name.take(StickerRules.MAX_NAME)) }
         if (rest.isNotEmpty()) created += autoPack(rest, fallback)
         return created
+    }
+
+    /**
+     * A pack from another sticker app (read the way WhatsApp reads it). The first time it becomes a pack of ours with
+     * the original name and publisher; bringing it in again only adds the stickers it doesn't have yet. Stickers that
+     * were already in the library (from the WhatsApp folder, say) still join it, so the pack is whole.
+     */
+    fun importAppPack(key: String, name: String, publisher: String, stickerIds: List<String>): String? {
+        val items = stickerIds.distinct().mapNotNull { q.stickerById(it).executeAsOneOrNull() }.filter { it.deleted_at == null }
+        if (items.isEmpty()) return null
+        val remoteId = APP_PACK_PREFIX + key
+        val existing = q.packByRemoteId(remoteId).executeAsOneOrNull()
+        val packId = existing?.id ?: run {
+            // A pack is one kind; the odd sticker of the other kind waits in the library.
+            val kind = items.groupingBy { it.kind }.eachCount().maxBy { it.value }.key
+            createPack(PackNames.clean(name).ifBlank { "Sticker pack" }, StickerKind.valueOf(kind), origin = APP_ORIGIN,
+                remoteId = remoteId, publisher = publisher.ifBlank { "Sticker app" })
+        }
+        addToPack(packId, items.map { it.id })
+        return packId
+    }
+
+    /** Imported packs [PackTidy] may touch: not in WhatsApp, not followed or from another app, not in the vault. */
+    private fun tidyRows(): List<PackTidy.Row> = q.packSummaries(false, 1L).executeAsList()
+        .filter { it.origin == IMPORT_ORIGIN && !it.on_shelf && it.remote_id == null }
+        .map { PackTidy.Row(it.id, it.name, it.kind, it.rating, it.item_count.toInt(), it.created_at) }
+
+    /** What [tidyImportedPacks] would do now. */
+    fun importedPackTidy(): PackTidy.Summary = PackTidy.summary(PackTidy.plan(tidyRows()))
+
+    /**
+     * Cleans imported pack names and lays each group of repeated imported packs out again as full packs of 30
+     * ([PackTidy]). Stickers only move between packs of their group; packs left empty are the only rows removed.
+     */
+    fun tidyImportedPacks(): PackTidy.Summary {
+        val changed = linkedSetOf<String>()
+        var renamed = 0
+        var folded = 0
+        q.transaction {
+            PackTidy.plan(tidyRows()).forEach { group ->
+                val chunks = if (group.packs.size == 1) null else group.packs
+                    .flatMap { row -> q.packStickers(row.id).executeAsList().map { it.id } }.distinct()
+                    .chunked(StickerRules.MAX_PACK).ifEmpty { listOf(emptyList()) }
+                group.packs.forEachIndexed { index, row ->
+                    if (chunks != null) {
+                        val chunk = chunks.getOrNull(index)
+                        if (chunk == null) {
+                            q.deletePack(row.id)
+                            changed += row.id
+                            folded++
+                            return@forEachIndexed
+                        }
+                        val current = q.packStickers(row.id).executeAsList().map { it.id }
+                        if (current != chunk) {
+                            current.filterNot { it in chunk }.forEach { q.removeItem(row.id, it) }
+                            chunk.forEachIndexed { position, id ->
+                                q.addItem(row.id, id, position.toLong())
+                                q.setItemPosition(position.toLong(), row.id, id)
+                            }
+                            val tray = q.packById(row.id).executeAsOneOrNull()?.tray_sticker_id
+                            if (tray != null && tray !in chunk) q.setPackTray(chunk.firstOrNull(), now(), row.id)
+                            else q.bumpPack(now(), row.id)
+                            changed += row.id
+                        }
+                    }
+                    val name = group.nameAt(index)
+                    if (name != row.name) {
+                        q.renamePack(name, now(), row.id)
+                        changed += row.id
+                        renamed++
+                    }
+                }
+            }
+        }
+        notify(changed)
+        return PackTidy.Summary(renamed, folded)
     }
 
     fun removeFromPack(packId: String, stickerIds: Collection<String>) {
@@ -690,6 +781,53 @@ class Library(
     fun deletePack(packId: String) {
         q.deletePack(packId)
         notify(listOf(packId))
+    }
+
+    /** Deletes several packs at once ([deletePack]); every sticker stays in the library. */
+    fun deletePacks(packIds: Collection<String>) {
+        val ids = packIds.distinct()
+        q.transaction { ids.forEach { q.deletePack(it) } }
+        notify(ids)
+    }
+
+    /** Why [mergePacks] can't join these packs into one, or null when it can. Worded for the person picking them. */
+    fun mergeProblem(packIds: List<String>): String? {
+        val packs = packIds.distinct().mapNotNull { q.packById(it).executeAsOneOrNull() }
+        if (packs.size < 2) return "Pick two or more packs to merge"
+        if (packs.map { it.kind }.distinct().size > 1) return "Still and moving stickers can't share a pack"
+        if (packs.map { it.vault }.distinct().size > 1) return "Vault packs only merge with other vault packs"
+        val total = mergedStickers(packs.map { it.id }).size
+        if (total > StickerRules.MAX_PACK) return "Together they hold $total stickers, and a pack takes ${StickerRules.MAX_PACK}"
+        return null
+    }
+
+    /** The stickers [packIds] hold together, in pack order, each once. */
+    private fun mergedStickers(packIds: List<String>): List<String> =
+        packIds.flatMap { id -> q.packStickers(id).executeAsList().map { it.id } }.distinct()
+
+    data class PackMerge(val packId: String, val added: Int, val removedPacks: Int)
+
+    /**
+     * Joins [packIds] into the first one, which keeps its id (and so its place in WhatsApp) and takes [name]. Its own
+     * stickers come first, then each other pack's in order. The other packs are deleted once their stickers are in;
+     * no sticker is deleted. The merged pack is the person's own now, so it stops taking Discover updates. Changes
+     * nothing and returns null when [mergeProblem] objects.
+     */
+    fun mergePacks(packIds: List<String>, name: String): PackMerge? {
+        val ids = packIds.distinct()
+        if (mergeProblem(ids) != null) return null
+        val target = ids.first()
+        val others = ids.drop(1)
+        var added = 0
+        q.transaction {
+            added = addToPack(target, mergedStickers(others).filterNot { isInPack(target, it) }).added.size
+            val clean = cleanPackName(name)
+            if (q.packById(target).executeAsOne().name != clean) q.renamePack(clean, now(), target)
+            q.setPackFollow(false, now(), target)
+            others.forEach { q.deletePack(it) }
+        }
+        notify(ids)
+        return PackMerge(target, added, others.size)
     }
 
     // ---------------- auto tags ----------------

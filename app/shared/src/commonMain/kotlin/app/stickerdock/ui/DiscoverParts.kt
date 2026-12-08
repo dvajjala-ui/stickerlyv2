@@ -397,7 +397,8 @@ internal fun ReportDialog(app: AppModel, type: String, id: String, scope: Corout
                         onDismiss(); onDone()
                         scope.launch {
                             val ok = runCatching { app.discover.report(type, id, key, "") }.isSuccess
-                            scope.notify(snackbar, if (ok) "Thanks — we'll review it quickly" else "Couldn't send the report")
+                            scope.notify(snackbar, if (ok) "Thanks. We'll review it quickly."
+                                else "Couldn't send the report. Check your connection and try again.")
                         }
                     }, Modifier.heightIn(min = 48.dp)) { Text(label) }
                 }

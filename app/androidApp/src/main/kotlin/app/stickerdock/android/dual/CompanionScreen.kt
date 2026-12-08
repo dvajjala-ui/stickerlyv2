@@ -136,7 +136,7 @@ fun CompanionScreen(host: AndroidHost) {
             Column(Modifier.safeDrawingPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("StickerDock · Dual Messenger", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text("This copy serves the WhatsApp in this profile from your main StickerDock library. " +
-                    "Edit stickers in the main app — changes show up here automatically.",
+                    "Edit stickers in the main app. Changes show up here automatically.",
                     style = MaterialTheme.typography.bodyMedium)
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

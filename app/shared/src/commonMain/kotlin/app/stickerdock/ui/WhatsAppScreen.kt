@@ -80,7 +80,7 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
             // The keyboard is the hero: one enable, then every sticker sends from inside any chat.
             PaperCard(featured = true, spacing = Spacing.sm) {
                 Text("StickerDock keyboard", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("Send any sticker from your whole library — in every WhatsApp account, Business, Dual Messenger and other apps. " +
+                Text("Send any sticker from your whole library in every WhatsApp account, Business, Dual Messenger and other apps. " +
                     "No packs to add, and it always shows your latest edits.", style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                     if (!state.keyboardEnabled) Button(host::openKeyboardSettings, Modifier.heightIn(min = 48.dp)) { Text("Turn on") }
@@ -121,7 +121,7 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
                     Text("Ready. On any pack, tap Add next to “WhatsApp · Dual Messenger” to put it in your second WhatsApp.")
                 } else {
                     Text("Your second WhatsApp sits in a separate space on your phone that other apps can't open on their own. " +
-                        "The easiest way to send stickers there is the StickerDock keyboard — turn it on above and it works in " +
+                        "The easiest way to send stickers there is the StickerDock keyboard. Turn it on above and it works in " +
                         "your second WhatsApp straight away, with nothing to set up.")
                     Text("To add whole packs there as well, someone can run a quick one-time setup from a computer.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -150,7 +150,7 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
             if (limit != null && offered > limit) Card(Modifier.fillMaxWidth().padding(top = Spacing.sm),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                 Text("WhatsApp shows up to $limit packs from one app, so packs past that may not appear there. " +
-                    "Remove ones you rarely use, or send those with the StickerDock keyboard — it has no limit.",
+                    "Remove ones you rarely use, or send those with the StickerDock keyboard. It has no limit.",
                     Modifier.padding(Spacing.md), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onErrorContainer)
             }
@@ -165,7 +165,7 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
         }
         val private = shelf.count { !shown(it) }
         if (private > 0) item {
-            Text("+ $private private ${if (private == 1) "pack" else "packs"} — open the vault or turn on 18+ to see them.",
+            Text("+ $private private ${if (private == 1) "pack" else "packs"}. Open the vault or turn on 18+ to see them.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val ready = packs.filter { it.whatsAppReady && !it.onShelf }
@@ -175,7 +175,7 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
         if (shelf.isEmpty() && ready.isEmpty()) item("no-packs") {
             PaperCard(spacing = Spacing.sm) {
                 Text("No packs for WhatsApp yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(if (packs.isEmpty()) "A pack needs 3 to 30 stickers. Make one in Mine: hold a sticker and choose Add to a pack, " +
+                Text(if (packs.isEmpty()) "A pack needs 3 to 30 stickers. Make one in Mine: tap a sticker and choose Add to a pack, " +
                         "or bring in the stickers already on this phone."
                     else "Your packs need 3 to 30 stickers before WhatsApp takes them. Open one in Mine and add a few more.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -186,7 +186,7 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
             }
         }
         item {
-            TextButton(onOpenSettings) { Text("More settings") }
+            TextButton(onOpenSettings) { Text("Open settings") }
         }
     }
 }
@@ -205,7 +205,7 @@ private fun PackTargetsRow(app: AppModel, pack: PackInfo, state: WhatsAppState, 
             Column(Modifier.weight(1f).padding(start = Spacing.md)) {
                 Text(pack.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(when {
-                    pack.count == 0 -> "Empty — add stickers first"
+                    pack.count == 0 -> "Empty. Add stickers first"
                     pack.count > StickerRules.MAX_PACK -> "Too big for WhatsApp (max 30)"
                     !pack.whatsAppReady -> "We'll fill it with your recent ones when you add it"
                     else -> "${pack.count} ${stickerWord(pack.count)}" + (if (pack.kind == StickerKind.ANIMATED) " · moving" else "") +

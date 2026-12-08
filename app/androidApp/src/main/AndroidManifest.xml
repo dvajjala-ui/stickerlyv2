@@ -17,11 +17,20 @@
         android:protectionLevel="signature" />
     <uses-permission android:name="${applicationId}.permission.SYNC" />
 
+    <!-- WhatsApp's sticker-reading permission (protection level normal): lets "Packs in your other sticker apps"
+         read the packs Sticker.ly and other sticker apps offer to WhatsApp, the same way WhatsApp reads them. -->
+    <uses-permission android:name="com.whatsapp.sticker.READ" />
+
     <queries>
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
         <intent>
             <action android:name="com.whatsapp.intent.action.ENABLE_STICKER_PACK" />
+        </intent>
+        <!-- Sticker apps are ordinary launcher apps; their WhatsApp sticker providers are found among these. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
 

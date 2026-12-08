@@ -39,6 +39,20 @@ data class WhatsAppState(
     val loading: Boolean = false,
 )
 
+/**
+ * A pack another sticker app (Sticker.ly, a sticker maker…) offers to WhatsApp on this phone. [have] is how many of
+ * its stickers are already in the library; [inLibrary] says a pack of ours was made from it before.
+ */
+data class OtherAppPack(
+    val key: String,
+    val appName: String,
+    val name: String,
+    val publisher: String,
+    val count: Int,
+    val animated: Boolean,
+    val inLibrary: Boolean,
+)
+
 data class ImportProgress(
     val label: String,
     val scanned: Int,
@@ -87,12 +101,18 @@ interface HostActions {
     /** Adds the pack to every ready WhatsApp that doesn't have it yet, one confirmation after another. */
     fun addToAllWhatsApps(packId: String)
     fun importPhoneFolder()
+    /** Packs that other sticker apps on this phone offer to WhatsApp; empty where that can't be read (iOS). */
+    suspend fun otherAppPacks(): List<OtherAppPack> = emptyList()
+    /** Brings in the chosen [OtherAppPack.key]s as packs with their own names, in the background. */
+    fun importOtherAppPacks(keys: List<String>) {}
     fun importArchives()
     fun importImages()
     /** Opens the photo → sticker creator (background removal, outline, caption). */
     fun createFromPhoto()
     /** Opens the video/GIF → animated sticker creator. */
     fun createFromVideo()
+    /** Opens the creator with no photo: a line of text, in a look, as a sticker. */
+    fun createTextSticker() = showMessage("Text stickers aren't available here yet")
     fun cancelImport()
     /** Continues a paused import where it stopped. */
     fun resumeImport() {}

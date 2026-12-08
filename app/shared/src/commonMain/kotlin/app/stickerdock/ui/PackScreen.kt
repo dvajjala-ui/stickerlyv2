@@ -75,8 +75,9 @@ import coil3.compose.AsyncImage
 
 /**
  * A pack: cover, name and where it is in WhatsApp up top; the stickers; and one pinned Add to WhatsApp bar at the
- * bottom (research: a pack screen should have one obvious action, and adding must never hide). Long-press selects;
- * selected stickers can be reordered, made the cover or removed.
+ * bottom (research: a pack screen should have one obvious action, and adding must never hide). A tap opens a sticker,
+ * a long press shares it. Select multiple in a sticker's ⋮ menu starts a selection; then a tap or a long press picks
+ * stickers, which can be reordered, made the cover or removed.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,6 +97,9 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
     var picking by rememberSaveable { mutableStateOf(false) }
     var details by rememberSaveable { mutableStateOf(false) }
     var selection by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    // The sticker whose sheet is open, and the one being added to another pack from it.
+    var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    var addToPack by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(pack?.dataVersion) { host.refreshWhatsApp() }
     val current = pack ?: run { LaunchedEffect(Unit) { onBack() }; return }
@@ -130,7 +134,7 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
                     if (!current.vault && stickers.isNotEmpty()) DropdownMenuItem({ Text("Save all to gallery") }, {
                         menu = false; host.saveStickersToPhone(stickers.map { it.id })
                     })
-                    if (current.remoteId != null) DropdownMenuItem(
+                    if (current.fromDiscover) DropdownMenuItem(
                         { Text(if (current.followUpdates) "Stop getting new stickers" else "Get new stickers automatically") }, {
                             menu = false
                             library.setFollowUpdates(packId, !current.followUpdates)
@@ -179,17 +183,21 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
                     "Choose stickers from your library. With ${StickerRules.MIN_PACK} or more, the pack can go to WhatsApp.",
                     "Add stickers" to { picking = true })
             } else item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(if (selection.isEmpty()) "Tap to send · hold to select and reorder"
-                    else "${selection.size} selected — use the bar below",
+                Text(if (selection.isEmpty()) "${StickerGestures.HINT} To reorder, open one and choose Select multiple."
+                    else "${selection.size} selected. Use the bar below.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(stickers, key = { it.id }) { item ->
-                StickerTile(app.model(item), item.spokenName(current.name), selected = item.id in selection, cover = item.id == current.trayStickerId,
-                    favorite = item.favorite, animated = item.kind == StickerKind.ANIMATED,
-                    sendHint = !item.vault && selection.isEmpty(), saveActive = item.favorite,
-                    onSave = if (selection.isEmpty()) ({ SendFirst.toggleFavorite(app, item) }) else null,
-                    onClick = { if (selection.isNotEmpty() || item.vault) selection = selection.toggle(item.id) else SendFirst.sendLocal(app, item.id) },
-                    onLongClick = { selection = selection.toggle(item.id) })
+                // A tap opens the sticker's sheet, a long press shares it; while selecting, both pick or drop it.
+                val picked = item.id in selection
+                val selecting = selection.isNotEmpty()
+                StickerTile(app.model(item), item.spokenName(current.name), selected = picked, cover = item.id == current.trayStickerId,
+                    favorite = item.favorite, animated = item.kind == StickerKind.ANIMATED, saveActive = item.favorite,
+                    onSave = if (selecting) null else ({ SendFirst.toggleFavorite(app, item) }),
+                    onClickLabel = if (selecting) StickerGestures.select(picked) else StickerGestures.OPEN,
+                    onLongClickLabel = if (selecting) StickerGestures.select(picked) else StickerGestures.SHARE,
+                    onClick = { if (selection.isNotEmpty()) selection = selection.toggle(item.id) else openId = item.id },
+                    onLongClick = { if (selection.isNotEmpty()) selection = selection.toggle(item.id) else SendFirst.sendLocal(app, item.id) })
             }
             if (current.count in 1 until StickerRules.MAX_PACK && selection.isEmpty()) item {
                 AddTile { picking = true }
@@ -223,6 +231,22 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
         picking = false
         if (count > 0) scope.notify(snackbar, "Added $count ${stickerWord(count)}")
     })
+    // The same sticker sheet as in My stickers; its Select multiple starts this page's selection.
+    val opened = openId?.let { id -> remember(id) { library.sticker(id) } }
+    if (openId != null && opened == null) LaunchedEffect(openId) { openId = null }    // deleted meanwhile
+    opened?.let { item ->
+        StickerSheet(app, item, onDismiss = { openId = null },
+            onAddToPack = { openId = null; addToPack = item.id },
+            onSelect = { selection = setOf(item.id); openId = null }, scope = scope,
+            onRemoveFromPack = {
+                openId = null
+                library.removeFromPack(packId, listOf(item.id))
+                scope.notify(snackbar, "Removed from this pack. It's still in My stickers.") { library.addToPack(packId, listOf(item.id)) }
+            })
+    }
+    addToPack?.let { id ->
+        AddToPackDialog(app, listOf(id), onDone = { message -> addToPack = null; message?.let { scope.notify(snackbar, it) } })
+    }
 }
 
 @Composable
@@ -240,7 +264,12 @@ private fun PackHeader(app: AppModel, pack: PackInfo, targets: List<WhatsAppTarg
                 append("${pack.count}/${StickerRules.MAX_PACK} stickers")
                 if (pack.kind == StickerKind.ANIMATED) append(" · moving")
                 if (pack.rating == Rating.ADULT) append(" · 18+")
-                append(if (pack.remoteId != null) " · from Discover" else if (pack.origin == "USER") " · made by you" else "")
+                append(when {
+                    pack.fromDiscover -> " · from Discover"
+                    pack.fromOtherApp -> " · by ${pack.publisher}"
+                    pack.origin == "USER" -> " · made by you"
+                    else -> ""
+                })
             }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // Say where the pack is, not just which apps exist: "In WhatsApp ✓" / "Not in Business yet".
             if (!pack.vault && targets.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -264,7 +293,7 @@ private fun AddBar(pack: PackInfo, missing: List<WhatsAppTarget>, anyWhatsApp: B
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             when {
                 !anyWhatsApp -> OutlinedButton(onDetails, Modifier.weight(1f).height(48.dp)) {
-                    Text("WhatsApp not found — see options", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("See options: no WhatsApp found", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 pack.count < StickerRules.MIN_PACK -> OutlinedButton(onPick, Modifier.weight(1f).height(48.dp)) {
                     val more = StickerRules.MIN_PACK - pack.count
@@ -330,7 +359,7 @@ private fun WhatsAppAddCard(app: AppModel, packId: String, count: Int, ready: Bo
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         Text("Use in WhatsApp", style = MaterialTheme.typography.headlineSmall)
         when {
-            count == 0 -> Text("Add stickers to this pack first — then one tap puts it in WhatsApp.")
+            count == 0 -> Text("Add stickers to this pack first. Then one tap puts it in WhatsApp.")
             count > StickerRules.MAX_PACK -> Text("WhatsApp fits 30 stickers in a pack. Remove ${count - StickerRules.MAX_PACK}, or send them with the StickerDock keyboard.")
             targets.isEmpty() -> Text("No WhatsApp found on this phone. The StickerDock keyboard still sends stickers in other apps.")
             else -> targets.forEach { target ->
@@ -353,11 +382,11 @@ private fun WhatsAppAddCard(app: AppModel, packId: String, count: Int, ready: Bo
             }
         }
         if (!ready && count in 1 until StickerRules.MIN_PACK) Text(
-            "Tap Add — we'll top the pack up with your recent stickers so WhatsApp accepts it.",
+            "Tap Add and we'll top the pack up with your recent stickers so WhatsApp accepts it.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (ready && overLimit != null) Text(
             "WhatsApp already has $overLimit packs from StickerDock, about as many as it will show. This one may not " +
-                "appear — remove one you rarely use from the WhatsApp tab first.",
+                "appear. Remove one you rarely use from the WhatsApp tab first.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         if (targets.any { it.kind == TargetKind.WHATSAPP }) Text(
             "Two accounts inside one WhatsApp? Switch account in WhatsApp, then tap Add again." +

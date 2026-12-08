@@ -80,7 +80,7 @@ private enum class DiscoverTab(val label: String) { PACKS("Packs"), STICKERS("St
 
 /**
  * Discover: search, category chips, Packs / Stickers, and the Still / Moving filter. The chips and the filter apply
- * to both tabs and to search. A pack opens its page, a sticker is sent on tap and opens its page on a long press.
+ * to both tabs and to search. A pack opens its page; a sticker opens its page on a tap and is shared on a long press.
  */
 @Composable
 fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onOpenPack: (RemotePack) -> Unit,
@@ -215,12 +215,13 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
         if (sticker.adult && !adult) { afterAge = action; askAge = true } else action()
     }
     val tile: @Composable (RemoteSticker) -> Unit = { sticker ->
-        // Send-first: tap = send, ★ = save, long-press = the sticker's page.
+        // Tap = the sticker's page, long press = share it now, ★ = save (a TalkBack action). 18+ asks for age first.
         StickerTile(client.imageUrl(sticker.filePath), sticker.caption ?: "Sticker", animated = sticker.animated,
-            blurred = sticker.adult && !adult, sendHint = true,
+            blurred = sticker.adult && !adult,
+            onClickLabel = StickerGestures.OPEN, onLongClickLabel = StickerGestures.SHARE,
             onSave = { gated(sticker) { noteUse(); SendFirst.saveRemote(app, sticker, scope, snackbar) } },
-            onClick = { gated(sticker) { if (!sending) { noteUse(); SendFirst.sendRemote(app, sticker, scope, snackbar) { sending = it } } } },
-            onLongClick = { gated(sticker) { noteUse(); ui.keep(sticker); onOpenSticker(sticker) } })
+            onClick = { gated(sticker) { noteUse(); ui.keep(sticker); onOpenSticker(sticker) } },
+            onLongClick = { gated(sticker) { if (!sending) { noteUse(); SendFirst.sendRemote(app, sticker, scope, snackbar) { sending = it } } } })
     }
     fun tabLabel(t: DiscoverTab): String {
         if (!searching) return t.label
@@ -278,9 +279,9 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
                         onMood = ::runSearch, hasNewest = suggested.isNotEmpty())
                     tab == DiscoverTab.PACKS && packsEmpty -> Text("No packs here yet. New ones are built from fresh stickers every day.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    tab == DiscoverTab.STICKERS && stickersEmpty -> Text("Nothing here yet — new stickers arrive every day.",
+                    tab == DiscoverTab.STICKERS && stickersEmpty -> Text("Nothing here yet. New stickers arrive every day.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    tab == DiscoverTab.STICKERS && feed.items.isNotEmpty() -> Text("Tap to send · hold for more",
+                    tab == DiscoverTab.STICKERS && feed.items.isNotEmpty() -> Text(StickerGestures.HINT,
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -321,7 +322,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
                 }
             }
         }
-        // Shown under "nothing found" on either tab; these are stickers, so they send on tap like the rest.
+        // Shown under "nothing found" on either tab; these are stickers, so they open and share like the rest.
         items(suggested, key = { "new-${it.id}" }) { sticker -> tile(sticker) }
     }
     }
@@ -354,12 +355,14 @@ private fun NothingFound(what: String, search: String, filtered: Boolean, onClea
 }
 
 /**
- * The quick look at a Discover pack that Home's pack rows open: save it, add it to WhatsApp, send single stickers.
- * The full page (credit, report, more like this) is one tap away.
+ * The quick look at a Discover pack that Home's pack rows open: save it, add it to WhatsApp, share single stickers.
+ * The full page (credit, report, more like this) is one tap away. A sticker opens its page through [onOpenSticker];
+ * without one, a tap shares it like a long press does.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PackPreviewSheet(app: AppModel, pack: RemotePack, onDismiss: () -> Unit, onSaved: (String) -> Unit, scope: CoroutineScope) {
+internal fun PackPreviewSheet(app: AppModel, pack: RemotePack, onDismiss: () -> Unit, onSaved: (String) -> Unit, scope: CoroutineScope,
+                              onOpenSticker: ((RemoteSticker) -> Unit)? = null) {
     val client = app.discover
     val snackbar = LocalSnackbar.current
     var items by remember { mutableStateOf(emptyList<RemoteSticker>()) }
@@ -432,16 +435,23 @@ internal fun PackPreviewSheet(app: AppModel, pack: RemotePack, onDismiss: () -> 
                     Text("Save only", maxLines = 1)
                 }
             }
-            Text("Saved packs get new stickers as they're added. Tap a sticker to send it, hold to save just that one.",
+            Text("Saved packs get new stickers as they're added. " +
+                if (onOpenSticker != null) StickerGestures.HINT else "Tap or hold a sticker to share it.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (reportOpen) ReportDialog(app, "pack", pack.id, scope, onDone = {}, onDismiss = { reportOpen = false })
+            fun share(s: RemoteSticker) { if (!sending) SendFirst.sendRemote(app, s, scope, snackbar) { sending = it } }
             LazyVerticalGrid(GridCells.Adaptive(76.dp), Modifier.fillMaxWidth().heightIn(max = 420.dp),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 items(items, key = { it.id }) { s ->
-                    StickerTile(client.imageUrl(s.filePath), s.caption ?: "", animated = s.animated, sendHint = true,
+                    StickerTile(client.imageUrl(s.filePath), s.caption ?: "Sticker", animated = s.animated,
+                        onClickLabel = if (onOpenSticker != null) StickerGestures.OPEN else StickerGestures.SHARE,
+                        onLongClickLabel = StickerGestures.SHARE,
                         onSave = { SendFirst.saveRemote(app, s, scope, snackbar) },
-                        onClick = { if (!sending) SendFirst.sendRemote(app, s, scope, snackbar) { sending = it } },
-                        onLongClick = { SendFirst.saveRemote(app, s, scope, snackbar) })
+                        onClick = {
+                            if (onOpenSticker == null) share(s)
+                            else { onDismiss(); app.discoverUi.keep(s); onOpenSticker(s) }
+                        },
+                        onLongClick = { share(s) })
                 }
             }
         }
@@ -453,7 +463,7 @@ fun AgeGateDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(onDismiss,
         title = { Text("18+ stickers") },
         text = {
-            Text("This section has adult humour — double meanings, savage and dark jokes. No nudity. " +
+            Text("This section has adult humour, with double meanings and savage, dark jokes. No nudity. " +
                 "Confirm you are 18 or older to see it. You can turn it off any time in Settings.")
         },
         confirmButton = { TextButton(onConfirm) { Text("I'm 18 or older") } },

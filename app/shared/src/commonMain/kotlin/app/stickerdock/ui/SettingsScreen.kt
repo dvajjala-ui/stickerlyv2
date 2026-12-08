@@ -101,7 +101,7 @@ fun SettingsScreen(
     }
     if (askAge) AgeGateDialog(onConfirm = { app.setAdult(true); askAge = false }, onDismiss = { askAge = false })
     if (askVault) AlertDialog({ askVault = false }, title = { Text("Open private vault?") },
-        text = { Text("Vault stickers can be explicit — they're yours, stay on this phone, and are never shared or synced.") },
+        text = { Text("Vault stickers can be explicit. They're yours, stay on this phone, and are never shared or synced.") },
         confirmButton = { TextButton({ app.vaultOpen = true; askVault = false; onOpenVault() }) { Text("Open vault") } },
         dismissButton = { TextButton({ askVault = false }) { Text("Cancel") } })
     if (askVaultBackup) AlertDialog({ askVaultBackup = false }, title = { Text("Include the private vault?") },
@@ -115,7 +115,7 @@ fun SettingsScreen(
         AlertDialog({ diagnostics = null }, title = { Text("Details for support") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    Text("If something isn't working, copy this and send it to us — it helps us see what's going on.",
+                    Text("If something isn't working, copy this and send it to us. It helps us see what's going on.",
                         style = MaterialTheme.typography.bodyMedium)
                     Text(text, Modifier.verticalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                 }

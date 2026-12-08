@@ -38,6 +38,8 @@ import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -56,6 +58,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
@@ -63,6 +66,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,17 +83,22 @@ import app.stickerdock.core.Tags
 import app.stickerdock.host.WhatsAppState
 import app.stickerdock.library.Library
 import app.stickerdock.library.PackInfo
+import app.stickerdock.library.PackTidy
 import app.stickerdock.library.SavedTray
 import app.stickerdock.library.StickerFilter
 import kotlinx.coroutines.flow.map
 import app.stickerdock.library.StickerItem
 import app.stickerdock.library.StickerSort
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class LibraryMode { STICKERS, PACKS }
 private const val PAGE = 300
 private const val KEY_SORT = "library_sort"
 private const val KEY_IMPORT_DISMISSED = "import_banner_dismissed"
+private const val KEY_TIDY_DISMISSED = "pack_tidy_dismissed"
 private enum class KindFilter(val label: String) { ALL("All"), FAVORITES("★ Saved"), STATIC("Still"), ANIMATED("Moving") }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,8 +113,25 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
     var kindFilter by rememberSaveable { mutableStateOf(KindFilter.ALL) }
     // A selection, an open sticker and a half-made choice survive rotation and the app being put away.
     var selection by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    // Select mode stays on with nothing picked (the Select button), until the bar's X ends it.
+    var selectMode by rememberSaveable { mutableStateOf(false) }
+    val selecting = selectMode || selection.isNotEmpty()
+    val endSelection = { selection = emptySet(); selectMode = false }
+    // Packs picked to delete or merge together. A list, because the first pack picked is the one the others merge into.
+    var packPick by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var packSelectMode by rememberSaveable { mutableStateOf(false) }
+    val pickingPacks = mode == LibraryMode.PACKS && (packSelectMode || packPick.isNotEmpty())
+    val endPackPick = { packPick = emptyList(); packSelectMode = false }
+    var confirmPackDelete by rememberSaveable { mutableStateOf(false) }
+    var mergeName by rememberSaveable { mutableStateOf<String?>(null) }     // the merge dialog's name field, while it is open
+    // A selection bar takes the bottom of the screen, where an older message ("Merged into …") would cover its buttons.
+    LaunchedEffect(selecting, pickingPacks) { if (selecting || pickingPacks) snackbar.currentSnackbarData?.dismiss() }
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
     var showImport by rememberSaveable { mutableStateOf(false) }
+    // Packs Sticker.ly and other sticker apps offer to WhatsApp; looked up each time the add sheet opens.
+    var otherPacks by remember { mutableStateOf<List<app.stickerdock.host.OtherAppPack>>(emptyList()) }
+    var showOtherPacks by remember { mutableStateOf(false) }
+    LaunchedEffect(showImport) { if (showImport) otherPacks = runCatching { host.otherAppPacks() }.getOrDefault(emptyList()) }
     var newPack by rememberSaveable { mutableStateOf(false) }
     var addToPack by rememberSaveable { mutableStateOf<List<String>?>(null) }
     val focus = LocalFocusManager.current
@@ -161,24 +187,52 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
     }.collectAsState(emptyList())
     val visiblePacks = if (query.isBlank()) packs
         else packs.filter { it.name.contains(query.trim(), ignoreCase = true) || Tags.typoRank(query, it.name) != null }
+    // Imports before 8 Dec left other apps' codes in pack names and repeated packs ("From WhatsApp 2" twice): offer
+    // to tidy them, once per state of the mess (a new import that adds to it brings the offer back).
+    val tidy by produceState<PackTidy.Summary?>(null, packs) {
+        value = withContext(Dispatchers.Default) { runCatching { library.importedPackTidy() }.getOrNull() }
+    }
+    var dismissedTidy by remember { mutableStateOf(host.prefs.getString(KEY_TIDY_DISMISSED)) }
+    var tidying by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (selection.isNotEmpty()) BottomAppBar {
-                IconButton({ selection = emptySet() }) { Icon(Icons.Filled.Clear, "Clear selection") }
-                Text("${selection.size} selected", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1)
-                TextButton({ addToPack = selection.toList() }) { Text("Add to pack") }
-                IconButton({
-                    val ids = selection.toList()
-                    library.deleteStickers(ids)
-                    selection = emptySet()
-                    scope.notify(snackbar, "Deleted ${ids.size} ${stickerWord(ids.size)}") { library.undoDelete(ids) }
-                }) { Icon(Icons.Filled.Delete, "Delete") }
-                val selected = remember(selection) { selection.mapNotNull(library::sticker) }
-                StickerMoreMenu(app, selected, scope, withFavorite = true, menuLabel = "More actions", onDone = { selection = emptySet() })
+            if (selecting && mode == LibraryMode.STICKERS) BottomAppBar {
+                IconButton(endSelection) { Icon(Icons.Filled.Clear, "Stop selecting") }
+                Text(if (selection.isEmpty()) "Tap or hold and drag" else "${selection.size} selected", Modifier.weight(1f),
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Gallery's "All": picks every sticker on screen and below, or drops them all when all are picked.
+                val allIds = stickers.map { it.id }
+                val allPicked = allIds.isNotEmpty() && selection.containsAll(allIds)
+                TextButton({ selection = if (allPicked) emptySet() else selection + allIds }) { Text(if (allPicked) "None" else "All") }
+                if (selection.isNotEmpty()) {
+                    TextButton({ addToPack = selection.toList() }) { Text("Add to pack") }
+                    IconButton({
+                        val ids = selection.toList()
+                        library.deleteStickers(ids)
+                        endSelection()
+                        scope.notify(snackbar, "Deleted ${ids.size} ${stickerWord(ids.size)}") { library.undoDelete(ids) }
+                    }) { Icon(Icons.Filled.Delete, "Delete") }
+                    val selected = remember(selection) { selection.mapNotNull(library::sticker) }
+                    StickerMoreMenu(app, selected, scope, withFavorite = true, menuLabel = "More actions", onDone = endSelection)
+                }
+            } else if (pickingPacks) BottomAppBar {
+                IconButton(endPackPick) { Icon(Icons.Filled.Clear, "Stop selecting") }
+                Text(if (packPick.isEmpty()) "Tap packs to pick them" else "${packPick.size} selected", Modifier.weight(1f),
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val allIds = visiblePacks.map { it.id }
+                val allPicked = allIds.isNotEmpty() && packPick.containsAll(allIds)
+                TextButton({ packPick = if (allPicked) emptyList() else (packPick + allIds).distinct() }) { Text(if (allPicked) "None" else "All") }
+                // Merging needs two packs of one kind that fit in 30 together; a tap that can't merge says why.
+                if (packPick.size >= 2) TextButton({
+                    val problem = library.mergeProblem(packPick)
+                    if (problem != null) scope.notify(snackbar, problem)
+                    else mergeName = packs.firstOrNull { it.id == packPick.first() }?.name.orEmpty()
+                }) { Text("Merge") }
+                if (packPick.isNotEmpty()) IconButton({ confirmPackDelete = true }) { Icon(Icons.Filled.Delete, "Delete packs") }
             }
         },
     ) { inner ->
@@ -188,7 +242,9 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
             Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 PillTabs(LibraryMode.entries, mode, { if (it == LibraryMode.STICKERS) "Stickers" else "Packs · ${packs.size}" },
-                    { mode = it }, Modifier.weight(1f))
+                    { mode = it; endPackPick() }, Modifier.weight(1f))
+                if (mode == LibraryMode.PACKS && !pickingPacks && visiblePacks.isNotEmpty()) TextButton({ packSelectMode = true },
+                    contentPadding = PaddingValues(horizontal = Spacing.sm)) { Text("Select") }
                 if (app.vaultOpen) TextButton({ app.vaultOpen = false }) { Text("Close vault") }
                 else TextButton({ showImport = true }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
                     Icon(Icons.Filled.Add, null, Modifier.size(18.dp))
@@ -198,6 +254,9 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
             if (mode == LibraryMode.STICKERS) Row(verticalAlignment = Alignment.CenterVertically) {
                 ChipRow(KindFilter.entries, selected = { kindFilter == it }, label = { it.label }, onClick = { kindFilter = it },
                     modifier = Modifier.weight(1f), contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.sm))
+                if (!selecting && stickers.isNotEmpty()) TextButton({ selectMode = true }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
+                    Text("Select", style = MaterialTheme.typography.labelLarge)
+                }
                 // Search results keep relevance order, so sorting only shows while browsing.
                 if (query.isBlank()) Box {
                     TextButton({ sortMenu = true }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
@@ -226,7 +285,7 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                 mode == LibraryMode.STICKERS && stickers.isEmpty() && !settled -> Unit
                 app.vaultOpen && mode == LibraryMode.STICKERS && stickers.isEmpty() && query.isBlank() && kindFilter == KindFilter.ALL ->
                     EmptyState("Your vault is empty",
-                        "To move a sticker here, close the vault, hold the sticker in My stickers and choose Move to private vault from its ⋮ menu.",
+                        "To move a sticker here, close the vault, tap the sticker in My stickers and choose Move to private vault from its ⋮ menu.",
                         "Close vault" to { app.vaultOpen = false })
                 mode == LibraryMode.STICKERS && stickers.isEmpty() && query.isBlank() && kindFilter == KindFilter.ALL ->
                     EmptyState(
@@ -240,25 +299,26 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                         onClearSearch = { query = "" }, onShowAll = { kindFilter = KindFilter.ALL })
                 }
                 mode == LibraryMode.STICKERS -> LazyVerticalGrid(
-                    GridCells.Adaptive(80.dp), state = gridState, contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl),
+                    GridCells.Adaptive(80.dp),
+                    // While selecting, hold and drag across the grid to pick a run of stickers, like Gallery.
+                    modifier = if (selecting) Modifier.dragToSelect(gridState, stickers.map { it.id }, selection) { selection = it }
+                        else Modifier,
+                    state = gridState, contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 ) {
                     items(stickers, key = { it.id }) { item ->
-                        // Send-first: tap = send, ★ = favourite, long-press or ⋯ = details, selection stays for power use.
+                        // A tap opens the sticker's sheet, a long press shares it, ★ favourites (TalkBack action).
+                        // While selecting, a tap picks or drops it, and a hold starts a drag that picks a run.
+                        val picked = item.id in selection
                         StickerTile(
-                            model = app.model(item), description = item.spokenName(packNames[item.id]), selected = item.id in selection,
+                            model = app.model(item), description = item.spokenName(packNames[item.id]), selected = picked,
                             favorite = item.favorite, animated = item.kind == StickerKind.ANIMATED,
-                            sendHint = !item.vault, saveActive = item.favorite,
+                            saveActive = item.favorite,
                             onSave = { SendFirst.toggleFavorite(app, item) },
-                            onMore = { detailId = item.id },
-                            onClick = {
-                                when {
-                                    selection.isNotEmpty() -> selection = selection.toggle(item.id)
-                                    item.vault -> detailId = item.id
-                                    else -> SendFirst.sendLocal(app, item.id)
-                                }
-                            },
-                            onLongClick = { detailId = item.id },
+                            onClickLabel = if (selecting) StickerGestures.select(picked) else StickerGestures.OPEN,
+                            onLongClickLabel = if (selecting) null else StickerGestures.SHARE,
+                            onClick = { if (selecting) selection = selection.toggle(item.id) else detailId = item.id },
+                            onLongClick = if (selecting) null else ({ SendFirst.sendLocal(app, item.id) }),
                         )
                     }
                 }
@@ -268,13 +328,36 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                     "Clear search" to { query = "" })
                 visiblePacks.isEmpty() -> EmptyState("No packs yet",
                     "A pack is a set of 3 to 30 stickers that goes to WhatsApp in one tap. Start one and pick its stickers.",
-                    "New pack" to { newPack = true },
+                    "Start a pack" to { newPack = true },
                     if (app.vaultOpen) null else "Bring in my WhatsApp stickers" to host::importPhoneFolder)
                 else -> LazyColumn(contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    tidy?.takeIf { !it.isEmpty && it.key != dismissedTidy && query.isBlank() && !app.vaultOpen && !pickingPacks }?.let { summary ->
+                        item(key = "tidy") {
+                            TidyPacksCard(summary, busy = tidying, onDismiss = {
+                                dismissedTidy = summary.key
+                                host.prefs.putString(KEY_TIDY_DISMISSED, summary.key)
+                            }) {
+                                tidying = true
+                                scope.launch {
+                                    val done = withContext(Dispatchers.Default) { runCatching { library.tidyImportedPacks() } }
+                                    tidying = false
+                                    done.onSuccess { scope.notify(snackbar, PackTidy.done(it)) }
+                                        .onFailure { scope.notify(snackbar, "Couldn't tidy the packs. Nothing was changed.") }
+                                }
+                            }
+                        }
+                    }
                     items(visiblePacks, key = { it.id }) { pack ->
                         val previews = remember(pack.id, pack.dataVersion) { library.packPreview(pack.id) }
                         val addedTo = whatsApp.added[pack.id].orEmpty().mapNotNull { id -> whatsApp.targets.firstOrNull { it.id == id }?.label }
-                        PackCard(pack, previews, app::model, addedTo) { onOpenPack(pack.id) }
+                        // A tap opens the pack and a long press starts picking packs; while picking, a tap picks or drops one.
+                        PackCard(pack, previews, app::model, addedTo,
+                            selected = if (pickingPacks) pack.id in packPick else null,
+                            onLongClick = if (pickingPacks) null else ({ packPick = listOf(pack.id); packSelectMode = true }),
+                        ) {
+                            if (!pickingPacks) onOpenPack(pack.id)
+                            else packPick = if (pack.id in packPick) packPick - pack.id else packPick + pack.id
+                        }
                     }
                 }
             }
@@ -293,8 +376,14 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
             ListItem(headlineContent = { Text("Make a moving sticker from a video") },
                 supportingContent = { Text("Pick a short moment from a clip and add a caption") },
                 modifier = Modifier.clickableRow { showImport = false; host.createFromVideo() })
+            ListItem(headlineContent = { Text("Make a text sticker") },
+                supportingContent = { Text("Type a line and pick a look. No photo needed") },
+                modifier = Modifier.clickableRow { showImport = false; host.createTextSticker() })
+            if (otherPacks.isNotEmpty()) ListItem(headlineContent = { Text("Packs in your other sticker apps") },
+                supportingContent = { Text(otherAppsSummary(otherPacks) + ". Bring them in whole, names and all") },
+                modifier = Modifier.clickableRow { showImport = false; showOtherPacks = true })
             ListItem(headlineContent = { Text("Bring in your WhatsApp stickers") },
-                supportingContent = { Text("Pick your WhatsApp stickers folder — packs keep their names") },
+                supportingContent = { Text("Pick your WhatsApp stickers folder. Packs keep their names") },
                 modifier = Modifier.clickableRow { showImport = false; host.importPhoneFolder() })
             ListItem(headlineContent = { Text("Open a sticker file") },
                 supportingContent = { Text("A pack someone shared, or stickers you backed up before") },
@@ -305,6 +394,9 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
         }
     }
 
+    if (showOtherPacks) OtherAppPacksSheet(otherPacks, onImport = { keys -> showOtherPacks = false; host.importOtherAppPacks(keys) },
+        onDismiss = { showOtherPacks = false })
+
     if (newPack) NewPackDialog(app, onDone = { id -> newPack = false; id?.let(onOpenPack) })
 
     val detail = detailId?.let { id -> remember(id) { library.sticker(id) } }
@@ -312,9 +404,82 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
     detail?.let { item ->
         StickerSheet(app, item, onDismiss = { detailId = null },
             onAddToPack = { addToPack = listOf(item.id); detailId = null },
-            onSelect = { selection = setOf(item.id); detailId = null }, scope = scope)
+            onSelect = { selection = setOf(item.id); selectMode = true; detailId = null }, scope = scope)
     }
-    addToPack?.let { ids -> AddToPackDialog(app, ids, onDone = { message -> addToPack = null; selection = emptySet(); message?.let { scope.notify(snackbar, it) } }) }
+    addToPack?.let { ids -> AddToPackDialog(app, ids, onDone = { message -> addToPack = null; endSelection(); message?.let { scope.notify(snackbar, it) } }) }
+
+    if (confirmPackDelete) {
+        val picked = packs.filter { it.id in packPick }
+        val one = picked.size == 1
+        val inWhatsApp = picked.count { whatsApp.added[it.id].orEmpty().isNotEmpty() }
+        AlertDialog({ confirmPackDelete = false },
+            title = { Text(if (one) "Delete “${picked.first().name}”?" else "Delete ${picked.size} packs?") },
+            text = {
+                Text(buildString {
+                    when {
+                        inWhatsApp == 0 -> Unit
+                        one -> append("The pack disappears from WhatsApp. ")
+                        inWhatsApp == picked.size -> append("They disappear from WhatsApp. ")
+                        else -> append("$inWhatsApp of them disappear from WhatsApp. ")
+                    }
+                    append(if (one) "Its stickers stay in My stickers." else "Their stickers stay in My stickers.")
+                })
+            },
+            confirmButton = {
+                TextButton({
+                    confirmPackDelete = false
+                    library.deletePacks(picked.map { it.id })
+                    endPackPick()
+                    scope.notify(snackbar, if (one) "Pack deleted. Its stickers are still in My stickers."
+                        else "${picked.size} packs deleted. Their stickers are still in My stickers.")
+                }, enabled = picked.isNotEmpty()) { Text(if (one) "Delete pack" else "Delete packs") }
+            },
+            dismissButton = { TextButton({ confirmPackDelete = false }) { Text("Cancel") } })
+    }
+
+    mergeName?.let { name ->
+        val picked = packPick.mapNotNull { id -> packs.firstOrNull { it.id == id } }
+        AlertDialog({ mergeName = null },
+            title = { Text("Merge ${picked.size} packs") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    Text("Their stickers go into one pack and the other packs are removed. No sticker is deleted." +
+                        (picked.firstOrNull()?.takeIf { whatsApp.added[it.id].orEmpty().isNotEmpty() }
+                            ?.let { " “${it.name}” keeps its place in WhatsApp." } ?: ""))
+                    OutlinedTextField(name, { mergeName = it.take(StickerRules.MAX_NAME) }, singleLine = true,
+                        label = { Text("Name of the merged pack") })
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    val result = library.mergePacks(packPick, name)
+                    mergeName = null
+                    if (result == null) scope.notify(snackbar, library.mergeProblem(packPick) ?: "Couldn't merge these packs. Nothing was changed.")
+                    else {
+                        endPackPick()
+                        scope.notify(snackbar, "Merged into “${library.pack(result.packId)?.name ?: name.trim()}”")
+                    }
+                }, enabled = name.isNotBlank() && picked.size >= 2) { Text("Merge") }
+            },
+            dismissButton = { TextButton({ mergeName = null }) { Text("Cancel") } })
+    }
+}
+
+/** The offer to tidy imported packs ([PackTidy]); it says what changes and that every sticker stays. */
+@Composable
+private fun TidyPacksCard(summary: PackTidy.Summary, busy: Boolean, onDismiss: () -> Unit, onTidy: () -> Unit) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer)) {
+        Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Text("Tidy your imported packs", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(PackTidy.describe(summary) + " Every sticker stays, and packs already in WhatsApp aren't touched.",
+                style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onDismiss, enabled = !busy) { Text("Not now") }
+                Button(onTidy, enabled = !busy) { Text(if (busy) "Tidying…" else "Tidy packs") }
+            }
+        }
+    }
 }
 
 /** No stickers for this search or chip: say why, and offer the way out (phone check 8 Dec: these were blank screens). */
@@ -329,7 +494,7 @@ private fun StickersEmpty(query: String, kindFilter: KindFilter, vault: Boolean,
             "Clear search" to onClearSearch,
             if (kindFilter == KindFilter.ALL) null else "Search all stickers" to onShowAll)
         kindFilter == KindFilter.FAVORITES -> EmptyState("Nothing saved yet",
-            "Hold a sticker and tap Save, or tap Save on a sticker in Discover. Saved stickers collect here, and one tap " +
+            "Open a sticker and tap Save, here or in Discover. Saved stickers collect here, and one tap " +
                 "sends the newest 30 to WhatsApp.",
             "Show all stickers" to onShowAll)
         kindFilter == KindFilter.ANIMATED -> EmptyState("No moving stickers yet",
@@ -447,7 +612,8 @@ internal fun Modifier.clickableRow(onClick: () -> Unit): Modifier = this.clickab
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StickerSheet(app: AppModel, item: StickerItem, onDismiss: () -> Unit, onAddToPack: () -> Unit, onSelect: (() -> Unit)? = null, scope: CoroutineScope) {
+fun StickerSheet(app: AppModel, item: StickerItem, onDismiss: () -> Unit, onAddToPack: () -> Unit, onSelect: (() -> Unit)? = null, scope: CoroutineScope,
+                 onRemoveFromPack: (() -> Unit)? = null) {
     val library = app.library
     val snackbar = LocalSnackbar.current
     // WhatsApp file names ("STK-2024…-WA0008") aren't names; start the field empty instead.
@@ -470,8 +636,11 @@ fun StickerSheet(app: AppModel, item: StickerItem, onDismiss: () -> Unit, onAddT
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).padding(bottom = Spacing.xxl),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                // Already open, so a tap does nothing more; a long press shares it, as on every other screen.
                 StickerTile(app.model(item), item.spokenName(inPacks.firstOrNull()?.name), Modifier.size(200.dp),
-                    animated = item.kind == StickerKind.ANIMATED, onClick = {})
+                    animated = item.kind == StickerKind.ANIMATED, onClick = {},
+                    onLongClickLabel = StickerGestures.SHARE,
+                    onLongClick = if (item.vault) null else ({ SendFirst.sendLocal(app, item.id); close() }))
             }
             if (shownName.isNotBlank()) Text(shownName, Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -483,11 +652,13 @@ fun StickerSheet(app: AppModel, item: StickerItem, onDismiss: () -> Unit, onAddT
             // The everyday actions as one row of labelled buttons (research: export and save were buried in menus).
             var fav by remember(item.id) { mutableStateOf(item.favorite) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                SheetAction(if (fav) "Saved" else "Save", if (fav) "★" else "☆") { fav = !fav; library.setFavorite(item.id, fav) }
-                if (!item.vault) SheetAction("Share", "↗") { app.host.shareStickersAsImages(listOf(item.id)) }
-                if (!item.vault) SheetAction("Gallery", "⤓") { app.host.saveStickersToPhone(listOf(item.id)) }
-                SheetAction("Pack", "＋", onAddToPack)
-                SheetAction("Delete", "✕") {
+                SheetAction(if (fav) "Saved" else "Save", if (fav) DockIcons.StarFilled else DockIcons.Star) { fav = !fav; library.setFavorite(item.id, fav) }
+                if (!item.vault) SheetAction("Share", DockIcons.Share) { app.host.shareStickersAsImages(listOf(item.id)) }
+                if (!item.vault) SheetAction("Gallery", DockIcons.BringIn) { app.host.saveStickersToPhone(listOf(item.id)) }
+                SheetAction("Pack", DockIcons.Plus, onAddToPack)
+                // Opened from a pack page, the destructive action is about that pack: the sticker stays in My stickers.
+                if (onRemoveFromPack != null) SheetAction("Remove", DockIcons.Minus, onRemoveFromPack)
+                else SheetAction("Delete", DockIcons.Close) {
                     library.deleteStickers(listOf(item.id)); onDismiss()
                     scope.notify(snackbar, "Sticker deleted") { library.undoDelete(listOf(item.id)) }
                 }
@@ -510,11 +681,11 @@ fun StickerSheet(app: AppModel, item: StickerItem, onDismiss: () -> Unit, onAddT
 
 /** A round labelled action in the sticker sheet. */
 @Composable
-private fun SheetAction(label: String, glyph: String, onClick: () -> Unit) {
+private fun SheetAction(label: String, icon: ImageVector, onClick: () -> Unit) {
     Column(Modifier.clip(RoundedCornerShape(Radius.md)).clickableRow(onClick).padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(Modifier.size(44.dp).clip(RoundedCornerShape(Radius.pill)).background(MaterialTheme.colorScheme.surfaceContainer),
-            contentAlignment = Alignment.Center) { Text(glyph, style = MaterialTheme.typography.titleLarge) }
+            contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface) }
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -566,7 +737,7 @@ internal fun StickerMoreMenu(
                 onDone()
                 val hidden = rating == Rating.ADULT && !app.adultEnabled
                 scope.notify(snackbar, (if (rating == Rating.ADULT) "Marked 18+" else "Marked general") +
-                    if (hidden) " — hidden until you turn on 18+ in Settings" else "") { library.restoreRatings(previous) }
+                    if (hidden) ". Hidden until you turn on 18+ in Settings." else "") { library.restoreRatings(previous) }
             })
             DropdownMenuItem({ Text(if (allVault) "Move out of the vault" else "Move to private vault") }, {
                 open = false; vaultMove = !allVault

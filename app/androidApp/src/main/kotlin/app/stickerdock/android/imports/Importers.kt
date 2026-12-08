@@ -89,7 +89,7 @@ class FolderImporter(private val context: Context) {
                 is Normalized.Ok -> {
                     val group = n.exif?.packName.orEmpty()
                     val result = library.addNormalized(n, Origin.IMPORT, originRef = group.ifBlank { entry.folder },
-                        label = entry.name, emojis = n.exif?.emojis?.joinToString(",").orEmpty())
+                        label = app.stickerdock.library.FileLabels.fromFileName(entry.name), emojis = n.exif?.emojis?.joinToString(",").orEmpty())
                     library.recordImport(sessionId, entry.docId, result, group, bytes.size)
                     when (result) {
                         is AddResult.Added -> added++
@@ -273,15 +273,17 @@ class ArchiveImporter(private val context: Context) {
             if (n.reencoded && isTray(item.bytes)) continue
             val folder = item.path.substringBeforeLast('/', "").substringAfterLast('/')
             val group = n.exif?.packName ?: folder.ifBlank { title }
-            when (val r = library.addNormalized(n, Origin.IMPORT, originRef = group, label = item.path.substringAfterLast('/'),
+            when (val r = library.addNormalized(n, Origin.IMPORT, originRef = group, label = app.stickerdock.library.FileLabels.fromFileName(item.path.substringAfterLast('/')),
                 emojis = n.exif?.emojis?.joinToString(",").orEmpty())) {
                 is AddResult.Added -> groups.getOrPut(group) { mutableListOf() } += r.id
-                is AddResult.Duplicate -> dup++
+                // A pack file someone shared is opened to get that pack: stickers already here still belong in it
+                // (before 9 Dec a pack of known stickers came in as no pack at all).
+                is AddResult.Duplicate -> { groups.getOrPut(group) { mutableListOf() } += r.id; dup++ }
                 is AddResult.Rejected -> rejected++
             }
         }
         val packs = library.packImported(groups, title, minGroup = 3).size
-        return ImportSummary(packs, groups.values.sumOf { it.size }, dup, rejected)
+        return ImportSummary(packs, groups.values.sumOf { it.size } - dup, dup, rejected)
     }
 
     private fun importV1(items: List<Item>, packs: org.json.JSONArray): ImportSummary {

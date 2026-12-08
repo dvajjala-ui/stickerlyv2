@@ -113,7 +113,7 @@ fun DuplicatesScreen(app: AppModel, onBack: () -> Unit) {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         Text("${list.size} ${if (list.size == 1) "set" else "sets"} to review · ${list.sumOf { it.others.size }} extra copies",
                             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Merging keeps the highlighted sticker — tap another to keep that one instead. It takes the " +
+                        Text("Merging keeps the highlighted sticker. Tap another to keep that one instead. It takes the " +
                             "copies' places in your packs (WhatsApp updates by itself), their favourite and their words.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Button({ merge(list) }, enabled = !working) { Text("Merge all") }

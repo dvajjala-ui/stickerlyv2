@@ -60,7 +60,7 @@ private const val MAX_TAGS = 12
 /**
  * A Discover sticker's own page: a large preview, what it says, its tags (each one a search), where it came from,
  * Send and Save, Report, and more like it. Tapping a related sticker opens that sticker's page on top, so Back
- * returns to this one.
+ * returns to this one; holding one shares it.
  */
 @Composable
 internal fun DiscoverStickerPage(app: AppModel, stickerId: String, onBack: () -> Unit, onOpenSticker: (RemoteSticker) -> Unit,
@@ -121,6 +121,8 @@ internal fun DiscoverStickerPage(app: AppModel, stickerId: String, onBack: () ->
     // Filtered again when drawn: turning 18+ off must clear the row before the new list arrives.
     val more = related?.let { DiscoverRules.stickers(it, adult) }
     var sending by remember { mutableStateOf(false) }
+    // A long-pressed related sticker is downloading; kept apart so Send doesn't say "Getting it…" for another sticker.
+    var sharingRelated by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var report by remember { mutableStateOf(false) }
     val credit = remember(current.credit) { SourceCredit.from(current.credit) }
@@ -157,8 +159,10 @@ internal fun DiscoverStickerPage(app: AppModel, stickerId: String, onBack: () ->
             item(span = { GridItemSpan(maxLineSpan) }, key = "header") {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        // Holding the big sticker shares it, as holding any sticker does; Send below does the same.
                         Box(Modifier.size(232.dp).clip(RoundedCornerShape(Radius.xl))
-                            .background(if (isDarkSd()) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest),
+                            .background(if (isDarkSd()) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
+                            .holdToShare { if (!sending) SendFirst.sendRemote(app, current, scope, snackbar) { sending = it } },
                             contentAlignment = Alignment.Center) {
                             AsyncImage(client.imageUrl(current.filePath), current.caption ?: "Sticker", Modifier.size(200.dp),
                                 contentScale = ContentScale.Fit)
@@ -184,9 +188,10 @@ internal fun DiscoverStickerPage(app: AppModel, stickerId: String, onBack: () ->
             if (more == null && !relatedFailed) items(RELATED_PLACEHOLDERS, key = { "wait-$it" }) { StickerTilePlaceholder() }
             items(more.orEmpty(), key = { it.id }) { s ->
                 StickerTile(client.imageUrl(s.filePath), s.caption ?: "Sticker", animated = s.animated,
+                    onClickLabel = StickerGestures.OPEN, onLongClickLabel = StickerGestures.SHARE,
                     onSave = { SendFirst.saveRemote(app, s, scope, snackbar) },
                     onClick = { ui.keep(s); onOpenSticker(s) },
-                    onLongClick = { SendFirst.saveRemote(app, s, scope, snackbar) })
+                    onLongClick = { if (!sharingRelated) SendFirst.sendRemote(app, s, scope, snackbar) { sharingRelated = it } })
             }
             item(span = { GridItemSpan(maxLineSpan) }, key = "report") {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

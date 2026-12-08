@@ -18,7 +18,7 @@ class CompanionImporter(private val context: Context) {
     fun run(tree: Uri, onProgress: (Progress) -> Unit): Progress {
         val resolver = context.contentResolver
         val session = resolver.call(Uri.parse(hub), "begin_import", "dual:$tree", null)?.getString("session")
-            ?: error("Main library not reachable — open StickerDock in your main profile and check the setup")
+            ?: error("Can't reach the main library. Open StickerDock in your main profile and check the setup.")
         // A cut-short import resumes the same session; files the main library already has aren't sent again (review A22).
         val done = runCatching {
             resolver.query(Uri.parse("$hub/imported/${Uri.encode(session)}"), null, null, null, null)?.use { c ->

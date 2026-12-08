@@ -53,10 +53,10 @@ object WhatsAppPayload {
         val pack = snapshot.pack
         val problems = mutableListOf<String>()
         if (!StickerRules.validIdentifier(pack.id)) problems += "Invalid pack id"
-        if (pack.name.isBlank() || pack.name.length > StickerRules.MAX_NAME) problems += "Pack name must be 1–128 characters"
-        if (pack.publisher.isBlank() || pack.publisher.length > StickerRules.MAX_NAME) problems += "Publisher must be 1–128 characters"
+        if (pack.name.isBlank() || pack.name.length > StickerRules.MAX_NAME) problems += "Pack name must be 1 to 128 characters"
+        if (pack.publisher.isBlank() || pack.publisher.length > StickerRules.MAX_NAME) problems += "Publisher must be 1 to 128 characters"
         val count = snapshot.stickers.size
-        if (count !in StickerRules.MIN_PACK..StickerRules.MAX_PACK) problems += "Pack has $count stickers (needs 3–30)"
+        if (count !in StickerRules.MIN_PACK..StickerRules.MAX_PACK) problems += "Pack has $count stickers (needs 3 to 30)"
         val tray = snapshot.trayPng
         when {
             tray == null -> problems += "Couldn't make the tray icon from the cover sticker"
@@ -65,7 +65,7 @@ object WhatsAppPayload {
         }
         snapshot.stickers.forEachIndexed { index, (item, bytes) ->
             StickerRules.problem(pack.kind, Webp.inspect(bytes), bytes.size)?.let { problems += "Sticker ${index + 1}: $it" }
-            if (item.whatsAppEmojis.size !in 1..StickerRules.MAX_EMOJIS) problems += "Sticker ${index + 1}: needs 1–3 emojis"
+            if (item.whatsAppEmojis.size !in 1..StickerRules.MAX_EMOJIS) problems += "Sticker ${index + 1}: needs 1 to 3 emojis"
         }
         return problems.distinct()
     }

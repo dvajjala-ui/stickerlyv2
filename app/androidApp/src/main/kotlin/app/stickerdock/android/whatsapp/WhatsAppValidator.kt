@@ -37,8 +37,8 @@ class WhatsAppValidator(private val context: Context) {
                 tray = c.getString(c.getColumnIndexOrThrow("sticker_pack_icon"))
                 animated = c.getInt(c.getColumnIndexOrThrow("animated_sticker_pack")) == 1
                 if (!identifierPattern.matches(packId) || packId.length > StickerRules.MAX_NAME) problems += "Invalid pack id"
-                if (name.isBlank() || name.length > StickerRules.MAX_NAME) problems += "Pack name must be 1–128 characters"
-                if (publisher.isBlank() || publisher.length > StickerRules.MAX_NAME) problems += "Publisher must be 1–128 characters"
+                if (name.isBlank() || name.length > StickerRules.MAX_NAME) problems += "Pack name must be 1 to 128 characters"
+                if (publisher.isBlank() || publisher.length > StickerRules.MAX_NAME) problems += "Publisher must be 1 to 128 characters"
                 if (c.getString(c.getColumnIndexOrThrow("image_data_version")).isNullOrBlank()) problems += "Missing image_data_version"
             }
         } ?: problems.add("Provider returned nothing")
@@ -51,7 +51,7 @@ class WhatsAppValidator(private val context: Context) {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(trayBytes, 0, trayBytes.size, bounds)
             if (trayBytes.size > StickerRules.TRAY_MAX_BYTES) problems += "Tray icon is over 50 KB"
-            if (bounds.outWidth !in 24..512 || bounds.outHeight !in 24..512) problems += "Tray icon must be 24–512 px (is ${bounds.outWidth}×${bounds.outHeight})"
+            if (bounds.outWidth !in 24..512 || bounds.outHeight !in 24..512) problems += "Tray icon must be 24 to 512 px (is ${bounds.outWidth}×${bounds.outHeight})"
         }
 
         var count = 0
@@ -61,7 +61,7 @@ class WhatsAppValidator(private val context: Context) {
                 val file = c.getString(0)
                 val emojis = c.getString(1).split(',').filter { it.isNotBlank() }
                 val label = c.getString(2).orEmpty()
-                if (emojis.isEmpty() || emojis.size > StickerRules.MAX_EMOJIS) problems += "$file: needs 1–3 emojis"
+                if (emojis.isEmpty() || emojis.size > StickerRules.MAX_EMOJIS) problems += "$file: needs 1 to 3 emojis"
                 if (emojis.any { Tags.emojis(it, 1).isEmpty() }) problems += "$file: emoji field has non-emoji text"
                 val limit = if (animated) StickerRules.ANIMATED_ACCESSIBILITY_MAX else StickerRules.STATIC_ACCESSIBILITY_MAX
                 if (label.length > limit) problems += "$file: accessibility text over $limit characters"
@@ -71,7 +71,7 @@ class WhatsAppValidator(private val context: Context) {
                 StickerRules.problem(kind, Webp.inspect(bytes), bytes.size)?.let { problems += "$file: $it" }
             }
         }
-        if (count !in StickerRules.MIN_PACK..StickerRules.MAX_PACK) problems += "Pack has $count stickers (needs 3–30)"
+        if (count !in StickerRules.MIN_PACK..StickerRules.MAX_PACK) problems += "Pack has $count stickers (needs 3 to 30)"
         return Report(packId, name, count, problems.distinct())
     }
 

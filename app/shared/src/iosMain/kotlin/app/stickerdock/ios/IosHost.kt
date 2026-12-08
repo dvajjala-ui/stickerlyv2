@@ -120,7 +120,7 @@ internal class IosHost(private val graph: IosGraph, private val presenter: Prese
     override fun addToWhatsApp(packId: String, targetId: String) {
         val pack = library.pack(packId) ?: return showMessage("Pack not found")
         if (pack.vault) return showMessage("Private vault packs stay on this phone")
-        if (!pack.whatsAppReady) return showMessage("WhatsApp needs 3–30 stickers in a pack")
+        if (!pack.whatsAppReady) return showMessage("WhatsApp needs 3 to 30 stickers in a pack")
         if (!WhatsAppSender.installed()) return showMessage("WhatsApp isn't installed on this iPhone")
         if (sending) return
         sending = true
@@ -142,7 +142,7 @@ internal class IosHost(private val graph: IosGraph, private val presenter: Prese
                         sending = false
                         graph.events.record("whatsapp", "open whatsapp://stickerPack → $opened")
                         showMessage(
-                            if (opened) "Opening WhatsApp — confirm “${pack.name}” there. WhatsApp keeps this copy: after you edit the pack, add it again."
+                            if (opened) "Opening WhatsApp. Confirm “${pack.name}” there. WhatsApp keeps this copy: after you edit the pack, add it again."
                             else "Couldn't open WhatsApp",
                         )
                     }
@@ -167,7 +167,7 @@ internal class IosHost(private val graph: IosGraph, private val presenter: Prese
         if (prefs.getBoolean(KEY_FOLDER_NOTE)) return pick()
         presenter.alert(
             title = "Import a folder",
-            message = "iPhone apps can't open WhatsApp's own sticker folder. Pick a folder in Files that holds WebP stickers — " +
+            message = "iPhone apps can't open WhatsApp's own sticker folder. Pick a folder in Files that holds WebP stickers, " +
                 "for example one copied from your Android phone or a computer. Picking the same folder again resumes an unfinished import.",
             action = "Choose folder",
         ) {
@@ -220,7 +220,7 @@ internal class IosHost(private val graph: IosGraph, private val presenter: Prese
                 library.setImportState(session, "RUNNING")
                 val summary = FolderImport(library, check).run(source, session, stopped = { stopRequested }) { tick -> progress(tick) }
                 if (summary.scanned == 0 && !summary.paused) {
-                    error("No WebP stickers found in “${source.name}”. iPhone apps can't open WhatsApp's own sticker folder — pick a folder copied from your Android phone or computer.")
+                    error("No WebP stickers found in “${source.name}”. iPhone apps can't open WhatsApp's own sticker folder. Pick a folder copied from your Android phone or computer.")
                 }
                 summary
             }
@@ -296,7 +296,7 @@ internal class IosHost(private val graph: IosGraph, private val presenter: Prese
         result.fold(
             onSuccess = { s ->
                 graph.events.record("import", "${job.label}: ${s.describe()}${s.topReason?.let { " ($it)" } ?: ""}")
-                val label = if (s.paused) s.describe() + " — pick the same folder again to continue" else s.describe()
+                val label = if (s.paused) s.describe() + ". Pick the same folder again to continue." else s.describe()
                 _import.value = ImportProgress(label, s.scanned, s.added, s.duplicates, s.rejected, running = false, message = s.topReason)
             },
             onFailure = { e ->

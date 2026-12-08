@@ -2,19 +2,25 @@ package app.stickerdock
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
@@ -32,6 +38,7 @@ import app.stickerdock.library.Library
 import app.stickerdock.library.StickerFiles
 import app.stickerdock.ui.AppModel
 import app.stickerdock.ui.StickerDockRoot
+import app.stickerdock.ui.StickerGestures
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -136,6 +143,9 @@ class DiscoverFlowTest {
 
     private class Host : HostActions {
         val addedToWhatsApp = mutableListOf<String>()
+        /** What reached the share sheet, one entry per sticker shared. */
+        val shared = CopyOnWriteArrayList<ByteArray>()
+        override fun shareStickerBytes(bytes: ByteArray) { shared += bytes }
         override val whatsApp = MutableStateFlow(WhatsAppState(listOf(
             WhatsAppTarget("0:com.whatsapp", "WhatsApp", "com.whatsapp", 0, TargetKind.WHATSAPP, ready = true))))
         override val importProgress = MutableStateFlow<ImportProgress?>(null)
@@ -237,6 +247,19 @@ class DiscoverFlowTest {
 
     private fun ComposeUiTest.searchField() = onAllNodes(hasContentDescription("Search, or paste a pack code")).onFirst()
 
+    /**
+     * A sticker tile by its spoken name. Tiles are pressed through their accessibility actions: the fake backend's
+     * pictures are not real stickers, and a tile that can't show its picture puts a "tap to try again" mark over itself.
+     */
+    private fun ComposeUiTest.tile(description: String): SemanticsNodeInteraction {
+        await("the tile “$description”") { onAllNodes(hasContentDescription(description) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        return onAllNodes(hasContentDescription(description) and hasClickAction()).onFirst()
+    }
+
+    private fun ComposeUiTest.tapTile(description: String) = tile(description).performSemanticsAction(SemanticsActions.OnClick)
+
+    private fun ComposeUiTest.holdTile(description: String) = tile(description).performSemanticsAction(SemanticsActions.OnLongClick)
+
     @Test fun aPackOpensItsPageAStickerOpensItsPageAndATagRunsASearch() = flow { feed, host, _ ->
         openDiscover()
         listOf("All", "Still", "Moving").forEach { assertTrue(shows(it, substring = false), "the $it filter chip") }
@@ -275,6 +298,42 @@ class DiscoverFlowTest {
         waitFor("Packs · 0", substring = false)
         assertEquals("""["office"]""", host.prefs.getString(SearchHistory.KEY))
         assertEquals(1, feed.seen.count { it.startsWith("/rest/v1/rpc/search_stickers_v2") }, "the new search is tried first, once")
+    }
+
+    /** Owner decision 9 Dec 2026: in Discover as everywhere, a tap opens a sticker's page and a long press shares it. */
+    @Test fun aTapOpensADiscoverStickerAndAHoldSharesItOnEveryDiscoverPage() = flow { _, host, _ ->
+        openDiscover()
+        // A pack's page.
+        tap("Big feelings")
+        waitFor(StickerGestures.HINT)
+        holdTile("Sticker 2")
+        await("the held sticker to reach the share sheet") { host.shared.size == 1 }
+        assertFalse(shows("Report this sticker"), "a hold shares without opening the sticker's page")
+        tapTile("Sticker 1")
+        waitFor("Report this sticker")
+        assertEquals(1, host.shared.size, "a tap opens the page and shares nothing")
+
+        // The sticker's page: a related sticker, then the big sticker itself, held with a real finger.
+        holdTile("Sticker 3")
+        await("the related sticker to reach the share sheet") { host.shared.size == 2 }
+        val big = hasContentDescription("Sticker 1") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick) and !hasClickAction()
+        assertEquals(StickerGestures.SHARE, onAllNodes(big).onFirst().fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
+        onAllNodes(big).onFirst().performTouchInput { longClick() }
+        await("the big sticker to reach the share sheet") { host.shared.size == 3 }
+
+        // The Stickers tab of the feed.
+        tapDescribed("Back")
+        await("the pack's page again") { shows("Save only", substring = false) && !shows("Report this sticker") }
+        tapDescribed("Back")
+        await("Discover again") { shows("Moving", substring = false) && !shows("Save only", substring = false) }
+        tap("Stickers", substring = false)
+        waitFor(StickerGestures.HINT)
+        holdTile("Sticker 1")
+        await("the feed's sticker to reach the share sheet") { host.shared.size == 4 }
+        assertFalse(shows("Report this sticker"))
+        tapTile("Sticker 1")
+        waitFor("Report this sticker")
+        assertEquals(4, host.shared.size)
     }
 
     @Test fun aSearchWithNoResultsOffersMoodsAndNewStickersAndRecentSearchesCanBeRemoved() = flow { _, host, _ ->

@@ -120,9 +120,9 @@ class TrimMathTest {
     }
 
     @Test fun readoutShowsStartEndAndLength() {
-        assertEquals("0.8–2.8 s · 2.0 s", TrimMath.readout(Window(800, 2_800)))
-        assertEquals("0.0–0.5 s · 0.5 s", TrimMath.readout(Window(0, 500)))
-        assertEquals("10.0–12.0 s · 2.0 s", TrimMath.readout(Window(10_000, 12_040)))
+        assertEquals("0.8 to 2.8 s · 2.0 s", TrimMath.readout(Window(800, 2_800)))
+        assertEquals("0.0 to 0.5 s · 0.5 s", TrimMath.readout(Window(0, 500)))
+        assertEquals("10.0 to 12.0 s · 2.0 s", TrimMath.readout(Window(10_000, 12_040)))
         assertEquals("61.3", TrimMath.seconds(61_250))
         assertEquals("0.0", TrimMath.seconds(-10))
     }

@@ -55,4 +55,19 @@ class AutoTagsTest {
         assertTrue("mazaa" in hindi && "maza" in hindi && "मज़ा" in hindi)
         assertTrue(AutoTags.wordsForEmojis("👍🏽").contains("ok"), "skin tones still map")
     }
+
+    // Gujarati stickers read on the owner's phone (8 Dec) came back as these names; none should name or tag a sticker.
+    @Test fun misreadTextNamesNothing() {
+        listOf("व3 ेभनेभ णg???", "2asसी भावा सो भारGनाव", "ध२ीनु थन", "লী भन nev्र gne", "ाभ शহাধ Bobble Keyboard")
+            .forEach { text ->
+                assertTrue(AutoTags.garbled(text), text)
+                assertNull(AutoTags.captionFrom(text), text)
+                assertEquals("", AutoTags.build(text, emptyList(), ""), text)
+            }
+        assertTrue(AutoTags.garbledWord("ेभनेभ") && AutoTags.garbledWord("णg???") && AutoTags.garbledWord("ध२ीनु"))
+        listOf("क्या बात है", "मज़ा आ गया", "Kya baat hai 2day", "Aao Saalo", "बतो होना ही था")
+            .forEach { assertFalse(AutoTags.garbled(it), it) }
+        assertEquals("Aukaat mein reh", AutoTags.captionFrom("Aukaat mein reh\nBobble Keyboard"), "the keyboard's stamp isn't the caption")
+        assertNull(AutoTags.captionFrom("Made with Bobble AI"))
+    }
 }

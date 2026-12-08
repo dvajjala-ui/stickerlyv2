@@ -12,6 +12,9 @@ object WhatsNew {
     const val KEY_SEEN = "whats_new_seen"
 
     val entries: List<UpdateEntry> = listOf(
+        UpdateEntry("2026-12-09-tap-opens", "9 Dec 2026", "Tap to open, hold to share",
+            "Tap a sticker to open it, with Send, Save and Add to a pack. Hold a sticker to share it straight away. " +
+                "In the StickerDock keyboard a tap still sends."),
         UpdateEntry("2026-12-03-settings", "3 Dec 2026", "Tidier settings",
             "Settings are now sorted into clear groups, so everything is easier to find. Open a pack someone shared " +
                 "with you by tapping their link. Recent changes show up here too."),

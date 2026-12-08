@@ -56,9 +56,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -96,6 +102,24 @@ internal fun Modifier.pressScale(interaction: MutableInteractionSource): Modifie
     return graphicsLayer { scaleX = scale; scaleY = scale }
 }
 
+/**
+ * What touching a sticker does everywhere outside the keyboard (owner decision 9 Dec 2026): a tap opens the sticker's
+ * page or sheet (Send, Save, Add to pack and the rest), a long press shares it at once. The keyboard keeps tap to send.
+ * The labels are what TalkBack reads for the two gestures; [HINT] is the line a screen shows to explain them.
+ */
+object StickerGestures {
+    const val OPEN = "Open sticker"
+    const val SHARE = "Share sticker"
+    const val HINT = "Tap a sticker to open it, hold to share it."
+
+    /** While stickers are being selected, a tap or a hold picks or drops one instead. */
+    fun select(selected: Boolean) = if (selected) "Deselect sticker" else "Select sticker"
+}
+
+/**
+ * One sticker, the whole tile touchable. Callers say what a tap and a long press do and name them for TalkBack
+ * ([onClickLabel], [onLongClickLabel]; usually [StickerGestures.OPEN] and [StickerGestures.SHARE]). A long press buzzes.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StickerTile(
@@ -107,10 +131,10 @@ fun StickerTile(
     animated: Boolean = false,
     blurred: Boolean = false,
     cover: Boolean = false,
-    sendHint: Boolean = false,
     onSave: (() -> Unit)? = null,
     saveActive: Boolean = false,
-    onMore: (() -> Unit)? = null,
+    onClickLabel: String? = null,
+    onLongClickLabel: String? = null,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -124,15 +148,13 @@ fun StickerTile(
             .background(if (isDarkSd()) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
             .then(if (selected) Modifier.border(2.5.dp, MaterialTheme.sd.ink, shape) else Modifier)
             .combinedClickable(interactionSource = interaction, indication = null,
-                onClickLabel = if (sendHint) "Send" else null, onLongClickLabel = if (onLongClick != null) "More options" else null,
-                onClick = onClick, onLongClick = onLongClick)
-            // The sticker is the whole tile: Save and More stay reachable as screen-reader actions, not as buttons over the art.
+                onClickLabel = onClickLabel, onLongClickLabel = onLongClickLabel.takeIf { onLongClick != null },
+                hapticFeedbackEnabled = true, onClick = onClick, onLongClick = onLongClick)
+            // The sticker is the whole tile: Save stays reachable as a screen-reader action, not as a button over the art.
             .semantics {
-                val actions = buildList {
-                    if (onSave != null) add(CustomAccessibilityAction(if (saveActive) "Remove from favourites" else "Save") { onSave(); true })
-                    if (onMore != null) add(CustomAccessibilityAction("More") { onMore(); true })
+                if (onSave != null) {
+                    customActions = listOf(CustomAccessibilityAction(if (saveActive) "Remove from favourites" else "Save") { onSave(); true })
                 }
-                if (actions.isNotEmpty()) customActions = actions
             },
     ) {
         // A picture that fails to load (a weak mobile connection, 8 Dec phone check) is tried once more by itself, then
@@ -171,27 +193,70 @@ fun StickerTile(
     }
 }
 
+/**
+ * For a sticker shown large on its own page, where a tap has nothing more to open: a long press shares it, with the
+ * same buzz as a tile, and TalkBack offers it as [StickerGestures.SHARE].
+ */
+@Composable
+internal fun Modifier.holdToShare(onShare: () -> Unit): Modifier {
+    val haptics = LocalHapticFeedback.current
+    val share by rememberUpdatedState(onShare)
+    return pointerInput(haptics) {
+        detectTapGestures(onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); share() })
+    }.semantics(mergeDescendants = true) { onLongClick(StickerGestures.SHARE) { share(); true } }
+}
+
 @Composable
 fun Badge(text: String, color: Color = MaterialTheme.sd.ink.copy(alpha = 0.82f), textColor: Color = MaterialTheme.sd.onInk) {
     Text(text, Modifier.clip(RoundedCornerShape(5.dp)).background(color).padding(horizontal = 5.dp, vertical = 1.dp),
         color = textColor, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
 }
 
-/** A local pack in My stickers: name, count and WhatsApp status above a strip of its first five stickers. */
+/** What a tap and a long press on a [PackCard] do, as TalkBack says them. */
+object PackGestures {
+    const val OPEN = "Open pack"
+    const val PICK_SEVERAL = "Pick several packs"
+
+    /** While packs are being picked, a tap picks or drops one instead. */
+    fun select(selected: Boolean) = if (selected) "Deselect pack" else "Select pack"
+}
+
+/**
+ * A local pack in My stickers: name, count and WhatsApp status above a strip of its first five stickers. [selected]
+ * is null unless packs are being picked; then a round check box shows before the name.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PackCard(
     pack: PackInfo,
     previews: List<StickerItem>,
     modelFor: (StickerItem) -> Any,
     addedTo: List<String>,
+    selected: Boolean? = null,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
+    val shape = RoundedCornerShape(Radius.lg)
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.lg)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
-            .clickable(onClick = onClick).padding(Spacing.md),
+        Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .then(if (selected == true) Modifier.border(2.5.dp, MaterialTheme.sd.ink, shape) else Modifier)
+            .combinedClickable(
+                onClickLabel = selected?.let(PackGestures::select) ?: PackGestures.OPEN,
+                onLongClickLabel = PackGestures.PICK_SEVERAL.takeIf { onLongClick != null },
+                hapticFeedbackEnabled = true, onClick = onClick, onLongClick = onLongClick)
+            .semantics { if (selected != null) this.selected = selected }
+            .padding(Spacing.md),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            if (selected != null) Box(
+                Modifier.size(24.dp).clip(CircleShape)
+                    .then(if (selected) Modifier.background(MaterialTheme.colorScheme.primary)
+                        else Modifier.border(2.dp, MaterialTheme.colorScheme.outline, CircleShape)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) Text("✓", color = MaterialTheme.colorScheme.onPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
             Column(Modifier.weight(1f)) {
                 Text(pack.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(buildString {

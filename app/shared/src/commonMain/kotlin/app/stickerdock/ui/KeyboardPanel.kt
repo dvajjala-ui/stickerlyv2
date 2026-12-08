@@ -74,9 +74,15 @@ fun KeyboardPanel(
     onSwitchKeyboard: () -> Unit,
     modifier: Modifier = Modifier,
     emptyText: String = "Nothing here yet",
+    /** The message already in the chat box (text before the cursor); the fonts mode restyles it. */
+    typed: String = "",
+    /** Replaces [typed]'s last `removeCount` characters with the styled text; null hides the fonts mode. */
+    onCommitText: ((removeCount: Int, text: String) -> Unit)? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     var preview by remember { mutableStateOf<PanelSticker?>(null) }
+    var fonts by remember { mutableStateOf(false) }
+    var own by remember { mutableStateOf("") }
     val send = { s: PanelSticker -> haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSend(s) }
     val tile = { s: PanelSticker, size: Int ->
         Modifier.padding(4.dp).size(size.dp).clip(RoundedCornerShape(12.dp))
@@ -86,7 +92,13 @@ fun KeyboardPanel(
     }
     Box(modifier.fillMaxWidth().background(Keys.Background)) {
         Column(Modifier.fillMaxSize()) {
-            if (searching) {
+            if (fonts && onCommitText != null) {
+                FontsMode(typed, own, onOwn = { own = it }, onClose = { fonts = false; own = "" }) { removeCount, styled ->
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onCommitText(removeCount, styled)
+                    fonts = false; own = ""
+                }
+            } else if (searching) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (query.isEmpty()) "Search stickers…" else query, Modifier.weight(1f).clip(RoundedCornerShape(50))
                         .background(Keys.Surface).padding(horizontal = 14.dp, vertical = 7.dp),
@@ -103,6 +115,7 @@ fun KeyboardPanel(
             } else {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Chip("🔍", Modifier.padding(end = 6.dp)) { onSearching(true) }
+                    if (onCommitText != null) Chip("Aa", Modifier.padding(end = 6.dp), bold = true) { fonts = true }
                     LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         items(tabs, key = { it.key }) { tab -> TabButton(tab, tab.key == selectedKey) { onSelectTab(tab.key) } }
@@ -128,6 +141,42 @@ fun KeyboardPanel(
                         .clickable { preview = null; send(s) }.padding(horizontal = 28.dp, vertical = 8.dp),
                         color = Keys.Background, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Fancy fonts: the message in the chat box (its last line) in every style; a tap swaps it in place. With nothing
+ * typed yet, a letter pad writes the text here first.
+ */
+@Composable
+private fun FontsMode(typed: String, own: String, onOwn: (String) -> Unit, onClose: () -> Unit, onPick: (Int, String) -> Unit) {
+    val line = typed.substringAfterLast('\n')
+    val source = own.ifEmpty { line }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (source.isEmpty()) "Type something to style…" else source, Modifier.weight(1f).clip(RoundedCornerShape(50))
+            .background(Keys.Surface).padding(horizontal = 14.dp, vertical = 7.dp),
+            color = if (source.isEmpty()) Color(0xFF8E8D86) else Keys.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Chip("✕", Modifier.padding(start = 6.dp), onTap = onClose)
+    }
+    if (source.isEmpty() || own.isNotEmpty()) {
+        if (own.isNotEmpty()) StyleList(own) { onPick(0, it) }
+        else Text("Nothing typed in the chat yet: write it here, then pick a style.", Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            color = Keys.Muted, fontSize = 12.sp)
+        LetterPad(onKey = { onOwn((own + it).take(60)) }, onBackspace = { onOwn(own.dropLast(1)) },
+            onSpace = { if (own.isNotEmpty() && !own.endsWith(' ')) onOwn("$own ") })
+    } else StyleList(line) { onPick(line.length, it) }
+}
+
+@Composable
+private fun StyleList(text: String, onPick: (String) -> Unit) {
+    LazyRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(app.stickerdock.core.FancyText.all(text), key = { it.first }) { (name, styled) ->
+            Column(Modifier.clip(RoundedCornerShape(12.dp)).background(Keys.Surface).clickable { onPick(styled) }
+                .padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Text(styled, color = Keys.Text, fontSize = 16.sp, maxLines = 1)
+                Text(name, color = Keys.Muted, fontSize = 11.sp)
             }
         }
     }

@@ -129,7 +129,7 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
             runCatching { activity.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             ImportWorker.folder(activity, uri)
             askForNotifications()
-            showMessage("Importing in the background — you can keep using the app")
+            showMessage("Importing in the background. You can keep using the app.")
         }
     }
 
@@ -210,6 +210,8 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
 
     override fun createFromVideo() = launchPicker(videoLauncher, ActivityResultContracts.PickVisualMedia.VideoOnly)
 
+    override fun createTextSticker() = app.stickerdock.android.create.CreateStickerActivity.startText(activity)
+
     /** Set only by [exportBackupWithVault] for the next backup; lost (so the vault stays out) if the process dies. */
     private var backupWithVault = false
 
@@ -219,7 +221,10 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
         if (uri != null) activity.lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { Exporters.libraryBackup(activity, uri, includeVault) } }
             showMessage(result.fold({ "Backup saved ($it stickers${if (includeVault) ", private vault included" else ""})" },
-                { "Backup failed: ${it.message}" }))
+                {
+                    graph.events.record("backup", "failed: ${it.message}")
+                    "Couldn't save the backup. Try again, or pick another folder."
+                }))
         }
     }
 
@@ -237,7 +242,10 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
                     activity.contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
                 }
             }
-            showMessage(result.fold({ "Pack file saved" }, { "Couldn't save the pack: ${it.message}" }))
+            showMessage(result.fold({ "Pack file saved" }, {
+                graph.events.record("export", "pack file failed: ${it.message}")
+                "Couldn't save the pack file. Try again, or pick another folder."
+            }))
         }
     }
 
@@ -270,7 +278,7 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
 
     override fun saveStickersToPhone(stickerIds: List<String>) {
         if (stickerIds.any { graph.library.sticker(it)?.vault == true }) return showMessage("Private vault stickers stay on this phone")
-        if (Build.VERSION.SDK_INT < 29) return showMessage("Saving to the gallery needs Android 10 or newer — use Share instead")
+        if (Build.VERSION.SDK_INT < 29) return showMessage("Saving to the gallery needs Android 10 or newer. Use Share instead.")
         activity.lifecycleScope.launch {
             val saved = withContext(Dispatchers.IO) {
                 stickerIds.count { id ->
@@ -292,7 +300,8 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
                 }
             }
             graph.events.record("share", "saved $saved of ${stickerIds.size} sticker(s) to Pictures/StickerDock")
-            showMessage(if (saved == 0) "Couldn't save to the gallery" else "Saved $saved to Pictures › StickerDock")
+            showMessage(if (saved == 0) "Couldn't save to the gallery. Check your phone has free space and try again."
+                else "Saved $saved to Pictures › StickerDock")
         }
     }
 
@@ -413,7 +422,7 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
             val prep = graph.library.prepareTray(packId)
             pack = graph.library.pack(packId) ?: return AddPrep(null)
             if (!pack.whatsAppReady) return AddPrep(null,
-                if (pack.count > StickerRules.MAX_PACK) "WhatsApp fits 30 stickers in a pack — remove a few, or send them with the keyboard."
+                if (pack.count > StickerRules.MAX_PACK) "WhatsApp fits 30 stickers in a pack. Remove a few, or send them with the keyboard."
                 else SendFirst.THIN_NOTICE)
             padded = prep != null && prep.padded.isNotEmpty()
         }
@@ -460,6 +469,17 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
         runCatching { folderLauncher.launch(initial) }.onFailure { folderLauncher.launch(null) }
     }
 
+    override suspend fun otherAppPacks(): List<app.stickerdock.host.OtherAppPack> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            app.stickerdock.android.imports.OtherApps.offered(activity, graph.library)
+        }
+
+    override fun importOtherAppPacks(keys: List<String>) {
+        if (keys.isEmpty()) return
+        ImportWorker.otherApps(activity, keys)
+        showMessage(if (keys.size == 1) "Bringing in 1 pack…" else "Bringing in ${keys.size} packs…")
+    }
+
     override fun importArchives() = archiveLauncher.launch(arrayOf("application/zip", "application/x-wastickers",
         "application/x-zip-compressed", "application/octet-stream"))
 
@@ -471,7 +491,8 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
         if (graph.library.pack(packId)?.vault == true) return showMessage("Private vault packs stay on this phone")
         activity.lifecycleScope.launch {
             val file = withContext(Dispatchers.IO) { runCatching { Exporters.packArchive(activity, packId) } }.getOrElse {
-                return@launch showMessage("Couldn't prepare the pack: ${it.message}")
+                graph.events.record("export", "share pack failed: ${it.message}")
+                return@launch showMessage("Couldn't prepare the pack. Try again.")
             }
             val uri: Uri = FileProvider.getUriForFile(activity, "${activity.packageName}.files", file)
             val send = Intent(Intent.ACTION_SEND).setType("application/x-wastickers").putExtra(Intent.EXTRA_STREAM, uri)
@@ -492,7 +513,7 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
 
     override fun shareStickerBytes(bytes: ByteArray) {
         val file = File(File(activity.cacheDir, "shared").apply { mkdirs() }, "send.webp")
-        runCatching { file.writeBytes(bytes) }.onFailure { return showMessage("Couldn't prepare the sticker") }
+        runCatching { file.writeBytes(bytes) }.onFailure { return showMessage("Couldn't prepare the sticker. Try again.") }
         shareUris(listOf(FileProvider.getUriForFile(activity, "${activity.packageName}.files", file)))
     }
 
@@ -502,7 +523,7 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
      */
     private fun openChooser(send: Intent, title: String, usedIds: List<String> = emptyList()) {
         runCatching { activity.startActivity(ShareResults.chooser(activity, send, title, usedIds)) }
-            .onFailure { showMessage("Couldn't open the share sheet") }
+            .onFailure { showMessage("Couldn't open the share sheet. Try again.") }
     }
 
     /** One sticker goes out with the sticker MIME so WhatsApp receives it as a sticker, not a photo. */
@@ -565,7 +586,7 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
         appendLine("StickerDock copies in profiles: ${Dual.companionProfiles(activity).map(Dual::userId)}")
         appendLine("Keyboard enabled=${state.keyboardEnabled} selected=${state.keyboardSelected}")
         appendLine("Targets:")
-        state.targets.forEach { appendLine("  ${it.label} [${it.id}] ready=${it.ready}${it.setupHint?.let { h -> " — $h" } ?: ""}") }
+        state.targets.forEach { appendLine("  ${it.label} [${it.id}] ready=${it.ready}${it.setupHint?.let { h -> ": $h" } ?: ""}") }
         appendLine("Shelf: ${graph.library.shelfPacks().joinToString { "${it.name}(${it.count}, v${it.dataVersion})" }}")
         appendLine()
         appendLine("Recent events:")

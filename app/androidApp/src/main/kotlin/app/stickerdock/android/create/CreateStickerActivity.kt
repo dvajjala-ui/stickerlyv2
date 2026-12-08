@@ -12,6 +12,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,8 +25,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -42,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
@@ -52,6 +58,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import app.stickerdock.android.AppGraph
@@ -65,17 +76,23 @@ import app.stickerdock.ui.StickerDockTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Photo → sticker: optional background removal, white outline, outlined caption, pinch/drag to place. */
+/**
+ * Photo → sticker: optional background removal, white outline, outlined caption, pinch/drag to place, and a strip of
+ * ready-made looks drawn with the user's own photo. Started without a photo ([startText]) it makes a text sticker.
+ */
 class CreateStickerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // After process death the system brings this activity back with the same intent, so the photo is still known.
-        val uri = intent.data ?: run { finish(); return }
-        setContent { StickerDockTheme { ThemedSystemBars(); CreateScreen(uri) } }
+        val textOnly = intent.getBooleanExtra(EXTRA_TEXT, false)
+        val uri = intent.data
+        if (uri == null && !textOnly) { finish(); return }
+        setContent { StickerDockTheme { ThemedSystemBars(); CreateScreen(uri, textOnly) } }
     }
 
     override fun onDestroy() {
@@ -84,7 +101,7 @@ class CreateStickerActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun CreateScreen(uri: Uri) {
+    private fun CreateScreen(uri: Uri?, textOnly: Boolean) {
         val graph = remember { AppGraph.get(this) }
         val scope = rememberCoroutineScope()
         var source by remember { mutableStateOf<Bitmap?>(null) }
@@ -96,7 +113,8 @@ class CreateStickerActivity : ComponentActivity() {
         // The caption, placement and "remove background" choice survive process death (the cutout is made again).
         var useCutout by rememberSaveable { mutableStateOf(false) }
         var cutoutBusy by remember { mutableStateOf(false) }
-        var recipe by rememberSaveable(stateSaver = RecipeSaver) { mutableStateOf(CreateRecipe()) }
+        val blank = remember { CreateRecipe(textOnly = textOnly) }
+        var recipe by rememberSaveable(stateSaver = RecipeSaver) { mutableStateOf(blank) }
         var preview by remember { mutableStateOf<Bitmap?>(null) }
         var saving by remember { mutableStateOf(false) }
         var leaveAsked by remember { mutableStateOf(false) }
@@ -106,6 +124,8 @@ class CreateStickerActivity : ComponentActivity() {
         var targetPack by remember { mutableStateOf(packs.firstOrNull { it.origin == "CREATED" }) }
 
         LaunchedEffect(uri) {
+            // A text sticker has no photo: a clear 1 px subject stands in, and the composer draws only the words.
+            if (uri == null) { source = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888); return@LaunchedEffect }
             // Empty, huge, not a picture, or a read grant that is gone: a sentence and back out, never a crash (review A2).
             when (val read = withContext(Dispatchers.IO) { PickedMedia.readImage(this@CreateStickerActivity, uri) }) {
                 is PickedMedia.Image.Ok -> source = read.bitmap
@@ -129,15 +149,15 @@ class CreateStickerActivity : ComponentActivity() {
             if (cutout == null) {
                 useCutout = false
                 val message = when (outcome) {
-                    Cutout.Result.ModelDownloading -> "Still setting up background removal — try again in a moment."
-                    else -> "Couldn't find a subject in this photo — try another one."
+                    Cutout.Result.ModelDownloading -> "Still setting up background removal. Try again in a moment."
+                    else -> "Couldn't find a subject in this photo. Try another one."
                 }
                 graph.events.record("create", "cutout: ${outcome::class.simpleName}")
                 Toast.makeText(this@CreateStickerActivity, message, Toast.LENGTH_LONG).show()
             }
         }
         val subject = if (useCutout) cutout ?: source else source
-        val changed = recipe != CreateRecipe() || useCutout
+        val changed = recipe != blank || useCutout
         val leave: () -> Unit = {
             when (leaveRule(changed, making = false, saving = saving)) {
                 Leave.NOW -> finish()
@@ -152,6 +172,17 @@ class CreateStickerActivity : ComponentActivity() {
             val s = subject ?: return@LaunchedEffect
             delay(40)
             preview = withContext(Dispatchers.Default) { StickerComposer.render(s, recipe) }
+        }
+        // Every look drawn with this photo and caption (Sticker.ly's step 2); typing waits a moment before eleven redraws.
+        val lookPreviews by produceState(emptyList<Bitmap>(), subject, recipe.caption, recipe.captionScale, recipe.zoom,
+            recipe.offsetX, recipe.offsetY) {
+            val s = subject ?: return@produceState
+            delay(250)
+            val base = recipe
+            // Stops between looks once the text or photo has moved on, so an outdated strip doesn't hold a core.
+            value = withContext(Dispatchers.Default) {
+                Look.ALL.map { ensureActive(); StickerComposer.thumbnail(s, it.applyTo(base)) }
+            }
         }
 
         // Full-screen touch-up over the cutout; returns an edited subject (or keeps the original on cancel).
@@ -178,7 +209,7 @@ class CreateStickerActivity : ComponentActivity() {
 
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding()) {
-                CreatorTopBar("Make a sticker", leave)
+                CreatorTopBar(if (textOnly) "Make a text sticker" else "Make a sticker", leave)
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp))
@@ -193,27 +224,40 @@ class CreateStickerActivity : ComponentActivity() {
                         preview?.let { Image(it.asImageBitmap(), "Sticker preview", Modifier.fillMaxSize()) }
                             ?: Text("Loading…")
                     }
-                    Text("Pinch to zoom, drag to move", style = MaterialTheme.typography.bodySmall,
+                    if (!textOnly) Text("Pinch to zoom, drag to move", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (cutoutBusy) "Removing background…" else "Remove background", Modifier.weight(1f))
-                        Switch(useCutout, { useCutout = it }, enabled = !cutoutBusy && !saving && source != null)
-                    }
-                    if (useCutout && rawForeground != null && !cutoutBusy) {
-                        OutlinedButton({ touchUp = true }, Modifier.fillMaxWidth()) { Text("Touch up cutout (erase / bring back)") }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("White outline", Modifier.weight(1f))
-                        Switch(recipe.outline, { recipe = recipe.copy(outline = it) })
+                    LooksRow(lookPreviews, recipe) { recipe = it.applyTo(recipe) }
+                    if (!textOnly) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (cutoutBusy) "Removing background…" else "Remove background", Modifier.weight(1f))
+                            Switch(useCutout, { useCutout = it }, enabled = !cutoutBusy && !saving && source != null)
+                        }
+                        if (useCutout && rawForeground != null && !cutoutBusy) {
+                            OutlinedButton({ touchUp = true }, Modifier.fillMaxWidth()) { Text("Touch up cutout (erase / bring back)") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("White outline", Modifier.weight(1f))
+                            Switch(recipe.outline, { recipe = recipe.copy(outline = it) })
+                        }
                     }
                     OutlinedTextField(recipe.caption, { recipe = recipe.copy(caption = it.take(80)) }, Modifier.fillMaxWidth(),
-                        label = { Text("Caption (Hinglish welcome)") }, singleLine = false, maxLines = 3)
+                        label = { Text(if (textOnly) "Your text (Hinglish welcome)" else "Caption (Hinglish welcome)") },
+                        singleLine = false, maxLines = if (textOnly) 5 else 3)
                     if (recipe.caption.isNotBlank()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            FilterChip(recipe.captionAtTop, { recipe = recipe.copy(captionAtTop = true) }, { Text("Top") })
-                            FilterChip(!recipe.captionAtTop, { recipe = recipe.copy(captionAtTop = false) }, { Text("Bottom") })
+                            if (!textOnly) {
+                                FilterChip(recipe.captionAtTop, { recipe = recipe.copy(captionAtTop = true) }, { Text("Top") })
+                                FilterChip(!recipe.captionAtTop, { recipe = recipe.copy(captionAtTop = false) }, { Text("Bottom") })
+                            } else Text("Size")
                             Slider(recipe.captionScale, { recipe = recipe.copy(captionScale = it) }, Modifier.weight(1f), valueRange = 0.6f..1.6f)
                         }
+                        ChoiceRow(if (textOnly) "Text style" else "Caption style", CaptionLayer.labels, recipe.captionStyle) {
+                            recipe = recipe.copy(captionStyle = it)
+                        }
+                    }
+                    ChoiceRow("Backdrop", Backdrop.labels, recipe.backdrop) { recipe = recipe.copy(backdrop = it) }
+                    ChoiceRow("Stamp", STAMPS.map { it.ifEmpty { "None" } }, STAMPS.indexOf(recipe.stamp).coerceAtLeast(0)) {
+                        recipe = recipe.copy(stamp = STAMPS[it])
                     }
                     Box {
                         OutlinedButton({ packMenu = true }, Modifier.fillMaxWidth()) {
@@ -225,7 +269,7 @@ class CreateStickerActivity : ComponentActivity() {
                         }
                     }
                     if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Button(enabled = preview != null && !saving && !cutoutBusy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), onClick = save@{
+                    Button(enabled = preview != null && !saving && !cutoutBusy && (!textOnly || recipe.caption.isNotBlank()), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), onClick = save@{
                         val picture = subject
                         if (saving || picture == null) return@save // a second tap before the button greys out must not save twice
                         saving = true
@@ -251,7 +295,7 @@ class CreateStickerActivity : ComponentActivity() {
     private fun save(subject: Bitmap, recipe: CreateRecipe, packId: String?): String {
         val library = AppGraph.get(this).library
         val rendered = StickerComposer.render(subject, recipe)
-        val bytes = try { StickerNormalizer.encodeStatic(rendered) } finally { rendered.recycle() } ?: return "Couldn't fit under 100 KB"
+        val bytes = try { StickerNormalizer.encodeStatic(rendered) } finally { rendered.recycle() } ?: return "Couldn't fit the sticker under 100 KB. Try another photo."
         val tags = recipe.caption.lowercase().split(Regex("\\W+")).filter { it.length > 1 }.joinToString(" ")
         val result = library.addSticker(bytes, Origin.CREATE, originRef = "Created", label = recipe.caption, tags = tags,
             dhash = StickerNormalizer.dhash(bytes))
@@ -266,15 +310,65 @@ class CreateStickerActivity : ComponentActivity() {
         return "Saved to ${library.pack(target)?.name}"
     }
 
+    /**
+     * Ready-made looks, each drawn with the user's own photo and caption; a tap takes the look's style (and its sample
+     * line while the caption is empty). The chosen look is outlined.
+     */
+    @Composable
+    private fun LooksRow(previews: List<Bitmap>, recipe: CreateRecipe, onPick: (Look) -> Unit) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Looks", style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Look.ALL.forEachIndexed { index, look ->
+                    val chosen = look.matches(recipe)
+                    val shape = RoundedCornerShape(14.dp)
+                    Column(Modifier.width(84.dp).clip(shape).clickable(role = Role.Button) { onPick(look) }
+                        .semantics { contentDescription = "${look.name} look"; selected = chosen },
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.size(84.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .border(if (chosen) 3.dp else 1.dp,
+                                if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, shape)) {
+                            previews.getOrNull(index)?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize().padding(4.dp)) }
+                        }
+                        Text(look.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+
+    /** A label and a scrolling row of chips, one of them chosen. */
+    @Composable
+    private fun ChoiceRow(label: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                options.forEachIndexed { index, option -> FilterChip(index == selected, { onSelect(index) }, { Text(option) }) }
+            }
+        }
+    }
+
     companion object {
-        /** [CreateRecipe] as a plain list, so the caption and placement come back after process death. */
+        /** Emoji stamps for the chest, like Sticker.ly's "Emotion" templates. */
+        private val STAMPS = listOf("", "💔", "🔥", "😂", "💀", "👉👈", "🙏", "❤️", "😭", "🤡")
+
+        /** [CreateRecipe] as a plain list, so the caption, placement and look come back after process death. */
         private val RecipeSaver = listSaver<CreateRecipe, Any>(
-            save = { listOf(it.caption, it.captionAtTop, it.captionScale, it.outline, it.zoom, it.offsetX, it.offsetY) },
+            save = { listOf(it.caption, it.captionAtTop, it.captionScale, it.outline, it.zoom, it.offsetX, it.offsetY,
+                it.captionStyle, it.backdrop, it.stamp, it.textOnly) },
             restore = {
                 CreateRecipe(it[0] as String, it[1] as Boolean, it[2] as Float, it[3] as Boolean, it[4] as Float,
-                    it[5] as Float, it[6] as Float)
+                    it[5] as Float, it[6] as Float, it.getOrNull(7) as? Int ?: 0, it.getOrNull(8) as? Int ?: 0,
+                    it.getOrNull(9) as? String ?: "", it.getOrNull(10) as? Boolean ?: false)
             },
         )
+
+        private const val EXTRA_TEXT = "text_sticker"
+
+        /** The creator with no photo: a text sticker. */
+        fun startText(context: Context) {
+            context.startActivity(Intent(context, CreateStickerActivity::class.java).putExtra(EXTRA_TEXT, true))
+        }
 
         fun start(context: Context, image: Uri) {
             PickedMedia.keep(context, image)

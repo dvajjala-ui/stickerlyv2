@@ -155,6 +155,17 @@ class StickerKeyboardService : InputMethodService(), LifecycleOwner, ViewModelSt
                 modifier = Modifier.height(310.dp),
                 emptyText = if (selected == KeyboardData.FOR_YOU) "Your stickers appear here. Import or save some in StickerDock."
                     else "Nothing here yet",
+                typed = typed,
+                onCommitText = { removeCount, text ->
+                    currentInputConnection?.let { connection ->
+                        connection.beginBatchEdit()
+                        if (removeCount > 0) connection.deleteSurroundingText(removeCount, 0)
+                        connection.commitText(text, 1)
+                        connection.endBatchEdit()
+                        typed = connection.getTextBeforeCursor(80, 0)?.toString().orEmpty()
+                    }
+                    AppGraph.get(this@StickerKeyboardService).events.record("keyboard", "fancy text ${text.length} chars")
+                },
             )
         }
     }

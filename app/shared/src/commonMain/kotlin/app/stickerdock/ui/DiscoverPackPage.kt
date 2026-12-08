@@ -159,6 +159,8 @@ internal fun DiscoverPackPage(app: AppModel, packId: String, onBack: () -> Unit,
     val ready = whatsApp.targets.filter { it.ready }
     var localId by remember(packId) { mutableStateOf(app.library.packByRemote(packId)?.id) }
     var saving by remember { mutableStateOf(false) }
+    // A long-pressed sticker is downloading for the share sheet; a second press waits for it.
+    var sharing by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var report by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
@@ -230,7 +232,7 @@ internal fun DiscoverPackPage(app: AppModel, packId: String, onBack: () -> Unit,
                         stickersFailed && shown == null -> LoadFailed({ attempt++ })
                         shown != null && shown.isEmpty() -> Text("This pack has no stickers right now.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        shown != null -> Text("Tap a sticker to open it · hold to save just that one",
+                        shown != null -> Text(StickerGestures.HINT,
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -241,9 +243,10 @@ internal fun DiscoverPackPage(app: AppModel, packId: String, onBack: () -> Unit,
             }
             items(shown.orEmpty(), key = { it.id }) { s ->
                 StickerTile(client.imageUrl(s.filePath), s.caption ?: "Sticker", animated = s.animated,
+                    onClickLabel = StickerGestures.OPEN, onLongClickLabel = StickerGestures.SHARE,
                     onSave = { SendFirst.saveRemote(app, s, scope, snackbar) },
                     onClick = { ui.keep(s); onOpenSticker(s) },
-                    onLongClick = { SendFirst.saveRemote(app, s, scope, snackbar) })
+                    onLongClick = { if (!sharing) SendFirst.sendRemote(app, s, scope, snackbar) { sharing = it } })
             }
             if (related.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "related-title") {

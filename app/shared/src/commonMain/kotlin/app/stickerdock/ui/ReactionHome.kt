@@ -63,6 +63,7 @@ import app.stickerdock.core.StickerKind
 import app.stickerdock.core.Tags
 import app.stickerdock.discover.DiscoverClient
 import app.stickerdock.discover.RemotePack
+import app.stickerdock.discover.RemoteSticker
 import app.stickerdock.library.PackInfo
 import app.stickerdock.library.StickerFilter
 import app.stickerdock.library.StickerItem
@@ -95,9 +96,13 @@ internal fun ReactionHome(
     onPackSaved: (String) -> Unit,
     // Fresh packs open Discover's full pack page when the shell provides it; the quick sheet stays as the fallback.
     onOpenRemotePack: ((RemotePack) -> Unit)? = null,
+    // The quick sheet's stickers open their Discover page through this.
+    onOpenRemoteSticker: ((RemoteSticker) -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val adult = app.adultEnabled
+    // The moods picked on the first-run page lead the row; the rest keep their order.
+    val moods = remember(app) { Onboarding.ordered(MOODS, Onboarding.picks(app.host.prefs)) { it.second } }
     val term = query.trim()
     val focus = LocalFocusManager.current
     // null until the library has answered. The start card is for an empty library, not for one that is still
@@ -147,11 +152,11 @@ internal fun ReactionHome(
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         item("search") {
-            SearchPill(query, { query = it }, "Search your stickers — try “arre yaar”", Modifier.padding(gutter),
+            SearchPill(query, { query = it }, "Search your stickers, try “arre yaar”", Modifier.padding(gutter),
                 onSearch = { focus.clearFocus() })
         }
         item("moods") {
-            ChipRow(MOODS, selected = { it.second == term.lowercase() }, label = { it.second }, leading = { it.first },
+            ChipRow(moods, selected = { it.second == term.lowercase() }, label = { it.second }, leading = { it.first },
                 onClick = { (_, word) -> query = if (term.equals(word, ignoreCase = true)) "" else word })
         }
         if (term.isNotBlank()) {
@@ -190,7 +195,7 @@ internal fun ReactionHome(
                 }
             }
             if (myPacks.isNotEmpty()) {
-                item("mine-title") { SectionRow("Your packs", Modifier.padding(gutter), action = "All packs", onAction = onLibrary) }
+                item("mine-title") { SectionRow("Your packs", Modifier.padding(gutter), action = "See all", onAction = onLibrary) }
                 item("mine") {
                     LazyRow(contentPadding = gutter, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         items(myPacks.take(12), key = { it.id }) { pack -> PackCover(app, pack) { onOpenPack(pack.id) } }
@@ -204,11 +209,11 @@ internal fun ReactionHome(
     }
     preview?.let { pack ->
         PackPreviewSheet(app, pack, onDismiss = { preview = null },
-            onSaved = { id -> preview = null; onPackSaved(id) }, scope = scope)
+            onSaved = { id -> preview = null; onPackSaved(id) }, scope = scope, onOpenSticker = onOpenRemoteSticker)
     }
 }
 
-/** One swipeable row of big, tappable stickers — tap sends, long-press opens it. */
+/** One swipeable row of big stickers: a tap opens one, a long press shares it ([StickerGestures]). */
 @Composable
 private fun StickerStrip(app: AppModel, stickers: List<StickerItem>) {
     // Ids, so an open sheet or dialog comes back after rotation.
@@ -220,7 +225,8 @@ private fun StickerStrip(app: AppModel, stickers: List<StickerItem>) {
         items(stickers, key = { it.id }) { sticker ->
             StickerTile(app.model(sticker), spokenName(app, sticker), Modifier.size(84.dp),
                 animated = sticker.kind == StickerKind.ANIMATED,
-                onClick = { SendFirst.sendLocal(app, sticker.id) }, onLongClick = { previewId = sticker.id })
+                onClickLabel = StickerGestures.OPEN, onLongClickLabel = StickerGestures.SHARE,
+                onClick = { previewId = sticker.id }, onLongClick = { SendFirst.sendLocal(app, sticker.id) })
         }
     }
     previewId?.let { id -> remember(id) { app.library.sticker(id) } }?.let { sticker ->
@@ -254,7 +260,7 @@ private fun StartCard(app: AppModel, modifier: Modifier) {
             Button(app.host::importPhoneFolder, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.sd.onVolt, contentColor = MaterialTheme.sd.volt),
                 contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs)) {
-                Text("From WhatsApp", textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("Add from WhatsApp", textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             OutlinedButton(app.host::createFromPhoto, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.sd.onVolt),
@@ -309,7 +315,7 @@ private fun WhatsAppStrip(state: app.stickerdock.host.WhatsAppState, onClick: ()
                 else -> "Add your first pack to WhatsApp"
             }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             // Wraps instead of ending in "…": on the phone the line was cut at "every acco…" (phone check 8 Dec).
-            Text(if (state.keyboardEnabled) "Keyboard on — every sticker works in every account"
+            Text(if (state.keyboardEnabled) "Keyboard on, so every sticker works in every account"
                 else "Turn on the keyboard to send any sticker anywhere",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -322,7 +328,7 @@ private fun NoResults(term: String, discover: Boolean, onDiscover: () -> Unit, o
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.lg)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
         .padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text("Nothing for “$term” yet", style = MaterialTheme.typography.titleMedium)
-        Text(if (discover) "Try a mood above, or look in Discover — new stickers arrive every day."
+        Text(if (discover) "Try a mood above, or look in Discover. New stickers arrive every day."
             else "Try a mood above or another word.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // Side by side where they fit, one under the other on a narrow screen or at a large font (they were squeezed
@@ -487,10 +493,12 @@ private fun AddPill(state: Int, label: String, onClick: () -> Unit) {
 }
 
 
-/** A grid of the user's stickers (tap sends, long-press opens). Lays out in rows, so it can sit in a LazyColumn. */
+/**
+ * A grid of the user's stickers (a tap opens one, a long press shares it), for Home's search and the reply finder.
+ * Lays out in rows, so it can sit in a LazyColumn.
+ */
 @Composable
-internal fun QuickStickerGrid(app: AppModel, stickers: List<StickerItem>, modifier: Modifier = Modifier,
-                              previewOnTap: Boolean = false, columns: Int = 4) {
+internal fun QuickStickerGrid(app: AppModel, stickers: List<StickerItem>, modifier: Modifier = Modifier, columns: Int = 4) {
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbar.current
     var previewId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -501,8 +509,9 @@ internal fun QuickStickerGrid(app: AppModel, stickers: List<StickerItem>, modifi
                 row.forEach { sticker ->
                     StickerTile(app.model(sticker), spokenName(app, sticker), Modifier.weight(1f),
                         animated = sticker.kind == StickerKind.ANIMATED, favorite = sticker.favorite,
-                        onClick = { if (previewOnTap) previewId = sticker.id else SendFirst.sendLocal(app, sticker.id) },
-                        onLongClick = { previewId = sticker.id })
+                        onClickLabel = StickerGestures.OPEN, onLongClickLabel = StickerGestures.SHARE,
+                        onClick = { previewId = sticker.id },
+                        onLongClick = { SendFirst.sendLocal(app, sticker.id) })
                 }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }

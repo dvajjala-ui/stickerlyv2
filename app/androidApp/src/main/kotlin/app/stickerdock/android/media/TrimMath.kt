@@ -104,9 +104,9 @@ object TrimMath {
         return "${tenths / 10}.${tenths % 10}"
     }
 
-    /** The line under the filmstrip: where the window sits and how long it is, e.g. "0.8–2.8 s · 2.0 s". */
+    /** The line under the filmstrip: where the window sits and how long it is, e.g. "0.8 to 2.8 s · 2.0 s". */
     fun readout(window: Window): String =
-        "${seconds(window.startMs)}–${seconds(window.endMs)} s · ${seconds(window.lengthMs)} s"
+        "${seconds(window.startMs)} to ${seconds(window.endMs)} s · ${seconds(window.lengthMs)} s"
 
     /** How many frames the filmstrip shows: as many roughly square cells as fit, kept between 8 and 10. */
     fun stripFrames(stripPx: Float, cellPx: Float): Int =

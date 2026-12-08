@@ -52,6 +52,11 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 MODE_SHARED -> SharedImageImporter(applicationContext).import(pickedUris().also { picked = it }, stopped = { isStopped }) { t ->
                     setProgress(progressData(t))
                 }
+                MODE_APPS -> OtherApps.import(applicationContext, inputData.getStringArray(KEY_URIS)?.toList().orEmpty(),
+                    stopped = { isStopped }) { t ->
+                    setProgress(progressData(t))
+                    runCatching { setForeground(foreground("Bringing in ${t.current ?: "packs"} · ${t.added} added")) }
+                }
                 else -> error("Unknown import mode")
             }
             graph.events.record("import", summary.describe())
@@ -105,6 +110,7 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         const val KEY_MODE = "mode"; const val KEY_URI = "uri"; const val KEY_URIS = "uris"; const val KEY_SESSION = "session"
         const val KEY_URI_FILE = "uri_file"
         const val MODE_FOLDER = "FOLDER"; const val MODE_ARCHIVES = "ARCHIVES"; const val MODE_SHARED = "SHARED"
+        const val MODE_APPS = "APPS"
         const val P_LABEL = "label"; const val P_SCANNED = "scanned"; const val P_ADDED = "added"; const val P_DUP = "dup"
         const val P_REJECTED = "rejected"; const val P_CURRENT = "current"; const val P_PAUSED = "paused"
         private const val CHANNEL = "imports"
@@ -118,6 +124,9 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         fun folder(context: Context, tree: Uri) = enqueue(context, workDataOf(KEY_MODE to MODE_FOLDER, KEY_URI to tree.toString()))
         fun archives(context: Context, uris: List<Uri>) = enqueue(context, pickedData(context, MODE_ARCHIVES, uris))
         fun shared(context: Context, uris: List<Uri>) = enqueue(context, pickedData(context, MODE_SHARED, uris))
+        /** Pack keys are short ("authority/identifier") and few, so they always fit in the request. */
+        fun otherApps(context: Context, keys: List<String>) =
+            enqueue(context, workDataOf(KEY_MODE to MODE_APPS, KEY_URIS to keys.take(100).toTypedArray()))
 
         /** However many files were picked, the request stays under WorkManager's 10 KB input limit. */
         private fun pickedData(context: Context, mode: String, uris: List<Uri>): Data {

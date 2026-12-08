@@ -447,6 +447,98 @@ object DockIcons {
         }.build()
     }
 
+    // The Create sheet's five ways in (owner, 9 Dec: custom icons, bigger, instead of emoji).
+
+    /** Scissors: cut the subject out of a photo. */
+    val Cutout: ImageVector by lazy {
+        stroked("Cutout") {
+            moveTo(9f, 6.5f); arcToRelative(2.5f, 2.5f, 0f, true, true, -5f, 0f); arcToRelative(2.5f, 2.5f, 0f, true, true, 5f, 0f)
+            moveTo(9f, 17.5f); arcToRelative(2.5f, 2.5f, 0f, true, true, -5f, 0f); arcToRelative(2.5f, 2.5f, 0f, true, true, 5f, 0f)
+            moveTo(8.6f, 8f); lineTo(20f, 17.5f)
+            moveTo(8.6f, 16f); lineTo(20f, 6.5f)
+        }
+    }
+
+    /** A frame with a play mark: a short video or GIF becomes a moving sticker. */
+    val Motion: ImageVector by lazy {
+        ImageVector.Builder("Motion", 24.dp, 24.dp, 24f, 24f).apply {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineJoin = StrokeJoin.Round) {
+                moveTo(5.5f, 5f); horizontalLineTo(18.5f); arcToRelative(2.5f, 2.5f, 0f, false, true, 2.5f, 2.5f)
+                verticalLineTo(16.5f); arcToRelative(2.5f, 2.5f, 0f, false, true, -2.5f, 2.5f); horizontalLineTo(5.5f)
+                arcToRelative(2.5f, 2.5f, 0f, false, true, -2.5f, -2.5f); verticalLineTo(7.5f)
+                arcToRelative(2.5f, 2.5f, 0f, false, true, 2.5f, -2.5f); close()
+            }
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(10f, 9f); lineTo(15.5f, 12f); lineTo(10f, 15f); close()
+            }
+        }.build()
+    }
+
+    /** "Aa": a text sticker. */
+    val Lettering: ImageVector by lazy {
+        stroked("Lettering") {
+            moveTo(3.5f, 19f); lineTo(8.5f, 5f); lineTo(13.5f, 19f)
+            moveTo(5.3f, 14f); horizontalLineTo(11.7f)
+            moveTo(20f, 12.5f); verticalLineTo(19f)
+            moveTo(20f, 15.75f); arcToRelative(3.25f, 3.25f, 0f, true, true, -6.5f, 0f); arcToRelative(3.25f, 3.25f, 0f, true, true, 6.5f, 0f)
+        }
+    }
+
+    /** A picture with a hill and a sun: use pictures as they are. */
+    val Picture: ImageVector by lazy {
+        stroked("Picture") {
+            moveTo(5.5f, 4f); horizontalLineTo(18.5f); arcToRelative(1.5f, 1.5f, 0f, false, true, 1.5f, 1.5f); verticalLineTo(18.5f)
+            arcToRelative(1.5f, 1.5f, 0f, false, true, -1.5f, 1.5f); horizontalLineTo(5.5f); arcToRelative(1.5f, 1.5f, 0f, false, true, -1.5f, -1.5f)
+            verticalLineTo(5.5f); arcToRelative(1.5f, 1.5f, 0f, false, true, 1.5f, -1.5f); close()
+            moveTo(4.5f, 17f); lineTo(9.5f, 12f); lineTo(13f, 15.5f); lineTo(15f, 13.5f); lineTo(19.5f, 18f)
+            moveTo(17f, 8.5f); arcToRelative(1.5f, 1.5f, 0f, true, true, -3f, 0f); arcToRelative(1.5f, 1.5f, 0f, true, true, 3f, 0f)
+        }
+    }
+
+    /** An arrow dropping into a tray: bring stickers in from WhatsApp. */
+    val BringIn: ImageVector by lazy {
+        stroked("BringIn") {
+            moveTo(12f, 3.5f); verticalLineTo(14f)
+            moveTo(7.5f, 9.5f); lineTo(12f, 14f); lineTo(16.5f, 9.5f)
+            moveTo(4f, 14.5f); verticalLineTo(18f); arcToRelative(2f, 2f, 0f, false, false, 2f, 2f); horizontalLineTo(18f)
+            arcToRelative(2f, 2f, 0f, false, false, 2f, -2f); verticalLineTo(14.5f)
+        }
+    }
+
+    // The sticker sheet's action row (9 Dec: custom icons instead of text glyphs).
+
+    /** Five-point star: save to favourites. */
+    val Star: ImageVector by lazy { stroked("Star") { addStar() } }
+
+    /** The same star, filled: saved. */
+    val StarFilled: ImageVector by lazy {
+        ImageVector.Builder("StarFilled", 24.dp, 24.dp, 24f, 24f).apply {
+            path(fill = SolidColor(Color.Black), stroke = SolidColor(Color.Black), strokeLineWidth = 2f,
+                strokeLineJoin = StrokeJoin.Round) { addStar() }
+        }.build()
+    }
+
+    /** Outer radius 9.5 and inner 4.1 around (12, 12.6), point up. */
+    private fun androidx.compose.ui.graphics.vector.PathBuilder.addStar() {
+        moveTo(12f, 3.1f); lineTo(14.41f, 9.28f); lineTo(21.04f, 9.66f); lineTo(15.9f, 13.87f); lineTo(17.58f, 20.29f)
+        lineTo(12f, 16.71f); lineTo(6.42f, 20.29f); lineTo(8.1f, 13.87f); lineTo(2.96f, 9.66f); lineTo(9.59f, 9.28f); close()
+    }
+
+    /** An arrow leaving a box: share to other apps. */
+    val Share: ImageVector by lazy {
+        stroked("Share") {
+            moveTo(10f, 5f); horizontalLineTo(6.5f); arcToRelative(1.5f, 1.5f, 0f, false, false, -1.5f, 1.5f); verticalLineTo(17.5f)
+            arcToRelative(1.5f, 1.5f, 0f, false, false, 1.5f, 1.5f); horizontalLineTo(17.5f)
+            arcToRelative(1.5f, 1.5f, 0f, false, false, 1.5f, -1.5f); verticalLineTo(14f)
+            moveTo(13.5f, 4f); horizontalLineTo(20f); verticalLineTo(10.5f)
+            moveTo(20f, 4f); lineTo(11f, 13f)
+        }
+    }
+
+    val Minus: ImageVector by lazy { stroked("Minus") { moveTo(5.5f, 12f); horizontalLineTo(18.5f) } }
+
+    val Close: ImageVector by lazy { stroked("Close") { moveTo(6.5f, 6.5f); lineTo(17.5f, 17.5f); moveTo(17.5f, 6.5f); lineTo(6.5f, 17.5f) } }
+
     val Settings: ImageVector by lazy {
         stroked("Settings") {
             // Two sliders — lighter than a cog, and reads as "adjust".

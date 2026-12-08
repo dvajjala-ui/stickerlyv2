@@ -10,7 +10,8 @@ import kotlinx.coroutines.launch
 import kotlin.time.TimeSource
 
 /**
- * Send-first glue (docs/flows/send-first-spec.md): tap = Send, ★ = Save, ⋯ = power actions.
+ * Send-first glue (docs/flows/send-first-spec.md). Since 9 Dec 2026 a tap opens a sticker and a long press shares
+ * it ([StickerGestures]); Send on the sticker's page does the same. ★ = Save, ⋯ = power actions.
  * The rules that matter (rolling Saved pack, tray auto-pad) live in [app.stickerdock.library.Library]
  * so they are JVM-tested; these helpers only wire them to the share sheet and the snackbars.
  */
@@ -23,14 +24,14 @@ object SendFirst {
     private var lastSentId: String? = null
 
     /**
-     * Tap on a library/pack sticker: straight to the share sheet with the sticker MIME.
+     * Long press on a library or pack sticker, or Send on its sheet: straight to the share sheet with the sticker MIME.
      *
      * The use is not counted here. Opening the sheet is not sending: counted here, a share the user backed out of
      * still moved the sticker to the front of "On repeat" (phone check 8 Dec, defect 14). The host counts it
      * ([app.stickerdock.library.Library.markUsed]) once an app was actually picked in the sheet.
      */
     fun sendLocal(app: AppModel, id: String) {
-        // A double tap on a sticker must not open the share sheet twice.
+        // A second press on the same sticker right after must not open the share sheet twice.
         if (id == lastSentId && lastSend?.let { it.elapsedNow().inWholeMilliseconds < DOUBLE_TAP_MS } == true) return
         val item = app.library.sticker(id) ?: return
         if (item.vault) return app.host.showMessage("Move this sticker out of the private vault before sending it.")
@@ -39,7 +40,7 @@ object SendFirst {
         app.host.shareStickers(listOf(id))
     }
 
-    /** Tap on a Discover sticker: download, then share. [busy] guards double taps while loading. */
+    /** Long press on a Discover sticker, or Send on its page: download, then share. [busy] guards double presses while loading. */
     fun sendRemote(app: AppModel, sticker: RemoteSticker, scope: CoroutineScope, snackbar: SnackbarHostState, busy: (Boolean) -> Unit) {
         busy(true)
         scope.launch {
@@ -47,7 +48,7 @@ object SendFirst {
             busy(false)
             result.fold(
                 { app.host.shareStickerBytes(DiscoverSaver.repairAnimated(it)) },
-                { scope.notify(snackbar, "Couldn't load the sticker — check your connection.") },
+                { scope.notify(snackbar, "Couldn't load the sticker. Check your connection and try again.") },
             )
         }
     }
@@ -62,7 +63,7 @@ object SendFirst {
                     is AddResult.Duplicate -> "Already in your library"
                     is AddResult.Added -> "Saved"
                 }
-            }, { "Couldn't save: ${it.message}" }), undo = (result.getOrNull() as? AddResult.Added)?.let { added ->
+            }, { "Couldn't save the sticker. Check your connection and try again." }), undo = (result.getOrNull() as? AddResult.Added)?.let { added ->
                 { app.library.deleteStickers(listOf(added.id)) }
             })
         }
@@ -83,8 +84,9 @@ object SendFirst {
             val result = runCatching { app.saver.saveSticker(sticker) }
             val id = (result.getOrNull() as? AddResult.Added)?.id ?: (result.getOrNull() as? AddResult.Duplicate)?.id
             if (id == null) {
-                val why = (result.getOrNull() as? AddResult.Rejected)?.reason ?: result.exceptionOrNull()?.message ?: "try again"
-                scope.notify(snackbar, "Couldn't save the sticker: $why")
+                val why = (result.getOrNull() as? AddResult.Rejected)?.reason
+                scope.notify(snackbar, if (why != null) "Couldn't save the sticker: $why"
+                    else "Couldn't save the sticker. Check your connection and try again.")
                 return@launch
             }
             addToTray(app, id, scope, snackbar)

@@ -89,7 +89,7 @@ internal fun PaperWelcome(onExplore: () -> Unit, onImport: () -> Unit) {
             StickerCollage(Modifier.fillMaxWidth().height(260.dp).padding(vertical = Spacing.md))
             Text("Every reaction.\nEvery WhatsApp.", style = MaterialTheme.typography.displaySmall, color = onGround)
             Text("Find, make and send stickers in Hinglish and English. One library for WhatsApp, Business and " +
-                "your second WhatsApp — it lives on this phone, no sign-in.",
+                "your second WhatsApp. It lives on this phone, with no sign-in.",
                 style = MaterialTheme.typography.bodyLarge, color = onGround.copy(alpha = 0.72f))
             Spacer(Modifier.height(Spacing.sm))
             Button(onExplore, Modifier.fillMaxWidth().height(52.dp),

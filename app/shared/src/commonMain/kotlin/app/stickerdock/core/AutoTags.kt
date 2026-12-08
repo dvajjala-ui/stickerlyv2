@@ -8,7 +8,7 @@ package app.stickerdock.core
  */
 object AutoTags {
     /** Bump when the rules below change: stickers read with older rules are read again by themselves. */
-    const val VERSION = 2
+    const val VERSION = 3
 
     private val machineNames = listOf(
         Regex("^(STK|IMG|VID|PTT|AUD|DOC)[-_]\\d{8}[-_]WA\\d+(\\.\\w{2,10})?$", RegexOption.IGNORE_CASE), // WhatsApp media, .was too
@@ -16,6 +16,8 @@ object AutoTags {
         Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", RegexOption.IGNORE_CASE),
         Regex("^[0-9a-f_-]{16,}$", RegexOption.IGNORE_CASE),
         Regex("^\\d{6,}$"),
+        // WhatsApp's cached pack stickers: base64 hashes like "q1fXWrBG2Wi89JBO+oyEG2KvTDo+AnqIiMPFhlaoqO4=".
+        Regex("^(?=.*\\d)(?=.*[A-Z])(?=.*[a-z])[A-Za-z0-9+/_=-]{24,}(\\.\\w{2,10})?$"),
         Regex("^(sticker|image|file|untitled)[-_ ]?\\d*$", RegexOption.IGNORE_CASE),
     )
 
@@ -91,8 +93,10 @@ object AutoTags {
      * Null when nothing word-like was read.
      */
     fun captionFrom(recognized: String): String? {
-        val tokens = recognized.lines().flatMap { it.trim().split(Regex("\\s+")) }
+        if (garbled(recognized)) return null
+        val tokens = withoutBrands(recognized).lines().flatMap { it.trim().split(Regex("\\s+")) }
             .filterNot(::looksLikeWatermark) // before trimming, which would strip the "@" of a handle
+            .filterNot(::garbledWord)
             .map { it.trim { c -> !c.isWordChar() && c != '?' && c != '!' && c !in "'’" } }
             .filter { t -> t.any { it.isLetter() } && (t.length > 1 || t.lowercase() in setOf("a", "i", "o", "h", "k")) }
             .filter { t -> t.count { it.isDigit() } <= t.count { it.isLetter() } } // "O000" is OCR noise, "2day" is fine
@@ -104,6 +108,38 @@ object AutoTags {
         val shouting = letters.length >= 4 && letters.all { it.isUpperCase() }
         return if (shouting) text.lowercase().replaceFirstChar { it.uppercase() } else text
     }
+
+    /** Latin (with ASCII digits) as 0, each Indic block from Devanagari to Malayalam as its own number, else null. */
+    private fun scriptOf(c: Char): Int? = when {
+        c.code < 0x0250 && c.isLetterOrDigit() -> 0
+        c.code in 0x0900..0x0DFF -> 1 + (c.code - 0x0900) / 0x80
+        else -> null
+    }
+
+    /**
+     * A misread word: it mixes scripts ("2asसी", "णg"), starts with a vowel sign ("ेभनेभ") or has a digit among Indic
+     * letters ("ध२ीनु"). Text in a script the phone can't read (Gujarati, on the owner's phone, 8 Dec) comes back so.
+     */
+    fun garbledWord(token: String): Boolean {
+        val core = token.trim { !it.isWordChar() }
+        val first = core.firstOrNull() ?: return false
+        if (first.category == CharCategory.NON_SPACING_MARK || first.category == CharCategory.COMBINING_SPACING_MARK) return true
+        val scripts = core.mapNotNull(::scriptOf).toSet()
+        return scripts.size > 1 || (scripts.singleOrNull()?.let { it > 0 } == true && core.any { it.isDigit() })
+    }
+
+    /** Text too jumbled to name or find a sticker by: two Indic scripts at once, or over a third of its words misread. */
+    fun garbled(recognized: String): Boolean {
+        val words = recognized.split(Regex("\\s+")).filter { w -> w.any { it.isLetter() } }
+        if (words.isEmpty()) return false
+        if (recognized.mapNotNull(::scriptOf).filter { it > 0 }.toSet().size > 1) return true
+        return words.count(::garbledWord) * 3 > words.size
+    }
+
+    private val brandPhrases = Regex("(?i)(made\\s+(with|by)\\s+)?bobble(\\s*(ai|keyboard))?|(made\\s+with\\s+)?sticker\\.?ly")
+
+    /** Keyboard and maker brands stamped on forwarded stickers ("Bobble Keyboard") say nothing about the sticker. */
+    private fun withoutBrands(recognized: String) = recognized.replace(brandPhrases, " ")
 
     /** Letters, digits and combining marks (Devanagari vowel signs are marks, not letters). */
     private fun Char.isWordChar() = isLetterOrDigit() || category == CharCategory.NON_SPACING_MARK ||
@@ -119,8 +155,9 @@ object AutoTags {
     /** Everything combined into normalized, de-duplicated search words. */
     fun build(recognized: String, imageLabels: List<String>, emojis: String): String {
         val words = mutableListOf<String>()
-        words += Tags.split(recognized).filterNot(::looksLikeWatermark)
-        words += Devanagari.romanize(recognized).flatMap { Tags.split(it) }
+        val text = if (garbled(recognized)) "" else withoutBrands(recognized)
+        words += Tags.split(text).filterNot(::looksLikeWatermark).filterNot(::garbledWord)
+        words += Devanagari.romanize(text).flatMap { Tags.split(it) }
         words += wordsForLabels(imageLabels)
         words += wordsForEmojis(emojis)
         return words.map { it.lowercase() }.filter { it.length in 2..Tags.MAX_TAG_LENGTH }.distinct().take(48).joinToString(" ")
