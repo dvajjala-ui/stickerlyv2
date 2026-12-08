@@ -11,7 +11,7 @@ import { StickerImage } from '../components/Media'
 import { GateScorePill, QualitySection } from '../components/Quality'
 import { SearchBox } from '../components/SearchBox'
 import { Empty, ErrorNote, Field, IssueList, Kv, Pager, Pill, Segmented, Spinner, StatusPill, Toggle } from '../components/ui'
-import { canOfferAllMatching, collectAll, needsConfirm } from '../lib/bulk'
+import { canOfferAllMatching, collectAll, needsConfirm, planTakeDown, runTakeDown, takeDownConfirmText, takeDownReport } from '../lib/bulk'
 import { planStickerPublish, planTotal, runStickerPublish, stickerConfirmText, stickerSummaryText, type StickerPublishPlan } from '../lib/bulkPublish'
 import { checkEmojis } from '../lib/emoji'
 import { fmtBytes, fmtDate, fmtDateTime, safeHref, timeAgo } from '../lib/format'
@@ -41,6 +41,16 @@ const isOldRow = (s: Pick<StickerRow, 'status'>) => s.status === 'draft' || s.st
 interface Notice {
   title: string
   items: { caption: string; reasons: string[] }[]
+}
+
+/** Rows a bulk action works on beyond the ticks on this page. Tied to the filter it was made under. */
+interface Scope {
+  key: string
+  rows: StickerRow[]
+  total: number
+  truncated: boolean
+  /** Only the stickers whose take down failed: they stay selected, on any page, for a retry. */
+  failed?: boolean
 }
 
 export function WaBadge({ s }: { s: Pick<StickerRow, 'kind' | 'bytes'> }) {
@@ -363,10 +373,11 @@ export function Stickers() {
   const [busy, setBusy] = useState(false)
   const [takedownReason, setTakedownReason] = useState<string>('')
   const [notice, setNotice] = useState<Notice | null>(null)
-  // "Select all N matching": every row the current filter matches (up to the cap), tied to that filter.
-  const [scope, setScope] = useState<{ key: string; rows: StickerRow[]; total: number; truncated: boolean } | null>(null)
-  // A pending large publish confirmation, tied to the exact target it was asked for.
-  const [pending, setPending] = useState<string | null>(null)
+  // "Select all N matching" (every row the current filter matches, up to the cap) or, after a take down that partly
+  // failed, only the stickers that failed.
+  const [scope, setScope] = useState<Scope | null>(null)
+  // A pending confirmation (publishing or taking down many at once), tied to the exact target it was asked for.
+  const [pending, setPending] = useState<{ action: 'publish' | 'takedown'; key: string } | null>(null)
 
   const statusParam = get('status')
   const status = (STICKER_STATUSES as readonly string[]).includes(statusParam ?? '') ? (statusParam as StickerStatus) : undefined
@@ -392,22 +403,33 @@ export function Stickers() {
   const selectedRows = rows.filter((r) => sel.selected.has(r.id))
   const selKey = [...sel.selected].sort().join(',')
   const filterKey = JSON.stringify(filter)
-  // The all-matching scope holds only while the whole page is still selected under the same filter.
+  // A scope holds only under the same filter. "All matching" also needs the whole page still selected; "the failed
+  // ones" needs the ticks on this page to still be exactly the failed ones (on whatever page is showing).
   const pageSelected = rows.length > 0 && sel.count === rows.length
-  const matchAll = scope && scope.key === filterKey && pageSelected ? scope : null
+  const failedIds = scope?.failed ? new Set(scope.rows.map((r) => r.id)) : null
+  const holds = !!scope && scope.key === filterKey && (failedIds ? ids.every((id) => sel.selected.has(id) === failedIds.has(id)) : pageSelected)
+  const matchAll = holds ? scope : null
   if (scope && !matchAll) setScope(null)
-  /** What every bulk action works on: all matching rows, or the selected ones on this page. */
-  const target: StickerRow[] = matchAll ? matchAll.rows : selectedRows
-  const targetKey = matchAll ? `all:${filterKey}:${matchAll.rows.length}` : selKey
-  const confirming = pending === targetKey
+  // A row on this page is newer than the scope's copy of it (for example one taken down from its drawer since).
+  const shown = new Map(rows.map((r) => [r.id, r]))
+  /** What every bulk action works on: the scope's rows, or the selected ones on this page. */
+  const target: StickerRow[] = matchAll ? matchAll.rows.map((r) => shown.get(r.id) ?? r) : selectedRows
+  const targetKey = matchAll ? `${matchAll.failed ? 'failed' : 'all'}:${filterKey}:${matchAll.rows.length}` : selKey
+  const confirming = pending?.key === targetKey ? pending.action : null
   // Any change of selection or filter cancels a pending confirm for good, so it can't come back by itself.
   if (pending && !confirming) setPending(null)
   const oldRows = target.filter(isOldRow)
   const hiddenRows = target.filter((r) => r.status === 'hidden')
+  // Stickers already taken down are never sent again (take_down would record their fingerprints twice).
+  const takeDownPlan = planTakeDown(target)
 
+  const clearSelection = () => {
+    setScope(null)
+    sel.clear()
+  }
   const finish = (msg: string, tone: 'ok' | 'error' = 'ok') => {
     toast(msg, tone)
-    sel.clear()
+    clearSelection()
     list.reload()
   }
   const bulk = async (fn: () => Promise<void>) => {
@@ -455,31 +477,25 @@ export function Stickers() {
     })
   const takeDownSelected = () =>
     bulk(async () => {
-      // Already taken down (e.g. by an earlier, partly failed run): calling take_down again would record its
-      // fingerprints twice, so a retry only sends the rest.
-      const todo = target.filter((r) => r.status !== 'taken_down')
-      const failed: Notice['items'] = []
-      for (const r of todo) {
-        try {
-          await api.takedowns.takeDown('sticker', r.id, `admin:${takedownReason}`)
-        } catch (e) {
-          failed.push({ caption: r.caption ?? r.id.slice(0, 8), reasons: [toError(e).message] })
-        }
-      }
-      const done = todo.length - failed.length
-      setNotice(failed.length ? { title: `Not taken down (${failed.length})`, items: failed } : null)
+      setPending(null)
+      const out = await runTakeDown(planTakeDown(target), (id) => api.takedowns.takeDown('sticker', id, `admin:${takedownReason}`))
+      const failed = out.failed.map((f) => f.row)
+      setNotice(failed.length ? { title: `Not taken down (${failed.length})`, items: out.failed.map((f) => ({ caption: f.row.caption ?? f.row.id.slice(0, 8), reasons: [f.message] })) } : null)
       list.reload() // whatever happened, show what is down now
+      const report = takeDownReport(out)
+      toast(report.message, report.tone)
       if (failed.length) {
-        toast(`${done} taken down · ${failed.length} failed (see list); a retry sends only those`, 'error')
-        return // keep the selection and reason for the retry
+        // Only the failed ones stay selected (on any page), with the reason, so a retry sends nothing else.
+        sel.only(failed.map((r) => r.id))
+        setScope({ key: filterKey, rows: failed, total: failed.length, truncated: false, failed: true })
+        return
       }
       setTakedownReason('')
-      sel.clear()
-      toast(`${done} taken down · fingerprints recorded`)
+      clearSelection()
     })
 
   const activeFilters = ['status', 'cat', 'rating', 'kind', 'recipe', 'q'].filter((k) => params.get(k))
-  const plan = confirming ? publishPlan() : null
+  const plan = confirming === 'publish' ? publishPlan() : null
 
   return (
     <div className="page">
@@ -488,7 +504,7 @@ export function Stickers() {
         <span className="muted">{list.data ? `${list.data.total} shown` : ''}</span>
         <div className="spacer" />
         {list.loading && <Spinner />}
-        {rows.length > 0 && sel.count === 0 && (
+        {rows.length > 0 && sel.count === 0 && !matchAll && (
           <button className="btn btn-sm" onClick={sel.selectAll}>
             Select page
           </button>
@@ -633,11 +649,12 @@ export function Stickers() {
 
       {list.data && <Pager offset={offset} limit={PAGE} total={list.data.total} onPage={(o) => set({ offset: o || null })} />}
 
-      {sel.count > 0 && (
+      {(sel.count > 0 || matchAll) && (
         <div className="bulkbar" role="region" aria-label="Selection actions">
           <span>
             <strong>{target.length}</strong> selected
-            {matchAll && <span className="faint"> · all {matchAll.total} matching{matchAll.truncated ? `, first ${matchAll.rows.length} only` : ''}</span>}
+            {matchAll?.failed && <span className="faint"> · the ones that failed</span>}
+            {matchAll && !matchAll.failed && <span className="faint"> · all {matchAll.total} matching{matchAll.truncated ? `, first ${matchAll.rows.length} only` : ''}</span>}
           </span>
           <button className="btn btn-sm" onClick={sel.selectAll}>
             Select page
@@ -656,6 +673,15 @@ export function Stickers() {
               onConfirm={() => void publishSelected()}
               onCancel={() => setPending(null)}
             />
+          ) : confirming === 'takedown' ? (
+            <BulkConfirm
+              text={takeDownConfirmText(takeDownPlan, takedownReason)}
+              label={`Take down ${takeDownPlan.send.length}`}
+              danger
+              busy={busy}
+              onConfirm={() => void takeDownSelected()}
+              onCancel={() => setPending(null)}
+            />
           ) : (
             <>
               {oldRows.length > 0 && (
@@ -663,7 +689,7 @@ export function Stickers() {
                   className="btn btn-sm btn-volt"
                   disabled={busy || !ref.ready}
                   title="Publishes the older draft and held stickers in the selection; the rest stay as they are"
-                  onClick={() => (needsConfirm('publish', planTotal(publishPlan())) ? setPending(targetKey) : void publishSelected())}
+                  onClick={() => (needsConfirm('publish', planTotal(publishPlan())) ? setPending({ action: 'publish', key: targetKey }) : void publishSelected())}
                 >
                   Publish {oldRows.length}
                 </button>
@@ -682,13 +708,18 @@ export function Stickers() {
                 ))}
               </select>
               {takedownReason && (
-                <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => void takeDownSelected()}>
-                  Take down {target.length}
+                <button
+                  className="btn btn-sm btn-danger"
+                  disabled={busy || takeDownPlan.send.length === 0}
+                  title={takeDownPlan.skipped.length ? `${takeDownPlan.skipped.length} already taken down, so skipped` : undefined}
+                  onClick={() => (needsConfirm('takedown', takeDownPlan.send.length) ? setPending({ action: 'takedown', key: targetKey }) : void takeDownSelected())}
+                >
+                  Take down {takeDownPlan.send.length}
                 </button>
               )}
             </>
           )}
-          <button className="btn-icon" onClick={sel.clear} aria-label="Clear selection">
+          <button className="btn-icon" onClick={clearSelection} aria-label="Clear selection">
             <Icon name="x" />
           </button>
         </div>

@@ -21,7 +21,8 @@ Without `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` (or with a placeholder va
 the panel runs on generated in-memory fixtures under a lime **Demo data** banner: Hinglish stickers, sources, packs,
 reports, trends, AI usage, worker runs and protected people, with every setting at its default. Some older draft and
 held stickers are included; three of the held ones are drawn blurry, tiny or with an unreadable caption to match their
-reasons. Edits work but reset on reload. On a first visit the demo is signed in as `owner@stickerdock.demo`, an admin;
+reasons. The packs include a series pack still filling up, drafts of other types, and an archived, a taken-down and a
+hidden pack. Edits work but reset on reload. On a first visit the demo is signed in as `owner@stickerdock.demo`, an admin;
 any other address shows the "Not authorised" screen. `VITE_DEMO=true` forces demo mode even when the env is set.
 
 | script | does |
@@ -29,7 +30,7 @@ any other address shows the "Not authorised" screen. `VITE_DEMO=true` forces dem
 | `npm run dev` | dev server (demo mode unless `.env.local` is filled in) |
 | `npm run build` | `tsc -b` type-check, then the production bundle in `dist/` |
 | `npm run typecheck` | `tsc -b` only |
-| `npm test` | vitest, no network: the demo API layer; request shapes through the real supabase-js client with an in-memory `fetch` (source actions, take-downs, pack status, restoring hidden items, Start fresh deletes, publishing older held stickers and private clips); the helpers in `src/lib` (sticker, pack, settings and collect rules, quality and block reason labels, pack tabs, bulk selection and publishing, Start fresh, yield, emoji limit, SHA-256, intake function helpers) |
+| `npm test` | vitest, no network: the demo API layer; request shapes through the real supabase-js client with an in-memory `fetch` (source actions, take-downs, pack status, restoring hidden items, Start fresh deletes, publishing older held stickers and private clips); the helpers in `src/lib` (sticker, pack, settings and collect rules, quality and block reason labels, pack tabs and building labels, bulk selection, publishing and take downs, Start fresh, yield, emoji limit, SHA-256, intake function helpers) |
 | `npm run test:watch` | vitest in watch mode |
 | `npm run lint` | oxlint; any warning fails |
 | `npm run preview` | serve `dist/` locally |
@@ -106,7 +107,7 @@ with the key can change them. `backend/supabase/demo/close_admin.sql` reverses i
 | Overview | counts for today (IST day): new and analyzed sources, stickers made and published, packs published (and how many are live); the number of open reports; each count links to its list. AI calls today against `settings.budgets`, the source pipeline by status, the last 12 `worker_runs` |
 | Sources | every collected picture, 48 per page, with signed-URL thumbnails. Filters (status, site, kind, collector), sort (newest, sticker score, recently analyzed), search over `search_text`. A rejected source shows its reason in plain words. Drawer: the original (explicit images stay blurred until clicked), provenance, ranking signals, AI fields, raw `analysis`/`prescreen` JSON, the stickers made from it, file details. The one action is **Analyze again** (status back to `screened`, attempts reset), for one source or a selection; taken-down sources and sources under a live worker lease are skipped. Upload by button or by dropping files on the page: PNG, JPEG, WebP, GIF, MP4 or WebM up to 10 MB, SHA-256 in the browser, magic-byte check, takedown and duplicate checks before upload, row with `site=upload`, `collector=admin`, status `new` |
 | Stickers | every sticker the worker made, with filters, bulk actions and an editor (see *Stickers* below) |
-| Packs | **Active packs**, **Building packs** and the pack editor (see *Packs* below) |
+| Packs | **Active packs**, **Building packs**, **Archived and down** and the pack editor (see *Packs* below) |
 | Collect | the harvest and HandNavigate settings and the yield per source (see *Collect* below) |
 | Reports | reports grouped per item, with take down, restore and dismiss (see *Reports and auto-hide* below) |
 | Trends | topics per IST day, active ones first, each with an on/off switch; add an owner topic for today (`source = 'owner'`) with keywords, category, score (0 to 1000, higher is picked sooner) and notes for the worker |
@@ -147,8 +148,10 @@ Select with the tick on a tile (shift-click for a range) or **Select page**. Wit
 - **Publish N** for older draft and held rows (see *No review rounds*).
 - **Restore N** for stickers hidden by reports, through `restore_hidden()`, which also dismisses their open reports.
 - **Take down N** once a reason is picked (copyright, person, hate, sexual, minor, other). Each sticker goes through
-  the `take_down` RPC with `admin:<reason>`, which records its fingerprints. Failed ones are listed, and the selection
-  and reason stay for a retry.
+  the `take_down` RPC with `admin:<reason>`, which records its fingerprints. Stickers already taken down are skipped
+  and counted (a second call would record their fingerprints again and overwrite the note), so N counts only the ones
+  that will be sent. More than 25 at once asks to confirm. Failed ones are listed, and only they stay selected (on any
+  page, with the reason), so a retry sends nothing else.
 
 The drawer shows the sticker with its status, rating, WhatsApp size badge, AI label, recipe, quality out of 10 and
 quality score, its size and dates, and the packs that hold it. It edits the caption (up to 140 characters), 1 to 3
@@ -160,17 +163,25 @@ the path, SHA-256 and render pHash. A hidden sticker gets **Restore**; a taken-d
 
 ### Packs
 
-Two tabs, 50 packs per page, with a title search and a type filter (daily, series, situation, trend, manual):
+Three tabs, 50 packs per page, each with a title search and a type filter (daily, series, situation, trend, manual):
 
 - **Active packs**: published packs, with their number of published stickers.
-- **Building packs**: drafts, each with its progress against `settings.packs.publish_at`, for example "9 of 12".
+- **Building packs**: drafts. A `series` draft is marked Building and shows its progress against
+  `settings.packs.publish_at`, for example "9 of 12". A draft of any other type is marked Draft, shows its sticker
+  count and reads "Publish it yourself: the worker only publishes series packs".
+- **Archived and down**: packs that are `archived`, `taken_down` or `hidden`, each marked with its status. Open an
+  archived pack to restore it to draft. A hidden pack reads "Hidden by reports: restore it from Reports". A taken-down
+  pack is read-only.
 
-Archived, hidden and taken-down packs are on neither tab; hidden ones are handled from Reports. There are no bulk
-actions on packs.
+There are no bulk actions on packs.
 
-The worker sorts published stickers into building packs. A building pack of type `series` goes public once
-`publish_at` of its stickers are published, and takes stickers up to `max_size`. With **Weekly release** on, the first
-compose run of each IST week also publishes every such pack that has at least `weekly_min` stickers. See
+The worker sorts published stickers into building packs. Only a building pack of type `series` goes public by itself:
+once `publish_at` of its stickers are published. It takes stickers up to `max_size`. With **Weekly release** on, the
+first compose run of each IST week also publishes every such pack that has at least `weekly_min` stickers. A `series`
+draft that never went public follows the worker's themes: under one of today's themes it loses the stickers whose
+theme is different, and under a series the worker used before 9 Dec (a `mood:` or `topic:` key) it is emptied and
+archived. Those packs are on **Archived and down**; one restored to draft is archived again on the next compose run
+unless its series key is changed. A series key typed in the editor (for example `office-pain`) is never touched. See
 `backend/worker/stickerworker/pipeline/packs.py`.
 
 **Create pack** opens a blank `manual` pack. The editor:
@@ -217,7 +228,9 @@ Actions on open reports:
 
 - **Take down**: the `take_down` RPC with `report:<reason>` and the first report's details, then every open report on
   the item is closed as taken down. For a sticker this records the fingerprints of the sticker and its source, so it
-  can't be collected again; for a pack it only marks the pack taken down.
+  can't be collected again; for a pack it only marks the pack taken down, and the pack's stickers stay as they are.
+  The page's intro and its message after a take down say which ("Taken down · fingerprint recorded" for a sticker,
+  "Pack taken down · its stickers stay as they are" for a pack).
 - **Already down · close**: closes the reports when the item is already taken down.
 - **Restore** (auto-hidden items): `restore_hidden()` publishes the item again and dismisses its open reports.
 - **Dismiss** (other items).
@@ -319,8 +332,8 @@ src/api/            one module per table, each exporting an interface plus supab
   compose.ts        builds the Api from either implementation;  index.ts  picks one at start-up
   demo/             in-memory tables, fixtures and generated SVG art (loaded only in demo mode)
 src/lib/            rules and helpers (sticker, pack, settings and collect rules, quality and block reason labels,
-                    pack tabs, bulk selection and publishing of older rows, Start fresh, yield, emoji, sha256,
-                    media, formatting)
+                    pack tabs, bulk selection, publishing of older rows and take downs, Start fresh, yield, emoji,
+                    sha256, media, formatting)
 src/pages/, src/components/
 ```
 

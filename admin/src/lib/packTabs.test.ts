@@ -1,35 +1,46 @@
+import { createClient } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import { createDemoApi } from '../api/compose'
 import { seedDemoDb } from '../api/demo/fixtures'
-import { DEFAULT_SETTINGS, PACK_STATUSES, type PackStatus } from '../api/types'
-import { PACK_TABS, buildProgress, packTab, splitByTab, tabOf, tabStatus } from './packTabs'
+import { supabasePacks } from '../api/packs'
+import { DEFAULT_SETTINGS, PACK_STATUSES, PACK_TYPES, type PackStatus } from '../api/types'
+import {
+  ARCHIVED_TAB_STATUSES, PACK_TABS, PUBLISH_YOURSELF, buildProgress, draftProgress, packNote, packPill, packTab, splitByTab,
+  tabOf, tabStatus,
+} from './packTabs'
 import { publishAt } from './settingsRules'
 
 const PAGE = { offset: 0, limit: 500 }
+const NOW = new Date('2026-12-09T06:00:00Z')
 
 describe('pack tabs', () => {
-  it('are Active packs (published) and Building packs (draft), in that order', () => {
+  it('are Active packs (published), Building packs (draft) and Archived and down (the rest), in that order', () => {
     expect(PACK_TABS.map((t) => [t.label, t.status])).toEqual([
       ['Active packs', 'published'],
       ['Building packs', 'draft'],
+      ['Archived and down', ['archived', 'taken_down', 'hidden']],
     ])
     expect(tabStatus('active')).toBe('published')
     expect(tabStatus('building')).toBe('draft')
+    expect(tabStatus('archived')).toEqual(ARCHIVED_TAB_STATUSES)
   })
 
   it('read the tab from the URL, defaulting to Active packs', () => {
     expect(packTab('building')).toBe('building')
-    for (const v of [undefined, null, '', 'active', 'draft', 'Building']) expect(packTab(v)).toBe('active')
+    expect(packTab('archived')).toBe('archived')
+    for (const v of [undefined, null, '', 'active', 'draft', 'Building', 'hidden', 'taken_down']) expect(packTab(v)).toBe('active')
   })
 
-  it('split draft from published and leave every other status out', () => {
+  it('put every status on exactly one tab, so no pack is reachable only by its URL', () => {
     const rows = PACK_STATUSES.map((status, i) => ({ id: `p${i}`, status }))
     const split = splitByTab([...rows, { id: 'd2', status: 'draft' as PackStatus }])
     expect(split.active.map((r) => r.id)).toEqual(['p1'])
     expect(split.building.map((r) => r.id)).toEqual(['p0', 'd2'])
-    expect(split.active.every((r) => r.status === 'published')).toBe(true)
-    expect(split.building.every((r) => r.status === 'draft')).toBe(true)
-    for (const status of ['archived', 'hidden', 'taken_down'] as const) expect(tabOf(status)).toBeNull()
+    expect(split.archived.map((r) => r.status)).toEqual(['archived', 'hidden', 'taken_down'])
+    for (const status of PACK_STATUSES) {
+      // The tab that lists a status in the database is the tab the status belongs on, and it is the only one.
+      expect(PACK_TABS.filter((t) => [t.status].flat().includes(status)).map((t) => t.value)).toEqual([tabOf(status)])
+    }
   })
 })
 
@@ -53,26 +64,68 @@ describe('building progress', () => {
   })
 })
 
+describe('building packs label', () => {
+  const at = publishAt(DEFAULT_SETTINGS.packs)
+
+  it('shows "N of 12" and when it goes public only for a series draft', () => {
+    expect(draftProgress({ pack_type: 'series', sticker_count: 9 }, at)).toEqual({ text: '9 of 12', percent: 75, ready: false, hint: 'Goes public at 12 stickers' })
+    expect(draftProgress({ pack_type: 'series', sticker_count: 12 }, at)).toMatchObject({ text: '12 of 12', ready: true, hint: 'Enough stickers: it goes public on the next worker run' })
+    expect(packNote({ status: 'draft', pack_type: 'series' })).toBeNull()
+    expect(packPill({ status: 'draft', pack_type: 'series' })).toEqual({ label: 'Building', tone: 'warn' })
+  })
+
+  it('tells you to publish a draft of any other type yourself, with no progress, however full it is', () => {
+    const others = PACK_TYPES.filter((t) => t !== 'series')
+    expect(others).toEqual(['daily', 'situation', 'trend', 'manual'])
+    for (const pack_type of others) {
+      expect(draftProgress({ pack_type, sticker_count: 14 }, at)).toBeNull()
+      expect(packNote({ status: 'draft', pack_type })).toBe('Publish it yourself: the worker only publishes series packs')
+      expect(packPill({ status: 'draft', pack_type })).toEqual({ label: 'Draft', tone: 'warn' })
+    }
+  })
+})
+
+describe('pack row status', () => {
+  it('names every status in sentence case and sends hidden packs to Reports', () => {
+    expect(PACK_STATUSES.map((status) => packPill({ status, pack_type: 'series' }).label)).toEqual(['Building', 'Active', 'Archived', 'Hidden', 'Taken down'])
+    expect(packPill({ status: 'taken_down', pack_type: 'manual' }).tone).toBe('danger')
+    expect(packNote({ status: 'hidden', pack_type: 'series' })).toBe('Hidden by reports: restore it from Reports')
+    for (const status of ['published', 'archived', 'taken_down'] as const) expect(packNote({ status, pack_type: 'manual' })).toBeNull()
+  })
+})
+
 describe('pack tabs against the demo API', () => {
-  it('list only published packs on Active and only draft packs on Building', async () => {
-    const db = seedDemoDb({ now: new Date('2026-12-09T06:00:00Z') })
+  it('list published packs on Active, drafts on Building and every other pack on Archived and down', async () => {
+    const db = seedDemoDb({ now: NOW })
     const api = createDemoApi(db)
     const active = await api.packs.list({ status: tabStatus('active') }, PAGE)
     const building = await api.packs.list({ status: tabStatus('building') }, PAGE)
+    const archived = await api.packs.list({ status: tabStatus('archived') }, PAGE)
     expect(active.total).toBe(db.packs.filter((p) => p.status === 'published').length)
     expect(building.total).toBe(db.packs.filter((p) => p.status === 'draft').length)
-    expect(active.total).toBeGreaterThan(0)
-    expect(building.total).toBeGreaterThan(0)
+    expect(active.total + building.total + archived.total).toBe(db.packs.length)
     expect(active.rows.every((p) => p.status === 'published')).toBe(true)
     expect(building.rows.every((p) => p.status === 'draft')).toBe(true)
-    // Archived packs are on neither tab.
-    const archived = db.packs.filter((p) => p.status === 'archived').map((p) => p.id)
-    expect(archived.length).toBeGreaterThan(0)
-    expect([...active.rows, ...building.rows].some((p) => archived.includes(p.id))).toBe(false)
+    expect(new Set(archived.rows.map((p) => p.status))).toEqual(new Set(['archived', 'taken_down', 'hidden']))
   })
 
-  it('show a building pack with 9 published stickers as "9 of 12"', async () => {
-    const db = seedDemoDb({ now: new Date('2026-12-09T06:00:00Z') })
+  it('page, search and filter Archived and down by type, like the other tabs', async () => {
+    const db = seedDemoDb({ now: NOW })
+    const api = createDemoApi(db)
+    const status = tabStatus('archived')
+    const manual = await api.packs.list({ status, pack_type: 'manual' }, PAGE)
+    expect(manual.rows.map((p) => [p.title, p.status])).toEqual([['Comic Panels', 'taken_down'], ['Monday Blues (2025)', 'archived']])
+    // Savage After Dark is published, so only the hidden pack matches here.
+    expect((await api.packs.list({ status, q: 'savage' }, PAGE)).rows.map((p) => [p.title, p.status])).toEqual([['Savage Replies', 'hidden']])
+    const first = await api.packs.list({ status }, { offset: 0, limit: 1 })
+    const second = await api.packs.list({ status }, { offset: 1, limit: 1 })
+    expect(first.total).toBe(3)
+    expect(second.total).toBe(3)
+    expect(first.rows[0].id).not.toBe(second.rows[0].id)
+  })
+
+  it('show a building series pack with 9 published stickers as "9 of 12", and a manual draft without progress', async () => {
+    const db = seedDemoDb({ now: NOW })
     const api = createDemoApi(db)
     const live = db.stickers.filter((s) => s.status === 'published' && s.kind === 'static' && s.rating === 'general').slice(0, 9)
     expect(live).toHaveLength(9)
@@ -85,6 +138,33 @@ describe('pack tabs against the demo API', () => {
     const row = building.rows.find((p) => p.id === pack.id)
     expect(row?.sticker_count).toBe(9)
     const settings = await api.settings.load()
-    expect(buildProgress(row!.sticker_count, publishAt(settings.packs)).text).toBe('9 of 12')
+    expect(draftProgress(row!, publishAt(settings.packs))?.text).toBe('9 of 12')
+    const manual = building.rows.find((p) => p.pack_type === 'manual')!
+    expect(draftProgress(manual, publishAt(settings.packs))).toBeNull()
+    expect(packNote(manual)).toBe(PUBLISH_YOURSELF)
+  })
+})
+
+describe('Archived and down request shape (Supabase)', () => {
+  it('filters the three statuses in the database, before the page limit, with the type filter and search', async () => {
+    const urls: URL[] = []
+    const fetch = async (input: RequestInfo | URL) => {
+      urls.push(new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url))
+      return new Response('[]', { status: 200, headers: { 'content-type': 'application/json', 'content-range': '*/0' } })
+    }
+    const sb = createClient('https://demo-project.supabase.co', 'test-publishable-key', {
+      accessToken: async () => 'test-access-token', // no auth client, no storage
+      global: { fetch },
+    })
+    await supabasePacks(sb).list({ status: tabStatus('archived'), pack_type: 'series', q: 'mood' }, { offset: 50, limit: 50 })
+    expect(urls).toHaveLength(1)
+    expect(urls[0].pathname).toBe('/rest/v1/packs')
+    expect(urls[0].searchParams.get('status')).toBe('in.(archived,taken_down,hidden)')
+    expect(urls[0].searchParams.get('pack_type')).toBe('eq.series')
+    expect(urls[0].searchParams.get('title')).toBe('ilike.%mood%')
+    expect([urls[0].searchParams.get('offset'), urls[0].searchParams.get('limit')]).toEqual(['50', '50'])
+
+    await supabasePacks(sb).list({ status: tabStatus('building') }, { offset: 0, limit: 50 })
+    expect(urls[1].searchParams.get('status')).toBe('eq.draft')
   })
 })

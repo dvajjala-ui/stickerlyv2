@@ -82,7 +82,8 @@ export function supabasePacks(sb: SupabaseClient): PacksApi {
     async list(f, page) {
       let q = sb.from('packs').select(PACK_SELECT, { count: 'exact' })
       if (f.pack_type) q = q.eq('pack_type', f.pack_type)
-      if (f.status) q = q.eq('status', f.status)
+      if (Array.isArray(f.status)) q = q.in('status', f.status)
+      else if (f.status) q = q.eq('status', f.status)
       for (const term of searchTerms(f.q)) q = q.ilike('title', `%${term}%`)
       const res = await q.order('updated_at', { ascending: false }).range(page.offset, page.offset + page.limit - 1)
       return { rows: unwrap(res, 'Load packs') as unknown as PackRow[], total: res.count ?? 0 }
@@ -225,7 +226,7 @@ export function demoPacks(db: DemoDb): PacksApi {
         .filter(
           (p) =>
             (!f.pack_type || p.pack_type === f.pack_type) &&
-            (!f.status || p.status === f.status) &&
+            (!f.status || (Array.isArray(f.status) ? f.status.includes(p.status) : p.status === f.status)) &&
             (!terms.length || matchesTerms(p.title, terms)),
         )
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at))

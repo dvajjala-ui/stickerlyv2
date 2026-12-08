@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vitest'
+import { createDemoApi } from '../api/compose'
+import { seedDemoDb } from '../api/demo/fixtures'
 import {
   BULK_BATCH,
+  CONFIRM_FROM,
   bulkReport,
   canOfferAllMatching,
   collectAll,
   confirmText,
   needsConfirm,
+  planTakeDown,
   runBatches,
+  runTakeDown,
   statusFor,
+  takeDownConfirmText,
+  takeDownReport,
+  takenDownText,
 } from './bulk'
 
 const ids = (n: number, from = 0) => Array.from({ length: n }, (_, i) => `id-${from + i}`)
@@ -67,6 +75,12 @@ describe('confirmation', () => {
     expect(needsConfirm('archive', 5000)).toBe(false)
     expect(needsConfirm('draft', 5000)).toBe(false)
   })
+
+  it('confirms taking down more than 25 stickers at once, like publishing', () => {
+    expect(CONFIRM_FROM).toBe(25)
+    expect(needsConfirm('takedown', 25)).toBe(false)
+    expect(needsConfirm('takedown', 26)).toBe(true)
+  })
 })
 
 describe('canOfferAllMatching', () => {
@@ -123,5 +137,92 @@ describe('collectAll', () => {
     const shifting = async (offset: number) => ({ rows: [{ id: 'a' }, { id: `b${offset}` }], total: 400 })
     const all = await collectAll(shifting)
     expect(all.rows.map((r) => r.id)).toEqual(['a', 'b0', 'b200'])
+  })
+})
+
+describe('bulk take down', () => {
+  const sticker = (id: string, status = 'published') => ({ id, status, caption: `cap ${id}` })
+
+  it('skips stickers already taken down, counts them, and sends every other sticker once', () => {
+    const plan = planTakeDown([sticker('a'), sticker('b', 'taken_down'), sticker('a'), sticker('c', 'hidden'), sticker('d', 'taken_down')])
+    expect(plan.send.map((r) => r.id)).toEqual(['a', 'c'])
+    expect(plan.skipped.map((r) => r.id)).toEqual(['b', 'd'])
+    expect(takeDownConfirmText(plan, 'copyright')).toBe(
+      'Take down 2 stickers (reason: copyright)? They leave Discover and every pack, and their pictures are blocked from being collected again. 2 already taken down are skipped.',
+    )
+    expect(takeDownConfirmText(planTakeDown([sticker('x')]), 'other')).toBe(
+      'Take down 1 sticker (reason: other)? It leaves Discover and every pack, and its picture is blocked from being collected again.',
+    )
+  })
+
+  it('keeps going after a failed call and returns the failed rows with their messages', async () => {
+    const sent: string[] = []
+    const out = await runTakeDown(planTakeDown(['a', 'b', 'c', 'd'].map((id) => sticker(id))), async (id) => {
+      sent.push(id)
+      if (id === 'b' || id === 'd') throw new Error('network error')
+    })
+    expect(sent).toEqual(['a', 'b', 'c', 'd'])
+    expect(out.done.map((r) => r.id)).toEqual(['a', 'c'])
+    expect(out.failed.map((f) => [f.row.id, f.message])).toEqual([['b', 'network error'], ['d', 'network error']])
+    expect(out.skipped).toBe(0)
+  })
+
+  it('says how many went down, failed (only those stay selected) and were skipped', () => {
+    const row = (id: string) => sticker(id)
+    expect(takeDownReport({ done: [row('a'), row('b')], failed: [], skipped: 0 })).toEqual({ message: '2 taken down · fingerprints recorded', tone: 'ok' })
+    expect(takeDownReport({ done: [row('a')], failed: [], skipped: 3 })).toEqual({ message: '1 taken down · fingerprints recorded · 3 skipped (already taken down)', tone: 'ok' })
+    expect(takeDownReport({ done: [row('a')], failed: [{ row: row('b'), message: 'x' }], skipped: 1 })).toEqual({
+      message: '1 taken down · fingerprints recorded · 1 failed (see list); only those stay selected · 1 skipped (already taken down)',
+      tone: 'error',
+    })
+    expect(takeDownReport({ done: [], failed: [{ row: row('b'), message: 'x' }], skipped: 0 }).message).toBe('0 taken down · 1 failed (see list); only those stay selected')
+    expect(takeDownReport({ done: [], failed: [], skipped: 2 }).message).toBe('Nothing to take down: 2 stickers already taken down')
+  })
+
+  it('after a partial failure, a retry of the failed rows records each fingerprint once and never re-sends a taken-down sticker (demo)', async () => {
+    const db = seedDemoDb({ now: new Date('2026-12-09T06:00:00Z') })
+    const api = createDemoApi(db)
+    const down = db.stickers.find((s) => s.status === 'taken_down')!
+    const downNote = down.review_note
+    const live = db.stickers.filter((s) => s.status === 'published').slice(0, 5)
+    // "Select all matching" with no status filter: the selection also holds a sticker that is already down.
+    const selected = await api.stickers.byIds([down.id, ...live.map((s) => s.id)])
+    const flaky = new Set([live[1].id, live[3].id])
+    const sent: string[] = []
+    const takeDown = async (id: string) => {
+      sent.push(id)
+      if (flaky.has(id)) throw new Error('Take down: network error, check your connection')
+      await api.takedowns.takeDown('sticker', id, 'admin:copyright')
+    }
+
+    const first = await runTakeDown(planTakeDown(selected), takeDown)
+    expect(first.skipped).toBe(1)
+    expect(first.done).toHaveLength(3)
+    expect(first.failed.map((f) => f.row.id).sort()).toEqual([...flaky].sort())
+    expect(sent).not.toContain(down.id)
+
+    // What stays selected is the failed rows, so the retry sends only those.
+    flaky.clear()
+    sent.length = 0
+    const retry = await runTakeDown(planTakeDown(first.failed.map((f) => f.row)), takeDown)
+    expect(sent.sort()).toEqual([live[1].id, live[3].id].sort())
+    expect(retry.done).toHaveLength(2)
+
+    for (const s of live) {
+      expect(db.stickers.find((x) => x.id === s.id)).toMatchObject({ status: 'taken_down', review_note: 'admin:copyright' })
+      expect(db.takedowns.filter((t) => t.sha256 === s.sha256)).toHaveLength(1)
+    }
+    expect(down.review_note).toBe(downNote)
+    // Read again, the whole first selection is down and would all be skipped.
+    expect(planTakeDown(await api.stickers.byIds(selected.map((s) => s.id))).skipped).toHaveLength(6)
+  })
+})
+
+describe('take down wording', () => {
+  it('keeps the sticker wording and never claims a fingerprint for a pack', () => {
+    expect(takenDownText('sticker', 1)).toBe('Taken down · fingerprint recorded · 1 report closed')
+    expect(takenDownText('sticker', 3)).toBe('Taken down · fingerprint recorded · 3 reports closed')
+    expect(takenDownText('pack', 2)).toBe('Pack taken down · its stickers stay as they are · 2 reports closed')
+    expect(takenDownText('pack', 1)).not.toMatch(/fingerprint/)
   })
 })

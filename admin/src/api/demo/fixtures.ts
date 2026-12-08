@@ -519,6 +519,11 @@ export function seedDemoDb(opts: SeedOptions = {}): DemoDb {
     { title: 'Filmy Moments', type: 'manual', kind: S, rating: G, status: 'draft', category: 'movies', desc: 'Dialogues for every situation.', items: ['Picture abhi baaki hai mere dost', 'Paisa hi paisa hoga', 'Hero entry'], at: 0.3, version: 3 },
     { title: 'Month End Mood', type: 'situation', kind: A, rating: G, status: 'published', category: 'office', desc: 'When the salary leaves before you do.', items: ['Salary aayi, salary gayi', 'Arre yaar!', 'Mummy ki chappal incoming', 'Naach meri jaan'], at: 27, version: 7 },
     { title: 'Monday Blues (2025)', type: 'manual', kind: S, rating: G, status: 'archived', category: 'office', desc: 'Retired pack kept for history.', items: ['Monday ko dekh ke', 'Aukaat mein reh', 'Tum toh dhokebaaz nikle'], at: 400, version: 12 },
+    // A series pack the worker is still filling (9 of the 12 that make it public), a pack taken down after a report,
+    // and a pack hidden by reports from three people (it waits in Reports).
+    { title: 'Shock Laga', type: 'series', series: 'shocked', kind: S, rating: G, status: 'draft', category: 'reactions', desc: 'Kya! Sach mein? Wale reactions', items: ['Kya scene hai?', 'Bas kar pagle, rulayega kya', 'Aukaat mein reh', 'Bhai tu rehne de', 'Ye toh hona hi tha', 'Sab moh maya hai', 'Kal se pakka', 'Tum toh dhokebaaz nikle', 'Billi mausi approves'], at: 0.95, version: 10 },
+    { title: 'Comic Panels', type: 'manual', kind: S, rating: G, status: 'taken_down', category: 'memes', desc: 'Panels from web comics.', items: ['Bade log, badi baatein', 'Ye toh hona hi tha', 'Sab moh maya hai'], at: 230, version: 4 },
+    { title: 'Savage Replies', type: 'series', series: 'savage', kind: S, rating: X, status: 'hidden', category: 'dark', desc: 'Seedhi baat, bina bakwaas ke', items: ['Savage mode on', 'Ex ka message aaya', 'Raat ko call mat karna'], at: 60, version: 5 },
   ]
   for (const p of packSpecs) {
     const created = when(p.at)
@@ -538,7 +543,7 @@ export function seedDemoDb(opts: SeedOptions = {}): DemoDb {
       version: p.version,
       sticker_count: 0,
       status: p.status,
-      published_at: p.status === 'published' || p.status === 'archived' ? iso(plus(created, 30)) : null,
+      published_at: p.status === 'draft' ? null : iso(plus(created, 30)),
       created_at: iso(created),
       updated_at: iso(plus(created, p.at < 1 ? 5 : 90)),
     }
@@ -560,6 +565,8 @@ export function seedDemoDb(opts: SeedOptions = {}): DemoDb {
   })
   const st = (caption: string) => ({ type: 'sticker' as const, id: byCaption(caption).id })
   const savage = db.packs.find((p) => p.title === 'Savage After Dark')!
+  const savageReplies = db.packs.find((p) => p.title === 'Savage Replies')!
+  const comic = db.packs.find((p) => p.title === 'Comic Panels')!
   db.reports = [
     report(st('Picture abhi baaki hai mere dost'), 'copyright', 'Dialogue frame from our film. Please remove it.', 0.6),
     report(st('Tum toh dhokebaaz nikle'), 'person', 'This is me and my wife, posted without permission', 3.2),
@@ -569,6 +576,10 @@ export function seedDemoDb(opts: SeedOptions = {}): DemoDb {
     report(st('Baby ki smile'), 'minor', 'Child photo, the parents may not have agreed', 5),
     report(st('Bade log, badi baatein'), 'copyright', 'Creator says this panel is from a paid comic', 210, 'actioned', 205),
     report(st('Kal se pakka'), 'other', 'not funny', 100, 'dismissed', 99),
+    report({ type: 'pack', id: savageReplies.id }, 'sexual', 'Too vulgar for a family group', 2.9),
+    report({ type: 'pack', id: savageReplies.id }, 'other', 'Rude, not funny', 2.4),
+    report({ type: 'pack', id: savageReplies.id }, 'sexual', 'Not okay in a public app', 1.9),
+    report({ type: 'pack', id: comic.id }, 'copyright', 'These panels are from my paid comic', 180, 'actioned', 178),
   ]
   const downed = byCaption('Bade log, badi baatein')
   const downedSource = db.sources.find((s) => s.id === downed.source_id)!

@@ -266,7 +266,8 @@ export interface PackItemRow {
 
 export interface PackFilter {
   pack_type?: PackType
-  status?: PackStatus
+  /** One status, or any of several (filtered by the database, so paging stays right). */
+  status?: PackStatus | PackStatus[]
   q?: string
 }
 

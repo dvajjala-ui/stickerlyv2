@@ -317,6 +317,23 @@ describe('take_down RPC twin', () => {
     const reupload = await api.sources.upload({ ...(await upload('x')), sha256: source.sha256 })
     expect(reupload.status).toBe('blocked')
   })
+
+  it('takes a pack down without recording a fingerprint, and leaves its stickers as they are', async () => {
+    const report = db.reports.find((r) => r.status === 'open' && r.target_type === 'pack')!
+    const pack = db.packs.find((p) => p.id === report.target_id)!
+    const inPack = db.packItems.filter((i) => i.pack_id === pack.id).map((i) => i.sticker_id)
+    const statuses = () => inPack.map((id) => db.stickers.find((s) => s.id === id)?.status)
+    const before = statuses()
+    const fingerprints = structuredClone(db.takedowns)
+
+    await api.takedowns.takeDown('pack', pack.id, `report:${report.reason}`, report.id)
+
+    expect(pack.status).toBe('taken_down')
+    expect(report.status).toBe('actioned')
+    expect(db.takedowns).toEqual(fingerprints)
+    expect(inPack.length).toBeGreaterThan(0)
+    expect(statuses()).toEqual(before)
+  })
 })
 
 describe('reports (demo)', () => {

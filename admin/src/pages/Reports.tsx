@@ -6,6 +6,7 @@ import type { PackRow, Report, ReportStatus, StickerRow } from '../api/types'
 import { Icon } from '../components/Icon'
 import { StickerImage } from '../components/Media'
 import { Empty, ErrorNote, Pill, Segmented, Spinner, StatusPill } from '../components/ui'
+import { takenDownText } from '../lib/bulk'
 import { ageHours, fmtDateTime, timeAgo } from '../lib/format'
 import { announceReportsChanged } from '../lib/reference'
 import { useToast } from '../lib/toast'
@@ -69,9 +70,10 @@ export function Reports() {
       if (action === 'takedown') {
         const first = g.reports[0]
         const reason = `report:${first.reason}${first.details ? ` — ${first.details.slice(0, 160)}` : ''}`
-        await api.takedowns.takeDown(g.type, g.id, reason, first.id) // also records the fingerprint
+        // For a sticker this also records its fingerprints; a pack is only marked taken down.
+        await api.takedowns.takeDown(g.type, g.id, reason, first.id)
         await api.reports.resolveTarget(g.id, 'actioned')
-        toast(`Taken down · fingerprint recorded · ${g.reports.length} report${g.reports.length === 1 ? '' : 's'} closed`)
+        toast(takenDownText(g.type, g.reports.length))
       } else if (action === 'close') {
         await api.reports.resolveTarget(g.id, 'actioned')
         toast('Reports closed')
@@ -124,8 +126,9 @@ export function Reports() {
       {status === 'open' && (
         <p className="muted small">
           Oldest first. Indian IT Rules expect fast action on complaints, so a takedown is one click: it removes the item
-          everywhere, records its fingerprint so it can't be collected again, and closes every report about it. Items
-          marked <strong>auto-hidden</strong> were taken off Discover by community reports: take them down, or restore them.
+          everywhere and closes every report about it. For a sticker it also records the fingerprint, so the picture can't
+          be collected again; a pack is only marked taken down, and its stickers stay as they are. Items marked{' '}
+          <strong>auto-hidden</strong> were taken off Discover by community reports: take them down, or restore them.
         </p>
       )}
       {queue.error && <ErrorNote error={queue.error} onRetry={queue.reload} />}

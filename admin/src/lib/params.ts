@@ -63,5 +63,7 @@ export function useSelection(visibleIds: string[]) {
   )
   const clear = useCallback(() => setSelected(new Set()), [])
   const selectAll = useCallback(() => setSelected(new Set(visibleIds)), [visibleIds])
-  return { selected, toggle, clear, selectAll, count: selected.size, ids: [...selected] }
+  /** Exactly these ids; one that is not visible shows as selected when its row is. */
+  const only = useCallback((ids: Iterable<string>) => setSelected(new Set(ids)), [])
+  return { selected, toggle, clear, selectAll, only, count: selected.size, ids: [...selected] }
 }
