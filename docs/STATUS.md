@@ -2,6 +2,26 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-09/10 (23:47–00:30 IST) — the S24 on the latest app, a caption with *wink* dropped
+
+- **Phone (S24, over USB):** the QA app (`app.stickerdock.qa`) built from `ae282be` (the app as of `8b337ed`) and
+  installed over the 06:08 build at 00:13 IST, data kept. Home, Discover's packs and Discover's stickers all load
+  from the live feed (screenshots, 00:04–00:14). The first install at 00:01 was built without `-PdiscoverUrl` and
+  `-PdiscoverAnonKey` and showed "Discover is warming up"; the rebuild passes both from `.env`, as the release
+  workflow does. Not seen: the welcome collage, which shows only on a fresh install (clearing the app's data is not
+  done on the owner's phone), and the weekly recap, which needs a week of use.
+- **Captions (pushed `1d48014`, TODO 12):** Discover on the phone showed a live 18+ sticker made by the caption
+  writer that reads "Yeh baat samajh le, warna... *wink*" (1 of 109 captioned stickers). A line with an action between
+  asterisks is now dropped as `stage_direction`; a lone asterisk, as in a censored swear, passes. The writer's prompt
+  lists "no actions in asterisks". Found memes published as found keep their own text ("*sips tea*"). The live
+  sticker stays as it is. Tests: `test_recipes.py::test_flagged_generic_lines_are_dropped`,
+  `::test_short_send_as_reply_lines_pass_the_craft_gate`; worker 709 passed, 3 skipped; ruff clean.
+- **Worker runs:** GitHub has fired no scheduled worker run since 08:23 UTC on 9 Dec (13:53 IST): over 10 hours,
+  where it used to fire 2 to 4 times a day. The schedule (`7,37 * * * *`) is unchanged. So the 33 MP4s and the 18+
+  GIF topics' 55 rows still wait in HandNavigate's library, and 243 sources (224 JPEG, 15 GIF, 4 PNG) wait for
+  analysis while today's vision budget (60, reset at IST midnight) is unused. A run by hand needs the browser pane
+  signed in to GitHub, which it no longer is.
+
 ## 2026-12-09 (13:20–14:10 IST) — a private child's clip or photo goes out only with our caption; 18+ clips
 
 - **Worker (TODO 3 and 7; not yet on live):** checked by tests on a local store:

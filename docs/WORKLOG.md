@@ -2,6 +2,18 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-09/10 (23:47–00:30 IST) — the phone again, *wink* captions, no scheduled runs
+
+- **Done:** pulled `ae282be` (another session's work of 9 Dec, 11:20–18:51). Built and installed the QA app on the
+  S24; Home and Discover load. A caption with an action in asterisks is dropped (`1d48014`).
+- **Mistake, fixed:** the first local build had no Discover feed (no `-PdiscoverUrl`/`-PdiscoverAnonKey`), and it
+  replaced a working build for 12 minutes. A local QA build always passes both, read from `.env`.
+- **Found:** no scheduled worker run since 13:53 IST on 9 Dec. The browser pane is signed out of GitHub, so no run
+  by hand either.
+- **Next:** a worker run (by hand once GitHub is signed in, or the schedule): the library stage imports the MP4s and
+  the 18+ GIF topics, prescreen reads them with ffmpeg, analysis spends the day's 60. Then the first moving stickers
+  from Pinterest, and the 18+ GIF lane, on the phone.
+
 ## 2026-12-09 (13:20–14:10 IST) — a stranger's child is never a sticker unchanged, clip or still; 18+ clips
 
 - **Owner (9 Dec, on the 18+ lane):** wants 18+ humour and adult text in video stickers as well as image stickers;

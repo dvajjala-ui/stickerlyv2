@@ -19,6 +19,8 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   and drops scheduled runs on busy runners; the last run before this fix was 8 hours old with 40 pictures waiting
   and 6 read per run). A scheduled run that did work and leaves work waiting now starts a follow-up run itself, up to
   4 in a row (repository variable `WORKER_CHAIN` changes the number); a run that could do nothing starts none.
+  **10 Dec, 00:20 IST:** no scheduled run has fired since 13:53 IST on 9 Dec, over 10 hours; the schedule is
+  unchanged. Runs by hand need the browser pane signed in to GitHub again.
 - **Worker failures 4 to 7 Dec (fixed 8 Dec):** 11 scheduled runs failed: the code read `stickers.topic` before the
   live database had that column, so every create call failed (5 of 5 in a run) and the pack step crashed. The column
   has been there since 8 Dec, and every run since then passed.
@@ -315,6 +317,8 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   start with a verb, errors that say the fix. A test fails if a long dash comes back into app text.
 - **Done (9 Dec):** Android and shared app text, plus the iPhone messages; `PlainAppTextTest` scans the UI files and
   `strings.xml`.
+- **Done (10 Dec, `1d48014`):** a generated caption with an action in asterisks ("*wink*") is dropped; one such
+  live 18+ caption was seen in Discover on the S24.
 
 ## 13. Logo, first run, 18+ in the top bar, engagement (doing)
 - **Do:** a first run of at most 2 screens with Skip: pick what you like (moods, languages), then connect WhatsApp;
@@ -344,7 +348,9 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   No streaks, no reminders. Tests: `WeeklyRecapTest`, `LibraryTest.aWeekCountsUsedAndSavedStickersAndListsTheMostUsed`,
   `UiSnapshotTest.homeShowsYourStickerWeekAndItsXClosesItUntilNextWeek`.
   Still to do: new packs on a fixed day waits on your answer about the weekly release (point 1); look at the
-  collage and the recap on the S24.
+  collage and the recap on the S24. **10 Dec:** the latest app is on the S24 (Home and Discover load); the collage
+  shows only on a fresh install and the recap after a week of use, so neither could be seen without clearing the
+  app's data, which is not done on the owner's phone.
 
 ## 14. Second WhatsApp without a laptop (next)
 - **Found:** Samsung's Dual Messenger accepts listed messenger apps only, and the setup needs two adb commands.
