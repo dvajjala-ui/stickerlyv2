@@ -459,3 +459,30 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
     images a day, $0) with Hindi captions drawn by the worker itself. Paid step: Nano Banana 3 at about $3.36 a day
     for 100. Every provider forbids politician and actor likenesses, and each AI sticker needs a visible label.
   - Raw notes behind all six pages, with a link per fact: docs/research/notes/2026-12-09/.
+
+## 19. The owner's prompts of 9 Dec, word for word
+Every message the owner sent on 9 Dec, in order, exactly as written.
+1. "so if i connect my phone and like give u fulla access for refernce data can u lke featch all the stickly app stckrs
+   and packs for jsut refercne and like how groiping anf aother stuff is groiped and how a stickers logic should be
+   there not gernic and like jsutfor refernce cna u downalod and keep in a db for refernce ? also i ma pllanig to allow
+   users to make accoutnt and like upload stickers andevryone will be anonyms rather than real accoutns so no one sis
+   tracable add this in todo md file dirctlt as how i ahev wrttend"
+2. "Phone + pack pages"
+3. "npt curently crerenlty jsut update in todo and like if u want do some resrch and psuh md file realted to that dont
+   currently satrt impimnting as pgone is not cojnnected"
+4. "allow user annamlys accout only rather than by there name jsut id and a random name wouldl be chosoe if they wanna
+   uploade there sickers like reddit and we can make something like spotify montly / yearly wrap or dating or matches by
+   sticekrs usage or like ranking of packs and stickers ot lunderstnd there stickers usage and sugegst simailr stickers
+   and also update the mesta data to give mroe info a image than current likemove name or song name also would be good
+   and make movide based stickers racks. also plan to downlaod the netier sticker librabry of the stickerly manully
+   thugh usb desugginfafn than add in db some how maybe my sticekr dock aplcation in the same phone and add these
+   requriemnt to md fiel and start doig resrh whlike how genz , in,asot and gen aplha would like theapp maybe suporot a
+   cause and also likr trending topics like politecs, moveis and trendsing sticker direcctly made up torugh dffernt new
+   ai keys or things le a poc for all the requiremnt curent add this rquirment in md file entierly and start a resrch of
+   all the stuff i mentioed"
+5. "the subagents u send ca u lowere taahere model for reserch. kee the current finding if poosible contineu ur
+   profecces whatevr u wher ewokring on thorugh"
+6. "continue working where u left off"
+7. "ontinue working where u ekt off"
+8. "psuh all finding to repo and also the preomte i agveu in todo md file"
+9. "add in todo list jsut do what i say absiclly th eproemt ei gave u"
