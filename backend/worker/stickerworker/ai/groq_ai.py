@@ -21,7 +21,7 @@ from .base import (
     VisionInput,
     ranking_from,
 )
-from .groq import IMAGE_TOKENS, ChatResult, GroqClient, GroqError, InvalidResponse, SchemaRejected
+from .groq import IMAGE_TOKENS, ChatResult, GroqClient, GroqError, InvalidResponse, RequestTooLarge, SchemaRejected
 
 
 def _reasoning(value: str) -> dict[str, Any]:
@@ -49,11 +49,15 @@ def _inline(messages: list[dict[str, Any]], schema: dict[str, Any]) -> list[dict
     return [first, *messages[1:]]
 
 
-# The safety model allows 2000 tokens a minute on this account (x-ratelimit-limit-tokens, 9 Dec 2026), and Groq
-# counts a request's input plus its max_completion_tokens against that. At 1500 a judge request whose input passed
-# about 500 tokens failed with HTTP 413 (3 of 130 live calls; the run of 9 Dec 09:16 IST published two stickers with
-# the judge unavailable). Its answers ran 188 tokens at the median and 752 at most; inputs reached 598.
-JUDGE_MAX_TOKENS = 1000
+# The safety model allows 2000 tokens a minute on this account (x-ratelimit-limit-tokens, 9 Dec 2026). Groq answers
+# HTTP 413 when its own estimate of a request passes that, and the estimate counts most of max_completion_tokens: a
+# probe got 413 for 1042 input tokens at 1500 ("Requested 2042") but 200 for 722, 882 and 1202, and 200 for 1042 at
+# 1000. Live judge inputs of about 500 tokens at 1500 sit at that edge: 413 on 3 of 130 calls, and the run of 9 Dec
+# 09:16 IST published two stickers with the judge unavailable. The room stays 1500, since the judge reasons longer on
+# hard lines (live answers reached 752 tokens; a probe's line about leaving through a window ran out at 1000), and a
+# 413, which consumes nothing, is sent again once with 1000.
+JUDGE_MAX_TOKENS = 1500
+JUDGE_RETRY_TOKENS = 1000
 
 
 class GroqAI:
@@ -137,6 +141,9 @@ class GroqAI:
             self.client.budget.refund("text", 1)
             self._judge_plain = True
             result = self.client.chat_json(json_mode=False, **common)
+        except RequestTooLarge:
+            result = self.client.chat_json(json_mode=not self._judge_plain,
+                                           **{**common, "max_tokens": JUDGE_RETRY_TOKENS})
         except GroqError as error:
             if error.status != 400 or self._judge_plain:
                 raise

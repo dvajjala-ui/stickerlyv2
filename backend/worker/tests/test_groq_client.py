@@ -18,7 +18,7 @@ from stickerworker.ai.groq import (
     RequestTooLarge,
     parse_duration,
 )
-from stickerworker.ai.groq_ai import JUDGE_MAX_TOKENS, GroqAI
+from stickerworker.ai.groq_ai import JUDGE_MAX_TOKENS, JUDGE_RETRY_TOKENS, GroqAI
 from stickerworker.ai.schemas import analysis_schema, caption_schema, judge_schema, pack_name_schema
 from stickerworker.analysis import Caption
 from stickerworker.config import Env
@@ -233,13 +233,27 @@ def test_token_pacing_is_kept_per_model():
     assert len(requests) == 3
 
 
-def test_the_judge_request_fits_the_safety_models_tokens_a_minute():
-    client, _, _, requests = make(lambda req, n: httpx.Response(200, json=ok_body(
-        {"verdicts": [{"index": 0, "allowed": True, "reason": "ok"}]})))
-    GroqAI(client, Env()).judge_captions(make_analysis(), [Caption("Ye chashma utarne wala nahi")])
-    body = json.loads(requests[0].content)
-    assert body["model"] == Env().safety_model and body["max_completion_tokens"] == JUDGE_MAX_TOKENS
-    assert JUDGE_MAX_TOKENS + 600 < 2000, "the largest live judge input (598 tokens) plus the cap must fit 2000"
+def test_a_judge_request_groq_finds_too_large_is_sent_again_with_less_room():
+    # 9 Dec: the safety model allows 2000 tokens a minute and Groq's estimate of a request counts most of its
+    # max_completion_tokens, so a judge request at 1500 sometimes gets 413. It is sent once more with 1000; the 413
+    # consumed nothing, so the judge costs one unit.
+    def handler(req, n):
+        if json.loads(req.content)["max_completion_tokens"] == JUDGE_MAX_TOKENS:
+            return httpx.Response(413, json={"error": {"code": "rate_limit_exceeded"}})
+        return httpx.Response(200, json=ok_body({"verdicts": [{"index": 0, "allowed": True, "reason": "ok"}]}))
+    client, ledger, _, requests = make(handler)
+    assert GroqAI(client, Env()).judge_captions(make_analysis(), [Caption("Ye chashma utarne wala nahi")]) == [True]
+    caps = [json.loads(r.content)["max_completion_tokens"] for r in requests]
+    assert caps == [JUDGE_MAX_TOKENS, JUDGE_RETRY_TOKENS] and JUDGE_RETRY_TOKENS < JUDGE_MAX_TOKENS
+    assert [row["status"] for row in ledger] == [413, 200]
+    assert client.budget.used["text"] == 1
+
+
+def test_a_second_413_leaves_the_judge_unavailable():
+    client, _, _, requests = make(lambda req, n: httpx.Response(413, json={"error": {"code": "rate_limit_exceeded"}}))
+    with pytest.raises(RequestTooLarge):
+        GroqAI(client, Env()).judge_captions(make_analysis(), [Caption("Ye chashma utarne wala nahi")])
+    assert len(requests) == 2 and client.budget.used["text"] == 0
 
 
 def test_parse_duration_formats():
