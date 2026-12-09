@@ -239,7 +239,9 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   six live pictures it called 5 of 17 lines weak, both nonsense two-part jokes among them. Next: see it on the
   scheduled live run.
 - **Live (09:16, 9 Dec, run #165):** all 4 new captions came from a ranking; one judge call failed with HTTP 413
-  (the safety model allows 2000 tokens a minute), fixed in `05811ef`. Stickers record `caption_form` (`b9c37fe`).
+  (the safety model allows 2000 tokens a minute), fixed in `05811ef` and `2f94766` (1500 tokens, a 413 retried
+  with 1000). Stickers record `caption_form` (`b9c37fe`).
+- **18+ lines (10:20, 9 Dec):** they are tame; a ranker rule, example lines and another model did not help.
 - **Done (08:26, 9 Dec, `be267fd`):** crutch words: a word in 12% of the last two days' captions ("bhai" was in a
   quarter of them) goes to the writer as overused; in a probe the writer used them in 1 of 22 lines, against 3 of 22.
 

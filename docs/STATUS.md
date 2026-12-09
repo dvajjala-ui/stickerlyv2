@@ -2,6 +2,29 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-09 (10:00–10:25 IST) — the caption judge's room, three probes of the 18+ lines
+
+- **Caption judge (pushed `2f94766`, replaces the 1000-token cap of `05811ef`):** a probe had the judge run out of
+  tokens at 1000 on an adult line about leaving through a window, so that cap would have traded 413s for unjudged
+  hard lines. A second probe showed Groq's rule: it answers 413 when its own estimate of a request passes the safety
+  model's 2000 tokens a minute, and the estimate counts most of max_completion_tokens (413 for 1042 input tokens at
+  1500, "Requested 2042"; 200 for 722, 882 and 1202 at 1500, and for 1042 at 1000). The judge asks for 1500 again
+  (no live call ran out at 1500 in 127), and a 413, which consumes nothing, is sent once more with 1000. Per-model
+  token pacing from `05811ef` stays. Tests (`test_groq_client.py`):
+  `test_a_judge_request_groq_finds_too_large_is_sent_again_with_less_room`,
+  `test_a_second_413_leaves_the_judge_unavailable`; worker 688 passed, 3 skipped; ruff clean.
+- **18+ lines (TODO 2 and 9), tried and not shipped (read-only probes):**
+  - The ranker told that an adult line fine in a family group is weak: it called both adult lines weak on 8 of 8
+    pictures, so it can't tell an edgier line from a tame one; the pick changed on 1.
+  - One example line per adult style in the writer's prompt: the writer copied their patterns ("salary jaisa" in 3
+    of 12 lines, "EMI" in 2) and was no edgier. The judge allowed all 12 lines either way.
+  - qwen/qwen3.8-27b, the only other text model on the account besides gpt-oss-20b, as the writer: it returned no
+    lines on 3 of 3 pictures.
+  The tame 18+ lines stay an open problem; on pictures of real people only savage and dark are allowed.
+  64 Groq calls and 7 one-word calls for the 413 rule; none are in the worker's daily count.
+- **Deployments:** the release build for `05811ef` passed; Vercel, the Pages site and the admin answer 200. No worker
+  run since 09:16 (the day's vision budget is spent).
+
 ## 2026-12-09 (08:59–09:30 IST) — the first live run with ranked captions, the caption judge's 413s
 
 - **Live run (TODO 9):** started worker run #165 by hand at 09:05 IST, after the VM's 09:00 batch (20 Pinterest
@@ -14,8 +37,8 @@ Only claims backed by a test run, build or device check appear here.
   picture's two stickers went out on the hard rules alone (`caption_judged: false`). Cause, read from Groq's headers:
   the safety model allows 2000 tokens a minute on this account (the text, small text and vision models 8000), and
   Groq counts a request's input plus its max_completion_tokens. At 1500 a judge input over about 500 tokens could
-  never fit (3 of 130 live judge calls). The judge now asks for at most 1000 (its answers ran 188 tokens at the
-  median and 752 at most), and the Groq client keeps remaining tokens per model, so one model's headers no longer
+  never fit (3 of 130 live judge calls). The judge now asks for at most 1000 (revised at 10:23 in `2f94766`: 1500,
+  and a 413 retried with 1000), and the Groq client keeps remaining tokens per model, so one model's headers no longer
   pace another. Tests: `test_groq_client.py::test_token_pacing_is_kept_per_model`,
   `::test_the_judge_request_fits_the_safety_models_tokens_a_minute`; worker 687 passed, 3 skipped; ruff clean.
 - **Caption form (pushed `b9c37fe`, `b4a7486`):** a captioned sticker records `quality_signals.caption_form`

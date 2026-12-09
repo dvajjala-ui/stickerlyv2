@@ -2,6 +2,15 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-09 (10:00–10:25 IST) — the judge's room, three 18+ probes
+
+- **Done:** the caption judge asks for 1500 tokens again and retries a 413 once with 1000 (`2f94766`), after a
+  probe showed 1000 runs out on hard lines and another showed how Groq's 413 estimate works.
+- **Tried:** three ways to edgier 18+ lines (ranker rule, writer examples, Qwen as writer); none helped (STATUS).
+- **Next:** the next worker run: no `caption_judged: false`. 18+ lines: let a picture whose two adult lines the
+  ranker finds tame skip its 18+ sticker, counted against the lane's daily share, or ask the owner which matters
+  more, fewer 18+ stickers or tame ones.
+
 ## 2026-12-09 (08:59–09:30 IST) — first live run with ranked captions, the judge's tokens a minute
 
 - **Done:** worker run #165 by hand after the VM's 09:00 batch: 13 stickers, all 4 captions picked by the ranker,
