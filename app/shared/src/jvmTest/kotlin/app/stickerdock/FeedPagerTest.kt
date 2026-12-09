@@ -5,7 +5,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -87,16 +86,20 @@ class FeedPagerTest {
     }
 
     @Test fun refreshReplacesItemsAndIgnoresAStalePage() = runBlocking(Dispatchers.Default) {
+        val fetching = CompletableDeferred<Unit>()
         val gate = CompletableDeferred<Unit>()
         var version = "a"
         val p = FeedPager<String>(10, { it }) { offset, limit ->
-            if (offset == 10 && version == "a") gate.await()
-            (1..25).map { "$version$it" }.drop(offset).take(limit)
+            val list = version   // read before waiting: the slow page belongs to the old list
+            if (offset == 10 && list == "a") { fetching.complete(Unit); gate.await() }
+            (1..25).map { "$list$it" }.drop(offset).take(limit)
         }
         p.refresh()
         assertEquals("a1", p.state.value.items.first())
         val slow = launch { p.loadMore() }   // waits on the gate while holding the pager
-        yield()
+        // Wait until the old page is really being fetched. A bare yield() raced on a busy CI runner (9 Dec): the
+        // refresh ran first, so the "slow" load paged the new list and the pager rightly kept it.
+        fetching.await()
         version = "b"
         val refreshing = launch { p.refresh() }
         gate.complete(Unit)
