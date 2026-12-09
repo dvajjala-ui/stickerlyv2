@@ -24,11 +24,12 @@ def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available:
     Owner decision 2026-12-09: every collected picture is used for what it is, so nothing is dropped for being
     dull. When the model says `skip`, a still is published as found (`direct`, reason `model_skip`), and a blank
     template is still captioned. Three things leave a source without a recipe: the owner's clip switch (with
-    `clip_enabled` off an animated source gets none, `animated_paused`); a still the model scores below MIN_SCORE
-    (`low_sticker_score`: "not a sticker", like cardigans and line graphs; 18 of them went out on 9 Dec and were taken
-    back); and a plain photo of a private child that would go out unchanged, whether the model said `skip` or
-    `direct` (`private_child_photo`, see policy.private_child_photo; five photos of strangers' children from Openverse
-    and Pinterest went out as found by 9 Dec and were taken back). Those are kept with their analysis, not published,
+    `clip_enabled` off an animated source gets none, `animated_paused`); a still or clip the model scores below
+    MIN_SCORE (`low_sticker_score`: "not a sticker", like cardigans and line graphs, 18 of which went out on 9 Dec and
+    were taken back, or the satellite videos of dust "blown" over the sea that a "mind blown" search brought in);
+    and a plain photo of a private child that would go out unchanged, whether the model said `skip` or `direct`
+    (`private_child_photo`, see policy.private_child_photo; five photos of strangers' children from Openverse and
+    Pinterest went out as found by 9 Dec and were taken back). Those are kept with their analysis, not published,
     until the owner decides (TODO 3). A blank template with a low score is still captioned, and so is a child picture
     the model asks a caption for, under the caption rules for children (never 18+, dark or relationship lines).
     `motion` (the zoom/pop variants of a still) stays off unless the owner turns it on, and then only for strong
@@ -38,7 +39,11 @@ def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available:
     captioned, never published as found (8 Dec: Woody and Buzz, Batman's slap with empty bubbles went out bare).
     """
     if animated_source:
-        return Plan(("clip",)) if clip_enabled else Plan((), "animated_paused")
+        if not clip_enabled:
+            return Plan((), "animated_paused")
+        # A clip is judged on a filmstrip of its frames, and the model reads those well: all four clips it scored 2
+        # (9 Dec) were satellite storms, a dirt path and a graffiti time-lapse found by keyword ("blown", "tape").
+        return Plan(("clip",)) if analysis.sticker_score >= MIN_SCORE else Plan((), "low_sticker_score")
     blank_template = template and not analysis.has_text
     low = analysis.sticker_score < MIN_SCORE
     if low and not blank_template:

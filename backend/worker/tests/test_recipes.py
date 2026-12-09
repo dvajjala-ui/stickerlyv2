@@ -89,12 +89,23 @@ def test_a_doubtful_blank_template_is_still_captioned(fields):
     assert worded.recipes == (() if fields.get("sticker_score", 8) < 3 else ("direct",))
 
 
-@pytest.mark.parametrize("fields", [{"best_recipe": "skip"}, {"sticker_score": 0}])
+@pytest.mark.parametrize("fields", [{"best_recipe": "skip"}, {"best_recipe": "skip", "sticker_score": 3}])
 def test_doubtful_clips_still_become_clips_while_clips_are_on(fields):
     assert plan_recipes(make_analysis(**fields), animated_source=True, cutout_available=True,
                         clip_enabled=True).recipes == ("clip",)
     paused = plan_recipes(make_analysis(**fields), animated_source=True, cutout_available=True)
     assert paused.recipes == () and paused.reason == "animated_paused"  # the owner's clip switch still decides
+
+
+@pytest.mark.parametrize("score", [0, 2])
+def test_a_clip_the_model_scores_below_three_is_kept_not_published(score):
+    # 9 Dec: a "mind blown" search on Wikimedia brought satellite videos of dust blown over the sea, scored 2. Like
+    # such stills they are kept with their analysis until the owner decides (TODO 3), not published as stickers.
+    plan = plan_recipes(make_analysis(best_recipe="skip", sticker_score=score), animated_source=True,
+                        cutout_available=True, clip_enabled=True)
+    assert plan.recipes == () and plan.reason == "low_sticker_score"
+    paused = plan_recipes(make_analysis(sticker_score=score), animated_source=True, cutout_available=True)
+    assert paused.reason == "animated_paused"  # the owner's clip switch is read first
 
 
 CHILD_PHOTO = {"real_person": True, "minors_likely": True}
