@@ -2,7 +2,7 @@
 
 Only claims backed by a test run, build or device check appear here.
 
-## 2026-12-09 (07:50–08:17 IST) — a picture's caption lines ranked against each other
+## 2026-12-09 (07:50–08:26 IST) — a picture's caption lines ranked against each other, crutch words
 
 - **Captions (TODO 9, pushed `b7b7d11`):** the writer's own fit score mostly followed the order it wrote its lines in
   (8, 7, 6), a weak way to pick the best line. After the safety judge, one call to the text model now orders a
@@ -20,7 +20,15 @@ Only claims backed by a test run, build or device check appear here.
   one of them that first joke. The picked general lines were 4 top, 1 bottom and 1 two-part. Tests:
   `tests/test_caption_rank.py` (10), `test_supabase_store.py`; worker 681 passed, 3 skipped; ruff clean. The
   worker README now also describes the three forms from `f2564a1`. Not yet seen on live: the next scheduled run.
-- **CI:** the release build for `8b337ed` passed (finished 02:13 UTC, APK and IPA).
+- **Crutch words (TODO 9, pushed `be267fd`):** "bhai" was in 10 of the 41 live AI captions of 7 to 9 Dec, "boss" in
+  6, and "kya" opened 7; worn endings were already avoided, single words were not. A word in 12% of the last two
+  days' general captions (once 15 are known; glue words never count, nor "jab", the situation form's opener) now goes
+  to the writer as overused, to use only where a line cannot do without it. The live list is bhai, kya, boss and bas.
+  A read-only probe on the same six live pictures (6 writer calls, the judge and ranker stubbed out, nothing
+  written): 1 of 22 lines used one of them, against 3 of 22 without the list in the ranker probe half an hour
+  earlier; small samples. Tests: `tests/test_crutch_words.py` (3); worker 684 passed, 3 skipped; ruff clean.
+- **CI:** the release build for `8b337ed` passed (finished 02:13 UTC, APK and IPA). For `b7b7d11` the Sticker worker
+  run passed; its release build was queued.
 
 ## 2026-12-09 (07:00–07:50 IST) — captions in three forms, Commons clips by title, the collage's coral sticker
 

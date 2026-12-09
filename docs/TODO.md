@@ -238,6 +238,8 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   lines go while another line of that rating is left, and the ranking replaces the writer's fit score. In a probe of
   six live pictures it called 5 of 17 lines weak, both nonsense two-part jokes among them. Next: see it on the
   scheduled live run.
+- **Done (08:26, 9 Dec, `be267fd`):** crutch words: a word in 12% of the last two days' captions ("bhai" was in a
+  quarter of them) goes to the writer as overused; in a probe the writer used them in 1 of 22 lines, against 3 of 22.
 
 ## 10. Admin pages (done)
 - **Do:** Sources (every collected picture), Stickers (every generated sticker), Packs with two tabs: Active packs
