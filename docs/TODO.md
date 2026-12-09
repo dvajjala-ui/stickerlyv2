@@ -201,6 +201,14 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   JPEG stills only: the collector takes the 236x/474x/736x renditions, and for the four probed pins the original is a
   JPEG too (`originals/<hash>.gif` answers 403). So Pinterest's GIF search gives stills; moving stickers from
   Pinterest need HandNavigate to open a pin and fetch its video (a change in the HandNavigate repo, not here).
+- **Done (9 Dec, 12:40 IST, HandNavigate `ae8f85d`, live on the VM):** on the GIF topics the collector now brings
+  moving files: a GIF pin's original GIF and a video pin's MP4 (H.264, at most 10 MB and 30 s), with the pin id as
+  source credit; a pin without a readable moving file keeps its still. `movie_gifs` is verified, so all three GIF
+  topics are. Three batches put 15 GIFs and 33 MP4s in `collected_images` (`mime_type` `image/gif` / `video/mp4`).
+  The daily rotation does the same when it lands on a GIF topic.
+- **Next:** the worker's library stage imports the GIFs but skips the MP4s (`pipeline/library.py` passes only
+  `IMAGE_MIMES`; they are counted `skipped_unsupported`). Let it accept `VIDEO_MIMES`, then check the first moving
+  stickers of a worker run.
 
 ## 8. Tap opens a sticker, long-press shares it (done, checked on the phone)
 - **Do:** everywhere in the app, a tap opens the sticker page (Send, Save, Add to pack, More like this, Report) and a

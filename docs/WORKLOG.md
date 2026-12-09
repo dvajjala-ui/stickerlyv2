@@ -2,6 +2,24 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-09 (11:50–12:40 IST) — HandNavigate brings GIFs and videos from Pinterest
+
+- **Done (HandNavigate repo, `19e5fca` and merge `ae8f85d`, pushed; live on the VM):** on a GIF topic the collector
+  reads each pin's kind from the search grid. A GIF pin brings its original GIF, a video pin the MP4 its own pin
+  page lists (from `v1.pinimg.com`, at most 10 MB and 30 s), every other pin its still. One bad download is
+  skipped and noted instead of ending the batch (that is what failed `movie_gifs`). `collected_images.mime_type`
+  and the private bucket now allow `image/gif` and `video/mp4`; the pin id is stored as `source_post_id`.
+- **Found:** GitHub's HandNavigate `main` held three commits from 6–7 Nov that neither this PC's checkout nor the
+  VM had (largest rendition, GIF acceptance, topic seeds); merged with the new work. Their topic-seed migrations
+  were not run or copied to the VM (the topics live in the database, and one seeds `funny_animals`).
+- **Checked on the VM:** `movie_gifs` verified (8 GIF, 8 MP4, 4 stills; 19 new rows); `funny_gifs` 3 GIF, 13 MP4,
+  4 stills (17 new); `reaction_gifs` on the merged code 5 GIF, 13 MP4, 2 stills (17 new). The library holds
+  15 GIFs and 33 MP4s (all H.264). `handnavigate-browser.service` is active; replaced VM files have a `.bak`.
+  HandNavigate tests: agent 55 pass (2 skipped), transfer 21 pass.
+- **Next:** the worker's library stage imports the GIFs but skips the MP4s: `pipeline/library.py` passes only
+  `IMAGE_MIMES` and counts the rest `skipped_unsupported`. Accepting `VIDEO_MIMES` there (the `sources` bucket and
+  `probe` already take MP4) is a small change with a test; then check the first moving stickers of a worker run.
+
 ## 2026-12-09 (11:00–11:45 IST) — owner steps done: admin closed, sticker topics earned, cut-outs on
 
 The owner signed in to GitHub, Supabase and Oracle in the app's browser and approved every pending operation.
