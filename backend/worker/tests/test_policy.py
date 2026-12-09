@@ -97,6 +97,7 @@ def test_the_same_label_on_an_adults_picture_is_left_alone():
 
 @pytest.mark.parametrize(("text", "words"), [
     ("TUCIAL.COM", False), ("@baby.pics", False), ("www.example.co.uk/photos", False), ("\u00a9 Shutterstock", False),
+    ("flickr", False),
     ("WHEN MUMMY SAYS NO @memes.in", True), ("", True),  # a text flag with nothing transcribed still counts
 ])
 def test_a_watermark_is_no_words_on_the_picture(text, words):

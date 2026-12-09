@@ -1,22 +1,27 @@
 """Discover's order: the rank stored on each sticker (pure).
 
 The public view adds a freshness bonus and the app sorts by the sum (migration 20261209000002_discover_rank.sql),
-so words and the AI's own pick come first and newer stickers lead among equals. Nothing is counted to rank by yet
-(no adds or shares are recorded); on 9 Dec, newest first put 11 uncaptioned photos the AI had skipped at the top.
+so words and the AI's own pick come first and newer stickers lead among equals; the view also adds the last week's
+saves, WhatsApp adds and shares (20261209000003_discover_trending.sql). On 9 Dec, newest first had put 11
+uncaptioned photos the AI had skipped at the top.
 """
 from __future__ import annotations
 
 from ..analysis import Analysis
+from ..policy import words_on_picture
 from .recipes import MIN_SCORE
 
-WORDS = 10  # the sticker says something: our caption, or text already in the picture
+WORDS = 10  # the sticker says something: our caption, or words already in the picture (not a watermark)
 AI_PICK = 10  # the AI chose the picture, rather than it being used as found
 
 
 def feed_rank(analysis: Analysis, caption: str | None) -> int:
     """0 to 30: WORDS, AI_PICK (a recipe other than "skip" and a sticker score of MIN_SCORE or more), plus the AI's
-    sticker score (0 to 10). The migration's backfill mirrors this formula for stickers made before it."""
+    sticker score (0 to 10). The migration's backfill used this formula for stickers made before it, counting any text.
+
+    `caption` is the line we wrote on the sticker, None for a picture used as found: its own text counts only when
+    it is words, not just a watermark, web address or @handle (policy.words_on_picture)."""
     score = max(0, min(10, int(analysis.sticker_score)))
-    words = WORDS if (caption or "").strip() or analysis.has_text else 0
+    words = WORDS if (caption or "").strip() or words_on_picture(analysis) else 0
     picked = AI_PICK if analysis.best_recipe != "skip" and score >= MIN_SCORE else 0
     return words + picked + score

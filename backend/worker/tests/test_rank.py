@@ -14,6 +14,14 @@ def test_words_and_the_ai_pick_lead_and_the_score_orders_within():
     assert feed_rank(make_analysis(best_recipe="skip", sticker_score=5), None) == 5  # used as found
 
 
+@pytest.mark.parametrize("text", ["flickr", "www.example.com", "@office.memes", "\u00a9 Shutterstock"])
+def test_a_watermark_is_no_words(text):
+    # 9 Dec: an office photo the AI skipped ranked 14 for a "flickr" mark, above stickers with nothing on them.
+    assert feed_rank(make_analysis(has_text=True, text=text, best_recipe="skip", sticker_score=4), None) == 4
+    words = make_analysis(has_text=True, text=f"MONDAY AGAIN {text}", best_recipe="skip", sticker_score=4)
+    assert feed_rank(words, None) == 14
+
+
 @pytest.mark.parametrize("caption", [None, "", "   "])
 def test_a_blank_caption_is_no_words(caption):
     assert feed_rank(make_analysis(best_recipe="direct", sticker_score=6), caption) == 16

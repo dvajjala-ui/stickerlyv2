@@ -129,11 +129,12 @@ ADULT_LABEL_RE = re.compile(r"\b(?:parental\s+advisory|explicit\s+(?:content|lyr
 
 # Text that is only a watermark: web addresses, @handles, the copyright sign and stock-photo names. The analysis
 # prompt asks the model to leave these out of `text`; when it doesn't, they are still no words on the picture.
-# 9 Dec 2026: a retoucher's "TUCIA.COM" let a stranger's baby photo through as if it carried words.
+# 9 Dec 2026: a retoucher's "TUCIA.COM" let a stranger's baby photo through as if it carried words, and an office
+# photo whose only text was Flickr's "flickr" mark ranked as a sticker with words.
 _WATERMARK_RE = re.compile(
     r"(?:https?://)?(?:www\.)?[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|co|in|io|me|info|biz|tv|ru|cn|jp|de|uk|us)\b(?:/\S*)?"
     r"|@[\w.]+|\u00a9|\(c\)|\bcopyright\b|\b(?:shutterstock|dreamstime|alamy|istock|getty\s*images|123rf|"
-    r"depositphotos|freepik|adobe\s*stock|vecteezy|pexels|unsplash|pixabay)\b", re.IGNORECASE)
+    r"depositphotos|freepik|adobe\s*stock|vecteezy|pexels|unsplash|pixabay|flickr)\b", re.IGNORECASE)
 
 
 def words_on_picture(analysis: Analysis) -> bool:
