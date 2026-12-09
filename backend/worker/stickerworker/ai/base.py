@@ -48,6 +48,8 @@ class CaptionRequest:
     # Captions of our own published stickers on the same meme template, best first: tone and format to learn from,
     # never lines to copy. Empty leaves the prompt as it is without them.
     examples: tuple[str, ...] = ()
+    # Words recent captions keep leaning on (CaptionHistory.crutch_words): used only where a line cannot do without.
+    avoid_words: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -148,7 +148,7 @@ def _clip_variant(frames: list[Image.Image], caption: Caption | None) -> tuple[b
 
 def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequence[TrendBrief],
           avoid: Sequence[str], *, adult_floor: bool, source_key: str = "", worn: Sequence[str] = (),
-          references: Sequence[Caption] = ()) -> list[Draft]:
+          references: Sequence[Caption] = (), crutch: Sequence[str] = ()) -> list[Draft]:
     """One animated sticker per chosen caption (a general and, when the 18+ lane asks for one, an adult one), or
     a single uncaptioned clip."""
     frames = clip.clip_frames(data, mime)
@@ -158,7 +158,7 @@ def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequ
         raise clip.ClipError("clip_no_visible_motion")
     found = (CaptionSet((), True, "none") if analysis.has_text
              else get_captions(ctx, analysis, trends, avoid, adult_floor=adult_floor, source_key=source_key, worn=worn,
-                               references=references))
+                               references=references, crutch=crutch))
     drafts: list[Draft] = []
     uncaptioned = False
     for wanted in found.captions or (None,):
@@ -188,14 +188,15 @@ def _composed(image: Image.Image, subject: Image.Image | None, crop: Crop,
 
 def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Image.Image,
              trends: Sequence[TrendBrief], avoid: Sequence[str],
-             worn: Sequence[str] = (), references: Sequence[Caption] = ()) -> list[tuple[Draft, compose.Composed]]:
+             worn: Sequence[str] = (), references: Sequence[Caption] = (), *,
+             crutch: Sequence[str] = ()) -> list[tuple[Draft, compose.Composed]]:
     base = plan.recipes[0]
     if base == "direct":
         composed = compose.direct(image, analysis.crop, analysis.has_text)
         return [(Draft("direct", "static", encode_static(composed.image), ai_generated=False, text=analysis.text),
                  composed)]
     found = get_captions(ctx, analysis, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row),
-                         worn=worn, references=references)
+                         worn=worn, references=references, crutch=crutch)
     subject = None
     if base == "cutout":
         try:
@@ -234,12 +235,13 @@ def writes_captions(plan: Plan, analysis: Analysis) -> bool:
 
 def render(ctx: Context, row: Row, analysis: Analysis, plan: Plan, data: bytes,
            trends: Sequence[TrendBrief], avoid: Sequence[str] = (), worn: Sequence[str] = (),
-           references: Sequence[Caption] = ()) -> list[Draft]:
+           references: Sequence[Caption] = (), *, crutch: Sequence[str] = ()) -> list[Draft]:
     mime = sniff_mime(data) or row.get("mime", "")
     if "clip" in plan.recipes:
         return _clip(ctx, analysis, data, mime, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row),
-                     worn=worn, references=references)
-    statics = _statics(ctx, row, analysis, plan, decode_image(data).image, trends, avoid, worn, references)
+                     worn=worn, references=references, crutch=crutch)
+    statics = _statics(ctx, row, analysis, plan, decode_image(data).image, trends, avoid, worn, references,
+                       crutch=crutch)
     drafts = [draft for draft, _ in statics]
     if "motion" in plan.recipes:
         drafts.append(_motion(*statics[0], seed=row["id"]))
@@ -349,9 +351,10 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
     compatible_trends = source_trends(analysis, trends)
     avoid = history.avoid_for(analysis.category, row["id"]) if history is not None else ()
     worn = history.worn_endings() if history is not None else ()
+    crutch = history.crutch_words() if history is not None else ()
     examples = (references.lookup(analysis.template)
                 if references is not None and analysis.template and writes_captions(plan, analysis) else ())
-    drafts = render(ctx, row, analysis, plan, data, compatible_trends, avoid, worn, examples)
+    drafts = render(ctx, row, analysis, plan, data, compatible_trends, avoid, worn, examples, crutch=crutch)
     if not drafts:
         # Only a blank template makes nothing: it is never published bare, and no caption fitted this time (the
         # writer may be back, or write differently, on the next run). The source is kept for another try and only

@@ -195,7 +195,9 @@ them too.
      lines over 6 words, weak openers ("me when", "when you"), filler ("so true", "lol") and lines that describe the
      picture (naming an animal, "photo", "meme"). A loose fit (`fit` 4 or less, a line that would suit almost any
      picture) loses to a better-fitting line of the same rating, and a two-word ending that recent captions keep
-     repeating goes last. The worker filters recent repeated general captions by category; after the safety judge the
+     repeating goes last. A word recent captions lean on (in 12% of the last two days' general captions, once 15 are
+     known; glue words and "jab" never count) goes to the writer as `overused_words`, to use only where a line cannot
+     do without it. The worker filters recent repeated general captions by category; after the safety judge the
      ranker orders what is left (**Ranking** below) and the first eligible caption per final rating is kept. The
      writer can leave a reaction wordless. Text is white with a
      black outline ≥ 6 px, auto-wrapped and auto-sized, in Anton or Noto Sans Devanagari. A wide picture with room

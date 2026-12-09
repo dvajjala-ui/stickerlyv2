@@ -32,6 +32,7 @@ writer line that repeats one of them is dropped.
 from __future__ import annotations
 
 import hashlib
+import math
 from collections import Counter, defaultdict, deque
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
@@ -58,6 +59,18 @@ AVOID_LIMIT = 20
 # 2026-12-08): the writer is asked to avoid it and lines ending with it are only used when nothing else is left.
 WORN_AFTER = 2
 WORN_LIMIT = 8
+# A word that keeps coming back across recent captions is a crutch: "bhai" was in 10 of the 41 live AI captions of 7 to
+# 9 Dec and "boss" in 6. Once CRUTCH_MIN recent captions are known, a word in CRUTCH_SHARE of them goes to the writer as
+# overused, to use only where a line cannot do without it. Glue words nearly every line needs never count, nor "jab"
+# and "when", which open the situation form's lines by design ("Jab plan cancel ho jaaye").
+CRUTCH_MIN = 15
+CRUTCH_SHARE = 0.12
+CRUTCH_LIMIT = 6
+GLUE_WORDS = frozenset({
+    "a", "an", "and", "the", "to", "of", "in", "on", "is", "it", "i", "me", "my", "you", "your", "for", "with", "be",
+    "ka", "ki", "ke", "ko", "se", "ne", "hai", "hain", "ho", "hu", "hoon", "tha", "thi", "hi", "bhi", "toh", "na",
+    "nahi", "mat", "mein", "main", "aur", "ye", "yeh", "wo", "woh", "ab", "kar", "karo", "raha", "rahi", "rahe", "gaya",
+    "gayi", "de", "do", "le", "lo", "jab", "when"})
 # Craft gate (owner review of live Discover, 2026-12-03): a caption is a 2-6 word reply someone would send, not a
 # line about the picture. These deterministic checks drop the shapes the owner flagged even when the writer slips.
 MAX_CAPTION_WORDS = 6
@@ -125,6 +138,16 @@ class CaptionHistory:
                 if tail:
                     counts[tail] += 1
         return tuple(tail for tail, n in counts.most_common(WORN_LIMIT) if n >= WORN_AFTER)
+
+    def crutch_words(self) -> tuple[str, ...]:
+        """Words other than glue in at least CRUTCH_SHARE of the recent captions, in any category, most used first;
+        none while fewer than CRUTCH_MIN captions are known."""
+        texts = [text for lines in self.recent.values() for _, text in lines]
+        if len(texts) < CRUTCH_MIN:
+            return ()
+        counts = Counter(word for text in texts for word in set(tokens(text)) if word not in GLUE_WORDS)
+        need = max(WORN_AFTER, math.ceil(CRUTCH_SHARE * len(texts)))
+        return tuple(word for word, n in counts.most_common(CRUTCH_LIMIT) if n >= need)
 
     def avoid_for(self, category: str, source_id: str) -> tuple[str, ...]:
         lines: dict[str, str] = {}
@@ -331,8 +354,10 @@ def copies_prompt(caption: Caption) -> bool:
 
 def get_captions(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
                  avoid: Sequence[str] = (), *, adult_floor: bool = False, source_key: str = "",
-                 worn: Sequence[str] = (), references: Sequence[Caption] = ()) -> CaptionSet:
-    """`references`: published lines on this picture's meme template (TemplateReferences.lookup), best first."""
+                 worn: Sequence[str] = (), references: Sequence[Caption] = (),
+                 crutch: Sequence[str] = ()) -> CaptionSet:
+    """`references`: published lines on this picture's meme template (TemplateReferences.lookup), best first.
+    `crutch`: words recent captions lean on (CaptionHistory.crutch_words), passed to the writer as overused."""
     allow_adult = adult_wanted(ctx, analysis, source_key=source_key, adult_floor=adult_floor)
     captions: list[Caption] | None = None
     origin = "none"
@@ -341,7 +366,8 @@ def get_captions(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
             captions = ctx.ai.write_captions(CaptionRequest(
                 analysis, tuple(trends), general=3, adult=ADULT_VARIANTS if allow_adult else 0,
                 adult_styles=adult_styles(analysis) if allow_adult else (), avoid=tuple(avoid),
-                avoid_endings=tuple(worn), examples=template_examples(ctx, analysis, references, allow_adult)))
+                avoid_endings=tuple(worn), examples=template_examples(ctx, analysis, references, allow_adult),
+                avoid_words=tuple(crutch)))
             origin = "ai"
         except AIError as error:
             ctx.log(f"captions: falling back to caption ideas ({error})")
