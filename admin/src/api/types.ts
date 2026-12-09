@@ -171,12 +171,18 @@ export interface Sticker {
   quality_signals: Json | null
   /** pHash of the finished sticker's visible area (`phash` is the source's). */
   render_phash: string | null
+  /** Discover rank, 0–30: 10 for words on it, 10 when the AI chose the picture, plus the AI's 0–10 sticker score
+   *  (null: no score to read; Discover counts it as 15). */
+  rank: number | null
+  /** People who saved, added to WhatsApp or shared it in the last 7 days (anonymous; refreshed each worker run). */
+  uses_7d: number
 }
 
 export const STICKER_COLUMNS = [
   'id', 'source_id', 'recipe', 'kind', 'rating', 'category', 'caption', 'language', 'tags', 'emojis', 'description',
   'file_path', 'sha256', 'phash', 'bytes', 'ai_generated', 'credit', 'quality', 'trend_id', 'status', 'review_note',
   'published_at', 'created_at', 'updated_at', 'quality_score', 'quality_reasons', 'quality_signals', 'render_phash',
+  'rank', 'uses_7d',
 ] as const satisfies readonly (keyof Sticker)[]
 
 /** Safety/provenance flags of a sticker's source, embedded with each sticker. */

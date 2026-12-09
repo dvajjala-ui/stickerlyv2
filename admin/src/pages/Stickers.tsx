@@ -231,6 +231,16 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
                 {s.ai_generated ? <Pill tone="volt">AI-generated</Pill> : <Pill>as found</Pill>}
                 <Pill>{s.recipe}</Pill>
                 {s.quality !== null && <Pill tone="ink">quality {s.quality}/10</Pill>}
+                {s.rank !== null && (
+                  <Pill tone="ink" title="Discover rank: 10 for words on it, 10 when the AI chose the picture, plus its 0–10 sticker score">
+                    rank {s.rank}/30
+                  </Pill>
+                )}
+                {s.uses_7d > 0 && (
+                  <Pill tone="info" title="Saves, WhatsApp adds and shares in the last 7 days, counted without knowing who">
+                    {s.uses_7d} {s.uses_7d === 1 ? 'use' : 'uses'} this week
+                  </Pill>
+                )}
                 <GateScorePill s={s} minScore={ref.minScore} />
               </div>
               <div className="muted small">

@@ -453,6 +453,8 @@ export function seedDemoDb(opts: SeedOptions = {}): DemoDb {
       quality_reasons: gate?.quality_reasons ?? [],
       quality_signals: gate?.quality_signals ?? null,
       render_phash: gate ? hex(rand, 16) : null,
+      rank: Math.min(30, (spec.caption ? 10 : 0) + (spec.q >= 3 ? 10 : 0) + Math.max(0, Math.min(10, spec.q))),
+      uses_7d: spec.status === 'published' ? (i * 7) % 13 : 0,
     }
   })
   // near_duplicate: point at the sticker it repeats, with a render pHash 1 bit away from it.

@@ -20,6 +20,14 @@ describe('held status constants', () => {
     expect(HELD_DECISION_STATUS).toEqual({ approve: 'published', reject: 'rejected' })
   })
 
+  it("select Discover's rank and the week's uses everywhere stickers are loaded", () => {
+    // 20261209000002_discover_rank.sql and 20261209000003_discover_trending.sql
+    for (const col of ['rank', 'uses_7d'] as const) {
+      expect(STICKER_COLUMNS).toContain(col)
+      expect(STICKER_SELECT.split(',')).toContain(col)
+    }
+  })
+
   it('select the four quality columns everywhere stickers are loaded', () => {
     for (const col of ['quality_score', 'quality_reasons', 'quality_signals', 'render_phash'] as const) {
       expect(STICKER_COLUMNS).toContain(col)
