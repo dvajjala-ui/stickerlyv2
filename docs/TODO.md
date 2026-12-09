@@ -167,14 +167,17 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
 
 ## 7. Moving stickers (doing)
 - **Found:** 0 moving stickers are public. Only 7 moving sources ever arrived (Wikimedia videos). The worker judged
-  them on a 6-frame filmstrip and the AI skipped 4 as not sticker material (a cassette tape, "mind blown"
-  scenes); 1 was blank, 1 a duplicate. HandNavigate's GIF topics were never
+  them on a 6-frame filmstrip and the AI scored 4 of them 2, not sticker material; 1 was blank, 1 a duplicate.
+  Checked 9 Dec: the four came from the harvest words "cassette tape" and "mind blown", which Wikimedia matched to a
+  graffiti time-lapse ("Tape Art"), satellite videos of Sahara dust "blown" over the sea and of Canadian smoke
+  "blown" by a storm, and grass "blown" by the wind. The AI read them right. HandNavigate's GIF topics were never
   verified (point 2), so it has collected no GIF yet: all 409 collected pictures are JPEG stills. HandNavigate
   already accepts GIF and animated WebP downloads and takes the largest rendition of each pin
   (`windows-agent/core/browser.py`); whether that rendition is the GIF itself for a GIF pin will show on the first
   GIF-topic run.
-- **Do:** with point 3 an AI skip no longer drops a clip, so the 4 skipped clips come back as moving stickers once
-  the new worker runs. **Owner:** run `earn-topics.sh` on the VM (point 2) so the GIF topics start collecting; if GIF pins
+- **Do:** a clip the model scores below 3 is now kept, not published, like such a still (`6da8c8a`), so those four
+  stay parked; a clip it scores 3 or more is made even when the model says skip. **Owner:** run `earn-topics.sh`
+  on the VM (point 2) so the GIF topics start collecting; if GIF pins
   still arrive as stills, HandNavigate gets a change to fetch the pin's GIF or video. Sources where storing and
   converting is allowed: Wikimedia Commons (with credit). Tenor's API shut down on 30 June 2026; GIPHY forbids storing
   its files, so it can't feed stickers. You can upload your own short meme videos in the admin (Sources) or make one
@@ -218,6 +221,11 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   (`tests/test_two_part.py`, `tests/test_references.py`). The template name also counts in the protected-person and
   politics checks. Examples start empty: only pictures analysed from now on carry a template name.
   Still to do: (4) cut-out looks with backdrops and stamps; check the first live runs with two-part jokes.
+- **Found (06:40, 9 Dec):** the live worker has never made a cut-out. Its job installs only the `ocr` extra, so
+  `cutout.available()` is false on the runner, and the 61 of 375 pictures the AI asked to cut out (all scored 6
+  to 9, 34 of them 9) became captioned pictures. **Owner:** allow `rembg` with the isnet-general-use model (about
+  180 MB, Apache-2.0, downloaded once and kept in the Actions cache) on the runner; the looks (4) come with it. Two-part
+  jokes: the 10 captioned stickers made since `b65c71c` have none yet.
 
 ## 10. Admin pages (done)
 - **Do:** Sources (every collected picture), Stickers (every generated sticker), Packs with two tabs: Active packs

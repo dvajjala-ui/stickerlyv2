@@ -2,6 +2,44 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-09 (06:20–06:55 IST) — rank and uses in the admin, watermarks and junk clips, cut-outs never ran live
+
+- **Admin (pushed `c98eac8`):** the sticker panel shows "rank N/30" and, when a sticker has uses, "N uses this
+  week" beside the quality pills. Test: `quality.test.ts` "select Discover's rank and the week's uses everywhere
+  stickers are loaded"; 261 pass, typecheck, lint and build clean. Seen in demo mode ("rank 29/30", "7 uses this
+  week") and on the deployed admin with live data ("rank 29/30" on "Love ka warranty expired"); the Pages and
+  Vercel bundles both carry the new pills. CI: Admin web and Pages passed. Then (pushed `1805cd3`) a "Discover rank"
+  sort: the stored rank, best first, unranked last. Tests: `stickers.test.ts` "orders by the stored rank, best first
+  and unranked last, then newest", `demo.test.ts` "sorts published stickers by Discover's rank, best first"; 263 pass.
+- **Worker (pushed `86781d3`), live ranks corrected at 06:35:** text that is only a watermark (now also Flickr's
+  "flickr" mark) no longer earns the rank's 10 points for words; a picture used as found counts its own text only
+  when it is words (`policy.words_on_picture`). Tests: `test_rank.py::test_a_watermark_is_no_words`,
+  `test_policy.py::test_a_watermark_is_no_words_on_the_picture` ("flickr"). On live, a dry run and then the update
+  changed exactly 2 of 167 ranks, 14 to 4: an office photo whose only text is "flickr" (published) and the
+  TUCIAL.COM baby photo (taken down this morning). A second dry run found nothing left.
+- **Worker (pushed `6da8c8a`):** a clip the model scores below 3 is kept with its analysis, not published, like such
+  a still (`low_sticker_score`, TODO 3). Until now clips were exempt, on the belief that the model had misjudged the
+  four clips it scored 2. It had not: "cassette tape" and "mind blown" were the harvest's search words, and Wikimedia
+  matched them to a graffiti time-lapse ("Tape Art"), satellite videos of Sahara dust "blown" over the sea and of
+  Canadian smoke, and grass "blown" by the wind. Those four stay parked. Test:
+  `test_recipes.py::test_a_clip_the_model_scores_below_three_is_kept_not_published`. `pytest` **661** passed,
+  3 skipped; ruff clean.
+- **CI:** `a78fc58` (Trending): App, Sticker worker, Supabase schema and iOS passed. Release builds: the last success
+  before today was 23:33 UTC on 8 Dec, and each push since cancelled the one before it
+  (`concurrency: release-latest`). `c98eac8`'s run passed at 01:03 UTC, so the `latest` release now carries the
+  Trending app (APK at 00:44, iPhone build at 01:03).
+- **Supabase Security Advisor (rerun 06:25):** 0 errors. The Trending migration adds only an info line (signed-in
+  users may run `count_sticker_use`, as designed). The rest is as before: the open admin's always-true policies, 5
+  helper functions without a fixed `search_path` (left on purpose, WORKLOG 9 Dec), two extensions in `public`, and
+  leaked-password protection off (owner).
+- **Found, cut-outs:** no live sticker is a cut-out (98 as found, 39 captioned). The live job installs only the
+  `ocr` extra, so `cutout.available()` is false on the runner, and the 61 of 375 pictures the AI asked to cut out
+  (all scored 6 to 9, 34 of them 9) became captioned pictures. Turning it on needs `rembg` and its
+  isnet-general-use model (about 180 MB, Apache-2.0) on the runner: waiting on the owner (TODO 9).
+- **Found, two-part jokes:** none on live yet. The runs since `b65c71c` made 80 stickers, 10 of them captioned,
+  none with a setup. 18 of the 36 pictures analysed since then carry a template name, so caption examples have
+  started.
+
 ## 2026-12-09 (05:55–06:20 IST) — Trending counts, the three small screen items
 
 - **Database (applied to live at 06:00):** migration `20261209000003_discover_trending.sql`. Phones count saves,

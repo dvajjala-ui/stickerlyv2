@@ -2,6 +2,20 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-09 (06:20–06:55 IST) — admin rank and uses, watermarks, junk clips, the cut-out gap
+
+- **Done:** the admin's sticker panel shows the rank and this week's uses (`c98eac8`), and the list sorts by rank
+  (`1805cd3`); watermark-only text no longer
+  counts as words in the rank (`86781d3`; 2 live ranks corrected after a dry run); a clip the model scores below 3 is
+  kept, not published (`6da8c8a`).
+- **Found:** TODO 7 was wrong about the four skipped clips: they are satellite storms, a dirt path and a graffiti
+  time-lapse that Wikimedia matched to the harvest words "mind blown" and "cassette tape", so they stay parked. The
+  live worker has never made a cut-out (no `rembg` on the runner; the AI asked for 61). No two-part joke on live yet.
+- **Next:** the next scheduled worker run (GitHub fires it about twice a day; the last at 23:29 UTC on 8 Dec) should
+  list a `uses` stage. Cut-out looks (backdrops and stamps, TODO 9) once the cut-out model is allowed. The harvest's
+  video search matches single words ("blown"); search whole phrases or reaction words instead.
+- **Owner:** allow the cut-out model on the runner (about 180 MB, Apache-2.0, downloaded once and cached)?
+
 ## 2026-12-09 (05:55–06:20 IST) — Trending counts, the three P3 screen items
 
 - **Done:** Discover now counts saves, tray adds and shares without knowing who, and ranks by them
