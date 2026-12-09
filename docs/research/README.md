@@ -21,6 +21,7 @@ Research notes and implementation plans, started 7 Nov 2026.
 | [stickerly-library-import.md](stickerly-library-import.md) | why no USB route copies Sticker.ly's library (it is server-side), the three dumpsys checks for WhatsApp's sticker permission, the legal line, and licensed or open libraries instead |
 | [audience-genz-genalpha-india.md](audience-genz-genalpha-india.md) | Gen Z, millennials and Gen Alpha in India: humour and honesty, minors' rules, supporting a cause, trending topics by risk (cricket to politics), and free India trend sources |
 | [trending-ai-stickers-poc.md](trending-ai-stickers-poc.md) | AI-made trend stickers: image and video models and prices in Dec 2026, likeness and politics policies, output ownership, AI labelling duties, and a free proof of concept on the worker's keys |
+| [sticker-quality-bottleneck.md](sticker-quality-bottleneck.md) | why 1 in 4 stickers is good (9 Dec, 150 live graded): memes used as found, 0 cut-outs, stock photos; the plan (sticker check, cut-out by default, finished-sticker judge, restyle) and which paid AI key to buy |
 | [app-breakdowns/](app-breakdowns/) | supplied App Breakdown transcripts for future UI/UX research, including onboarding, navigation, motion, trust, feedback and retention patterns |
 
 Related planning already in `docs/`: [UX_RESEARCH_AND_GAPS.md](../UX_RESEARCH_AND_GAPS.md) (send-first flow, competitor

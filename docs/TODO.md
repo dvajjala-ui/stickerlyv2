@@ -486,3 +486,29 @@ Every message the owner sent on 9 Dec, in order, exactly as written.
 7. "ontinue working where u ekt off"
 8. "psuh all finding to repo and also the preomte i agveu in todo md file"
 9. "add in todo list jsut do what i say absiclly th eproemt ei gave u"
+
+## 20. Sticker quality: stickers, not memes (owner, 9 Dec; researched, nothing built)
+- **Asked (the owner's words, 9 Dec):** "if u see the stikcers they are not basiclly stickers there are meems like
+  funny image on top of etxt yeah meems can be stciekrly like some of the meems look greta as stickers but rest feel
+  genric this s a boototale nec i am trying t solve since much time like. quality of the stickrs and content its
+  genric soemthing and good like out of 20 only 4-5 ar good which is no so great experince and same for the genrating
+  packs like the are g0ood but the qauility sttill remiang the bottle neck and the main cause i thing is like i am
+  facing issue like if qualitu os not uptop the mark we are basiclly some renaodm app like an aisop content so we need
+  to thing ., do resefch m, maybe try and think f the stickly content genration thy have user upaod but we eneed to
+  maych that if u want i can buy a real waulity qpi key for gemini , claude , open ai or some other ai toool. and ths
+  in todo list"
+- **Found (read-only, 19:40 IST):** of 150 published stickers, 107 are pictures used as found, 43 carry our caption
+  in meme bars, **0 are cut-outs**, 0 move; 55 are pictures the AI said to skip; 47 are Openverse or Wikimedia stock
+  photos. Of the newest 48, about 6 work as stickers (single funny faces or characters), the owner's "4-5 of 20".
+  The rest are multi-panel strips and charts (unreadable at chat size), captioned stock photos and plain photos.
+  Two slips: "Je suis Charlie" (tragedy) and edited photos of the Prime Minister.
+- **Cause:** the factory makes memes, not stickers. Sticker.ly's look is one subject cut out with a white outline
+  and a few big words (its editor does this by default). Ours never cut anything out, publishes every picture, leans
+  on stock photos, and never judges the finished sticker. Details: docs/research/sticker-quality-bottleneck.md.
+- **Plan:** (A) an "is it a sticker?" check in analyze (panels, subjects, words, stock scene); (B) cut-out with a
+  white outline by default for any single face or character (rembg is on the runner); (C) a judge of the finished
+  sticker at 160 px against 20 good and 20 bad examples the owner grades; (D) restyle good faces with an image model;
+  (E) reaction-face sources instead of stock photos; (F) the owner grades 20 a day, target 3 in 5 good.
+- **Owner:** (1) stop publishing what is not a sticker (strips, charts, screenshots, paragraph memes, stock photos;
+  kept, not deleted)? (2) buy a Gemini key with a monthly cap (recommended: one key judges and draws; about $45 to
+  $90 a month at 100 judged and 30 restyled a day)? (3) grade 20 good and 20 bad once in the admin?
