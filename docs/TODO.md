@@ -404,3 +404,49 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   Nothing from Sticker.ly enters the repo or the catalogue.
 - **Owner:** the seed searches (hindi, tamil, telugu, cricket, bollywood, office, savage, love, good morning,
   birthday?) and the crawl cap (300 pages suggested).
+
+## 18. Anonymous accounts, usage insights, richer metadata, the whole Sticker.ly library, audience research, trending AI stickers (owner, 9 Dec; researched, nothing built)
+- **Asked (the owner's words, 9 Dec, entire message):** "allow user annamlys accout only rather than by there name jsut id
+  and a random name wouldl be chosoe if they wanna uploade there sickers like reddit and we can make something like
+  spotify montly / yearly wrap or dating or matches by sticekrs usage or like ranking of packs and stickers ot
+  lunderstnd there stickers usage and sugegst simailr stickers and also update the mesta data to give mroe info a image
+  than current likemove name or song name also would be good and make movide based stickers racks. also plan to
+  downlaod the netier sticker librabry of the stickerly manully thugh usb desugginfafn than add in db some how maybe my
+  sticekr dock aplcation in the same phone and add these requriemnt to md fiel and start doig resrh whlike how genz ,
+  in,asot and gen aplha would like theapp maybe suporot a cause and also likr trending topics like politecs, moveis and
+  trendsing sticker direcctly made up torugh dffernt new ai keys or things le a poc for all the requiremnt curent add
+  this rquirment in md file entierly and start a resrch of all the stuff i mentioed"
+- **Reading, one line each:**
+  - (a) Accounts are anonymous only: no real names; an account is an id plus a random name chosen for the user, and it
+    is needed only to upload stickers, like Reddit. (Extends point 16.)
+  - (b) Usage insights: a Spotify-style monthly or yearly "wrap"; "dating or matches" by sticker usage; rankings of
+    packs and stickers; understand each person's usage and suggest similar stickers.
+  - (c) Richer metadata per image than today: movie name, song name and more; movie-based sticker packs.
+  - (d) Download Sticker.ly's entire sticker library by hand over USB debugging and put it in a database somehow,
+    maybe through the StickerDock app on the same phone. (Extends point 17.)
+  - (e) Research how Gen Z, "in,asot" (word unclear: millennials?) and Gen Alpha would like the app; maybe support a
+    cause.
+  - (f) Trending topics such as politics and movies, and trending stickers made directly through different new AI
+    services ("AI keys"); a proof of concept for all of these requirements.
+  - (g) Put all of this in the md file entirely and start the research.
+- **Researched (9 Dec), one page each in docs/research; each ends with a resolution path and owner questions.
+  Nothing is built until the owner picks.**
+  - (a) anonymous-accounts.md: Supabase's anonymous sign-in fits the free plan. "No one is traceable" can mean no
+    name, email or phone is collected or shown; it cannot mean no logs. Indian law still asks for registration data
+    kept 180 days, CERT-In system logs for 180 days, and since 20 Feb 2026 takedown within 3 hours of an order.
+  - (b) usage-insights-and-wrapped.md: monthly and yearly recaps can be built on the phone from the weekly card;
+    rankings come from the anonymous counts already collected. Matching people by usage counts as a dating feature
+    (18+ on Apple, strict age checks on Play); a "sticker twin" that returns stickers, not people, is the safe form.
+  - (c) image-metadata-movies-and-songs.md: the worker's Groq models are current. Add film, dialogue, song and era
+    fields with a confidence; the actor is credit only, because India's personality-rights cases target an actor's
+    face, name and catchphrases used for gain. TMDB and IMDb data need an agreement for commercial use; Wikidata
+    first.
+  - (d) stickerly-library-import.md: the entire library sits on Sticker.ly's servers; the phone holds only the owner's
+    own packs, and no USB route reaches Sticker.ly's private storage. The 8 Dec provider read got no answer; three
+    read-only dumpsys lines settle why. Licensed or open libraries can seed a real catalogue instead.
+  - (e) audience-genz-genalpha-india.md: humour and honesty win, forced slang loses; political causes rank last for
+    "support a cause". Cricket, festivals and dialogue remakes are safe trend fuel; altered politician likenesses
+    are the risky end (arrests in six states in 2025 and 2026).
+  - (f) trending-ai-stickers-poc.md: a free proof of concept fits the worker's existing Cloudflare key (about 90
+    images a day, $0) with Hindi captions drawn by the worker itself. Paid step: Nano Banana 3 at about $3.36 a day
+    for 100. Every provider forbids politician and actor likenesses, and each AI sticker needs a visible label.

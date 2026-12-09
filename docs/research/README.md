@@ -15,6 +15,12 @@ Research notes and implementation plans, started 7 Nov 2026.
 | [competitor-teardown.md](competitor-teardown.md) | Sticker.ly APK teardown (arch, backend, features, monetisation, mod-malware flag), the exact WhatsApp export contract + limits, and what's legally reusable from 5 open-source repos |
 | [deduplication.md](deduplication.md) | the dedupe tool's gaps (app + worker), better near-duplicate detection/clustering, keep-best, review UX |
 | [stickerly-reference-pull.md](stickerly-reference-pull.md) | a local, never-committed reference database of Sticker.ly packs to study grouping: what the phone, the app screens and the public pack pages each give, their terms, the SQLite schema and the 90-minute procedure (waits for the phone) |
+| [anonymous-accounts.md](anonymous-accounts.md) | anonymous-only accounts (id plus a random name) on Supabase: reinstall survival, abuse controls, minors, and what India's IT Rules (2026 amendment), CERT-In and the DPDP Act still require |
+| [usage-insights-and-wrapped.md](usage-insights-and-wrapped.md) | monthly and yearly recaps on the phone, pack and sticker rankings from anonymous counts, similar-sticker suggestions, and why matching people by usage is an 18+ dating feature in the stores |
+| [image-metadata-movies-and-songs.md](image-metadata-movies-and-songs.md) | film, dialogue and song metadata from stills and clips: vision models and their rules on naming people, Indic OCR, templates, licence-clean film data, personality-rights cases, movie packs |
+| [stickerly-library-import.md](stickerly-library-import.md) | why no USB route copies Sticker.ly's library (it is server-side), the three dumpsys checks for WhatsApp's sticker permission, the legal line, and licensed or open libraries instead |
+| [audience-genz-genalpha-india.md](audience-genz-genalpha-india.md) | Gen Z, millennials and Gen Alpha in India: humour and honesty, minors' rules, supporting a cause, trending topics by risk (cricket to politics), and free India trend sources |
+| [trending-ai-stickers-poc.md](trending-ai-stickers-poc.md) | AI-made trend stickers: image and video models and prices in Dec 2026, likeness and politics policies, output ownership, AI labelling duties, and a free proof of concept on the worker's keys |
 | [app-breakdowns/](app-breakdowns/) | supplied App Breakdown transcripts for future UI/UX research, including onboarding, navigation, motion, trust, feedback and retention patterns |
 
 Related planning already in `docs/`: [UX_RESEARCH_AND_GAPS.md](../UX_RESEARCH_AND_GAPS.md) (send-first flow, competitor
