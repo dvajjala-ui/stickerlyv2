@@ -420,3 +420,7 @@ class SupabaseStore:
         rows = self._select("worker_runs", {"select": "started_at", "stage": f"eq.{stage}", "ok": "is.true",
                                             "order": "started_at.desc", "limit": "1"})
         return parse_iso(rows[0]["started_at"]) if rows else None
+
+    def refresh_sticker_uses(self) -> int:
+        # One call: the database sums the last 7 days and deletes counts older than 30 (service role only).
+        return int(self._call("POST", "/rest/v1/rpc/refresh_sticker_uses", json_body={}).json() or 0)

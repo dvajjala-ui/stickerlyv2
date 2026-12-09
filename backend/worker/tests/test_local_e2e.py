@@ -118,7 +118,7 @@ def test_ledger_and_runs_are_recorded(run_dir):
     assert ("pack_title" in purposes) == any(p["status"] == "published" for p in store.packs())
     runs = store.rows("worker_runs")
     assert {r["stage"] for r in runs} == {"trends", "plan", "harvest", "library", "prescreen", "analyze", "create",
-                                          "compose"}
+                                          "compose", "uses"}
     assert all(r["ok"] and r["finished_at"] for r in runs)
 
 

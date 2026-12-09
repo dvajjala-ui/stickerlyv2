@@ -9,6 +9,7 @@ import app.stickerdock.discover.RemoteSticker
 import app.stickerdock.discover.SearchHistory
 import app.stickerdock.discover.SearchText
 import app.stickerdock.discover.SourceCredit
+import app.stickerdock.discover.UseKind
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -26,6 +27,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -126,7 +128,10 @@ class DiscoverSearchTest {
     private val notFound = HttpStatusCode.NotFound to """{"code":"PGRST202","message":"Could not find the function"}"""
 
     /** A search client on a fake PostgREST: [answer] maps each request to a status and a JSON body. */
-    private fun search(answer: (Call) -> Pair<HttpStatusCode, String>): DiscoverSearch {
+    private fun search(answer: (Call) -> Pair<HttpStatusCode, String>) = DiscoverSearch(fakeClient(answer))
+
+    /** A Discover client on a fake PostgREST: [answer] maps each request to a status and a JSON body. */
+    private fun fakeClient(answer: (Call) -> Pair<HttpStatusCode, String>): DiscoverClient {
         val engine = MockEngine { request ->
             val text = request.body.toByteArray().decodeToString()
             val call = Call(request.url.encodedPath.substringAfter("/rest/v1/"),
@@ -138,7 +143,7 @@ class DiscoverSearchTest {
         }
         // The same JSON settings as the app's client (explicitNulls = false must not drop the null arguments).
         val http = HttpClient(engine) { install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true; explicitNulls = false }) } }
-        return DiscoverSearch(DiscoverClient.withHttp("https://feed.test", http))
+        return DiscoverClient.withHttp("https://feed.test", http)
     }
 
     private fun sticker(id: String, kind: String = "static", rating: String = "general", category: String? = null, sha: String? = null) =
@@ -148,6 +153,25 @@ class DiscoverSearchTest {
         """{"id":"$id","title":"Pack $id","kind":"$kind","rating":"$rating","category":${category?.let { "\"$it\"" }},"sticker_count":3}"""
 
     private fun rows(vararg items: String) = HttpStatusCode.OK to items.joinToString(",", "[", "]")
+
+    // --------------------------------------------------------------------------------------------------- trending
+
+    @Test fun aUseIsOneAnonymousCountAndAFailedCountNeverReachesThePerson() = runBlocking {
+        val client = fakeClient { HttpStatusCode.NoContent to "" }
+        client.countUse("s1", UseKind.SAVE)
+        client.countUse("s2", UseKind.WHATSAPP)
+        client.countUse("s3", UseKind.SHARE)
+        assertEquals(listOf("rpc/count_sticker_use"), calls.map { it.path }.distinct())
+        assertEquals(listOf("s1" to "save", "s2" to "whatsapp", "s3" to "share"),
+            calls.map { it.body!!["p_sticker"]!!.jsonPrimitive.content to it.body!!["p_kind"]!!.jsonPrimitive.content })
+        assertEquals(setOf("p_sticker", "p_kind"), calls.first().body!!.keys)   // nothing else leaves the phone
+        // A refusing server, no network or no Discover at all: no error reaches the person.
+        fakeClient { HttpStatusCode.InternalServerError to """{"message":"down"}""" }.countUse("s4", UseKind.SAVE)
+        DiscoverClient.withHttp("https://feed.test", HttpClient(MockEngine { throw java.io.IOException("offline") }))
+            .countUse("s5", UseKind.SHARE)
+        DiscoverClient.create("", "").countUse("s6", UseKind.SAVE)
+        assertEquals(4, calls.size)
+    }
 
     // ----------------------------------------------------------------------------------------------------- search
 

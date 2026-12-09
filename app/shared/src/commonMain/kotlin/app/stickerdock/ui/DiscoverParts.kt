@@ -180,9 +180,9 @@ internal fun Modifier.bleed(side: Dp) = layout { measurable, constraints ->
 }
 
 // Owner decision 2026-12-03: no animal lane — the worker no longer makes plain animal stickers.
-// The first chip is every category: "All", not "Trending", since the app counts no adds or shares to rank by (screen
-// review 9 Dec: the last worker run's uncaptioned photos led a tab called Trending). Every chip sorts best first: the
-// worker's stored rank plus freshness (STICKER_FEED_ORDER), not popularity.
+// The first chip is every category: "All", not "Trending" (screen review 9 Dec: the last worker run's uncaptioned
+// photos led a tab called Trending). Every chip sorts best first (STICKER_FEED_ORDER): the worker's stored rank,
+// freshness, and the last week's saves, WhatsApp adds and shares.
 internal val DISCOVER_CATEGORIES = listOf(
     null to "All", "reactions" to "Reactions", "memes" to "Memes", "funny" to "Funny", "hinglish" to "Hinglish",
     "movies" to "Movies", "songs" to "Songs", "office" to "Office", "relationship" to "Relationship",

@@ -37,6 +37,17 @@ def test_claim_uses_rpc_by_default():
     assert json.loads(seen[0].content) == {"p_status": "new", "p_next": "new", "p_limit": 25, "p_lease_seconds": 600}
 
 
+def test_refresh_sticker_uses_is_one_rpc_that_returns_how_many_changed(tmp_path):
+    store, seen = make(lambda r: httpx.Response(200, json=7))
+    assert store.refresh_sticker_uses() == 7
+    assert seen[0].method == "POST" and seen[0].url.path == "/rest/v1/rpc/refresh_sticker_uses"
+    assert json.loads(seen[0].content) == {}
+    # A dry run reads but never writes: the refresh is only recorded.
+    dry = DryRunStore(store, tmp_path)
+    assert dry.refresh_sticker_uses() == 0
+    assert len(seen) == 1 and dry.planned == [("refresh_sticker_uses", ())]
+
+
 def test_claim_by_score_orders_and_claims_optimistically():
     def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "GET":

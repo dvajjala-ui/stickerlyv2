@@ -16,8 +16,9 @@ from .base import Row, Store
 
 _RECORDED = ("update_source", "insert_source", "reclaim_stale", "update_pack", "add_pack_items",
              "remove_pack_items", "upsert_trends", "deactivate_trends", "log_ai_call", "finish_run",
-             "insert_collection_jobs")
-_COUNTING = ("upsert_trends", "deactivate_trends", "reclaim_stale", "insert_collection_jobs")  # these return a count
+             "insert_collection_jobs", "refresh_sticker_uses")
+_COUNTING = ("upsert_trends", "deactivate_trends", "reclaim_stale", "insert_collection_jobs",
+             "refresh_sticker_uses")  # these return a count
 
 
 class DryRunStore:

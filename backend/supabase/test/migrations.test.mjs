@@ -451,3 +451,49 @@ test('Discover ranks stickers: words and the AI pick first, newer first among eq
   const draft = await addSticker(db, 'draft', { rank: 30 })
   assert.deepEqual(await asAnon(db, 'select id from public.discover_stickers where id = $1', [draft]), [])
 })
+
+// ---------------------------------------------------------------- trending (20261209000003)
+
+// A phone counts a use with the anon key through count_sticker_use; `ip` stands in for the forwarded address.
+async function useAs(db, ip, id, kind = 'save') {
+  await db.query("select set_config('request.headers', $1, false)", [ip ? JSON.stringify({ 'x-forwarded-for': `${ip}, 10.9.9.9` }) : ''])
+  return asAnon(db, 'select public.count_sticker_use($1, $2)', [id, kind])
+}
+
+test('Trending counts each caller once per sticker a day, keeps no address, and lifts the sticker in Discover', async () => {
+  const db = await project()
+  const popular = await addSticker(db, 'published', { rank: 10 })
+  const quiet = await addSticker(db, 'published', { rank: 10 })
+  const draft = await addSticker(db, 'draft')
+  for (const ip of ['198.51.100.1', '198.51.100.2', '198.51.100.3']) await useAs(db, ip, popular, 'save')
+  await useAs(db, '198.51.100.1', popular, 'save') // the same caller again the same day: not counted twice
+  await useAs(db, '198.51.100.1', popular, 'share') // another kind gets its own row, but it is the same person
+  await useAs(db, '198.51.100.9', draft, 'whatsapp') // drafts are never counted
+  await useAs(db, null, quiet, 'save') // no address to tell callers apart: not counted
+  await assert.rejects(useAs(db, '198.51.100.4', popular, 'like'), /bad kind/)
+
+  // Phones can't read or write the table directly, nor refresh the counts.
+  await assert.rejects(asAnon(db, 'select * from public.sticker_uses'), /permission denied/)
+  await assert.rejects(asAnon(db, "insert into public.sticker_uses (sticker_id, kind, who) values ($1, 'save', 'x')", [quiet]), /permission denied/)
+  await assert.rejects(asAnon(db, 'select public.refresh_sticker_uses()'), /permission denied/)
+  const rows = (await db.query('select sticker_id, kind, who from public.sticker_uses')).rows
+  assert.equal(rows.length, 4, '3 saves and 1 share')
+  assert.ok(rows.every((r) => /^[0-9a-f]{64}$/.test(r.who)), 'only a hash is kept')
+  assert.ok(!JSON.stringify(rows).includes('198.51.100'), 'no address is stored')
+
+  // Rows older than 30 days go; a count is the distinct callers of the last 7 days.
+  await db.query(`insert into public.sticker_uses (sticker_id, day, kind, who)
+    values ($1, current_date - 3, 'save', 'earlier-this-week'), ($1, current_date - 40, 'save', 'too-old')`, [quiet])
+  assert.equal((await db.query('select public.refresh_sticker_uses() as n')).rows[0].n, 2, 'two stickers changed')
+  const uses = async (id) => (await db.query('select uses_7d from public.stickers where id = $1', [id])).rows[0].uses_7d
+  assert.equal(await uses(popular), 3, 'three callers; the one who saved and shared counts once')
+  assert.equal(await uses(quiet), 1)
+  assert.equal(await uses(draft), 0)
+  assert.equal((await db.query("select count(*)::int as n from public.sticker_uses where who = 'too-old'")).rows[0].n, 0)
+  assert.equal((await db.query('select public.refresh_sticker_uses() as n')).rows[0].n, 0, 'an unchanged count is not rewritten')
+
+  // feed_score = rank 10 + 10 fresh + 4 per doubling of uses (3 uses: 8, 1 use: 4).
+  const feed = await asAnon(db, `select id, feed_score, uses_7d from public.discover_stickers where id = any($1)
+    order by feed_score desc`, [[popular, quiet]])
+  assert.deepEqual(feed.map((r) => [r.id, r.feed_score, r.uses_7d]), [[popular, 28, 3], [quiet, 24, 1]])
+})

@@ -3,6 +3,7 @@ package app.stickerdock.ui
 import androidx.compose.material3.SnackbarHostState
 import app.stickerdock.discover.DiscoverSaver
 import app.stickerdock.discover.RemoteSticker
+import app.stickerdock.discover.UseKind
 import app.stickerdock.library.AddResult
 import app.stickerdock.library.StickerItem
 import kotlinx.coroutines.CoroutineScope
@@ -47,7 +48,10 @@ object SendFirst {
             val result = runCatching { app.discover.download(sticker.filePath) }
             busy(false)
             result.fold(
-                { app.host.shareStickerBytes(DiscoverSaver.repairAnimated(it)) },
+                {
+                    app.host.shareStickerBytes(DiscoverSaver.repairAnimated(it))
+                    scope.launch { app.discover.countUse(sticker.id, UseKind.SHARE) }   // Discover's rank, best effort
+                },
                 { scope.notify(snackbar, "Couldn't load the sticker. Check your connection and try again.") },
             )
         }
@@ -57,6 +61,7 @@ object SendFirst {
     fun saveRemote(app: AppModel, sticker: RemoteSticker, scope: CoroutineScope, snackbar: SnackbarHostState) {
         scope.launch {
             val result = runCatching { app.saver.saveSticker(sticker) }
+            if (result.getOrNull() is AddResult.Added) scope.launch { app.discover.countUse(sticker.id, UseKind.SAVE) }
             scope.notify(snackbar, result.fold({
                 when (it) {
                     is AddResult.Rejected -> it.reason
@@ -89,6 +94,7 @@ object SendFirst {
                     else "Couldn't save the sticker. Check your connection and try again.")
                 return@launch
             }
+            scope.launch { app.discover.countUse(sticker.id, UseKind.WHATSAPP) }
             addToTray(app, id, scope, snackbar)
         }
     }

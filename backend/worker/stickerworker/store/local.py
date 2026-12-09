@@ -563,6 +563,9 @@ class LocalStore:
         if run_id is not None:
             self._update("worker_runs", "id", run_id, {"finished_at": self._stamp(), "ok": ok, "summary": summary})
 
+    def refresh_sticker_uses(self) -> int:
+        return 0  # offline: no phones count anything
+
     def last_run_at(self, stage: str) -> datetime | None:
         row = self.db.execute("select started_at from worker_runs where stage = ? and ok = 1 order by started_at desc "
                               "limit 1", (stage,)).fetchone()

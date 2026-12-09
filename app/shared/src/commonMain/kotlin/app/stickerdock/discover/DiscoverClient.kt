@@ -87,11 +87,18 @@ private data class ReportArgs(
 
 /**
  * Discover's sticker order: best first, then newest. `feed_score` is the worker's stored rank (words on the sticker,
- * the AI's own pick, its sticker score) plus a freshness bonus that fades over ten days (migration
- * 20261209000002_discover_rank.sql); date and id settle ties, so pages never overlap. Newest first had put the last
- * worker run's uncaptioned photos on top (9 Dec).
+ * the AI's own pick, its sticker score), a freshness bonus that fades over ten days and a popularity bonus from the
+ * last 7 days' saves, WhatsApp adds and shares (migrations 20261209000002_discover_rank.sql and
+ * 20261209000003_discover_trending.sql); date and id settle ties, so pages never overlap. Newest first had put the
+ * last worker run's uncaptioned photos on top (9 Dec).
  */
 internal const val STICKER_FEED_ORDER = "feed_score.desc,published_at.desc,id.desc"
+
+/** What a person did with a Discover sticker, as its rank counts it ([DiscoverClient.countUse]). */
+enum class UseKind(internal val wire: String) { SAVE("save"), WHATSAPP("whatsapp"), SHARE("share") }
+
+@Serializable
+private data class UseArgs(@SerialName("p_sticker") val sticker: String, @SerialName("p_kind") val kind: String)
 
 /**
  * Read-only client for the public Discover feed (Supabase PostgREST + public storage).
@@ -143,6 +150,24 @@ class DiscoverClient private constructor(internal val base: String, private val 
             contentType(ContentType.Application.Json); setBody(ReportArgs(targetType, targetId, reason, details.take(500)))
         }
         check(response.status.isSuccess()) { "Report failed (${response.status.value})" }
+    }
+
+    /**
+     * Counts one use of a Discover sticker for its rank: saved to the library, put in the WhatsApp tray, or shared.
+     * The server keeps a hash that changes every day, never the caller, and counts each caller once per sticker a
+     * day, so a retry is harmless. Best effort: a failed count changes nothing for the person.
+     */
+    suspend fun countUse(stickerId: String, kind: UseKind) {
+        if (!configured) return
+        try {
+            client().post("$base/rest/v1/rpc/count_sticker_use") {
+                contentType(ContentType.Application.Json); setBody(UseArgs(stickerId, kind.wire))
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Not counted; nothing to tell the person.
+        }
     }
 
     suspend fun download(path: String): ByteArray {
