@@ -14,6 +14,7 @@
 Allowed: double-meaning/"non-veg" humor, flirty and spicy relationship lines, savage roasts, mild gaali humor, dark
 jokes, party/drinking jokes — with clothed imagery. Age gate (self-declared 18+), blurred until opted in, never shown
 in the default feed, never mixed into general packs. The private vault holds users' own imports, stays offline.
+The lane is the same for video stickers as for image stickers (owner, 9 Dec 2026).
 
 ## Collected images (owner decision: publish as found + takedown)
 - Every published sticker carries `credit` (site, URL, author when known) and an **AI-generated** label when AI made
@@ -24,7 +25,8 @@ in the default feed, never mixed into general packs. The private vault holds use
 - `settings.publish_policy` can force review for specific sites or raise the quality bar.
 - A plain photo of a private child (a real person, likely a minor, not a public figure, with no words on it and no
   known meme template; a watermark, web address or @handle is not words) is never published unchanged, whatever the AI suggests; it is kept with its analysis. A caption
-  on such a picture follows rule 3. (9 Dec 2026: five photos of strangers' children had gone out as found.)
+  on such a picture follows rule 3. (9 Dec 2026: five photos of strangers' children had gone out as found.) The same
+  holds for a clip of a private child: it goes out only with our caption on it.
 
 ## Captions
 Hinglish/Indian context first, short (≤ 8 words ideal), readable at 512 px, never over existing text. No verbatim

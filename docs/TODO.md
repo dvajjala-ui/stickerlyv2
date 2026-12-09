@@ -216,9 +216,14 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
 - **Next:** push, then check the first worker run after it: the MP4s under `library.queued`, prescreen reading them
   with the runner's ffmpeg (real MP4 decoding was not run here: no ffmpeg on this PC or in the test job), and the
   first moving stickers from Pinterest. Each clip takes one of the day's 60 vision calls.
-- **Owner:** a clip skips the rule that parks a plain picture of a stranger's child (point 3), so a child's clip
-  whose only words are a watermark would go out as found. Pinterest's funny-video pins make that likelier. Park such
-  clips like stills until you answer the child questions of point 3?
+- **Done (9 Dec, 13:50 IST; owner: "fix clips first"):** a clip follows the child rule of point 3 like a still. A
+  private child's clip with only a watermark on it is kept as `private_child_photo`; one without text goes out only
+  with our caption on it. The same gap in stills is closed: a child's photo the model asked a caption for went out
+  unchanged when no caption fitted. Such a picture now waits for another try and, after 3, is kept with the others.
+- **18+ clips (owner, 9 Dec: 18+ humour in video stickers too):** a clip already got 18+ captions like a still; now
+  the GIF or video form of an 18+ topic also keeps its stickers in the 18+ lane. **Owner:** add 18+ GIF topics in
+  HandNavigate (for example "adult humor gif", "dark humor gif")? Today its three 18+ topics are still topics, so
+  18+ clips come only from 18+ captions on general GIFs.
 
 ## 8. Tap opens a sticker, long-press shares it (done, checked on the phone)
 - **Do:** everywhere in the app, a tap opens the sticker page (Send, Save, Add to pack, More like this, Report) and a

@@ -2,6 +2,29 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-09 (13:20–14:20 IST) — a private child's clip or photo goes out only with our caption; 18+ clips
+
+- **Worker (TODO 3 and 7; not yet on live):** checked by tests on a local store:
+  - a private child's clip whose only text is a watermark is kept as `private_child_photo`, while a child's clip
+    without text, a meme clip, a known template and a cartoon child still become clips
+    ([recipe tests](../backend/worker/tests/test_recipes.py): `test_a_private_childs_clip_with_only_a_watermark_is_kept`,
+    `test_other_clips_with_children_still_become_clips`);
+  - a private child's clip gets only our general caption, never an 18+ one, and without a caption that fits makes
+    no sticker; any other clip without a caption still goes out as it is
+    ([create tests](../backend/worker/tests/test_create.py): `test_a_private_childs_clip_goes_out_only_with_our_caption`);
+  - a private child's clip or photo with no caption that fits publishes nothing, waits as
+    `private_child_without_caption` and after 3 tries is kept as `private_child_photo` with its analysis
+    (`test_a_private_childs_picture_without_a_caption_is_kept_never_published_unchanged`, clip and still). Before,
+    the still went out unchanged through the "works without text" fallback;
+  - a clip and a still from the GIF form of an 18+ topic ("dirty jokes gifs") each publish one 18+ sticker, and the
+    writer is asked for 18+ lines in the full style list
+    (`test_stickers_from_an_18plus_topic_go_to_the_18plus_lane_as_clips_and_stills`;
+    [taste tests](../backend/worker/tests/test_taste.py): `test_adult_queries_floor_their_sources_to_the_adult_lane_in_create`).
+  All 8 new tests fail on the old code (run against a copy of the package at `ae751b8`). Worker `pytest`: **704
+  passed, 5 skipped** (three live-Pinterest tests, two that need ffmpeg); ruff clean.
+- **Not verified:** a live worker run. No clip of a private child is known to have been published; HandNavigate's
+  videos (33) have not been imported yet.
+
 ## 2026-12-09 (12:38–12:55 IST) — the library stage imports HandNavigate's videos (not yet on live)
 
 - **Worker (`6360f69`, committed, not pushed; TODO 7):** the library stage queues HandNavigate's MP4 rows; it

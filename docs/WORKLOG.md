@@ -2,6 +2,32 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-09 (13:20–14:20 IST) — a stranger's child is never a sticker unchanged, clip or still; 18+ clips
+
+- **Owner (9 Dec, on the 18+ lane):** wants 18+ humour and adult text in video stickers as well as image stickers;
+  the app is for adults. That is the 18+ lane of CONTENT_POLICY, which already reached clips: a clip gets an 18+
+  caption the same way a still does (`test_a_clip_gets_an_18plus_variant_when_the_share_picks_its_source`). The
+  hard rules stay: no nudity or sex acts, no sexual joke on a real person, nothing 18+ near a child. The owner also
+  said "fix clips first", so the clip gap below was fixed before the push.
+- **Done (worker):**
+  - `plan_recipes`: a private child's clip whose only text is a watermark (a TikTok @handle) is kept as
+    `private_child_photo`, like the still. A clip with text is never captioned over, so it went out unchanged.
+  - `create._clip`: a private child's clip without text goes out only with our caption on it; no uncaptioned
+    variant.
+  - `create._statics`: the same for a still the model asked a caption for. When no caption fitted, the "reaction
+    works without text" fallback published the child's photo unchanged (or as a bare cut-out). Found while fixing
+    the clip.
+  - `create.process`: such a picture now waits for another try like a blank template
+    (`private_child_without_caption`), and after 3 tries joins the kept child photos as `private_child_photo`.
+  - `create.adult_topic`: the GIF or video form of an 18+ topic ("dirty jokes gifs") keeps its stickers in the 18+
+    lane like the still topic. HandNavigate has no 18+ GIF topic yet; its three 18+ topics are still topics.
+- **Verified:** 8 new tests (`test_recipes.py`, `test_create.py`, `test_taste.py`), all failing on the old code
+  (run against a copy of `HEAD`'s package). Worker `pytest` 704 passed, 5 skipped (the same five as before);
+  ruff clean. A first full run stalled with no CPU use for 10 minutes and was stopped; the rerun took 3 minutes.
+- **Next:** push (with `6360f69`); then the first worker run with HandNavigate's MP4s.
+- **Owner:** add 18+ GIF topics in HandNavigate (for example "adult humor gif", "dark humor gif") so 18+ clips
+  come from your own collection, not only from 18+ captions on general GIFs?
+
 ## 2026-12-09 (12:38–12:55 IST) — the library stage imports HandNavigate's videos
 
 - **Done (`6360f69`, committed, not pushed):** `pipeline/library.py` passes videos as well as pictures. It let
