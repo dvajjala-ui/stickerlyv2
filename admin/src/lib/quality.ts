@@ -124,6 +124,31 @@ export function judgeSummary(signals: Json | null | undefined): JudgeSummary | n
   return { state: 'scored', score: judge.score, issues, localScore: typeof s.local_score === 'number' ? s.local_score : null }
 }
 
+const CAPTION_FORMS: Record<string, string> = {
+  bottom: 'a reply, at the bottom',
+  top: 'the situation, on top',
+  two_part: 'a two-part joke: setup on top, punchline at the bottom',
+}
+
+/** How the worker wrote and picked the caption (quality_signals.caption_form, caption_parts, caption_ranked and
+ *  caption_judged), or null for a sticker without those signals. */
+export function captionSummary(signals: Json | null | undefined): string | null {
+  const s = asObject(signals)
+  if (!s) return null
+  const form =
+    typeof s.caption_form === 'string'
+      ? (CAPTION_FORMS[s.caption_form] ?? s.caption_form.replace(/_/g, ' '))
+      : Array.isArray(s.caption_parts)
+        ? CAPTION_FORMS.two_part
+        : null
+  const parts = [
+    form,
+    s.caption_ranked === true ? "picked from a ranking of the picture's lines" : null,
+    s.caption_judged === false ? 'the AI caption judge was unavailable' : null,
+  ].filter((part): part is string => part !== null)
+  return parts.length ? parts.join(' · ') : null
+}
+
 /** The sticker a near_duplicate verdict points at (quality_signals.duplicate_of / duplicate_distance). */
 export function duplicateOf(signals: Json | null | undefined): { id: Uuid; distance: number | null } | null {
   const s = asObject(signals)

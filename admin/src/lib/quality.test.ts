@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { STICKER_SELECT } from '../api/shared'
 import { DEFAULT_SETTINGS, HELD_DECISION_STATUS, STICKER_COLUMNS, STICKER_STATUSES, type QualityGate } from '../api/types'
 import {
+  captionSummary,
   describeReason,
   duplicateOf,
   effectiveQualityGate,
@@ -87,6 +88,20 @@ describe('worker notes and signals', () => {
     expect(parseGateNote('quality_gate:0<60:quality_check_failed')?.reasons).toEqual(['quality_check_failed'])
     expect(parseGateNote('Too blurry')).toBeNull()
     expect(parseGateNote(null)).toBeNull()
+  })
+
+  it('says how the caption was written and picked', () => {
+    expect(captionSummary({ caption_form: 'top', caption_ranked: true })).toBe(
+      "the situation, on top · picked from a ranking of the picture's lines",
+    )
+    expect(captionSummary({ caption_parts: ['Kal se gym pakka', 'Kal kabhi nahi aata'] })).toBe(
+      'a two-part joke: setup on top, punchline at the bottom',
+    )
+    expect(captionSummary({ caption_form: 'bottom', caption_judged: false })).toBe(
+      'a reply, at the bottom · the AI caption judge was unavailable',
+    )
+    expect(captionSummary({ sharpness: 8.7 })).toBeNull()
+    expect(captionSummary(null)).toBeNull()
   })
 
   it('reads the judge verdict and the duplicate match from quality_signals', () => {

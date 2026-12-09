@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { StickerRow } from '../api/types'
-import { describeReason, duplicateOf, gateTone, judgeSummary, reasonLabels } from '../lib/quality'
+import { captionSummary, describeReason, duplicateOf, gateTone, judgeSummary, reasonLabels } from '../lib/quality'
 import { JsonView } from './JsonView'
 import { Kv, Pill } from './ui'
 
@@ -29,6 +29,7 @@ export function QualitySection({ s, minScore, onOpenSticker }: { s: StickerRow; 
   const reasons = s.quality_reasons.map(describeReason)
   const judge = judgeSummary(s.quality_signals)
   const dup = duplicateOf(s.quality_signals)
+  const caption = captionSummary(s.quality_signals)
   const rows: [ReactNode, ReactNode][] = [
     [
       'Score',
@@ -72,6 +73,7 @@ export function QualitySection({ s, minScore, onOpenSticker }: { s: StickerRow; 
             .join(' · '),
     ])
   }
+  if (caption) rows.push(['Caption', caption])
   if (dup) {
     rows.push([
       'Near-duplicate of',
