@@ -109,6 +109,14 @@ def test_a_plain_photo_of_a_private_child_is_never_published_unchanged(best, chi
     assert plan.recipes == () and plan.reason == "private_child_photo"
 
 
+@pytest.mark.parametrize("watermark", ["TUCIAL.COM", "@baby.pics", "\u00a9 Shutterstock"])
+def test_a_watermark_does_not_make_a_child_photo_a_meme(watermark):
+    # 9 Dec: a retoucher's before/after of a stranger's crying baby went out because "TUCIA.COM" counted as words.
+    plan = plan_recipes(make_analysis(best_recipe="skip", has_text=True, text=watermark, **CHILD_PHOTO),
+                        animated_source=False, cutout_available=True)
+    assert plan.recipes == () and plan.reason == "private_child_photo"
+
+
 @pytest.mark.parametrize("fields", [
     {"real_person": False},  # a drawing or cartoon of a child
     {"public_figure": "a famous child actor"},

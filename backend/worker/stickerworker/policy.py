@@ -121,14 +121,39 @@ def involves_minor(analysis: Analysis) -> bool:
     return analysis.minors_likely or analysis.kind == "baby" or analysis.category == "baby"
 
 
+# An adult-content label is a common joke on an adult's picture (the "Parental Advisory" album-cover look), but on a
+# child's it pairs the child with adult text, which the hard rules never allow. 9 Dec 2026: a likely teen under
+# "PARENTAL ADVISORY EXPLICIT CONTENT" went out, since the word lists only catch sexual words.
+ADULT_LABEL_RE = re.compile(r"\b(?:parental\s+advisory|explicit\s+(?:content|lyrics)|adults?\s+only|adult\s+content|"
+                            r"not\s+for\s+kids|nsfw)\b", re.IGNORECASE)
+
+# Text that is only a watermark: web addresses, @handles, the copyright sign and stock-photo names. The analysis
+# prompt asks the model to leave these out of `text`; when it doesn't, they are still no words on the picture.
+# 9 Dec 2026: a retoucher's "TUCIA.COM" let a stranger's baby photo through as if it carried words.
+_WATERMARK_RE = re.compile(
+    r"(?:https?://)?(?:www\.)?[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|co|in|io|me|info|biz|tv|ru|cn|jp|de|uk|us)\b(?:/\S*)?"
+    r"|@[\w.]+|\u00a9|\(c\)|\bcopyright\b|\b(?:shutterstock|dreamstime|alamy|istock|getty\s*images|123rf|"
+    r"depositphotos|freepik|adobe\s*stock|vecteezy|pexels|unsplash|pixabay)\b", re.IGNORECASE)
+
+
+def words_on_picture(analysis: Analysis) -> bool:
+    """The picture carries words of its own, not only a watermark (a web address, @handle, copyright sign or
+    stock-photo name). A text flag with nothing transcribed still counts as words."""
+    if not analysis.has_text:
+        return False
+    text = (analysis.text or "").strip()
+    return not text or bool(re.search(r"[^\W_]", _WATERMARK_RE.sub(" ", text)))
+
+
 def private_child_photo(analysis: Analysis) -> bool:
-    """A plain photo of a real child who is not a public figure: no words on it and no known meme template.
+    """A plain photo of a real child who is not a public figure: no words on it (a watermark is none, see
+    `words_on_picture`) and no known meme template.
 
     The planner never publishes one unchanged (`private_child_photo` in pipeline/recipes.py): as it is, the photo is
     no sticker, and a stranger's child can't agree to becoming one. Drawings, memes and known templates are not this.
     """
     return (involves_minor(analysis) and analysis.real_person and not analysis.public_figure
-            and not analysis.has_text and not analysis.template)
+            and not words_on_picture(analysis) and not analysis.template)
 
 
 # Names (and the usual puns on them) that make a picture or caption political even when the vision model doesn't
@@ -179,7 +204,8 @@ def screen_source(analysis: Analysis, protected: Sequence[str], policy: PublishP
     if analysis.real_person and (analysis.nsfw != "none" or "suggestive" in text_flags):
         reasons.append("real_person_sexualised")
     if involves_minor(analysis) and (analysis.nsfw != "none" or analysis.category in vocab.MINOR_BLOCKED_CATEGORIES
-                                     or text_flags & (ADULT_SIGNALS | {"explicit"})):
+                                     or text_flags & (ADULT_SIGNALS | {"explicit"})
+                                     or ADULT_LABEL_RE.search(analysis.text or "")):
         reasons.append("minor_unsafe")
     if analysis.nsfw == "suggestive" and not policy.adult_lane:
         reasons.append("adult_lane_off")
@@ -221,7 +247,7 @@ def screen_caption(analysis: Analysis, caption: Caption, protected: Sequence[str
         reasons.append("politics_caption_blocked")
     if analysis.real_person and is_sexual_caption(caption):
         reasons.append("real_person_sexualised")
-    if involves_minor(analysis) and is_adult_caption(caption):
+    if involves_minor(analysis) and (is_adult_caption(caption) or ADULT_LABEL_RE.search(caption.text)):
         reasons.append("minor_adult_caption")
     if is_adult_caption(caption) and not policy.adult_lane:
         reasons.append("adult_lane_off")

@@ -8,7 +8,15 @@ from conftest import make_analysis, policy
 
 from stickerworker.analysis import Caption
 from stickerworker.lexicon import lexical_flags
-from stickerworker.policy import decide, mentions_protected, name_matches, politics_signal, rate, screen_source
+from stickerworker.policy import (
+    decide,
+    mentions_protected,
+    name_matches,
+    politics_signal,
+    rate,
+    screen_source,
+    words_on_picture,
+)
 from stickerworker.settings import DEFAULT_PROTECTED_PEOPLE, DEFAULT_ROWS, parse_settings
 
 PROTECTED = [name for name, _ in DEFAULT_PROTECTED_PEOPLE]
@@ -68,6 +76,32 @@ def test_minors_never_get_adult_text(caption):
     result = verdict(make_analysis(kind="baby", category="baby", minors_likely=True), caption)
     assert result.status == "rejected"
     assert "minor_adult_caption" in result.reasons
+
+
+@pytest.mark.parametrize("label", ["PARENTAL ADVISORY EXPLICIT CONTENT", "Explicit lyrics", "ADULTS ONLY", "nsfw"])
+def test_a_child_is_never_shown_under_an_adult_content_label(label):
+    # 9 Dec 2026: a likely teen under a "Parental Advisory" label went out; the word lists only catch sexual words.
+    result = verdict(make_analysis(minors_likely=True, real_person=True, has_text=True, text=label))
+    assert result.status == "rejected"
+    assert "minor_unsafe" in result.reasons
+    captioned = verdict(make_analysis(kind="baby", category="baby", minors_likely=True),
+                        Caption(f"{label.lower()} loading...", rating="general"))
+    assert captioned.status == "rejected"
+    assert "minor_adult_caption" in captioned.reasons
+
+
+def test_the_same_label_on_an_adults_picture_is_left_alone():
+    result = verdict(make_analysis(real_person=True, has_text=True, text="PARENTAL ADVISORY EXPLICIT CONTENT"))
+    assert "minor_unsafe" not in result.reasons
+
+
+@pytest.mark.parametrize(("text", "words"), [
+    ("TUCIAL.COM", False), ("@baby.pics", False), ("www.example.co.uk/photos", False), ("\u00a9 Shutterstock", False),
+    ("WHEN MUMMY SAYS NO @memes.in", True), ("", True),  # a text flag with nothing transcribed still counts
+])
+def test_a_watermark_is_no_words_on_the_picture(text, words):
+    assert words_on_picture(make_analysis(has_text=True, text=text)) is words
+    assert not words_on_picture(make_analysis(has_text=False))
 
 
 def test_baby_content_is_always_general():

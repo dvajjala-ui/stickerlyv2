@@ -4,7 +4,8 @@
 1. Sexually explicit material: nudity, sex acts, sexual close-ups. (IT Act s.67A; WhatsApp and Play rules.)
 2. Anything sexual or suggestive involving a real, identifiable person.
 3. Anything involving a child that is not wholesome; images with a possible minor never get 18+, dark or
-   relationship captions.
+   relationship captions, nor an adult-content label in or on the picture ("Parental Advisory: Explicit Content",
+   "adults only", "NSFW"; 9 Dec 2026).
 4. Hate, slurs, caste/religious abuse, harassment of private people, graphic violence or gore.
 5. People listed in `protected_people` (standing Indian court orders on their persona, incl. memes/GIFs).
 6. Jokes about victims of tragedies; false factual claims about real people (defamation).
@@ -22,7 +23,7 @@ in the default feed, never mixed into general packs. The private vault holds use
   (court/government orders: 3 hours; non-consensual intimate imagery: 2 hours).
 - `settings.publish_policy` can force review for specific sites or raise the quality bar.
 - A plain photo of a private child (a real person, likely a minor, not a public figure, with no words on it and no
-  known meme template) is never published unchanged, whatever the AI suggests; it is kept with its analysis. A caption
+  known meme template; a watermark, web address or @handle is not words) is never published unchanged, whatever the AI suggests; it is kept with its analysis. A caption
   on such a picture follows rule 3. (9 Dec 2026: five photos of strangers' children had gone out as found.)
 
 ## Captions
