@@ -14,6 +14,8 @@ Ranking for the limited vision budget (never publish quality: create reads presc
 - collector bonus: settings.budgets.collector_bonus points for the collector (HandNavigate +2 by default, owner
   2026-12-08: its Pinterest finds convert best). It is added after the 0-10 clamp, so a HandNavigate source can rank
   above any other source of the same quality instead of tying at 10.
+- motion bonus: MOTION_BONUS points for a clip that moves, also after the clamp (owner 2026-12-08: video stickers
+  that work). Clips seldom carry words, so without it the text bonus kept them behind every captioned still.
 A near-duplicate picture with clearly different words on it is the same template with a new joke, so it is kept
 (prescreen.template_of) instead of rejected as a duplicate.
 """
@@ -41,6 +43,10 @@ MAX_ATTEMPTS = 3
 
 
 TEXT_BONUS_MAX = 2.0
+# On 10 Dec no moving sticker was public, and HandNavigate's 15 waiting GIFs sat at places 99 to 120 of 243 in the
+# vision queue (60 a day): with no words on them they got no text bonus. 1.5 puts a moving HandNavigate clip of
+# middling quality among the captioned HandNavigate stills (scores 10 to 12) instead of a day or more behind them.
+MOTION_BONUS = 1.5
 HARVEST_BONUS_MAX = 1.0
 SIGNAL_BONUS_MIN = -1.0
 SIGNAL_BONUS_MAX = 1.5
@@ -161,9 +167,10 @@ def screen(ctx: Context, row: Row, known: list[tuple[str, str]],
     bonus = text_bonus(text)
     signal = signal_bonus(row, stats)
     collector = ctx.settings.budgets.bonus_for(row.get("collector"))
-    if bonus or signal or collector:
+    motion = MOTION_BONUS if animated and moving else 0.0
+    if bonus or signal or collector or motion:
         # Ranking only: it orders the vision queue, and create records publish quality from prescreen.raw_score.
-        ranked = max(0.0, min(10.0, score + bonus + signal)) + collector
+        ranked = max(0.0, min(10.0, score + bonus + signal)) + collector + motion
         fields["prescreen_score"] = round(max(0.0, ranked), 2)
         if bonus:
             fields["prescreen"]["text_bonus"] = bonus
@@ -171,6 +178,8 @@ def screen(ctx: Context, row: Row, known: list[tuple[str, str]],
             fields["prescreen"]["signal_bonus"] = signal
         if collector:
             fields["prescreen"]["collector_bonus"] = collector
+        if motion:
+            fields["prescreen"]["motion_bonus"] = motion
     return {**fields, "status": "screened", "last_error": None}
 
 

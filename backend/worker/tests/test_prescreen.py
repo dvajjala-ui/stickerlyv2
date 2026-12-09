@@ -181,6 +181,18 @@ def test_prescreen_judges_motion_and_rejects_a_still_exported_as_a_clip(ctx, sto
     assert rows["frozen"]["prescreen"]["motion"] is False
 
 
+def test_a_moving_clip_gets_the_motion_bonus_for_the_vision_queue_only(ctx, store, monkeypatch):
+    # 10 Dec: HandNavigate's GIFs carried no words, got no text bonus and waited behind every captioned still.
+    monkeypatch.setattr(prescreen.ocr, "read_text", lambda image: None)
+    _add_animated(store, gif(), "reaction gifs", 5, "gif", "image/gif")
+    prescreen.run(ctx, 10)
+    (row,) = store.rows("source_images")
+    assert row["status"] == "screened" and row["prescreen"]["motion_bonus"] == prescreen.MOTION_BONUS
+    assert row["prescreen_score"] == round(min(10.0, row["prescreen"]["raw_score"]) + prescreen.MOTION_BONUS, 2)
+    from stickerworker.pipeline.create import raw_prescreen
+    assert raw_prescreen(row) == row["prescreen"]["raw_score"]  # publish quality never sees the bonus
+
+
 # --------------------------------------------------------------------- HandNavigate first (owner 2026-12-08)
 
 def _screen_as(ctx, store, collector, data, *, seed):
@@ -231,3 +243,4 @@ def test_old_rows_without_raw_score_take_every_ranking_bonus_back_out():
                                                                "collector_bonus": 2.0}}) == 6.0
     assert raw_prescreen({"prescreen_score": 11.0, "prescreen": {"raw_score": 7.25, "collector_bonus": 2.0}}) == 7.25
     assert raw_prescreen({"prescreen_score": 12.0, "prescreen": None}) == 10.0  # clamped to the 0-10 scale
+    assert raw_prescreen({"prescreen_score": 8.5, "prescreen": {"motion_bonus": 1.5}}) == 7.0

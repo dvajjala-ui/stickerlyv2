@@ -63,13 +63,14 @@ class Draft:
 
 
 def raw_prescreen(row: Row) -> float:
-    """The image's own 0-10 prescreen quality, without any ranking bonus (text, signal, collector)."""
+    """The image's own 0-10 prescreen quality, without any ranking bonus (text, signal, collector, motion)."""
     prescreen = row.get("prescreen")
     stored = prescreen.get("raw_score") if isinstance(prescreen, dict) else None
     if isinstance(stored, (int, float)) and not isinstance(stored, bool):
         return max(0.0, min(10.0, float(stored)))
     # Rows screened before raw_score existed: take the ranking bonuses back out of the ranking score.
-    bonus = (sum(float(prescreen.get(key) or 0.0) for key in ("text_bonus", "signal_bonus", "collector_bonus"))
+    bonus = (sum(float(prescreen.get(key) or 0.0)
+                 for key in ("text_bonus", "signal_bonus", "collector_bonus", "motion_bonus"))
              if isinstance(prescreen, dict) else 0.0)
     return max(0.0, min(10.0, float(row.get("prescreen_score") or 0.0) - bonus))
 
