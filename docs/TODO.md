@@ -301,5 +301,9 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   "Trending" for Discover's first chip (`9d82180`). **Discover's order (done, 05:40, 9 Dec, `106a194`):**
   newest first had put whatever the last worker run made on top (11 uncaptioned photos in the first three rows).
   Each sticker now carries a rank (words on it, the AI's own pick, its sticker score), the public view adds a
-  freshness bonus that fades over ten days, and the app sorts by that, then by date; seen on the phone. Still to do:
-  the small items (repeated pack title, vault text, digest switch).
+  freshness bonus that fades over ten days, and the app sorts by that, then by date; seen on the phone.
+  **Trending (done, 06:00, 9 Dec, `a78fc58`):** phones count saves, WhatsApp-tray adds and shares of Discover stickers
+  without knowing who (a daily hash, deleted after 30 days); each worker run sums the last 7 days into
+  `stickers.uses_7d`, and `feed_score` adds up to 20 points for it. **Small items (done, `5f066d8`):** a pack page
+  shows its name once, the vault's second paragraph is behind "More about the vault", and the digest switch is
+  hidden until digests are sent.

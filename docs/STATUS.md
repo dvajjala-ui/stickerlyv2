@@ -2,6 +2,35 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-09 (05:55–06:20 IST) — Trending counts, the three small screen items
+
+- **Database (applied to live at 06:00):** migration `20261209000003_discover_trending.sql`. Phones count saves,
+  WhatsApp-tray adds and shares of Discover stickers through `count_sticker_use`. Only a hash is kept: the
+  moderation secret, the sticker, the caller's address and the day, so one caller counts once per sticker a day and
+  nothing links uses across stickers or days. `refresh_sticker_uses()` (service role only) stores each published
+  sticker's callers of the last 7 days in `stickers.uses_7d` and deletes rows older than 30 days. `feed_score` adds
+  4 points per doubling of `uses_7d`, at most 20. `npm test`: **34** pass, including `Trending counts each caller once
+  per sticker a day, keeps no address, and lifts the sticker in Discover`. **Checked on live** with the app's
+  publishable key: a save then a share from this PC gave 2 rows and 1 distinct caller, a 64-character hash each; a
+  second save the same day added nothing; a wrong kind was refused (400); reading the table and running the refresh
+  were refused (401, permission denied). The refresh raised that sticker's `uses_7d` to 1 and `feed_score` from 13 to
+  17. The test rows are deleted (the table is empty again, `uses_7d` 0).
+- **Worker (pushed `a78fc58`):** a `uses` stage after compose calls the refresh once per run (`pipeline/uses.py`; dry
+  runs only record it, offline runs have nothing to count). `pytest`: **654** passed, 3 skipped; ruff clean. Test:
+  `test_refresh_sticker_uses_is_one_rpc_that_returns_how_many_changed`, and the local end-to-end run lists the stage.
+- **App (pushed `a78fc58`):** saving a Discover sticker new to the library counts `save`, Add to WhatsApp tray counts
+  `whatsapp`, and a share that reached the share sheet counts `share` (`DiscoverClient.countUse`, best effort: a
+  failure is never shown). What's new says Discover counts these without knowing who. Test:
+  `DiscoverSearchTest.aUseIsOneAnonymousCountAndAFailedCountNeverReachesThePerson` (only the sticker and the kind
+  are sent). `:shared:jvmTest` **213**, `:androidApp:testDebugUnitTest` **62**, 0 failures; `:androidApp:assembleQa`
+  builds.
+- **App (pushed `5f066d8`), the review's three P3 items:** a pack page shows its name once (the bar takes it over
+  after the header scrolls away, as on Discover's pack page); the Private vault switch keeps one paragraph, the second
+  behind "More about the vault"; "Weekly digest" is hidden until digests are sent, and Notifications says "None are
+  sent yet". Tests: `SettingsDeepLinkWhatsNewTest`, `UiSnapshotTest` (the pack name shows once, no digest switch, the
+  link opens the text without the vault dialog). Seen on the S24 at 06:00: the link and the text under it, the vault
+  switch still off, Notifications with What's new only.
+
 ## 2026-12-09 (05:25–05:55 IST) — Discover sorted best first, two child stickers taken back, the CI flake fixed
 
 - **Database (applied to live at 05:40):** migration `20261209000002_discover_rank.sql` adds `stickers.rank` and

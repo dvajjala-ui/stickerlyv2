@@ -2,6 +2,18 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-09 (05:55–06:20 IST) — Trending counts, the three P3 screen items
+
+- **Done:** Discover now counts saves, tray adds and shares without knowing who, and ranks by them
+  (`20261209000003_discover_trending.sql` applied to live first, then `a78fc58` with the worker's `uses` stage and the
+  app's counting). The review's three P3 items are fixed (`5f066d8`).
+- **Verified:** PGlite 34; worker 654 passed; app 213 + 62; anonymous counting checked on live with the
+  publishable key, then the test rows deleted; Settings on the S24.
+- **Next:** the next worker run records a `uses` stage; the first real counts arrive once phones run this build
+  (the QA build on the S24 has it). Then: points 4, 7, 11 and 14 (owner steps), a "Trending" sort once there are counts.
+- **Owner:** the counting is anonymous (a daily hash, nothing kept past 30 days), but Play's data-safety form should
+  say the app collects "app interactions" (not linked to a person) before a public release.
+
 ## 2026-12-09 (05:25–05:55 IST) — Discover rank, child label and watermark rules, CI flake
 
 - **Done:** Discover's sticker order is a stored rank plus freshness: the migration went to live first, then `106a194`
