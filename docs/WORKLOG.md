@@ -2,6 +2,30 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-09 (12:38–12:55 IST) — the library stage imports HandNavigate's videos
+
+- **Done (`6360f69`, committed, not pushed):** `pipeline/library.py` passes videos as well as pictures. It let
+  only `IMAGE_MIMES` through: an MP4 was downloaded, counted `skipped_unsupported` and left for the next run to try
+  again. An MP4 is now queued as `video/mp4` at `<site>/<sha[:2]>/<sha>.mp4`. Every other check is as it was and
+  covers videos too: the sha256 against HandNavigate's record, takedowns (file URL, page URL, hash), switched-off
+  topics, the 10 MiB limit. WebM passes as well: HandNavigate sends none, but the `sources` bucket and every later
+  stage take it exactly like MP4, as harvest and the folder intake already do.
+- **Found:** HandNavigate keeps an MP4 up to 10 MiB, the same limit as the `sources` bucket, so its largest file
+  fits. A sticker from a HandNavigate source, still or moving, credits the Pinterest search page, not the pin: the
+  library stage never reads the pin id (`source_post_id`; the `library_pending` view does not list it). A clip
+  skips the rule that parks a plain picture of a stranger's child: `plan_recipes` returns the clip recipe before
+  that check, so such a clip whose only words are a watermark goes out as found (a still is parked). Every imported
+  file is stored twice (HandNavigate's bucket and `sources`) and an MP4 may be 10 MiB; storage stood at 0.15 of the
+  free plan's 1 GB before the videos came and was not measured since.
+- **Verified:** worker `pytest` 693 passed, 5 skipped (three live-Pinterest tests, two that need ffmpeg); ruff
+  clean. Seven new tests in `tests/test_library.py`; five of them fail on the old filter, the other two check
+  what must stay as it was. Not run: real MP4 decoding (this PC and the worker's test job have no ffmpeg; the worker
+  run installs it) and no live worker run, so the MP4s (33 in the entry below) still wait in HandNavigate's library.
+- **Next:** push; the first worker run after it should list the MP4s under `library.queued`, read them in prescreen
+  and make the first moving stickers from Pinterest. Each clip takes one of the day's 60 vision calls.
+- **Owner:** park a clip of a stranger's child the way a still is parked, until the child questions of TODO 3 are
+  answered? Credit the pin itself (the view needs the pin id: one small additive migration)?
+
 ## 2026-12-09 (11:50–12:40 IST) — HandNavigate brings GIFs and videos from Pinterest
 
 - **Done (HandNavigate repo, `19e5fca` and merge `ae8f85d`, pushed; live on the VM):** on a GIF topic the collector

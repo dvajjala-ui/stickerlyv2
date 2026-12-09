@@ -2,6 +2,34 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-09 (12:38–12:55 IST) — the library stage imports HandNavigate's videos (not yet on live)
+
+- **Worker (`6360f69`, committed, not pushed; TODO 7):** the library stage queues HandNavigate's MP4 rows; it
+  passed pictures only and counted each MP4 `skipped_unsupported`. Checked by the
+  [library tests](../backend/worker/tests/test_library.py), on a local store with HandNavigate-shaped rows:
+  - an MP4 row is queued once as `video/mp4` at `pinterest/<sha[:2]>/<sha>.mp4`, the same bytes, with its site,
+    topic, file URL, page URL and `reference_only` licence, and counts as an animated source
+    (`test_a_video_pin_is_queued_as_an_mp4_with_its_provenance`);
+  - a 10 MiB MP4, the largest HandNavigate keeps, is queued and one byte more is `skipped_too_large`
+    (`test_a_video_over_the_sources_limit_is_still_skipped_as_too_large`);
+  - a web page stored as a video and a PDF stored as a picture are both `skipped_unsupported`: the type comes from
+    the bytes (`test_a_file_that_is_no_picture_or_video_is_still_skipped_as_unsupported`);
+  - a video taken down by its file URL or its hash is not imported (`test_a_taken_down_video_is_not_imported`), and
+    one from a switched-off topic waits until the topic is on again
+    (`test_a_video_from_a_switched_off_topic_waits_until_it_is_back_on`);
+  - WebM is queued as `video/webm` (`test_a_webm_is_queued_as_a_video_too`);
+  - one run takes a queued MP4 row from the library through prescreen, analyze (a filmstrip of its frames) and
+    create to published moving stickers that carry the source credit
+    (`test_a_queued_video_pin_becomes_a_moving_sticker_with_its_source_credit`). The video decoder is replaced in
+    that test with the frames of a moving GIF.
+  Against the old filter five of the seven fail (the import, the size limit, WebM, the topic switch, the full
+  run); the other two check what must stay as it was. Worker `pytest`: 693 passed, 5 skipped (three live-Pinterest
+  tests, two that need ffmpeg); ruff clean.
+- **Not verified:** decoding a real MP4. This PC has no ffmpeg and the worker's test job installs none, so the two
+  real-ffmpeg tests in `test_render.py` were skipped; the worker run installs ffmpeg with apt. No live worker run was
+  made and nothing on live was read or changed, so HandNavigate's MP4s (33 at 12:40 IST, WORKLOG) are not imported
+  yet.
+
 ## 2026-12-09 (11:00–11:45 IST) — admin closed, ten sticker topics earned on the VM, cut-outs on the runner
 
 - **Migrations (read-only check in the Supabase SQL editor):** all five new migrations were already live:

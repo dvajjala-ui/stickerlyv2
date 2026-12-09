@@ -206,9 +206,19 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   source credit; a pin without a readable moving file keeps its still. `movie_gifs` is verified, so all three GIF
   topics are. Three batches put 15 GIFs and 33 MP4s in `collected_images` (`mime_type` `image/gif` / `video/mp4`).
   The daily rotation does the same when it lands on a GIF topic.
-- **Next:** the worker's library stage imports the GIFs but skips the MP4s (`pipeline/library.py` passes only
-  `IMAGE_MIMES`; they are counted `skipped_unsupported`). Let it accept `VIDEO_MIMES`, then check the first moving
-  stickers of a worker run.
+- **Done (9 Dec, 12:50 IST, `6360f69`, committed, not pushed):** the worker's library stage imports the MP4s
+  too. It passed pictures only and counted each MP4 `skipped_unsupported`. An MP4 is now queued as `video/mp4` with
+  the checks a picture gets: the hash against HandNavigate's record, takedowns by file URL, page URL and hash,
+  switched-off topics, and the 10 MiB limit of the `sources` bucket (HandNavigate's own MP4 limit, so its largest
+  file fits). The type is read from the bytes. WebM passes as well; HandNavigate sends none. Tests:
+  `backend/worker/tests/test_library.py` (7 new, one of them the whole way from the library to a published moving
+  sticker with its credit, with the video decoder replaced).
+- **Next:** push, then check the first worker run after it: the MP4s under `library.queued`, prescreen reading them
+  with the runner's ffmpeg (real MP4 decoding was not run here: no ffmpeg on this PC or in the test job), and the
+  first moving stickers from Pinterest. Each clip takes one of the day's 60 vision calls.
+- **Owner:** a clip skips the rule that parks a plain picture of a stranger's child (point 3), so a child's clip
+  whose only words are a watermark would go out as found. Pinterest's funny-video pins make that likelier. Park such
+  clips like stills until you answer the child questions of point 3?
 
 ## 8. Tap opens a sticker, long-press shares it (done, checked on the phone)
 - **Do:** everywhere in the app, a tap opens the sticker page (Send, Save, Add to pack, More like this, Report) and a
