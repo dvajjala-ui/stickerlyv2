@@ -2,6 +2,40 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-09 (11:00–11:45 IST) — admin closed, ten sticker topics earned on the VM, cut-outs on the runner
+
+- **Migrations (read-only check in the Supabase SQL editor):** all five new migrations were already live:
+  `20261204000001_community_moderation` (`moderation_secret`, `report_content`, `reports.reporter`),
+  `20261208000001_discover_search_related` (`search_stickers_v2`, `pack_previews`, both indexes),
+  `20261209000001_three_reports_hide` (threshold function falls back to 3, setting `{"auto_hide_reports": 3}`),
+  `20261209000002_discover_rank` (`stickers.rank`, `discover_stickers.feed_score`) and
+  `20261209000003_discover_trending` (`sticker_uses`, `stickers.uses_7d`, `refresh_sticker_uses`). Nothing applied.
+  The dashboard shows "No migrations" because they were applied in the SQL editor, not with the CLI.
+- **Admin closed (owner approved):** the one Auth user (the owner, confirmed, signed in on 7 Nov) inserted into
+  `public.admins`, then `close_admin.sql` run in one transaction: admins 1, "demo open admin" policies 0. Supabase
+  Auth's Site URL was `http://localhost:3000` with no redirect URLs; now the Pages admin, with redirects for the Pages
+  admin, the Vercel admin and `localhost:5173`. The admin no longer reads `VITE_OPEN_ADMIN` and `pages.yml` stops
+  setting it (`abee419`; admin tests 264 pass, lint and build clean). After the deploy the Pages admin opens on
+  "Sign in", and neither the Pages nor the Vercel bundle contains the open mode. `python tools/discover_smoke.py` with
+  the app's key: all checks pass (the `pack_items` check now asks that only published packs' items show: 55 rows from
+  4 published packs, as the core policy intends). An anonymous insert into `settings` is refused (401). Security
+  Advisor rerun: 0 errors, the "RLS Policy Always True" warnings are gone; left: the five `search_path` helpers, two
+  extensions in `public`, and SECURITY DEFINER functions the app is meant to call (two trigger functions are listed
+  too; Postgres never runs a trigger function outside its trigger). Leaked-password protection needs the Pro plan.
+- **Oracle VM (owner approved):** SSH from this PC with `~/.ssh/handnavigate_oracle_20261105`; the collector service
+  had run since 5 Nov. `tools/earn-sticker-topics.sh` (the VM's own `earn-topics.sh` earns only the old photo topics)
+  verified 10 of the 11 enabled, unverified topics and imported 191 pictures: adult_humor 20, dark_memes 19,
+  dirty_jokes 20, boys_memes 19, bro_code 20, girls_memes 20, old_movie_memes 19, series_memes 20, funny_gifs 19,
+  reaction_gifs 15. movie_gifs failed ("Downloaded content is not a valid bounded image", 1 picture) and stays
+  unverified. The service was running again afterwards. All 211 files were JPEG, the GIF topics included; four
+  probed funny_gifs pins have no GIF original (`originals/<hash>.gif` 403, `.jpg` 200).
+- **Cut-outs (owner approved, `981f5a6`, `a2d2bf4`):** the worker job installs `.[ocr,cutout]` and loads
+  isnet-general-use. Read-only run 170: the install step passed and printed "cut-out model ready" after a 179 MB
+  download, but the cache step found no `~/.u2net` (rembg 2.0.90 uses `$XDG_DATA_HOME/rembg`). With
+  `REMBG_HOME=~/.rembg`, read-only run 172 passed and the cache `rembg-isnet-general-use-v1` (160 MB) is saved. Push
+  run 171 (worker tests) passed. Not yet seen: a live cut-out sticker (the next run that creates from a picture the AI
+  asked to cut out).
+
 ## 2026-12-09 (10:00–10:25 IST) — the caption judge's room, three probes of the 18+ lines
 
 - **Caption judge (pushed `2f94766`, replaces the 1000-token cap of `05811ef`):** a probe had the judge run out of

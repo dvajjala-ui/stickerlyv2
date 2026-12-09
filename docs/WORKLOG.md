@@ -2,6 +2,26 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-09 (11:00–11:45 IST) — owner steps done: admin closed, sticker topics earned, cut-outs on
+
+The owner signed in to GitHub, Supabase and Oracle in the app's browser and approved every pending operation.
+- **Migrations:** all five new ones (4, 8 and 9 Dec) were already on live; checked object by object (STATUS).
+- **Admin closed:** the owner's account is in `public.admins`, `close_admin.sql` applied, Supabase Auth's Site URL
+  and redirect list fixed (they still pointed at `localhost:3000`), the admin no longer reads `VITE_OPEN_ADMIN`
+  (`abee419`); smoke test green, an anonymous insert into `settings` refused.
+- **Oracle VM:** SSH works from this PC with `~/.ssh/handnavigate_oracle_20261105`. The VM's `earn-topics.sh` still
+  earns the four old photo topics (wildlife among them), so `tools/earn-sticker-topics.sh` earns the enabled,
+  unverified topics from the database instead: 10 of 11 verified; `movie_gifs` failed (1 picture). The "GIF" topics
+  bring JPEG stills: Pinterest's search shows still pins and their originals are JPEGs.
+- **Cut-outs:** the worker job installs rembg with isnet-general-use (`981f5a6`); runs 170 and 172 (read-only)
+  loaded the model, and after `a2d2bf4` (`REMBG_HOME`) the 160 MB model is in the Actions cache.
+- **Next:** the next scheduled worker run imports the ~200 new pictures (18+ topics among them) and makes the first
+  cut-outs; check both. Moving stickers from Pinterest need HandNavigate to fetch a pin's video (its repo). Leaked-
+  password protection needs the Pro plan; left off (the admin uses no passwords).
+- **Owner (still open, product calls not taken on the blanket approval):** weekly pack release; publish pictures
+  scored 0 to 2; private adults' photos from the harvest; Pinterest child reaction pictures; Sticker.ly link import;
+  the tame 18+ lines (fewer 18+ stickers or tame ones); item 16 (anonymous accounts and uploads).
+
 ## 2026-12-09 (10:00–10:25 IST) — the judge's room, three 18+ probes
 
 - **Done:** the caption judge asks for 1500 tokens again and retries a 413 once with 1000 (`2f94766`), after a

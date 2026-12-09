@@ -33,6 +33,12 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   to the admin with their email once; (2) their account goes into `public.admins`; (3) `backend/supabase/demo/close_admin.sql`
   is applied and the Pages and Vercel builds stop using demo mode (`VITE_OPEN_ADMIN` empty). Supabase's Security
   Advisor lists the same policies (9 Dec: "RLS Policy Always True" on 9 tables, 0 errors; STATUS).
+- **Done (9 Dec, 11:20 IST, owner approved):** the one account in Supabase Auth (the owner's, signed in once on 7 Nov)
+  is in `public.admins`; `close_admin.sql` is applied (0 "demo open admin" policies left); the admin no longer reads
+  `VITE_OPEN_ADMIN`, so Pages and Vercel both show the sign-in page (`abee419`). Supabase Auth's Site URL was still
+  `http://localhost:3000` with no redirect URLs, so the sign-in link could not have worked: the Site URL is now the
+  Pages admin and the redirect list has the Pages admin, the Vercel admin and `localhost:5173`. Leaked-password
+  protection needs the Pro plan (paid) and stays off; the admin signs in by email link or code, never a password.
 
 ## 1. Packs: built from meta info, public only when full (done in the worker; live with the next worker run)
 - **Asked:** stop making packs daily. Keep sorting stickers by meta info and make a pack public only when 12 to 15
@@ -76,6 +82,13 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
 - **Done:** the 18+ switch is in the top bar (point 13). **Owner:** on the VM run
   `deploy/free-vm/earn-topics.sh` (from the HandNavigate checkout); this PC has no SSH key for the VM, and the Oracle
   console can't run it without a key or Run Command set up on the VM first.
+- **Done (9 Dec, 11:15–11:40 IST, owner approved):** this PC does have the VM's key
+  (`~/.ssh/handnavigate_oracle_20261105`). The VM's `earn-topics.sh` earns only the four old photo topics (wildlife,
+  digital art, food, architecture), so `tools/earn-sticker-topics.sh` ran instead: one signed-in 20-picture batch for
+  each enabled, unverified topic from `collection_topics`. 10 of 11 verified and imported (adult_humor, dark_memes,
+  dirty_jokes, boys_memes, bro_code, girls_memes, old_movie_memes, series_memes, funny_gifs, reaction_gifs; 15 to 20
+  new pictures each); movie_gifs failed (1 picture, "not a valid bounded image") and stays unverified. The VM's two
+  daily jobs pick a random verified topic, so the 18+ topics are now in the rotation.
 
 ## 3. No review rounds; 3 reports hide an item (done; the re-queue runs after the push)
 - **Asked:** no screening, approval, rejection or selection rounds. Every collected image is stored and used by
@@ -184,6 +197,10 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   in the app (Video or GIF).
 - **Done (9 Dec, `c6596a3`):** a Commons clip needs every search word in its title, so keyword matches like these four
   are no longer downloaded.
+- **Found (9 Dec, 11:35 IST):** the GIF topics are verified now (point 2), but funny_gifs and reaction_gifs brought
+  JPEG stills only: the collector takes the 236x/474x/736x renditions, and for the four probed pins the original is a
+  JPEG too (`originals/<hash>.gif` answers 403). So Pinterest's GIF search gives stills; moving stickers from
+  Pinterest need HandNavigate to open a pin and fetch its video (a change in the HandNavigate repo, not here).
 
 ## 8. Tap opens a sticker, long-press shares it (done, checked on the phone)
 - **Do:** everywhere in the app, a tap opens the sticker page (Send, Save, Add to pack, More like this, Report) and a
@@ -223,6 +240,10 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   (`tests/test_two_part.py`, `tests/test_references.py`). The template name also counts in the protected-person and
   politics checks. Examples start empty: only pictures analysed from now on carry a template name.
   Still to do: (4) cut-out looks with backdrops and stamps.
+- **Done (9 Dec, 11:30 IST, owner approved):** the worker job installs rembg with isnet-general-use (`981f5a6`,
+  `a2d2bf4`). Read-only runs 170 and 172 loaded the model ("cut-out model ready", 179 MB download), and the Actions
+  cache `rembg-isnet-general-use-v1` (160 MB) now holds it. A failed install only means no cut-outs, as before. The
+  first live cut-outs come with the next run that creates stickers from pictures the AI asked to cut out.
 - **Found (06:40, 9 Dec):** the live worker has never made a cut-out. Its job installs only the `ocr` extra, so
   `cutout.available()` is false on the runner, and the 61 of 375 pictures the AI asked to cut out (all scored 6
   to 9, 34 of them 9) became captioned pictures. **Owner:** allow `rembg` with the isnet-general-use model (about
@@ -335,3 +356,10 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   `stickers.uses_7d`, and `feed_score` adds up to 20 points for it. **Small items (done, `5f066d8`):** a pack page
   shows its name once, the vault's second paragraph is behind "More about the vault", and the digest switch is
   hidden until digests are sent.
+
+## 16. Accounts and uploads: everyone anonymous (owner, 9 Dec; not started)
+- **Asked (the owner's words, 9 Dec):** "i ma pllanig to allow users to make accoutnt and like upload stickers
+  andevryone will be anonyms rather than real accoutns so no one sis tracable"
+- **Reading:** users can make an account and upload stickers; every account is anonymous, not a real identity, so
+  nobody can be traced back to a person.
+- **Status:** not started; nothing is decided beyond the lines above.

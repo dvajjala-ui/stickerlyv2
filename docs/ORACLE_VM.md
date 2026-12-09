@@ -36,6 +36,13 @@ Plain reference: which instance runs the collector, what is open, and what I'd n
 So to open it to a new machine: OCI Console → Networking → Virtual Cloud Networks → handnavigate-vcn → the `worker`
 subnet → its Security List → add an ingress rule for TCP 22 from that machine's public IPv4 (`/32`).
 
+## Access from this PC (checked 9 Dec 2026)
+SSH works from the owner's workstation with the key `~/.ssh/handnavigate_oracle_20261105` (the 28 Oct keys are
+refused): `ssh -i ~/.ssh/handnavigate_oracle_20261105 ubuntu@130.210.17.187`. The VM's `~/handnavigate` is a copy,
+not a git checkout. Its `deploy/free-vm/earn-topics.sh` still earns the four old photo topics (wildlife, digital art,
+food, architecture), so use `tools/earn-sticker-topics.sh` from this repo instead: it reads the enabled, unverified
+topics from `collection_topics` and earns each with one signed-in 20-picture batch.
+
 ## What I need from Oracle to run it myself
 Only if you want me to drive the VM (run the topic "earn" step, pull updates, restart the service). All optional —
 the VM already runs daily on its own.
