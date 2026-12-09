@@ -2,6 +2,13 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-10 (02:18–02:50 IST) — a real MP4 in the tests; cut-outs explained
+
+- **Done:** a Pinterest-shaped MP4 through every worker stage in a test, ffmpeg in the CI test job (`c0c0a64`).
+- **Found:** no cut-out yet because the model now rarely asks for one (memes carry words); the iOS release job
+  of run 46 got no macOS runner from GitHub; this PC has ffmpeg 9.0.1.
+- **Next:** the next worker run: the GIFs first, the 33 MP4s imported and screened, the first moving stickers.
+
 ## 2026-12-10 (01:55–02:20 IST) — moving clips first in the vision queue
 
 - **Done:** prescreen's motion bonus (`b9fd98c`); the 15 waiting GIFs given it on live, 12 now lead the queue.

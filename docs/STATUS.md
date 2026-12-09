@@ -2,6 +2,26 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-10 (02:18–02:50 IST) — a real Pinterest-shaped MP4 goes the whole way; why no cut-outs yet
+
+- **Worker (pushed `c0c0a64`, TODO 7):** a new test makes an MP4 shaped like HandNavigate's video pins (portrait
+  H.264 with an AAC sound track, 12 s, index at the end) and runs it through library, prescreen (moving, motion
+  bonus, fitted to 288x512), analyze and create to a published, valid animated sticker:
+  `test_library.py::test_a_real_pinterest_shaped_mp4_goes_from_the_library_to_a_moving_sticker`. It passed here
+  with ffmpeg 9.0.1 (this PC has ffmpeg after all, from winget; TODO 7 said it had none). The CI test job now
+  installs ffmpeg as the scheduled run does, so the real-clip tests also run on Linux; before they were skipped
+  there. Worker 711 passed, 3 skipped (the live Pinterest calls); ruff clean. CI run 48403106641 passed with
+  the new ffmpeg step (22 s).
+- **Cut-outs (read on live):** none yet, and not a bug. The vision model asked for a cut-out on 61 of 391 analysed
+  pictures, but only once since 8 Dec (78 analysed): HandNavigate's memes carry their own words, so it asks for
+  direct. Before the model was installed (9 Dec, 11:22 IST) a cut-out pick became a captioned or plain sticker; no
+  picture has been analysed since. 156 used sources have no sticker any more: the owner's Start fresh wipe (2-3
+  Dec), not a quality call, so taste and yield still count them as successes.
+- **Release builds run 46 (`b9fd98c`):** failed only because GitHub found no macOS runner for the iOS job ("not
+  acquired by Runner of type hosted even after multiple attempts"; GitHub notes capacity limits on macOS arm64).
+  The Android APK was built and published to `latest`. Nothing to change in the workflow.
+- **Worker runs:** still none since 9 Dec 13:23 IST.
+
 ## 2026-12-10 (01:55–02:20 IST) — moving clips rank up the vision queue
 
 - **Worker (pushed `b9fd98c`, TODO 7):** analysis takes 60 sources a day by `prescreen_score`, and HandNavigate's

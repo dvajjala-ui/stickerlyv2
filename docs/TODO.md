@@ -216,8 +216,10 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   `backend/worker/tests/test_library.py` (7 new, one of them the whole way from the library to a published moving
   sticker with its credit, with the video decoder replaced).
 - **Next:** push, then check the first worker run after it: the MP4s under `library.queued`, prescreen reading them
-  with the runner's ffmpeg (real MP4 decoding was not run here: no ffmpeg on this PC or in the test job), and the
-  first moving stickers from Pinterest. Each clip takes one of the day's 60 vision calls.
+  with the runner's ffmpeg, and the first moving stickers from Pinterest. Each clip takes one of the day's 60
+  vision calls. **10 Dec (`c0c0a64`):** a real MP4 shaped like HandNavigate's (portrait H.264 with sound, 12 s) now
+  goes from the library to a published moving sticker in a test, here (ffmpeg 9.0.1) and in CI, which now installs
+  ffmpeg.
 - **Done (9 Dec, 13:50 IST; owner: "fix clips first"):** a clip follows the child rule of point 3 like a still. A
   private child's clip with only a watermark on it is kept as `private_child_photo`; one without text goes out only
   with our caption on it. The same gap in stills is closed: a child's photo the model asked a caption for went out
