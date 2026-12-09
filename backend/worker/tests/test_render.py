@@ -198,7 +198,7 @@ def test_video_clip_via_ffmpeg(tmp_path):
     import subprocess
 
     source = tmp_path / "clip.mp4"
-    subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
+    subprocess.run([clip.ffmpeg_exe(), "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
                     "testsrc=duration=4:size=320x240:rate=25", "-pix_fmt", "yuv420p", str(source)],
                    check=True, timeout=120)
     frames = clip.clip_frames(source.read_bytes(), "video/mp4")

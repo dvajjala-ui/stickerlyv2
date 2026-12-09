@@ -4,12 +4,13 @@ from __future__ import annotations
 import hashlib
 import io
 
+import pytest
 from PIL import Image, ImageSequence
 from samples import gif
 
 from stickerworker.imaging import clip
 from stickerworker.imaging.validate import require_valid
-from stickerworker.pipeline import analyze, create, library
+from stickerworker.pipeline import analyze, create, library, prescreen
 from stickerworker.pipeline.fingerprints import TakedownIndex
 from stickerworker.pipeline.runner import run_stages
 from stickerworker.store.base import SOURCES_BUCKET, STICKERS_BUCKET, StoreError
@@ -199,9 +200,9 @@ def test_a_video_from_a_switched_off_topic_waits_until_it_is_back_on(ctx, store)
 
 
 def test_a_queued_video_pin_becomes_a_moving_sticker_with_its_source_credit(ctx, store, monkeypatch):
-    # Library to create in one run. The video decoder is replaced with the frames of a moving GIF, because the test
-    # job has no ffmpeg (test_render.py decodes real MP4 and WebM where it is installed). What this checks is the row
-    # the library stage queues: prescreen, analyze and create all take it, and the sticker keeps the source credit
+    # Library to create in one run. The video decoder is replaced with the frames of a moving GIF, so this runs
+    # without ffmpeg (the next test decodes a real MP4 where ffmpeg is installed, as in CI). What this checks is the
+    # row the library stage queues: prescreen, analyze and create all take it, and the sticker keeps the source credit
     # (site, page URL and licence, as for a picture).
     with Image.open(io.BytesIO(gif())) as moving:
         frames = [frame.convert("RGBA") for frame in ImageSequence.Iterator(moving)]
@@ -226,4 +227,36 @@ def test_a_queued_video_pin_becomes_a_moving_sticker_with_its_source_credit(ctx,
         assert sticker["source_id"] == source["id"]
         assert sticker["quality_signals"]["motion_origin"] == "source_clip"
         assert sticker["credit"] == {"site": "pinterest", "url": source["page_url"], "license": "reference_only"}
+        require_valid(store.download(STICKERS_BUCKET, sticker["file_path"]), "animated")
+
+
+def pinterest_mp4(folder) -> bytes:
+    """An MP4 shaped like HandNavigate's video pins (9 Dec 2026): portrait H.264 with an AAC sound track, 12 seconds,
+    the index (moov) at the end of the file, as ffmpeg writes it by default."""
+    import subprocess
+
+    out = folder / "pin.mp4"
+    subprocess.run([clip.ffmpeg_exe(), "-nostdin", "-loglevel", "error",
+                    "-f", "lavfi", "-i", "testsrc2=duration=12:size=360x640:rate=30",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=12",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(out)],
+                   check=True, timeout=120)
+    return out.read_bytes()
+
+
+@pytest.mark.skipif(not clip.ffmpeg_available(), reason="ffmpeg not installed")
+def test_a_real_pinterest_shaped_mp4_goes_from_the_library_to_a_moving_sticker(ctx, store, tmp_path):
+    # The same way as the test above, with ffmpeg decoding a real MP4 in every stage.
+    sha = add_video(store, pinterest_mp4(tmp_path))
+    ok, report = run_stages(ctx, "all", offline=True, local=True)
+    assert ok and report["library"]["queued"] == 1
+    (source,) = store.rows("source_images")
+    assert source["sha256"] == sha and source["status"] == "used", source.get("last_error")
+    assert source["prescreen"]["mime"] == "video/mp4" and source["prescreen"]["motion"] is True
+    assert source["prescreen"]["motion_bonus"] == prescreen.MOTION_BONUS
+    assert (source["width"], source["height"]) == (288, 512)  # portrait, fitted into the 512 px square
+    stickers = store.rows("stickers")
+    assert stickers and all(s["kind"] == "animated" and s["status"] == "published" for s in stickers)
+    for sticker in stickers:
+        assert sticker["quality_signals"]["motion_origin"] == "source_clip"
         require_valid(store.download(STICKERS_BUCKET, sticker["file_path"]), "animated")
