@@ -267,6 +267,67 @@ def test_a_plain_photo_of_a_private_child_is_kept_and_not_published(ctx, store):
     assert (row["status"], row["last_error"]) == ("rejected", "private_child_photo") and row["analysis"]
 
 
+CHILD = {"real_person": True, "minors_likely": True, "kind": "scene", "caption_ideas": ()}
+
+
+def test_a_private_childs_clip_goes_out_only_with_our_caption(ctx, monkeypatch):
+    # 9 Dec: the still rule ("never published unchanged") now holds for clips. A caption follows the caption rules
+    # for children (no 18+ line, even when the share would pick the source); without one there is no sticker.
+    ctx.settings = parse_settings({"publish_policy": {"adult_caption_share": 1}})
+    monkeypatch.setattr(ctx.ai, "write_captions", lambda request: [
+        Caption("Kya scene hai"), Caption("Ab toh gaya", style="savage", rating="adult")])
+    drafts = create._clip(ctx, make_analysis(**CHILD), gif(), "image/gif", [], (), adult_floor=False, source_key="k")
+    assert [(d.recipe, d.caption.text, d.caption.rating) for d in drafts] == [("caption", "Kya scene hai", "general")]
+    monkeypatch.setattr(ctx.ai, "write_captions", lambda request: [])
+    assert create._clip(ctx, make_analysis(**CHILD), gif(), "image/gif", [], (), adult_floor=False) == []
+    # Any other clip without a caption that fits still goes out as it is.
+    [plain] = create._clip(ctx, make_analysis(caption_ideas=()), gif(), "image/gif", [], (), adult_floor=False)
+    assert (plain.recipe, plain.caption) == ("direct", None)
+
+
+@pytest.mark.parametrize("clip_source", [True, False])
+def test_a_private_childs_picture_without_a_caption_is_kept_never_published_unchanged(ctx, store, monkeypatch,
+                                                                                      clip_source):
+    # Before 9 Dec a child's photo the model asked a caption for went out unchanged when no caption fitted (the
+    # "reaction works without text" fallback), and a child's clip always did. Now the source waits for another try
+    # like a blank template and, after MAX_ATTEMPTS, joins the kept child photos (TODO 3).
+    monkeypatch.setattr(ctx.ai, "write_captions", lambda request: [])
+    sid = add_analyzed_clip(store, 97, frames_analyzed=6) if clip_source else add_analyzed(store, 97)
+    store.update_source(sid, {"analysis": make_analysis(**CHILD).to_json()})
+    for attempt in range(1, create.MAX_ATTEMPTS):
+        summary = create.run(ctx, 10)
+        row = store.source(sid)
+        assert summary["private_child_without_caption"] == 1 and store.rows("stickers") == []
+        assert (row["status"], row["last_error"], row["attempts"]) == ("analyzed", "private_child_without_caption",
+                                                                       attempt)
+    create.run(ctx, 10)
+    row = store.source(sid)
+    assert (row["status"], row["last_error"]) == ("rejected", "private_child_photo") and row["analysis"]
+    assert store.rows("stickers") == []
+
+
+@pytest.mark.parametrize("clip_source", [True, False])
+def test_stickers_from_an_18plus_topic_go_to_the_18plus_lane_as_clips_and_stills(ctx, store, monkeypatch,
+                                                                              clip_source):
+    # Owner, 9 Dec: 18+ humour in video stickers as well as image stickers. A source from an 18+ topic (here its GIF
+    # form) floors what it makes to `adult`, whether the line asked for was general or 18+; with both lines rated
+    # 18+, one line per rating is kept, so the source makes one 18+ sticker.
+    asked = []
+    monkeypatch.setattr(ctx.ai, "write_captions", lambda request: asked.append(request) or [
+        Caption("Kya scene hai"), Caption("Ab toh gaya", style="double_meaning", rating="adult")])
+    sid = add_analyzed_clip(store, 98, frames_analyzed=6) if clip_source else add_analyzed(store, 98)
+    store.update_source(sid, {"topic_hint": "dirty jokes gifs",
+                              "analysis": make_analysis(category="funny", caption_ideas=()).to_json()})
+    summary = create.run(ctx, 10)
+    [sticker] = store.rows("stickers")
+    assert summary["published"] == 1 and sticker["status"] == "published" and sticker["rating"] == "adult"
+    assert sticker["kind"] == ("animated" if clip_source else "static")
+    assert sticker["caption"] in ("Kya scene hai", "Ab toh gaya")
+    # The writer was asked for 18+ lines in the full 18+ style list (no real person in the picture).
+    [request] = asked
+    assert request.adult > 0 and "double_meaning" in request.adult_styles
+
+
 def test_each_sticker_carries_its_discover_rank(ctx, store):
     # 9 Dec: Discover sorts by this rank plus freshness, so a picture used as found ranks by its score alone.
     sid = add_analyzed(store, 94)

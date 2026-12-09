@@ -235,6 +235,11 @@ def test_adult_queries_floor_their_sources_to_the_adult_lane_in_create():
     assert create.adult_topic({"topic_hint": "Adult Comedy reaction"})
     assert create.adult_topic({"topic_hint": "double meaning meme hindi"})
     assert create.adult_topic({"topic_hint": "dark memes"})  # the 18+ collection topics still count
+    # ... and so do their GIF and video forms, so 18+ clips stay in the 18+ lane like 18+ stills (owner, 9 Dec)
+    assert create.adult_topic({"topic_hint": "dirty jokes gifs"})
+    assert create.adult_topic({"topic_hint": "Spicy  Memes  Videos"})
+    assert create.adult_topic({"topic_hint": "adult humor gif"})
+    assert not create.adult_topic({"topic_hint": "funny gifs"}) and not create.adult_topic({"topic_hint": "gifs"})
     assert not create.adult_topic({"topic_hint": "office memes india"})
     assert not create.adult_topic({"topic_hint": "savage reply meme"})  # savage alone can be a general sticker
     assert not create.adult_topic({})

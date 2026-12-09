@@ -35,6 +35,11 @@ def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available:
     `motion` (the zoom/pop variants of a still) stays off unless the owner turns it on, and then only for strong
     stickers.
 
+    A private child's clip follows the same rule as the photo (9 Dec 2026): a clip with text of its own is never
+    captioned over, so one whose only text is a watermark (a TikTok @handle) would go out unchanged and is kept
+    instead (`private_child_photo`). Without text it is a clip as usual, and create publishes it only with our caption
+    on it (create._clip).
+
     `template`: a blank meme template (Imgflip). Without text it is a setup with no joke, so it is only ever
     captioned, never published as found (8 Dec: Woody and Buzz, Batman's slap with empty bubbles went out bare).
     """
@@ -43,7 +48,11 @@ def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available:
             return Plan((), "animated_paused")
         # A clip is judged on a filmstrip of its frames, and the model reads those well: all four clips it scored 2
         # (9 Dec) were satellite storms, a dirt path and a graffiti time-lapse found by keyword ("blown", "tape").
-        return Plan(("clip",)) if analysis.sticker_score >= MIN_SCORE else Plan((), "low_sticker_score")
+        if analysis.sticker_score < MIN_SCORE:
+            return Plan((), "low_sticker_score")
+        if analysis.has_text and private_child_photo(analysis):
+            return Plan((), "private_child_photo")
+        return Plan(("clip",))
     blank_template = template and not analysis.has_text
     low = analysis.sticker_score < MIN_SCORE
     if low and not blank_template:

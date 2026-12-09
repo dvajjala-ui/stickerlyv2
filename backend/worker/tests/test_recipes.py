@@ -140,6 +140,27 @@ def test_children_in_drawings_memes_and_known_templates_are_still_used_as_found(
     assert plan.recipes == ("direct",) and plan.reason == "model_skip"
 
 
+@pytest.mark.parametrize("watermark", ["@funny.kids.tiktok", "TUCIAL.COM"])
+def test_a_private_childs_clip_with_only_a_watermark_is_kept(watermark):
+    # A clip with text of its own is never captioned over, so this one would go out unchanged (9 Dec: Pinterest's
+    # video pins bring TikTok re-uploads of strangers' children with nothing on them but the uploader's @handle).
+    plan = plan_recipes(make_analysis(has_text=True, text=watermark, **CHILD_PHOTO), animated_source=True,
+                        cutout_available=True, clip_enabled=True)
+    assert plan.recipes == () and plan.reason == "private_child_photo"
+
+
+@pytest.mark.parametrize("fields", [
+    {},  # no text: it becomes a clip, and create publishes it only with our caption on it
+    {"has_text": True, "text": "MUMMY NE MANA KIYA THA"},  # already a meme
+    {"has_text": True, "text": "@kids.tiktok", "template": "success kid"},  # a known meme template
+    {"has_text": True, "text": "@kids.tiktok", "real_person": False},  # a cartoon child
+])
+def test_other_clips_with_children_still_become_clips(fields):
+    plan = plan_recipes(make_analysis(**{**CHILD_PHOTO, **fields}), animated_source=True, cutout_available=True,
+                        clip_enabled=True)
+    assert plan.recipes == ("clip",)
+
+
 def test_a_child_photo_the_model_asks_a_caption_for_is_still_captioned():
     # Only the unchanged photo is held back; a caption on a child picture follows the caption rules for children.
     plan = plan_recipes(make_analysis(**CHILD_PHOTO), animated_source=False, cutout_available=False)

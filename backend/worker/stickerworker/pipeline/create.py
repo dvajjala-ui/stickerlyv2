@@ -24,7 +24,7 @@ from ..imaging import clip, compose, cutout, motion
 from ..imaging.decode import DecodeError, decode_image, open_image, sniff_mime
 from ..imaging.encode import ANIMATED_MAX, EncodeError, encode_animated, encode_static
 from ..imaging.validate import InvalidSticker, require_valid
-from ..policy import decide, screen_source
+from ..policy import decide, private_child_photo, screen_source
 from ..store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
 from ..textutil import unique
 from . import taste
@@ -88,11 +88,17 @@ def credit(row: Row) -> dict[str, str] | None:
     return cleaned or None
 
 
+MOTION_WORDS = frozenset({"gif", "gifs", "video", "videos", "clip", "clips"})
+
+
 def adult_topic(row: Row) -> bool:
     """The source came from an 18+ collection topic or an 18+ humour search (taste.adult_query: dark humour, double
-    meaning, adult comedy): its stickers stay out of the general lane (policy.decide adult_floor)."""
-    hint = str(row.get("topic_hint") or "").strip().lower()
-    return hint in vocab.ADULT_TOPIC_HINTS or taste.adult_query(hint)
+    meaning, adult comedy): its stickers stay out of the general lane (policy.decide adult_floor). The GIF or video
+    form of an 18+ topic ("dirty jokes gifs") counts the same, so 18+ clips stay in the 18+ lane like 18+ stills."""
+    hint = " ".join(str(row.get("topic_hint") or "").lower().split())
+    still = " ".join(word for word in hint.split() if word not in MOTION_WORDS)
+    return bool(hint) and (hint in vocab.ADULT_TOPIC_HINTS or still in vocab.ADULT_TOPIC_HINTS
+                           or taste.adult_query(hint))
 
 
 def source_key(row: Row) -> str:
@@ -150,7 +156,8 @@ def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequ
           avoid: Sequence[str], *, adult_floor: bool, source_key: str = "", worn: Sequence[str] = (),
           references: Sequence[Caption] = (), crutch: Sequence[str] = ()) -> list[Draft]:
     """One animated sticker per chosen caption (a general and, when the 18+ lane asks for one, an adult one), or
-    a single uncaptioned clip."""
+    a single uncaptioned clip. A private child's clip (policy.private_child_photo) goes out only with our caption on
+    it, like the photo: no uncaptioned variant, so no caption that fits means no sticker (process keeps the source)."""
     frames = clip.clip_frames(data, mime)
     if len(frames) < 2:
         raise clip.ClipError("clip_too_short")
@@ -159,12 +166,13 @@ def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequ
     found = (CaptionSet((), True, "none") if analysis.has_text
              else get_captions(ctx, analysis, trends, avoid, adult_floor=adult_floor, source_key=source_key, worn=worn,
                                references=references, crutch=crutch))
+    child = private_child_photo(analysis)
     drafts: list[Draft] = []
     uncaptioned = False
-    for wanted in found.captions or (None,):
+    for wanted in found.captions if child else found.captions or (None,):
         animated, caption, boxes = _clip_variant(frames, wanted)
         if caption is None:
-            if uncaptioned:  # a second caption that does not fit would only repeat the plain clip
+            if uncaptioned or child:  # a second caption that does not fit would only repeat the plain clip
                 continue
             uncaptioned = True
         drafts.append(Draft("caption" if caption else "direct", "animated", animated, caption,
@@ -213,6 +221,11 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
     if not out and is_template(row) and not analysis.has_text:
         ctx.log(f"create: template {row['id']} got no usable caption; not published bare")
         return []
+    if not out and private_child_photo(analysis):
+        # The planner captions a private child's photo only when the model asked for a caption; without one that fits,
+        # the photo would go out unchanged (or as a bare cut-out of the child), which the rule never allows.
+        ctx.log(f"create: private child photo {row['id']} got no usable caption; not published unchanged")
+        return []
     if not out:  # no usable caption: the reaction still works without text
         made = (compose.cutout(subject, None) if subject is not None else None) or \
             compose.direct(image, analysis.crop, analysis.has_text)
@@ -243,7 +256,7 @@ def render(ctx: Context, row: Row, analysis: Analysis, plan: Plan, data: bytes,
     statics = _statics(ctx, row, analysis, plan, decode_image(data).image, trends, avoid, worn, references,
                        crutch=crutch)
     drafts = [draft for draft, _ in statics]
-    if "motion" in plan.recipes:
+    if "motion" in plan.recipes and statics:
         drafts.append(_motion(*statics[0], seed=row["id"]))
     return drafts
 
@@ -360,12 +373,18 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
                 if references is not None and analysis.template and writes_captions(plan, analysis) else ())
     drafts = render(ctx, row, analysis, plan, data, compatible_trends, avoid, worn, examples, crutch=crutch)
     if not drafts:
-        # Only a blank template makes nothing: it is never published bare, and no caption fitted this time (the
-        # writer may be back, or write differently, on the next run). The source is kept for another try and only
-        # fails after MAX_ATTEMPTS.
+        # Only a blank template or a private child's picture (still or clip) makes nothing: neither is published
+        # without our caption, and no caption fitted this time (the writer may be back, or write differently, on the
+        # next run). The source is kept for another try. After MAX_ATTEMPTS a template fails; a child's picture joins
+        # the ones the planner keeps (`private_child_photo`, with its analysis) until the owner decides (TODO 3).
         retry = int(row.get("attempts") or 0) < MAX_ATTEMPTS
-        return {**done, "status": "analyzed" if retry else "failed", "last_error": "template_without_caption"}, \
-            Counter(template_without_caption=1)
+        child = private_child_photo(analysis)
+        why = "private_child_without_caption" if child else "template_without_caption"
+        if retry:
+            return {**done, "status": "analyzed", "last_error": why}, Counter({why: 1})
+        if child:
+            return {**done, "status": "rejected", "last_error": "private_child_photo"}, Counter({why: 1})
+        return {**done, "status": "failed", "last_error": why}, Counter({why: 1})
     outcomes: Counter[str] = Counter()
     for draft in drafts[:room]:
         result = publish_draft(ctx, row, analysis, draft, compatible_trends, gate, history)
