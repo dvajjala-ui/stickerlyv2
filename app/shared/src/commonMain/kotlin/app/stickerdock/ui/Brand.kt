@@ -608,6 +608,12 @@ object DockIcons {
 // bobs and sways a little at its own pace (owner, 9 Dec: a moving collage instead of a video, which would hold back
 // the first sticker); all three stay still when reduced motion is on.
 // ---------------------------------------------------------------------------------------------------------------------
+
+/** The collage's third sticker, and the ink its words take: 6.6:1. They were white, 2.8:1, under the 3:1 even large
+ * text needs (9 Dec). */
+internal val CollageCoral = Color(0xFFFF6B4A)
+internal val OnCollageCoral = Color(0xFF12130F)
+
 @Composable
 fun StickerCollage(modifier: Modifier = Modifier) {
     val sd = MaterialTheme.sd
@@ -632,11 +638,11 @@ fun StickerCollage(modifier: Modifier = Modifier) {
                 Text("sahi hai", color = sd.onVolt, style = MaterialTheme.typography.titleLarge)
             }
         }
-        PeelSticker(Color(0xFFFF6B4A), Modifier.align(Alignment.CenterEnd)
+        PeelSticker(CollageCoral, Modifier.align(Alignment.CenterEnd)
             .offset(x = -unit * 0.02f, y = unit * 0.08f).size(big * 0.8f)
             .graphicsLayer { rotationZ = 12f + 3f * right.value; translationY = 6.dp.toPx() * right.value },
             flap = flap, fold = 16.dp) {
-            Text("chai\npe\nchalein?", color = Color.White, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            Text("chai\npe\nchalein?", color = OnCollageCoral, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         }
     }
 }

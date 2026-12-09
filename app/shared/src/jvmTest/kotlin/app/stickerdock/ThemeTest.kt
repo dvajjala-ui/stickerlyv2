@@ -4,6 +4,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import app.stickerdock.ui.CollageCoral
+import app.stickerdock.ui.OnCollageCoral
 import app.stickerdock.ui.StickerDockTheme
 import app.stickerdock.ui.contrastRatio
 import app.stickerdock.ui.sd
@@ -88,6 +90,24 @@ class ThemeTest {
         }
         assertEquals(4, ratios.size)
         ratios.forEach { (what, ratio) -> assertTrue(ratio >= 4.5f, "$what: $ratio") }
+    }
+
+    /**
+     * The welcome collage's coral sticker said "chai pe chalein?" in white, 2.8:1, under the 3:1 even large text needs.
+     * Its words, and those on the lime sticker beside it, reach 4.5:1.
+     */
+    @Test fun theWelcomeCollagesStickersCarryReadableWords() = runDesktopComposeUiTest(200, 200) {
+        val ratios = mutableMapOf("coral" to contrastRatio(OnCollageCoral, CollageCoral))
+        setContent {
+            listOf(false, true).forEach { dark ->
+                StickerDockTheme(dark = dark) {
+                    ratios["lime, ${if (dark) "dark" else "light"}"] = contrastRatio(MaterialTheme.sd.onVolt, MaterialTheme.sd.volt)
+                }
+            }
+        }
+        assertEquals(3, ratios.size)
+        ratios.forEach { (what, ratio) -> assertTrue(ratio >= 4.5f, "$what: $ratio") }
+        assertTrue(contrastRatio(Color.White, CollageCoral) < 3f, "why the ink changed")
     }
 
     /** The green "Add to WhatsApp" label: white on the light theme's green, ink on the dark theme's lighter green. */
