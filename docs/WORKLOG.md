@@ -2,6 +2,18 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-09 (07:00–07:50 IST) — caption forms, Commons clips by title, collage contrast
+
+- **Done:** captions in three forms with a lean per source, prompt examples inside the craft gate and off "salary",
+  copies of them dropped, top lines above clips (`f2564a1`); a Commons clip needs every search word in its title
+  (`c6596a3`); the welcome collage's coral sticker reads at 6.6:1 (`8b337ed`).
+- **Found:** the live writer never used top text or a setup (18 of 18 probe lines at the bottom; all 10 live captions
+  since `b65c71c`). Its lines still read generic in places ("Good vibes only, bro", "Village vibes, boss!"), and its
+  own fit score mostly follows the order it writes in, so it is a weak signal for picking the best line.
+- **Next:** the next scheduled worker run: captions in all three forms and the first two-part jokes on live, and the
+  `uses` stage. Then rank a picture's lines against each other (HUMOR, 2025: judge captions against others for the
+  same picture) instead of trusting the writer's fit. Cut-out looks once the cut-out model is allowed.
+
 ## 2026-12-09 (06:20–06:55 IST) — admin rank and uses, watermarks, junk clips, the cut-out gap
 
 - **Done:** the admin's sticker panel shows the rank and this week's uses (`c98eac8`), and the list sorts by rank

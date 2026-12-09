@@ -2,6 +2,36 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-09 (07:00–07:50 IST) — captions in three forms, Commons clips by title, the collage's coral sticker
+
+- **Captions (TODO 9, pushed `f2564a1`):** checked the first live runs with two-part jokes: all 10 captioned stickers
+  made since `b65c71c` were one line at the bottom, and a read-only probe of the live writer (the stored analysis of
+  six live pictures, nothing written) gave 18 of 18 lines that way, none with a setup. The prompt called one line "the
+  default". The writer is now asked for three forms, one each: the reply at the bottom, the situation the picture
+  reacts to as top text, and a two-part joke. Asked that way, the writer gave 8 bottom, 6 top and 4 two-part lines
+  for the same six pictures, and with the final examples 8, 6 and 4 for six other pictures. The writer scores its top
+  lines about a point under its best line, so a third of
+  sources each lean to the best line, a top line or a two-part joke (by a hash of the source, so a rerun leans the
+  same way), and the leaning form wins when it scores at most 1 below. The prompt's top-text example was 7 words, over
+  the craft gate's 6; the examples are now "Jab plan cancel ho jaaye" and "Kal se gym pakka / Kal kabhi nahi aata",
+  off the "salary" theme the writer kept reusing, and a line that repeats one of the prompt's good examples, whole or
+  as one half, is dropped (a probe wrote "Salary aate hi / Ball se door bhago" for a picture of a ball). Moving
+  stickers now put a top line above the clip; every one-line caption went under it before. Tests:
+  `tests/test_caption_forms.py` (9), `test_two_part.py`; worker 671 passed, 3 skipped; ruff clean. The probes made 30
+  text calls to Groq that the worker's daily AI count does not include. Not yet seen on live: the next scheduled
+  worker run makes the first stickers this way.
+- **Harvest (pushed `c6596a3`):** a Wikimedia Commons clip now needs every search word in its title. All six clips the
+  video arm ever brought in (2 to 6 Dec) missed one ("mind blown" found grass and satellite dust "blown" by the wind;
+  "cassette tape" a Walkman and a tape-art time-lapse), and the AI rated none of them usable. Test:
+  `test_harvest.py::test_a_commons_clip_needs_every_search_word_in_its_title`.
+- **App (pushed `8b337ed`):** the welcome collage's coral sticker ("chai pe chalein?") had white words at 2.8:1, under
+  the 3:1 even large text needs; they are now dark ink, 6.6:1. Test:
+  `ThemeTest.theWelcomeCollagesStickersCarryReadableWords`; jvmTest 214 and Android 62 pass, QA build assembled. Seen
+  in the desktop render of the welcome screen (`paper-01-welcome-320dp`). Not on the S24: the welcome screen shows
+  only on a first run, and the QA app's data stays as it is.
+- **CI:** pushed together as `f2564a1`, `c6596a3` and `8b337ed`: Sticker worker, App and iOS app passed. The release
+  build for `8b337ed` started at 01:55 UTC and was still running when this was written (it takes 14 to 19 minutes).
+
 ## 2026-12-09 (06:20–06:55 IST) — rank and uses in the admin, watermarks and junk clips, cut-outs never ran live
 
 - **Admin (pushed `c98eac8`):** the sticker panel shows "rank N/30" and, when a sticker has uses, "N uses this

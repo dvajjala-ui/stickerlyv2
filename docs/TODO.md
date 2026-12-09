@@ -182,6 +182,8 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   converting is allowed: Wikimedia Commons (with credit). Tenor's API shut down on 30 June 2026; GIPHY forbids storing
   its files, so it can't feed stickers. You can upload your own short meme videos in the admin (Sources) or make one
   in the app (Video or GIF).
+- **Done (9 Dec, `c6596a3`):** a Commons clip needs every search word in its title, so keyword matches like these four
+  are no longer downloaded.
 
 ## 8. Tap opens a sticker, long-press shares it (done, checked on the phone)
 - **Do:** everywhere in the app, a tap opens the sticker page (Send, Save, Add to pack, More like this, Report) and a
@@ -220,12 +222,17 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   and the writer gets 3 to 5 lines of our own published stickers on it, best first, as examples never to copy
   (`tests/test_two_part.py`, `tests/test_references.py`). The template name also counts in the protected-person and
   politics checks. Examples start empty: only pictures analysed from now on carry a template name.
-  Still to do: (4) cut-out looks with backdrops and stamps; check the first live runs with two-part jokes.
+  Still to do: (4) cut-out looks with backdrops and stamps.
 - **Found (06:40, 9 Dec):** the live worker has never made a cut-out. Its job installs only the `ocr` extra, so
   `cutout.available()` is false on the runner, and the 61 of 375 pictures the AI asked to cut out (all scored 6
   to 9, 34 of them 9) became captioned pictures. **Owner:** allow `rembg` with the isnet-general-use model (about
   180 MB, Apache-2.0, downloaded once and kept in the Actions cache) on the runner; the looks (4) come with it. Two-part
   jokes: the 10 captioned stickers made since `b65c71c` have none yet.
+- **Found and done (07:30, 9 Dec, `f2564a1`):** no two-part joke or top line had reached live: in a probe the writer
+  put 18 of 18 lines at the bottom, because the prompt called one line the default. It now writes three forms, one
+  each (a reply at the bottom, the situation on top, a two-part joke), and a third of sources each lean to one form
+  when it scores at most 1 below the best line. Moving stickers put a top line above the clip. Next: check the first
+  live run, then rank a picture's lines against each other instead of trusting the writer's own fit score.
 
 ## 10. Admin pages (done)
 - **Do:** Sources (every collected picture), Stickers (every generated sticker), Packs with two tabs: Active packs
@@ -273,7 +280,9 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   known yet. Tests: `ForYouTest`, `UiSnapshotTest.forYouShowsDiscoverStickersForThePickedMoodsAndSaysWhichWords`.
   **Welcome collage (9 Dec):** the three stickers behind "Let's go" now sway slowly, each on its own rhythm (2.7 to
   3.6 seconds, a few degrees and a few dp), and stand still when the phone's reduce-motion setting is on. Built and
-  tested (201 shared and 62 Android tests); not yet looked at on the S24.
+  tested (201 shared and 62 Android tests); not yet looked at on the S24. The coral sticker's words are now dark
+  ink, 6.6:1 where white was 2.8:1 (`ThemeTest.theWelcomeCollagesStickersCarryReadableWords`), seen in the desktop
+  render of the welcome screen.
   **Weekly recap (9 Dec, `e0a22da`):** "Your sticker week" on Home once a week: how many stickers you used and
   saved, and your four most used (a tap opens one, a hold shares it). The week starts the first time Home opens, so
   it comes back on the same day; a quiet week (under 3 used) shows nothing; the card stays 3 days or until its X.
