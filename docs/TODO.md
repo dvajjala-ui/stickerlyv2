@@ -120,6 +120,10 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   rule also parks reaction pictures of children from your Pinterest collection that the AI would use as they are
   (in the queue now: a toddler in sunglasses giving a thumbs up). Keep parking them, or let your Pinterest ones
   through?
+- **Checked (05:45, 9 Dec):** the five runs after `9b457f6` parked the 4 queued child photos. Two child stickers
+  still went out: a likely teen under a "Parental Advisory: Explicit Content" label and a stranger's baby photo whose
+  only text was a watermark. Both are taken back (reversible) and the worker now catches both (`1f200a8`). Since
+  `106a194` the photos that go out as found rank last in Discover, whatever the answers to the questions above.
 
 ## 4. Sticker.ly: 4 packs exported, only a few stickers arrived (next)
 - **Found:** WhatsApp's "WhatsApp Stickers" folder only keeps stickers that went through a chat, so a pack added
@@ -294,7 +298,8 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   stickers, readable text on the violet, the 18+ chip in the 18+ magenta. Then, pushed and seen on the phone:
   Discover's still or moving filter as one Type chip beside Packs | Stickers (`eb7dc75`, as Sticker.ly does) and a
   visible Select on the pack page (`14b1b26`), then violet only for AI (`32cd096`) and **All** in place of
-  "Trending" for Discover's first chip (`9d82180`). Still to do: the small items (repeated pack title, vault text,
-  digest switch) and Discover's order: newest first puts whatever the last worker run made on top (on 9 Dec, 11
-  uncaptioned photos fill the first three rows). Plan: the worker stores a rank on each sticker (the AI's sticker
-  score, captioned or not, quality), the public view exposes it, and the app sorts by it, then by date.
+  "Trending" for Discover's first chip (`9d82180`). **Discover's order (done, 05:40, 9 Dec, `106a194`):**
+  newest first had put whatever the last worker run made on top (11 uncaptioned photos in the first three rows).
+  Each sticker now carries a rank (words on it, the AI's own pick, its sticker score), the public view adds a
+  freshness bonus that fades over ten days, and the app sorts by that, then by date; seen on the phone. Still to do:
+  the small items (repeated pack title, vault text, digest switch).

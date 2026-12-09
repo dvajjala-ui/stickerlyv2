@@ -2,6 +2,19 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-09 (05:25–05:55 IST) — Discover rank, child label and watermark rules, CI flake
+
+- **Done:** Discover's sticker order is a stored rank plus freshness: the migration went to live first, then `106a194`
+  with the worker and app sides. The App workflow's red run on `9d82180` was a racy test (`10dcbd8`). The latest
+  runs' output is checked: two child stickers taken back, and the worker now catches both cases (`1f200a8`).
+- **Verified:** PGlite 33, worker 653 passed, app 212 + 62, the live order read back through PostgREST, Discover →
+  Stickers on the S24.
+- **Next:** CI on the push; the next worker run's stickers carry a `rank`; the small P3 items (repeated pack title,
+  vault text, digest switch); points 4, 7, 11 and 14. A real Trending needs recorded adds and shares.
+- **Owner:** the rank lifts political memes like any other: two "clock it" edits of the Prime Minister from the
+  Pinterest collection now sit in the first screen of All (politics and celebrities are set to publish). Still open:
+  harvest skips, Pinterest child reaction pictures, closing the open admin, leaked-password protection.
+
 ## 2026-12-09 (05:00–05:15 IST) — violet only for AI, All chip, Supabase advisors
 
 - **App:** `32cd096` (Video / GIF tile and Tidy card neutral) and `9d82180` (All chip); both builds passed and the

@@ -2,6 +2,36 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-09 (05:25–05:55 IST) — Discover sorted best first, two child stickers taken back, the CI flake fixed
+
+- **Database (applied to live at 05:40):** migration `20261209000002_discover_rank.sql` adds `stickers.rank` and
+  appends `feed_score` to `discover_stickers`: the rank plus a freshness bonus that falls from 10 to 0 over ten days.
+  Its backfill ranked all 167 live stickers from their analyses. `npm test` in backend/supabase/test: **33** pass,
+  including `Discover ranks stickers: words and the AI pick first, newer first among equals`. Read back from live
+  through PostgREST: the first 12 general stickers by `feed_score` are all captioned (scores 38 and 39); the photos
+  the AI skipped that went out as found now sit at places 101 to 120 of 132.
+- **Worker (pushed `106a194`, `1f200a8`):** each new sticker gets its rank (`pipeline/rank.py`, 0 to 30: 10 for words
+  on it, 10 when the AI chose the picture, plus the AI's 0 to 10 sticker score). A likely child under an
+  adult-content label ("Parental Advisory: Explicit Content", "adults only", NSFW) is rejected as `minor_unsafe`, and
+  in a caption as `minor_adult_caption`; a watermark (web address, @handle, ©, stock-photo name) no longer counts as
+  words for the private-child rule. `pytest`: **653** passed, 3 skipped; ruff clean. Tests: `tests/test_rank.py`,
+  `test_each_sticker_carries_its_discover_rank`, `test_a_child_is_never_shown_under_an_adult_content_label`,
+  `test_the_same_label_on_an_adults_picture_is_left_alone`, `test_a_watermark_is_no_words_on_the_picture`,
+  `test_a_watermark_does_not_make_a_child_photo_a_meme`.
+- **App (pushed `106a194`, `10dcbd8`):** Discover's sticker feed sorts by `feed_score`, then date, then id
+  (`STICKER_FEED_ORDER`; `DiscoverSearchTest.feedAndPacksSendStillOrMovingAsAKindFilter` checks it). The App
+  workflow failed on `9d82180` in `FeedPagerTest.refreshReplacesItemsAndIgnoresAStalePage`: the test raced on a busy
+  runner, and now waits until the old page is really being fetched. `:shared:jvmTest` **212**,
+  `:androidApp:testDebugUnitTest` **62**, 0 failures; `:androidApp:assembleQa` builds. Seen on the S24 at 05:43:
+  Discover → Stickers → All opens on captioned memes ("Love ka warranty expired", "Mummy ki warning, bhai",
+  "Rainbow vibes, boss!") instead of uncaptioned photos.
+- **Worker runs 23:29–23:54 UTC (the scheduled run and four it chained itself with `gh workflow run`):** 65 stickers,
+  all published. The 4 queued child photos were parked as `private_child_photo`, and the draft packs no longer hold
+  the five child stickers taken back at 04:50. Two more child stickers had gone out and are taken back (published →
+  rejected; the `review_note` says how to undo it): `88dc6c06`, a likely minor under a "Parental Advisory" label, from
+  the published pack "Shocked Hai Dost" (now version 19, 14 stickers), and `27983309`, a stranger's crying baby
+  before and after retouching whose only text was a watermark, from a draft pack.
+
 ## 2026-12-09 (05:00–05:15 IST) — violet only for AI, Discover's All chip, the child rule on the live queue, Supabase advisors
 
 - **App (pushed `32cd096`):** the Create screen's Video / GIF tile and My stickers' Tidy card no longer use the AI
