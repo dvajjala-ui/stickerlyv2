@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.shape.CircleShape
@@ -48,6 +49,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -98,6 +100,10 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
     val whatsApp by host.whatsApp.collectAsState()
     val offered by remember { library.shelfFlow() }.collectAsState(emptyList())
     var menu by remember { mutableStateOf(false) }
+    val grid = rememberLazyGridState()
+    // The name sits in the header; the bar takes it over once the header has scrolled away, as on Discover's pack page
+    // (screen review 9 Dec: the name showed twice).
+    val headerGone by remember { derivedStateOf { grid.firstVisibleItemIndex > 0 } }
     // Saved across rotation and the app being put away: a half-typed name or a selection is the user's work.
     var rename by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
@@ -135,7 +141,7 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            PaperAppBar(current.name, onBack = onBack) {
+            PaperAppBar(if (headerGone) current.name else "", onBack = onBack) {
                 IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Text("Rename") }, { menu = false; rename = true })
@@ -183,7 +189,7 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
         },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { inner ->
-        LazyVerticalGrid(GridCells.Adaptive(80.dp), Modifier.padding(inner).fillMaxSize(),
+        LazyVerticalGrid(GridCells.Adaptive(80.dp), Modifier.padding(inner).fillMaxSize(), state = grid,
             contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             item(span = { GridItemSpan(maxLineSpan) }) {

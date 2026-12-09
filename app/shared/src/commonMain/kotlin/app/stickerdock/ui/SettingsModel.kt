@@ -5,13 +5,17 @@ enum class SettingsGroup(val title: String, val intro: String) {
     ACCOUNT("Account", "Your stickers live on this phone. No sign-in is needed."),
     APPEARANCE("Appearance", "Light, dark, or match your phone."),
     PRIVACY("Privacy", "Choose what you see and what stays on this phone."),
-    NOTIFICATIONS("Notifications", "Off until you turn them on. Updates are always listed in the app."),
+    NOTIFICATIONS("Notifications", "None are sent yet. Updates are always listed in the app."),
     WHATSAPP("WhatsApp setup", "Choose where your packs go and set up the keyboard."),
     ADVANCED("Advanced", "Library tools and app details."),
 }
 
-/** Every setting row. Each is reachable from exactly one group. */
-enum class SettingId(val group: SettingsGroup, val title: String, val summary: String, val detail: String? = null) {
+/**
+ * Every setting row. Each is reachable from exactly one group. [detail] explains the row in context; with [more] set,
+ * it waits behind a link of that name, so a row never shows two paragraphs at once (screen review 9 Dec).
+ */
+enum class SettingId(val group: SettingsGroup, val title: String, val summary: String, val detail: String? = null,
+                     val more: String? = null) {
     BACKUP_EXPORT(SettingsGroup.ACCOUNT, "Back up my stickers", "Save a ZIP copy of your stickers and packs."),
     BACKUP_RESTORE(SettingsGroup.ACCOUNT, "Restore from a backup", "Bring stickers back from a ZIP you saved."),
     BACKUP_VAULT(SettingsGroup.ACCOUNT, "Back up with the private vault", "Include vault stickers. Anyone with the file can open them."),
@@ -19,10 +23,10 @@ enum class SettingId(val group: SettingsGroup, val title: String, val summary: S
         "Turning this on asks you to confirm you are 18 or older. Turn it off here any time."),
     VAULT(SettingsGroup.PRIVACY, "Private vault", "Your own sensitive stickers, kept offline on this phone. Never shared, synced or recommended.",
         "Vault stickers can be explicit because they are yours. They never leave this phone, never reach Discover, " +
-            "and stay out of backups unless you choose to include them."),
+            "and stay out of backups unless you choose to include them.", more = "More about the vault"),
     NOTIFY_DIGEST(SettingsGroup.NOTIFICATIONS, "Weekly digest", "New stickers from packs you follow, once a week. No chat details.",
         "Digests are not sent yet. Your choice is saved, and Android asks for permission only when they start."),
-    WHATS_NEW(SettingsGroup.NOTIFICATIONS, "What's new", "Recent updates to StickerDock, even with notifications off."),
+    WHATS_NEW(SettingsGroup.NOTIFICATIONS, "What's new", "Recent updates to StickerDock."),
     WHATSAPP_SETUP(SettingsGroup.WHATSAPP, "WhatsApp and Business", "Choose where packs go, including a second WhatsApp."),
     KEYBOARD(SettingsGroup.WHATSAPP, "Keyboard settings", "Turn on the StickerDock keyboard to use stickers in a chat."),
     KEYBOARD_TEST(SettingsGroup.WHATSAPP, "Try the keyboard", "Open your keyboard and give the stickers a go."),
@@ -42,6 +46,13 @@ object SettingsLayout {
     const val KEY_NOTIFY_DIGEST = "notify_digest"
     const val NOTIFY_DEFAULT = false
 
+    /**
+     * No digest is sent yet, so its switch stays hidden until one is (screen review 9 Dec: a switch that does nothing
+     * reads as broken). A choice saved before is kept. When digests start, show the row again and give
+     * [SettingsGroup.NOTIFICATIONS] back an intro that says notifications are off until turned on.
+     */
+    const val DIGESTS_SENT = false
+
     fun sections(vaultOpen: Boolean, canExportVault: Boolean, canAutoTag: Boolean): List<SettingsSection> =
         SettingsGroup.entries.map { group ->
             SettingsSection(group, SettingId.entries.filter { it.group == group && visible(it, vaultOpen, canExportVault, canAutoTag) })
@@ -50,6 +61,7 @@ object SettingsLayout {
     private fun visible(id: SettingId, vaultOpen: Boolean, canExportVault: Boolean, canAutoTag: Boolean) = when (id) {
         SettingId.BACKUP_VAULT -> canExportVault && vaultOpen   // opt-in, and only while the vault is open
         SettingId.AUTO_TAG -> canAutoTag
+        SettingId.NOTIFY_DIGEST -> DIGESTS_SENT
         else -> true
     }
 }

@@ -95,8 +95,10 @@ class SettingsLayoutTest {
             SettingId.DUPLICATES, SettingId.AUTO_TAG, SettingId.DIAGNOSTICS, SettingId.WHATS_NEW, SettingId.THEME,
             SettingId.HOME_CARDS,
         ).forEach { assertTrue(it in all, "$it missing") }
-        assertEquals(SettingId.entries.size, all.size)
-        assertEquals(SettingId.entries.size, rows().sumOf { it.rows.size })   // each row in exactly one group
+        // Every row but the digest switch, which stays hidden until digests are sent (screen review 9 Dec).
+        val hidden = if (SettingsLayout.DIGESTS_SENT) 0 else 1
+        assertEquals(SettingId.entries.size - hidden, all.size)
+        assertEquals(SettingId.entries.size - hidden, rows().sumOf { it.rows.size })   // each row in exactly one group
     }
 
     @Test fun vaultExportIsOptInAndOnlyWhileTheVaultIsOpen() {
@@ -112,6 +114,9 @@ class SettingsLayoutTest {
     @Test fun privacyRowsExplainThemselvesInContext() {
         assertTrue(SettingId.ADULT.detail.orEmpty().contains("18"))
         assertTrue(SettingId.VAULT.detail.orEmpty().contains("never leave this phone"))
+        // The vault's second paragraph waits behind a link; the 18+ row's one line stays in view.
+        assertEquals("More about the vault", SettingId.VAULT.more)
+        assertNull(SettingId.ADULT.more)
         assertEquals(SettingsGroup.PRIVACY, SettingId.ADULT.group)
         assertEquals(SettingsGroup.PRIVACY, SettingId.VAULT.group)
     }
@@ -119,7 +124,10 @@ class SettingsLayoutTest {
     @Test fun notificationsStartOffAndUpdatesAreAlwaysReachable() {
         assertFalse(SettingsLayout.NOTIFY_DEFAULT)
         val notifications = rows().first { it.group == SettingsGroup.NOTIFICATIONS }.rows
-        assertTrue(SettingId.NOTIFY_DIGEST in notifications && SettingId.WHATS_NEW in notifications)
+        assertTrue(SettingId.WHATS_NEW in notifications)
+        // No digest is sent yet, so there is no switch for one (screen review 9 Dec).
+        assertFalse(SettingsLayout.DIGESTS_SENT)
+        assertFalse(SettingId.NOTIFY_DIGEST in notifications)
     }
 }
 

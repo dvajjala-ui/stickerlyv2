@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -188,8 +190,24 @@ private fun SwitchRow(id: SettingId, checked: Boolean, onChange: (Boolean) -> Un
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(id.title, fontWeight = FontWeight.SemiBold)
             Text(id.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            id.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            id.detail?.let { RowDetail(it, id.more) }
         }
         Switch(checked, onCheckedChange = null)
+    }
+}
+
+/**
+ * A row's [detail]: shown at once, or behind a [more] link that opens it (screen review 9 Dec: two paragraphs under the
+ * vault switch were too many). The link is a button of its own, so tapping it never flips the row's switch.
+ */
+@Composable
+private fun RowDetail(detail: String, more: String?) {
+    var open by rememberSaveable(detail) { mutableStateOf(false) }
+    if (open || more == null) {
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } else {
+        TextButton({ open = true }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = Spacing.xs)) {
+            Text(more, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+        }
     }
 }

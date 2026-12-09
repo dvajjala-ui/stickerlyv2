@@ -218,13 +218,18 @@ class UiSnapshotTest {
             if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-04-settings-320dp")
             action("Reduce motion").performScrollTo().performClick()
             assertTrue(host.prefs.getBoolean(AppModel.KEY_REDUCE_MOTION))
-            assertFalse(host.prefs.getBoolean("notify_digest"))   // notifications start Off
-            action("Weekly digest").performScrollTo().performClick()
-            assertTrue(host.prefs.getBoolean("notify_digest"))
+            // No digest is sent yet, so there is no switch for one (screen review 9 Dec); notifications stay Off.
+            onAllNodes(hasText("Weekly digest")).assertCountEquals(0)
+            assertFalse(host.prefs.getBoolean("notify_digest"))
             onAllNodes(hasText("What's new") and hasClickAction()).onFirst().performScrollTo().performClick()
             onAllNodes(hasText("Recent updates")).onFirst().assertIsDisplayed()
             assertTrue(host.prefs.getString("whats_new_seen") != null)
             back()
+            // The vault's second paragraph waits behind a link, and opening it doesn't flip the vault switch.
+            onAllNodes(hasText("never reach Discover", substring = true)).assertCountEquals(0)
+            action("More about the vault").performScrollTo().performClick()
+            onAllNodes(hasText("never reach Discover", substring = true)).onFirst().assertIsDisplayed()
+            onAllNodes(hasText("Open private vault?")).assertCountEquals(0)
             action("Private vault").performScrollTo().performClick()
             tap("Open vault")
             onAllNodes(hasText("Private vault")).onFirst().assertIsDisplayed()
@@ -252,6 +257,8 @@ class UiSnapshotTest {
             DeepLinkInbox.post("stickerdock://pack/sharedpack1")
             waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Office Ke Dukh")).fetchSemanticsNodes().isNotEmpty() }
             onAllNodes(hasText("Office Ke Dukh")).onFirst().assertIsDisplayed()
+            // The name shows once, in the header; the bar takes it only after scrolling (screen review 9 Dec).
+            onAllNodes(hasText("Office Ke Dukh")).assertCountEquals(1)
             // An unknown or taken-down id never dead-ends on the wrong pack: it returns to a home surface with a plain note.
             DeepLinkInbox.post("stickerdock://pack/doesnotexist")
             waitUntil(timeoutMillis = 5_000) {
