@@ -160,4 +160,7 @@ def test_a_sticker_records_that_its_caption_won_a_ranking(ctx, store):
     assert create.run(ctx, 10)["published"] >= 1
     captioned = [s for s in store.rows("stickers") if s["caption"]]
     assert captioned and all(s["quality_signals"].get("caption_ranked") is True for s in captioned)
+    assert {s["quality_signals"]["caption_form"] for s in captioned} <= {"bottom", "top", "two_part"}
+    plain = [s for s in store.rows("stickers") if not s["caption"]]
+    assert all("caption_form" not in s["quality_signals"] for s in plain)
     assert "rank" in {row["purpose"] for row in store.rows("ai_calls")}

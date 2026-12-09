@@ -29,7 +29,7 @@ from ..store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
 from ..textutil import unique
 from . import taste
 from .analyze import hints, is_animated_source
-from .captions import CaptionHistory, CaptionSet, TemplateReferences, get_captions
+from .captions import CaptionHistory, CaptionSet, TemplateReferences, form_of, get_captions
 from .context import Context
 from .gate import QualityGate
 from .rank import feed_rank
@@ -281,6 +281,10 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
     report = gate.check(draft.data, kind=draft.kind, source_id=row["id"], caption_boxes=draft.caption_boxes,
                         caption=drawn, hints=hints(row))
     signals = dict(report.signals)
+    if draft.caption is not None:
+        # The writer's form: "bottom" (a reply), "top" (the situation, as a meme's top text) or "two_part", so live runs
+        # show the mix of forms (captions.layout_pick); one-line captions keep no other record of where they sit.
+        signals["caption_form"] = form_of(draft.caption)
     if draft.caption is not None and draft.caption.is_two_part:
         signals["caption_parts"] = list(draft.caption.parts)
     if draft.caption is not None and not draft.judged:

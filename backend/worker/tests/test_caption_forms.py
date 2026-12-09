@@ -4,10 +4,11 @@ were all one line at the bottom, and a probe of the live writer gave 18 of 18 li
 general lines three forms, and a third of sources each lean to the best line, a top line or a two-part joke."""
 from __future__ import annotations
 
+import hashlib
 from collections import Counter
 
 from conftest import make_analysis
-from samples import gif
+from samples import encode, gif, photo
 
 from stickerworker.ai.prompts import CAPTION_SYSTEM, PROMPT_LINES
 from stickerworker.analysis import Caption, two_part
@@ -105,6 +106,20 @@ def test_get_captions_leans_by_the_source(ctx):
         "": [REPLY.text], "top": [SITUATION.text], "two_part": [REPLY.text]}
     assert by_form["top"][0].place == "top"
     assert [c.text for c in get_captions(ctx, make_analysis(), []).captions] == [REPLY.text], "no source: best line"
+
+
+def test_a_sticker_records_its_captions_form(ctx, store, monkeypatch):
+    data = encode(photo(seed=76), "JPEG")
+    sha = hashlib.sha256(data + b"76").hexdigest()
+    path = f"upload/{sha[:2]}/{sha}.jpg"
+    store.upload("sources", path, data, "image/jpeg")
+    store.insert_source({"sha256": sha, "storage_path": path, "mime": "image/jpeg", "bytes": len(data),
+                         "site": "upload", "status": "analyzed", "prescreen_score": 6.0,
+                         "analysis": make_analysis(category="office").to_json()})
+    monkeypatch.setattr(ctx.ai, "write_captions", lambda request: [SITUATION])
+    create.run(ctx, 10)
+    [sticker] = [s for s in store.rows("stickers") if s["caption"]]
+    assert sticker["caption"] == SITUATION.text and sticker["quality_signals"]["caption_form"] == "top"
 
 
 def test_a_top_line_goes_above_a_moving_sticker_and_a_reply_below_it():
