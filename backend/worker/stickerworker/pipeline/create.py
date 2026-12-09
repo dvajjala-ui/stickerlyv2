@@ -32,6 +32,7 @@ from .analyze import hints, is_animated_source
 from .captions import CaptionHistory, CaptionSet, TemplateReferences, get_captions
 from .context import Context
 from .gate import QualityGate
+from .rank import feed_rank
 from .recipes import Plan, plan_recipes
 from .trends import matches_trend, trend_phrases
 
@@ -303,6 +304,7 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
         "description": analysis.description or None, "topic": analysis.topic or None,
         "file_path": path, "sha256": sha, "phash": row.get("phash"),
         "bytes": len(draft.data), "ai_generated": draft.ai_generated, "credit": credit(row), "quality": quality,
+        "rank": feed_rank(analysis, caption_text),  # Discover's order (rank.py)
         "trend_id": trend_id, "status": "published", "review_note": None,
         "quality_score": report.score, "quality_reasons": list(report.reasons), "quality_signals": signals,
         "render_phash": report.render_phash,

@@ -403,3 +403,51 @@ test('collectors claim queued jobs one at a time and report progress', async () 
   assert.equal(harvest.rows[0].value.enabled, true)
   assert.deepEqual(harvest.rows[0].value.sources, ['imgflip', 'openverse', 'wikimedia'])
 })
+
+test('Discover ranks stickers: words and the AI pick first, newer first among equals', async () => {
+  const seeded = {}
+  let m = 0
+  const source = async (db, analysis) => {
+    m += 1
+    const { rows } = await db.query(`insert into public.source_images (sha256, storage_path, mime, bytes, site, status, analysis)
+      values ($1, $2, 'image/jpeg', 100, 'openverse', 'used', $3) returning id`,
+    [m.toString(16).padStart(64, 'c'), `sources/rank-${m}.jpg`, JSON.stringify(analysis)])
+    return rows[0].id
+  }
+  const db = await project({
+    name: '20261209000002_discover_rank.sql',
+    seed: async (db) => {
+      // Stickers made before the rank existed: the backfill reads their source's analysis.
+      seeded.asFound = await addSticker(db, 'published', { recipe: 'direct', caption: null,
+        source_id: await source(db, { best_recipe: 'skip', sticker_score: 5, has_text: false }) })
+      seeded.meme = await addSticker(db, 'published', { recipe: 'direct', caption: null,
+        source_id: await source(db, { best_recipe: 'direct', sticker_score: 7, has_text: true }) })
+      seeded.captioned = await addSticker(db, 'published', { recipe: 'caption',
+        source_id: await source(db, { best_recipe: 'caption', sticker_score: 8, has_text: false }) })
+      seeded.lowScore = await addSticker(db, 'published', { recipe: 'direct', caption: null,
+        source_id: await source(db, { best_recipe: 'direct', sticker_score: 2, has_text: false }) })
+      seeded.noScore = await addSticker(db, 'published', { recipe: 'caption', source_id: await source(db, { best_recipe: 'caption' }) })
+      seeded.noSource = await addSticker(db, 'published')
+    },
+  })
+  const rank = async (id) => (await db.query('select rank from public.stickers where id = $1', [id])).rows[0].rank
+  assert.equal(await rank(seeded.asFound), 5, 'used as found after a skip: the score alone')
+  assert.equal(await rank(seeded.meme), 27, 'words in the picture, and the AI picked it')
+  assert.equal(await rank(seeded.captioned), 28, 'our caption, and the AI picked it')
+  assert.equal(await rank(seeded.lowScore), 2, 'a score below 3 is no AI pick')
+  assert.equal(await rank(seeded.noScore), null, 'no score to read: the view counts it as 15')
+  assert.equal(await rank(seeded.noSource), null)
+
+  // feed_score = rank + 10 on the day of publishing, one less each day after; no rank counts as 15.
+  const daysAgo = (d) => new Date(Date.now() - d * 86400e3).toISOString()
+  const older = await addSticker(db, 'published', { rank: 20, published_at: daysAgo(3.5) })
+  const fresh = await addSticker(db, 'published', { rank: 5 })
+  const stale = await addSticker(db, 'published', { rank: 12, published_at: daysAgo(40) })
+  const rows = await asAnon(db, `select id, feed_score from public.discover_stickers where id = any($1)
+    order by feed_score desc, published_at desc, id desc`, [[older, fresh, stale, seeded.noSource, seeded.captioned]])
+  assert.deepEqual(rows.map((r) => [r.id, r.feed_score]),
+    [[seeded.captioned, 38], [older, 27], [seeded.noSource, 25], [fresh, 15], [stale, 12]])
+  // Drafts still never reach the view, whatever their rank.
+  const draft = await addSticker(db, 'draft', { rank: 30 })
+  assert.deepEqual(await asAnon(db, 'select id from public.discover_stickers where id = $1', [draft]), [])
+})

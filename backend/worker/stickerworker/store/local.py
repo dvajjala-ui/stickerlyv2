@@ -41,7 +41,7 @@ create table if not exists stickers (
   sha256 text not null unique, phash text, bytes integer not null, ai_generated integer not null default 1,
   credit text, quality integer, trend_id text, status text not null default 'draft', review_note text,
   quality_score integer, quality_reasons text not null default '[]', quality_signals text, render_phash text,
-  topic text, search_text text, published_at text, created_at text not null, updated_at text not null);
+  topic text, search_text text, rank integer, published_at text, created_at text not null, updated_at text not null);
 create table if not exists packs (
   id text primary key, slug text unique, title text not null, description text, kind text not null,
   rating text not null, category text, pack_type text not null, series text, volume integer not null default 1,
@@ -73,7 +73,7 @@ create table if not exists worker_runs (id integer primary key autoincrement, st
 # Columns added after the first release, applied to existing local databases (additive, like the SQL migrations).
 ADDED_COLUMNS: dict[str, dict[str, str]] = {
     "stickers": {"quality_score": "integer", "quality_reasons": "text not null default '[]'",
-                 "quality_signals": "text", "render_phash": "text", "topic": "text"},
+                 "quality_signals": "text", "render_phash": "text", "topic": "text", "rank": "integer"},
     "ai_calls": {"units": "integer not null default 1"},
 }
 

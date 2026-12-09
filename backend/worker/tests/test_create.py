@@ -267,6 +267,15 @@ def test_a_plain_photo_of_a_private_child_is_kept_and_not_published(ctx, store):
     assert (row["status"], row["last_error"]) == ("rejected", "private_child_photo") and row["analysis"]
 
 
+def test_each_sticker_carries_its_discover_rank(ctx, store):
+    # 9 Dec: Discover sorts by this rank plus freshness, so a picture used as found ranks by its score alone.
+    sid = add_analyzed(store, 94)
+    store.update_source(sid, {"analysis": make_analysis(best_recipe="skip", sticker_score=6).to_json()})
+    create.run(ctx, 10)
+    [sticker] = store.rows("stickers")
+    assert (sticker["recipe"], sticker["caption"], sticker["rank"]) == ("direct", None, 6)
+
+
 def test_a_blank_template_without_a_usable_caption_is_kept_for_another_try(ctx, store, monkeypatch):
     # A blank template is never published bare. When no caption fits, the source goes back to the queue (it is not
     # rejected) and only fails after MAX_ATTEMPTS tries.

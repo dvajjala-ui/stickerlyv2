@@ -173,11 +173,11 @@ class DiscoverSearch(private val client: DiscoverClient) {
         return rows
     }
 
-    /** The public sticker feed, newest first, with the Still / Moving filter as a PostgREST `kind` filter. */
+    /** The public sticker feed, best first ([STICKER_FEED_ORDER]), with the Still / Moving filter as a `kind` filter. */
     suspend fun feed(includeAdult: Boolean, category: String? = null, motion: MotionFilter = MotionFilter.ALL,
                      offset: Int = 0, limit: Int = 60): List<RemoteSticker> {
         val response = client.client().get("${client.base}/rest/v1/discover_stickers") {
-            parameter("select", "*"); parameter("order", "published_at.desc")
+            parameter("select", "*"); parameter("order", STICKER_FEED_ORDER)
             parameter("limit", limit); parameter("offset", offset)
             if (!includeAdult) parameter("rating", "eq.general")
             if (category != null) parameter("category", "eq.$category")

@@ -294,7 +294,8 @@ class DiscoverSearchTest {
         s.packs(includeAdult = false, category = "office")
         val (moving, all, still, office) = calls.map { it.params }
         assertEquals("discover_stickers", calls[0].path)
-        assertEquals(mapOf("select" to "*", "order" to "published_at.desc", "limit" to "30", "offset" to "60",
+        // Best first (the worker's rank plus freshness), then newest; id keeps pages from overlapping.
+        assertEquals(mapOf("select" to "*", "order" to "feed_score.desc,published_at.desc,id.desc", "limit" to "30", "offset" to "60",
             "category" to "eq.memes", "kind" to "eq.animated"), moving)
         assertFalse("kind" in all, "All sends no kind filter")
         assertEquals("eq.general", all["rating"])

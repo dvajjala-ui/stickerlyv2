@@ -86,6 +86,14 @@ private data class ReportArgs(
 )
 
 /**
+ * Discover's sticker order: best first, then newest. `feed_score` is the worker's stored rank (words on the sticker,
+ * the AI's own pick, its sticker score) plus a freshness bonus that fades over ten days (migration
+ * 20261209000002_discover_rank.sql); date and id settle ties, so pages never overlap. Newest first had put the last
+ * worker run's uncaptioned photos on top (9 Dec).
+ */
+internal const val STICKER_FEED_ORDER = "feed_score.desc,published_at.desc,id.desc"
+
+/**
  * Read-only client for the public Discover feed (Supabase PostgREST + public storage).
  * Everything is optional: with no URL configured the app works fully offline.
  */
@@ -97,7 +105,7 @@ class DiscoverClient private constructor(internal val base: String, private val 
     suspend fun feed(includeAdult: Boolean, category: String? = null, offset: Int = 0, limit: Int = 60): List<RemoteSticker> =
         client().get("$base/rest/v1/discover_stickers") {
             parameter("select", "*")
-            parameter("order", "published_at.desc")
+            parameter("order", STICKER_FEED_ORDER)
             parameter("limit", limit); parameter("offset", offset)
             if (!includeAdult) parameter("rating", "eq.general")
             if (category != null) parameter("category", "eq.$category")
@@ -187,7 +195,7 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
     companion object {
         /**
          * A genuine animated sticker can still miss one of WhatsApp's numbers (a 0 ms frame, over 10 s, a canvas under
-         * 512², a few KB over 500 KB). Repair it losslessly (no re-encode) instead of rejecting the save; anything
+         * 512Â², a few KB over 500 KB). Repair it losslessly (no re-encode) instead of rejecting the save; anything
          * the repair can't fix, or that is already valid, is returned unchanged.
          */
         fun repairAnimated(bytes: ByteArray): ByteArray {
