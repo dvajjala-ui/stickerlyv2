@@ -19,8 +19,8 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   and drops scheduled runs on busy runners; the last run before this fix was 8 hours old with 40 pictures waiting
   and 6 read per run). A scheduled run that did work and leaves work waiting now starts a follow-up run itself, up to
   4 in a row (repository variable `WORKER_CHAIN` changes the number); a run that could do nothing starts none.
-  **10 Dec, 00:20 IST:** no scheduled run has fired since 13:53 IST on 9 Dec, over 10 hours; the schedule is
-  unchanged. Runs by hand need the browser pane signed in to GitHub again.
+  **10 Dec, 01:05 IST:** no scheduled run since 13:53 IST on 9 Dec, which matches the usual 11 to 12 hour gaps
+  (103 scheduled runs since 17 Nov, 1 to 4 a day). Runs by hand need the browser pane signed in to GitHub again.
 - **Worker failures 4 to 7 Dec (fixed 8 Dec):** 11 scheduled runs failed: the code read `stickers.topic` before the
   live database had that column, so every create call failed (5 of 5 in a run) and the pack step crashed. The column
   has been there since 8 Dec, and every run since then passed.
@@ -384,7 +384,8 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   without knowing who (a daily hash, deleted after 30 days); each worker run sums the last 7 days into
   `stickers.uses_7d`, and `feed_score` adds up to 20 points for it. **Small items (done, `5f066d8`):** a pack page
   shows its name once, the vault's second paragraph is behind "More about the vault", and the digest switch is
-  hidden until digests are sent.
+  hidden until digests are sent. **Hold hint (done, 01:00, 10 Dec, `a40b2b7`):** "Tap a sticker to open it, hold to
+  share it." shows only until the first hold-to-share, as the screen review proposed; installed on the S24.
 
 ## 16. Accounts and uploads: everyone anonymous (owner, 9 Dec; not started)
 - **Asked (the owner's words, 9 Dec):** "i ma pllanig to allow users to make accoutnt and like upload stickers

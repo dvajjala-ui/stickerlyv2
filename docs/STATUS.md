@@ -2,6 +2,21 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-10 (00:50–01:05 IST) — the tap-and-hold hint goes after the first hold
+
+- **App (pushed `a40b2b7`, TODO 15, UX review P2):** "Tap a sticker to open it, hold to share it." shows only until
+  the person has shared a sticker by holding it (stored as `held_to_share`). A hold on any sticker tile labelled
+  Share, or on the big sticker of a sticker's page, records it; the Send buttons don't. Covers Discover's Stickers
+  view, a Discover pack page, the pack sheet and a pack of your own. Tests:
+  `DiscoverFlowTest.aTapOpensADiscoverStickerAndAHoldSharesItOnEveryDiscoverPage` (the hint goes after the first
+  hold, stays gone on the Stickers view, and the flag is stored), `UiSnapshotTest` (a pack page after a hold shows
+  Select and no hint). `:shared:jvmTest` 214 and `:androidApp:testDebugUnitTest` 62, 0 failures. Installed on the
+  S24 at 01:00 (QA, with the Discover feed): Discover loads and shows the hint, since no hold is recorded there.
+  Not done on the phone: a hold, which opens the share flow on the owner's phone.
+- **Worker runs, corrected:** the 00:30 entry called the 10-hour gap unusual. GitHub's public run list says otherwise:
+  103 scheduled runs since 17 Nov, 1 to 4 a day, with gaps of 11 to 12 hours (8 Dec 17:19 to 9 Dec 04:59 IST). The
+  last was 9 Dec 13:23 IST, so the next is due. The browser pane is still signed out of GitHub.
+
 ## 2026-12-09/10 (23:47–00:30 IST) — the S24 on the latest app, a caption with *wink* dropped
 
 - **Phone (S24, over USB):** the QA app (`app.stickerdock.qa`) built from `ae282be` (the app as of `8b337ed`) and
@@ -17,7 +32,8 @@ Only claims backed by a test run, build or device check appear here.
   sticker stays as it is. Tests: `test_recipes.py::test_flagged_generic_lines_are_dropped`,
   `::test_short_send_as_reply_lines_pass_the_craft_gate`; worker 709 passed, 3 skipped; ruff clean.
 - **Worker runs:** GitHub has fired no scheduled worker run since 08:23 UTC on 9 Dec (13:53 IST): over 10 hours,
-  where it used to fire 2 to 4 times a day. The schedule (`7,37 * * * *`) is unchanged. So the 33 MP4s and the 18+
+  where it used to fire 2 to 4 times a day (corrected at 01:05: gaps of 11 to 12 hours are usual). The schedule
+  (`7,37 * * * *`) is unchanged. So the 33 MP4s and the 18+
   GIF topics' 55 rows still wait in HandNavigate's library, and 243 sources (224 JPEG, 15 GIF, 4 PNG) wait for
   analysis while today's vision budget (60, reset at IST midnight) is unused. A run by hand needs the browser pane
   signed in to GitHub, which it no longer is.

@@ -2,6 +2,14 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-10 (00:50–01:05 IST) — the hold hint, the schedule's real rhythm
+
+- **Done:** the tap-and-hold hint shows until the first hold-to-share (`a40b2b7`); built with the feed settings and
+  installed on the S24 (Discover loads, the hint shows).
+- **Corrected:** an 11-hour gap between scheduled worker runs is this repository's usual rhythm, not a stall.
+- **Next:** the next scheduled run (imports the MP4s and the 18+ GIF topics); the browser pane signed in to GitHub
+  would allow runs by hand.
+
 ## 2026-12-09/10 (23:47–00:30 IST) — the phone again, *wink* captions, no scheduled runs
 
 - **Done:** pulled `ae282be` (another session's work of 9 Dec, 11:20–18:51). Built and installed the QA app on the
