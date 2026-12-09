@@ -2,6 +2,14 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-10 (01:33–01:55 IST) — the 18+ edge comes from the pictures
+
+- **Tried:** a separate writer call for adult lines; no edgier (STATUS). Real people get savage and dark only, so
+  the 18+ lane's edge depends on cartoons, templates and the 18+ topics.
+- **Seen:** the judge's 413 retry works in a real call.
+- **Corrected (memory):** the VM SSH key of 9 Dec is not on this PC; VM steps stay the owner's from here.
+- **Next:** the next worker run: MP4 and 18+ topic imports, the first cut-out, no unjudged captions.
+
 ## 2026-12-10 (00:50–01:05 IST) — the hold hint, the schedule's real rhythm
 
 - **Done:** the tap-and-hold hint shows until the first hold-to-share (`a40b2b7`); built with the feed settings and

@@ -2,6 +2,20 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-10 (01:33–01:55 IST) — why the 18+ lines are tame; the judge's 413 retry in a real call
+
+- **18+ lines (TODO 2 and 9), read-only probe, not shipped:** a separate writer call for the two adult lines, with a
+  line saying what the 18+ section is for, against today's single call, on 6 pictures not used before. The lines
+  were no edgier, at one more call a picture. What the probe did show: 4 of the 6 pictures show real people, who
+  get only savage and dark lines by the hard rule (never a sexual joke on a real person). Double meaning and spicy
+  are possible only on cartoons and meme templates, and those were the edgier lines ("Yeh ball sirf dikhane ke
+  liye nahi"). So the 18+ lane's edge depends on its pictures; the three 18+ meme topics and three 18+ GIF topics
+  (verified on 9 Dec, not yet imported) are the lever, not the prompt.
+- **Caption judge (`2f94766`), first real 413:** in that probe Groq answered one judge request 413; the retry with
+  1000 tokens passed, and all 12 line sets were judged (12 calls at 200, 1 at 413). 24 writer and judge calls.
+- **Worker runs:** still none since 9 Dec 13:23 IST. No sticker has been made since 9 Dec 09:16 IST, so no cut-out
+  sticker exists yet (the AI must ask for a cut-out, and the model was installed at 11:22).
+
 ## 2026-12-10 (00:50–01:05 IST) — the tap-and-hold hint goes after the first hold
 
 - **App (pushed `a40b2b7`, TODO 15, UX review P2):** "Tap a sticker to open it, hold to share it." shows only until

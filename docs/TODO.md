@@ -288,6 +288,8 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   (the safety model allows 2000 tokens a minute), fixed in `05811ef` and `2f94766` (1500 tokens, a 413 retried
   with 1000). Stickers record `caption_form` (`b9c37fe`).
 - **18+ lines (10:20, 9 Dec):** they are tame; a ranker rule, example lines and another model did not help.
+  **01:50, 10 Dec:** nor did a separate writer call. Most pictures show real people, who get savage and dark only;
+  the edge comes from cartoons, templates and the 18+ topics, which wait for the next worker run.
 - **Done (08:26, 9 Dec, `be267fd`):** crutch words: a word in 12% of the last two days' captions ("bhai" was in a
   quarter of them) goes to the writer as overused; in a probe the writer used them in 1 of 22 lines, against 3 of 22.
 
