@@ -203,7 +203,7 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
             } else item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(when {
-                        !selectMode -> StickerGestures.HINT
+                        !selectMode -> if (app.heldToShare) "" else StickerGestures.HINT
                         selection.isEmpty() -> PackPageText.PICK
                         else -> "${selection.size} selected. Use the bar below."
                     }, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

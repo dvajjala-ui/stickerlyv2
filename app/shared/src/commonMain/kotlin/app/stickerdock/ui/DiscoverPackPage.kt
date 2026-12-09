@@ -232,7 +232,7 @@ internal fun DiscoverPackPage(app: AppModel, packId: String, onBack: () -> Unit,
                         stickersFailed && shown == null -> LoadFailed({ attempt++ })
                         shown != null && shown.isEmpty() -> Text("This pack has no stickers right now.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        shown != null -> Text(StickerGestures.HINT,
+                        shown != null && !app.heldToShare -> Text(StickerGestures.HINT,
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

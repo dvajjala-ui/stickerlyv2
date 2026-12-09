@@ -89,6 +89,9 @@ import kotlinx.coroutines.delay
 /** Set from the user's Reduce-motion preference; components honour it instead of threading a flag. */
 val LocalReduceMotion = staticCompositionLocalOf { false }
 
+/** Told whenever a hold shares a sticker ([StickerGestures.SHARE]); Root passes [AppModel.noteHeldToShare]. */
+val LocalHeldToShare = staticCompositionLocalOf<() -> Unit> { {} }
+
 /** Image model for a local sticker file (Coil understands file:// URIs on every platform). */
 fun localModel(path: String) = "file://$path"
 
@@ -143,6 +146,8 @@ fun StickerTile(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(Radius.md)
+    val heldToShare = LocalHeldToShare.current
+    val longClick = onLongClick?.let { hold -> if (onLongClickLabel == StickerGestures.SHARE) ({ heldToShare(); hold() }) else hold }
     Box(
         modifier
             .aspectRatio(1f)
@@ -152,7 +157,7 @@ fun StickerTile(
             .then(if (selected) Modifier.border(2.5.dp, MaterialTheme.sd.ink, shape) else Modifier)
             .combinedClickable(interactionSource = interaction, indication = null,
                 onClickLabel = onClickLabel, onLongClickLabel = onLongClickLabel.takeIf { onLongClick != null },
-                hapticFeedbackEnabled = true, onClick = onClick, onLongClick = onLongClick)
+                hapticFeedbackEnabled = true, onClick = onClick, onLongClick = longClick)
             // The sticker is the whole tile: Save stays reachable as a screen-reader action, not as a button over the art.
             .semantics {
                 if (onSave != null) {
@@ -205,7 +210,8 @@ fun StickerTile(
 @Composable
 internal fun Modifier.holdToShare(onShare: () -> Unit): Modifier {
     val haptics = LocalHapticFeedback.current
-    val share by rememberUpdatedState(onShare)
+    val heldToShare = LocalHeldToShare.current
+    val share by rememberUpdatedState({ heldToShare(); onShare() })
     return pointerInput(haptics) {
         detectTapGestures(onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); share() })
     }.semantics(mergeDescendants = true) { onLongClick(StickerGestures.SHARE) { share(); true } }

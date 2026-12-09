@@ -358,7 +358,9 @@ class UiSnapshotTest {
             // A pack page works the same way, and its selection bar still reorders.
             tap("Packs")
             tap("Office Ke Dukh")
-            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText(StickerGestures.HINT, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            // "Arre yaar" was shared by holding it above, so the pack page no longer explains the gesture.
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText(PackPageText.SELECT) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+            assertTrue(onAllNodes(hasText(StickerGestures.HINT, substring = true)).fetchSemanticsNodes().isEmpty())
             val before = library.packStickers(packId).map { it.id }
             val firstLabel = labels[ids.indexOf(before[0])]
             val secondLabel = labels[ids.indexOf(before[1])]
@@ -387,7 +389,7 @@ class UiSnapshotTest {
             awaitText("1 selected. Use the bar below.")
             assertTrue(onAllNodes(hasText("Edit name, search words and emojis")).fetchSemanticsNodes().isEmpty())
             onAllNodes(hasContentDescription("Clear selection") and hasClickAction()).onFirst().performClick()
-            awaitText(StickerGestures.HINT)
+            awaitText(PackPageText.SELECT)
         }
     }
 

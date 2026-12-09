@@ -284,7 +284,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     tab == DiscoverTab.STICKERS && stickersEmpty -> Text("Nothing here yet. New stickers arrive every day.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    tab == DiscoverTab.STICKERS && feed.items.isNotEmpty() -> Text(StickerGestures.HINT,
+                    tab == DiscoverTab.STICKERS && feed.items.isNotEmpty() && !app.heldToShare -> Text(StickerGestures.HINT,
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -438,8 +438,11 @@ internal fun PackPreviewSheet(app: AppModel, pack: RemotePack, onDismiss: () -> 
                     Text("Save only", maxLines = 1)
                 }
             }
-            Text("Saved packs get new stickers as they're added. " +
-                if (onOpenSticker != null) StickerGestures.HINT else "Tap or hold a sticker to share it.",
+            Text("Saved packs get new stickers as they're added." + when {
+                    app.heldToShare -> ""
+                    onOpenSticker != null -> " " + StickerGestures.HINT
+                    else -> " Tap or hold a sticker to share it."
+                },
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (reportOpen) ReportDialog(app, "pack", pack.id, scope, onDone = {}, onDismiss = { reportOpen = false })
             fun share(s: RemoteSticker) { if (!sending) SendFirst.sendRemote(app, s, scope, snackbar) { sending = it } }

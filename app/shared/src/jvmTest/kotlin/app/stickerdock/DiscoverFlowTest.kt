@@ -325,6 +325,9 @@ class DiscoverFlowTest {
         holdTile("Sticker 2")
         await("the held sticker to reach the share sheet") { host.shared.size == 1 }
         assertFalse(shows("Report this sticker"), "a hold shares without opening the sticker's page")
+        // The hint has done its job once a sticker was shared by holding it, here and on every later screen.
+        await("the hint to go after the first hold") { !shows(StickerGestures.HINT) }
+        assertTrue(host.prefs.getBoolean(AppModel.KEY_HELD_TO_SHARE))
         tapTile("Sticker 1")
         waitFor("Report this sticker")
         assertEquals(1, host.shared.size, "a tap opens the page and shares nothing")
@@ -343,7 +346,8 @@ class DiscoverFlowTest {
         tapDescribed("Back")
         await("Discover again") { shows(TypeChipText.TYPE, substring = false) && !shows("Save only", substring = false) }
         tap("Stickers", substring = false)
-        waitFor(StickerGestures.HINT)
+        await("the feed's stickers") { onAllNodes(hasContentDescription("Sticker 1")).fetchSemanticsNodes().isNotEmpty() }
+        assertFalse(shows(StickerGestures.HINT), "no hint after the person has shared by holding")
         holdTile("Sticker 1")
         await("the feed's sticker to reach the share sheet") { host.shared.size == 4 }
         assertFalse(shows("Report this sticker"))

@@ -96,6 +96,9 @@ class AppModel(val host: HostActions, val library: Library, val discover: Discov
         private set
     var themeMode by mutableStateOf(ThemeMode.parse(host.prefs.getString(ThemeMode.KEY)))
         private set
+    /** True once a sticker was shared by holding it; from then on no screen explains the gesture (UX review, 9 Dec). */
+    var heldToShare by mutableStateOf(host.prefs.getBoolean(KEY_HELD_TO_SHARE))
+        private set
 
     fun model(item: StickerItem): Any = localModel(library.files.path(item.id))
 
@@ -109,6 +112,12 @@ class AppModel(val host: HostActions, val library: Library, val discover: Discov
         reduceMotion = enabled
     }
 
+    fun noteHeldToShare() {
+        if (heldToShare) return
+        host.prefs.putBoolean(KEY_HELD_TO_SHARE, true)
+        heldToShare = true
+    }
+
     fun setTheme(mode: ThemeMode) {
         host.prefs.putString(ThemeMode.KEY, mode.name)
         themeMode = mode
@@ -120,6 +129,7 @@ class AppModel(val host: HostActions, val library: Library, val discover: Discov
         const val KEY_WELCOME = "paper_welcome_seen"
         const val KEY_PACK_CELEBRATION = "first_pack_save_shown"
         const val KEY_REDUCE_MOTION = "reduce_motion"
+        const val KEY_HELD_TO_SHARE = "held_to_share"
     }
 }
 
@@ -234,7 +244,9 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
                 }
             }
         }
-        CompositionLocalProvider(LocalSnackbar provides snackbar, LocalReduceMotion provides app.reduceMotion) {
+        val heldToShare = remember(app) { { app.noteHeldToShare() } }
+        CompositionLocalProvider(LocalSnackbar provides snackbar, LocalReduceMotion provides app.reduceMotion,
+            LocalHeldToShare provides heldToShare) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             NavHost(nav, startDestination = startDestination) {
                 composable<WelcomeRoute> {
