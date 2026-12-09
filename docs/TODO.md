@@ -233,6 +233,11 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   each (a reply at the bottom, the situation on top, a two-part joke), and a third of sources each lean to one form
   when it scores at most 1 below the best line. Moving stickers put a top line above the clip. Next: check the first
   live run, then rank a picture's lines against each other instead of trusting the writer's own fit score.
+- **Done (3) (08:17, 9 Dec, `b7b7d11`):** after the safety judge the text model ranks a picture's lines against each
+  other and names weak ones (fit any picture, make no sense, read like a translation, describe the picture); weak
+  lines go while another line of that rating is left, and the ranking replaces the writer's fit score. In a probe of
+  six live pictures it called 5 of 17 lines weak, both nonsense two-part jokes among them. Next: see it on the
+  scheduled live run.
 
 ## 10. Admin pages (done)
 - **Do:** Sources (every collected picture), Stickers (every generated sticker), Packs with two tabs: Active packs

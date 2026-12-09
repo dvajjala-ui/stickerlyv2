@@ -2,6 +2,17 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-09 (07:50–08:17 IST) — caption lines ranked against each other
+
+- **Done:** after the safety judge the text model orders a picture's lines against each other and names weak ones;
+  its order replaces the writer's fit score and the per-source lean follows its places (`b7b7d11`). The worker README
+  describes the three caption forms and the ranking.
+- **Found:** in a read-only probe of six live pictures the ranker called 5 of 17 lines weak, both nonsense two-part
+  jokes among them, and the pick changed on 3 of the 6. Top lines won 4 of 6; watch the mix on live. 3 of the 6
+  pictures got a "Mummy" line from the writer.
+- **Next:** the scheduled worker run (about 11:00 UTC): stickers with `caption_ranked`, the weak counts in its log,
+  all three forms and the `uses` stage on live. Cut-out looks once the cut-out model is allowed.
+
 ## 2026-12-09 (07:00–07:50 IST) — caption forms, Commons clips by title, collage contrast
 
 - **Done:** captions in three forms with a lean per source, prompt examples inside the craft gate and off "salary",

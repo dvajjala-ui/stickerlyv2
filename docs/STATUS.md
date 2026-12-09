@@ -2,6 +2,26 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-09 (07:50–08:17 IST) — a picture's caption lines ranked against each other
+
+- **Captions (TODO 9, pushed `b7b7d11`):** the writer's own fit score mostly followed the order it wrote its lines in
+  (8, 7, 6), a weak way to pick the best line. After the safety judge, one call to the text model now orders a
+  picture's lines against each other, best first (HUMOR, 2025: compare captions for the same picture), and names weak
+  ones: lines that would fit almost any reaction picture, make no sense, read like a word-for-word translation, or
+  describe the picture. Weak lines go while a line it did not call weak is left for the same rating, so a picture
+  never loses its only line. The ranker's order replaces the fit score (worn endings still go last), and a source's
+  leaning form wins when it is ranked right after the best line. If the ranker fails, the fit order stands. The call
+  counts in the daily text budget (`ai_calls.purpose` "rank"); a sticker whose caption won a ranking carries
+  `quality_signals.caption_ranked`, and the run log gives each picture's weak count and forms (no caption text). A
+  read-only probe of the real writer, judge and ranker on six live pictures (nothing written; 18 Groq text calls the
+  worker's daily count does not include): all six were ranked; it called 5 of 17 lines weak, among them both
+  two-part jokes that made no sense ("Office ka deadline / SpongeBob se better lagta hai", "Mummy ki daant / Green
+  scarf mein style"), and going by the writer's scores the fit rule would have picked another line on 3 of the 6,
+  one of them that first joke. The picked general lines were 4 top, 1 bottom and 1 two-part. Tests:
+  `tests/test_caption_rank.py` (10), `test_supabase_store.py`; worker 681 passed, 3 skipped; ruff clean. The
+  worker README now also describes the three forms from `f2564a1`. Not yet seen on live: the next scheduled run.
+- **CI:** the release build for `8b337ed` passed (finished 02:13 UTC, APK and IPA).
+
 ## 2026-12-09 (07:00–07:50 IST) — captions in three forms, Commons clips by title, the collage's coral sticker
 
 - **Captions (TODO 9, pushed `f2564a1`):** checked the first live runs with two-part jokes: all 10 captioned stickers
