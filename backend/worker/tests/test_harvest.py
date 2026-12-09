@@ -11,7 +11,7 @@ from conftest import make_analysis
 from samples import encode, gif, photo
 
 from stickerworker.imaging.metrics import phash_hex
-from stickerworker.pipeline import harvest, prescreen, taste
+from stickerworker.pipeline import harvest, prescreen, source_search, taste
 from stickerworker.pipeline.create import quality_of
 from stickerworker.pipeline.selection import (
     OutcomeStats,
@@ -397,6 +397,29 @@ def test_commons_webm_video_arm_stages_only_short_credited_clips(ctx, store, cli
     assert all(store.download(SOURCES_BUCKET, r["storage_path"]) for r in rows)
     urls = " ".join(r["source_url"] for r in rows)
     assert "longclip" not in urls and "bigclip" not in urls  # duration/size caps filtered them before download
+
+
+def test_a_commons_clip_needs_every_search_word_in_its_title(monkeypatch):
+    # Live, 2 to 6 Dec: all six clips this arm brought in missed a search word in their titles, and the AI rated
+    # none of them usable. Commons had matched the missing word somewhere else on the file page.
+    titles = ["File:Sahara Dust Blown Over the Eastern Mediterranean Sea.webm",
+              "File:Eragrostis Curvula Grass Blown by Wind.webm", "File:Sony Cassette Walkman II (1981).webm",
+              "File:Mind blown reaction of a student.webm", "File:Minds blown at the science fair.webm"]
+    asked = []
+
+    def commons(http, search, media, limit):
+        asked.append((search, media))
+        return [source_search.Candidate("wikimedia", title, f"https://commons.wikimedia.org/wiki/{title}",
+                                        f"https://upload.wikimedia.org/{i}.webm", "A Wikipedian", "CC BY-SA 4.0",
+                                        "https://creativecommons.org/licenses/by-sa/4.0/", key=str(i),
+                                        mime="video/webm", bytes=400_000, width=320, height=240, duration=4.0)
+                for i, title in enumerate(titles)]
+
+    monkeypatch.setattr(harvest, "search_commons", commons)
+    picks = harvest.wikimedia_video(httpx.Client(), "mind blown gif")
+    assert asked == [("mind blown", "video")]
+    assert [p.title for p in picks] == ["Mind blown reaction of a student.webm", "Minds blown at the science fair.webm"]
+    assert all(p.relevance == 1 for p in picks)
 
 
 def test_imgur_risk_lane_stages_credited_animations_for_the_clip_recipe(ctx, store, clip_web):

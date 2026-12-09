@@ -254,7 +254,12 @@ def motion_search(query: str) -> str:
 def wikimedia_video(http: httpx.Client, query: str) -> list[Pick]:
     """Short Wikimedia Commons WebM clips (keyless, permitted), capped by duration and size so only brief
     reaction beats are staged. They feed the real-video `clip` recipe; credit stays Wikimedia Commons.
-    The arm keeps its search as written; Commons is asked without "gif" (it has WebM, not GIFs)."""
+    The arm keeps its search as written; Commons is asked without "gif" (it has WebM, not GIFs).
+
+    A clip needs every search word in its title. Commons matches a search anywhere on the file page, but a title says
+    what the video shows: every clip this arm brought in on live (2 to 6 Dec) missed a search word there, and the AI
+    rated none of them usable ("mind blown" found wind-blown grass and satellite dust "blown" over the sea, "cassette
+    tape" a Walkman with blank frames and a tape-art graffiti time-lapse)."""
     search = motion_search(query)
     found = search_commons(http, search, "video", OPENVERSE_PAGE)
     picks = []
@@ -265,6 +270,8 @@ def wikimedia_video(http: httpx.Client, query: str) -> list[Pick]:
                 or (cand.bytes is not None and cand.bytes > MAX_VIDEO_BYTES):
             continue
         title = cand.title.removeprefix("File:")
+        if relevance(search, title) < 1:
+            continue
         picks.append(Pick(
             site=WIKIMEDIA_VIDEO, arm=query, title=clean_text(title, 200), key=cand.key, page_url=cand.page_url,
             source_url=cand.source_url, author=cand.author,
