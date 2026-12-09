@@ -95,10 +95,9 @@ add the deployed URL to Supabase's redirect URLs (step 3 above). The headers in 
 include `X-Frame-Options: DENY` (one-click takedowns must not be clickjackable) and `X-Robots-Tag: noindex, nofollow`.
 `pages.yml` sets no headers.
 
-**Open admin (demo only).** `VITE_OPEN_ADMIN=true` skips sign-in. The panel then runs on the publishable key and
-relies on `backend/supabase/demo/open_admin.sql`, which gives that key full access to the content tables, so anyone
-with the key can change them. `backend/supabase/demo/close_admin.sql` reverses it. `pages.yml` currently sets
-`VITE_OPEN_ADMIN: 'true'`; an empty value there requires sign-in. Leave the flag off for any real deployment.
+**Open admin (closed 9 Dec 2026).** The no-sign-in demo admin is gone: `backend/supabase/demo/close_admin.sql` was
+applied to live and the panel no longer reads `VITE_OPEN_ADMIN`, so every build (Pages and Vercel) needs a signed-in
+account listed in `public.admins`. `backend/supabase/demo/open_admin.sql` stays only as a record of what was undone.
 
 ## Pages
 

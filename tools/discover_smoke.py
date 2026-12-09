@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 STICKER_FIELDS = {"id", "kind", "rating", "file_path"}
 PACK_FIELDS = {"id", "title", "kind", "rating", "sticker_count"}
 CLOSED_TABLES = ("source_images", "reports", "settings", "worker_runs", "collection_queue", "collected_images",
-                 "collection_topics", "collection_jobs", "collection_runs", "blocked_fingerprints", "pack_items")
+                 "collection_topics", "collection_jobs", "collection_runs", "blocked_fingerprints")
 NEW_RPCS = {
     "search_stickers_v2": {"q": "drama", "include_adult": False, "p_category": None, "p_kind": None, "max_rows": 5, "p_offset": 0},
     "search_packs": {"q": "office", "include_adult": False, "p_category": None, "p_kind": None, "max_rows": 5},
@@ -103,6 +103,17 @@ def main() -> int:
     for table in CLOSED_TABLES:
         status, rows = api.call(f"/rest/v1/{table}", {"select": "*", "limit": 1})
         check(f"{table} is closed to the app key", closed(status, rows), f"HTTP {status}")
+    # pack_items is public for published packs only ("published pack items are public", core migration).
+    status, items = api.call("/rest/v1/pack_items", {"select": "pack_id", "limit": 1000})
+    items = items if isinstance(items, list) else []
+    item_packs = sorted({row.get("pack_id") for row in items if row.get("pack_id")})
+    shown = []
+    if item_packs:
+        status_p, shown = api.call("/rest/v1/packs", {"select": "id,status", "id": f"in.({','.join(item_packs)})"})
+        shown = shown if isinstance(shown, list) else []
+    check("pack_items shows only published packs' items",
+          status in (200, 401, 403, 404) and all(p.get("status") == "published" for p in shown)
+          and len(shown) == len(item_packs), f"HTTP {status}, {len(items)} rows from {len(item_packs)} packs")
 
     status, packs = api.call("/rest/v1/discover_packs", {"select": "*", "order": "updated_at.desc", "limit": 100})
     check("pack list answers", status == 200 and isinstance(packs, list), f"HTTP {status}")

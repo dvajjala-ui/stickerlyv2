@@ -75,10 +75,8 @@ export default function App() {
     </Routes>
   )
 
-  // DEMO: open admin — skip sign-in when VITE_OPEN_ADMIN=true. The panel then runs on the PUBLIC (publishable) key;
-  // the matching backend grants anon access to the content tables (backend/supabase/demo/open_admin.sql). The SECRET
-  // key is never shipped to the browser. Leave this flag OFF (the default) for any real deployment.
-  if (import.meta.env.VITE_OPEN_ADMIN === 'true') return renderApp({ id: 'open', email: 'open admin (demo)' })
+  // The open (no sign-in) demo admin was closed on 9 Dec 2026 (backend/supabase/demo/close_admin.sql): every build
+  // needs a signed-in account listed in public.admins, whatever VITE_OPEN_ADMIN a host still sets.
 
   if (gate.state === 'loading' || gate.state === 'checking') {
     return (
