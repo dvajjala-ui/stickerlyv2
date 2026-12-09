@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 from collections import Counter, defaultdict, deque
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
@@ -81,10 +82,15 @@ FILLER_LINES = frozenset({"kuch bhi nahi bas dekho", "bas dekho", "so true", "lo
 PICTURE_WORDS = frozenset({"ullu", "owl", "dog", "doggo", "kutta", "kutte", "billi", "cat", "bandar", "monkey",
                            "puppy", "parrot", "tota", "bakri", "goat", "janwar", "picture", "photo", "pic", "image",
                            "sticker", "meme"})
+# An action between asterisks is chat roleplay, not a sticker line: the writer ended a live 18+ caption with one
+# ("Yeh baat samajh le, warna... *wink*", 8 Dec; seen in Discover on the S24, 10 Dec). A lone asterisk, as in a
+# censored swear, is not an action.
+STAGE_DIRECTION = re.compile(r"\*[^*\s][^*]*\*")
 
 
 def weak_caption(text: str) -> str | None:
-    """Why a caption is not a sendable reply ("too_long", "weak_opener", "filler", "describes_picture"), or None."""
+    """Why a caption is not a sendable reply ("too_long", "weak_opener", "filler", "describes_picture",
+    "stage_direction"), or None."""
     words = tokens(text)
     key = " ".join(words)
     if len(words) > MAX_CAPTION_WORDS:
@@ -95,6 +101,8 @@ def weak_caption(text: str) -> str | None:
         return "filler"
     if PICTURE_WORDS.intersection(words) or "eye contact" in key:
         return "describes_picture"
+    if STAGE_DIRECTION.search(text):
+        return "stage_direction"
     return None
 
 

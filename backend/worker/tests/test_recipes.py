@@ -237,13 +237,15 @@ def test_without_ai_falls_back_to_caption_ideas(ctx):
     ("Kuch bhi nahi, bas dekho.", "filler"),
     ("Me when the chai is cold", "weak_opener"),
     ("Ye toh bilkul wahi scene hai jo kal hua tha", "too_long"),
+    ("Yeh baat samajh le, warna... *wink*", "stage_direction"),  # a live 18+ caption, seen on the S24 (10 Dec)
+    ("*sips chai* Haan bolo", "stage_direction"),
 ])
 def test_flagged_generic_lines_are_dropped(line, reason):
     assert weak_caption(line) == reason
 
 
 @pytest.mark.parametrize("line", ["Aaj mujhse baat mat karna", "Chai ke bina system down", "Main kuch nahi bolunga",
-                                  "Bas kar pagle rulayega kya", "Sach mein?"])
+                                  "Bas kar pagle rulayega kya", "Sach mein?", "Kya f*ck hai yaar"])
 def test_short_send_as_reply_lines_pass_the_craft_gate(line):
     assert weak_caption(line) is None
 
