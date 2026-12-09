@@ -1,10 +1,17 @@
-"""Pulls HandNavigate's image library into the sticker queue.
+"""Pulls HandNavigate's library (pictures, GIFs and short videos) into the sticker queue.
 
 HandNavigate (the owner's collector, deployed on a VM) saves verified Pinterest/Reddit images per topic in the same
 Supabase project: rows in `collected_images`, bytes in the private `handnavigate-images` bucket. Each run copies the
 newest rows that aren't in `source_images` yet into the `sources` bucket and queues them (status `new`), so prescreen,
 analyze, create and compose turn them into stickers. Bytes are re-hashed against HandNavigate's record before use.
 Without a HandNavigate library in the project the stage simply reports that and does nothing.
+
+Since 2026-12-09 HandNavigate's GIF topics also bring a video pin's MP4 (`mime_type` `video/mp4`, at most 10 MiB and
+30 s, checked there for a video track). A video is queued like a picture and passes the same checks (hash, takedowns,
+switched-off topics, size cap); the clip recipe makes the moving sticker. The type comes from the bytes, never from
+HandNavigate's `mime_type` or the file name. WebM passes too: HandNavigate sends none today, but the `sources` bucket
+and every later stage treat it like MP4 (`VIDEO_MIMES`), as harvest and the folder intake already do. A video is not
+decoded here (`probe` leaves width and height empty): prescreen reads its frames with ffmpeg.
 """
 from __future__ import annotations
 
@@ -12,7 +19,7 @@ import hashlib
 from collections import Counter
 from typing import Any
 
-from ..imaging.decode import EXTENSIONS, IMAGE_MIMES, DecodeError, sniff_mime
+from ..imaging.decode import EXTENSIONS, IMAGE_MIMES, VIDEO_MIMES, DecodeError, sniff_mime
 from ..store.base import SOURCES_BUCKET, StoreError
 from ..textutil import clean_text
 from .context import Context
@@ -21,6 +28,7 @@ from .intake import probe
 HAND_BUCKET = "handnavigate-images"
 PER_RUN = 200
 SOURCES_MAX_BYTES = 10 * 1024 * 1024  # the private `sources` bucket rejects larger uploads
+MEDIA_MIMES = IMAGE_MIMES | VIDEO_MIMES  # what the `sources` bucket allows and the later stages can read
 
 
 def topic_hint(row: dict[str, Any]) -> str | None:
@@ -67,7 +75,7 @@ def run(ctx: Context, limit: int = PER_RUN) -> dict[str, Any]:
             counts["skipped_changed"] += 1
             continue
         mime = sniff_mime(data)
-        if mime not in IMAGE_MIMES:
+        if mime not in MEDIA_MIMES:
             counts["skipped_unsupported"] += 1
             continue
         if len(data) > SOURCES_MAX_BYTES:  # the sources bucket caps uploads; skip before a doomed upload
