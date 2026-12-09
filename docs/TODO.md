@@ -221,9 +221,9 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   with our caption on it. The same gap in stills is closed: a child's photo the model asked a caption for went out
   unchanged when no caption fitted. Such a picture now waits for another try and, after 3, is kept with the others.
 - **18+ clips (owner, 9 Dec: 18+ humour in video stickers too):** a clip already got 18+ captions like a still; now
-  the GIF or video form of an 18+ topic also keeps its stickers in the 18+ lane. **Owner:** add 18+ GIF topics in
-  HandNavigate (for example "adult humor gif", "dark humor gif")? Today its three 18+ topics are still topics, so
-  18+ clips come only from 18+ captions on general GIFs.
+  the GIF or video form of an 18+ topic also keeps its stickers in the 18+ lane. **Done (9 Dec, 18:51 IST; owner:
+  "yes add them"):** HandNavigate has three 18+ GIF topics (`adult_humor_gifs`, `dark_humor_gifs`,
+  `double_meaning_gifs`, HandNavigate `c5062a1`), all verified on the VM: 16 GIFs, 18 MP4s and 21 stills so far.
 
 ## 8. Tap opens a sticker, long-press shares it (done, checked on the phone)
 - **Do:** everywhere in the app, a tap opens the sticker page (Send, Save, Add to pack, More like this, Report) and a

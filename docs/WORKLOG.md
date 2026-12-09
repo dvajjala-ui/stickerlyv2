@@ -31,8 +31,11 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
   schedule fires 2 to 4 times a day, TODO 0). No published sticker from a moving source is flagged with a minor.
 - **Next:** the first scheduled run after the push should list the 33 MP4s under `library.queued` and read them in
   prescreen with ffmpeg; analysis waits for the vision budget (resets at IST midnight).
-- **Owner:** add 18+ GIF topics in HandNavigate (for example "adult humor gif", "dark humor gif") so 18+ clips
-  come from your own collection, not only from 18+ captions on general GIFs?
+- **Done (18:40–18:51 IST; owner: "yes add them"):** three 18+ GIF topics in HandNavigate (`c5062a1`, pushed;
+  inserted into the live `collection_topics`, nothing else changed): `adult_humor_gifs`, `dark_humor_gifs`,
+  `double_meaning_gifs`. All three verified on the VM with the earn script: 55 new rows, 16 GIFs, 18 MP4s and 21
+  stills; the service is active. The worker reads each as an 18+ topic (`create.adult_topic`), so their stickers
+  go to the 18+ lane once the next runs import and analyse them.
 
 ## 2026-12-09 (12:38–12:55 IST) — the library stage imports HandNavigate's videos
 
