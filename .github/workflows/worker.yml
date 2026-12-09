@@ -74,6 +74,9 @@ jobs:
       GROQ_SMALL_TEXT_MODEL: ${{ vars.GROQ_SMALL_TEXT_MODEL || 'openai/gpt-oss-20b' }}
       GROQ_SAFETY_MODEL: ${{ vars.GROQ_SAFETY_MODEL || 'openai/gpt-oss-safeguard-20b' }}
       GROQ_VISION_TPM: ${{ vars.GROQ_VISION_TPM || '8000' }}
+      # rembg (2.0.90) keeps its models in $REMBG_HOME (it expands the ~); without it they land under
+      # $XDG_DATA_HOME/rembg, which the cache step below did not save (run 170: "Path(s) ... do(es) not exist").
+      REMBG_HOME: '~/.rembg'
     defaults:
       run:
         working-directory: backend/worker
@@ -107,13 +110,13 @@ jobs:
         run: python -m pip install ".[ocr]"
 
       # Subject cut-outs (owner approved 9 Dec): rembg with isnet-general-use (Apache-2.0, about 180 MB), downloaded
-      # once into ~/.u2net and kept in the Actions cache. A failed install or download only means no cut-outs: the
+      # once into ~/.rembg (REMBG_HOME) and kept in the Actions cache. A failed install or download only means no cut-outs: the
       # worker checks cutout.available() and makes captioned stickers instead, so the run itself goes on.
       - name: Restore the cut-out model
         if: steps.config.outputs.ready == 'true'
         uses: actions/cache@v4
         with:
-          path: ~/.u2net
+          path: ~/.rembg
           key: rembg-isnet-general-use-v1
 
       - name: Install cut-outs
