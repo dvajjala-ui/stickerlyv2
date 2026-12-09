@@ -2,6 +2,36 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-09 (08:59–09:30 IST) — the first live run with ranked captions, the caption judge's 413s
+
+- **Live run (TODO 9):** started worker run #165 by hand at 09:05 IST, after the VM's 09:00 batch (20 Pinterest
+  pictures) landed. It imported the 20, screened 19, analyzed 16 (the rest of the day's 60 images), published 13
+  stickers (9 memes as found, and 4 captioned from 2 pictures: a general line and an adult two-part joke each),
+  made 2 packs and published 1, and the `uses` stage ran for the first time (nothing to change yet). All 4 captions
+  came from a ranking; its log: "the ranker called 2 of 5 lines weak (top, two_part)" and "1 of 3 lines weak
+  (bottom)".
+- **Caption judge (fixed, pushed `05811ef`):** one of the run's two judge calls failed with HTTP 413, so that
+  picture's two stickers went out on the hard rules alone (`caption_judged: false`). Cause, read from Groq's headers:
+  the safety model allows 2000 tokens a minute on this account (the text, small text and vision models 8000), and
+  Groq counts a request's input plus its max_completion_tokens. At 1500 a judge input over about 500 tokens could
+  never fit (3 of 130 live judge calls). The judge now asks for at most 1000 (its answers ran 188 tokens at the
+  median and 752 at most), and the Groq client keeps remaining tokens per model, so one model's headers no longer
+  pace another. Tests: `test_groq_client.py::test_token_pacing_is_kept_per_model`,
+  `::test_the_judge_request_fits_the_safety_models_tokens_a_minute`; worker 687 passed, 3 skipped; ruff clean.
+- **Caption form (pushed `b9c37fe`, `b4a7486`):** a captioned sticker records `quality_signals.caption_form`
+  (bottom, top or two_part); one-line captions had no record of where they sit. The admin's sticker drawer says how
+  the caption was written and picked ("the situation, on top · picked from a ranking of the picture's lines").
+  Tests: `test_caption_forms.py::test_a_sticker_records_its_captions_form`, admin `lib/quality.test.ts`; admin 264
+  passed, typecheck and lint clean.
+- **Tried, not shipped (read-only probes):** two lines of each form (the writer then left out the two-part joke on
+  5 of 6 pictures and wrote lines over 6 words); naming generic lines in the ranker's prompt (it still ranked "Good
+  vibes only, yaar" first for SpongeBob's rainbow); telling the writer a tame line is not adult (its adult lines
+  were no edgier and some made no sense). 32 Groq calls, plus 4 one-word calls to read each model's limits; none
+  are in the worker's daily count.
+- **CI:** `05811ef`: Sticker worker tests and the Android release build passed (iOS and publish still running at
+  09:30). `b4a7486` (pushed with `b9c37fe`): worker tests, the admin and Pages builds and deploy, and the Android
+  release passed; its iOS build was cancelled when `05811ef` started a newer release build.
+
 ## 2026-12-09 (07:50–08:26 IST) — a picture's caption lines ranked against each other, crutch words
 
 - **Captions (TODO 9, pushed `b7b7d11`):** the writer's own fit score mostly followed the order it wrote its lines in

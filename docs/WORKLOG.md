@@ -2,6 +2,19 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-09 (08:59–09:30 IST) — first live run with ranked captions, the judge's tokens a minute
+
+- **Done:** worker run #165 by hand after the VM's 09:00 batch: 13 stickers, all 4 captions picked by the ranker,
+  the `uses` stage's first live run. The caption judge fits the safety model's 2000 tokens a minute and Groq
+  pacing is per model (`05811ef`). Stickers record their caption form (`b9c37fe`) and the admin shows it
+  (`b4a7486`).
+- **Found:** the adult lines are tame ("Meeting ka agenda: / Sab ko kaam ka stress", "Relationship ka GPS: lost /
+  Re-calculate karna padega"). In a probe of 6 recent pictures, those of real people allow only savage and dark
+  styles and the writer falls back to mild office or relationship jokes; a prompt line saying a tame line is not
+  adult did not help.
+- **Next:** the next scheduled run: no `caption_judged: false`, and the mix in `caption_form`. Then the adult lines:
+  have the ranker name tame adult lines and drop them (a picture keeps its general sticker), probed first.
+
 ## 2026-12-09 (07:50–08:26 IST) — caption lines ranked against each other, crutch words
 
 - **Done:** after the safety judge the text model orders a picture's lines against each other and names weak ones;
