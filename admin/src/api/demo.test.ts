@@ -208,6 +208,14 @@ describe('held stickers, older rows (demo)', () => {
     expect(db.stickers.some((s) => s.id === duplicateOf(dup.quality_signals)?.id && s.status === 'published')).toBe(true)
   })
 
+  it("sorts published stickers by Discover's rank, best first", async () => {
+    const ranks = (await api.stickers.list({ status: 'published', sort: 'rank' }, PAGE)).rows.map((r) => r.rank)
+    expect(ranks.length).toBeGreaterThan(1)
+    const known = ranks.filter((r): r is number => r !== null)
+    expect(known).toEqual([...known].sort((a, b) => b - a))
+    expect(ranks.slice(known.length).every((r) => r === null)).toBe(true) // unranked ones last
+  })
+
   it('lists older held rows newest first, or by score lowest first', async () => {
     const newest = await api.stickers.list({ status: 'held', sort: 'created' }, PAGE)
     expect(newest.total).toBe(held().length)

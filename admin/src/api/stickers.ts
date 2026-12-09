@@ -105,6 +105,7 @@ export function supabaseStickers(sb: SupabaseClient): StickersApi {
       if (f.excludeIds?.length) q = q.not('id', 'in', `(${f.excludeIds.slice(0, MAX_IN).join(',')})`)
       for (const term of searchTerms(f.q)) q = q.ilike('search_text', `%${term}%`)
       if (f.sort === 'published') q = q.order('published_at', { ascending: false, nullsFirst: false })
+      else if (f.sort === 'rank') q = q.order('rank', { ascending: false, nullsFirst: false })
       else if (f.sort === 'quality') q = q.order('quality', { ascending: false, nullsFirst: false })
       else if (f.sort === 'size') q = q.order('bytes', { ascending: false })
       else if (f.sort === 'score') q = q.order('quality_score', { ascending: true, nullsFirst: false })
@@ -227,6 +228,7 @@ export function stickerSearchText(s: Sticker): string {
 function sortStickers(rows: Sticker[], sort: StickerFilter['sort']): Sticker[] {
   const val = (s: Sticker): string | number | null =>
     sort === 'published' ? s.published_at
+    : sort === 'rank' ? s.rank
     : sort === 'quality' ? s.quality
     : sort === 'size' ? s.bytes
     : sort === 'score' ? s.quality_score

@@ -113,6 +113,14 @@ describe('reviewHeld request shape (Supabase)', () => {
   })
 })
 
+describe('Discover rank sort (Supabase)', () => {
+  it('orders by the stored rank, best first and unranked last, then newest', async () => {
+    const { api, calls } = fakeSupabase(() => json(200, [], { 'content-range': '*/0' }))
+    await api.list({ status: 'published', sort: 'rank' }, { offset: 0, limit: 60 })
+    expect(calls[0].url.searchParams.get('order')).toBe('rank.desc.nullslast,created_at.desc')
+  })
+})
+
 describe('held list request shape (Supabase)', () => {
   it('filters on held, selects the quality columns and sorts by gate score lowest first', async () => {
     const { api, calls } = fakeSupabase(() => json(200, [], { 'content-range': '*/0' }))

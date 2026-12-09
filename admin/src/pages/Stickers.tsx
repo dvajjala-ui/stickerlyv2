@@ -583,6 +583,7 @@ export function Stickers() {
           <select className="select" value={filter.sort} onChange={(e) => set({ sort: e.target.value })}>
             <option value="created">Newest</option>
             <option value="published">Recently published</option>
+            <option value="rank">Discover rank</option>
             <option value="quality">Quality</option>
             <option value="score">Lowest score first</option>
             <option value="size">File size</option>

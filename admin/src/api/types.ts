@@ -199,7 +199,8 @@ export interface StickerRow extends Sticker {
 }
 
 /** `score` = quality gate score, lowest first; every other sort is highest/newest first. */
-export type StickerSort = 'created' | 'published' | 'quality' | 'size' | 'score'
+/** `rank`: Discover's stored rank, best first (the app adds freshness and the week's uses on top). */
+export type StickerSort = 'created' | 'published' | 'rank' | 'quality' | 'size' | 'score'
 export interface StickerFilter {
   /** One status, or any of several (filtered by the database, so paging stays right). */
   status?: StickerStatus | StickerStatus[]
