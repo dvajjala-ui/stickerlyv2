@@ -18,7 +18,7 @@ from stickerworker.ai.groq import (
     RequestTooLarge,
     parse_duration,
 )
-from stickerworker.ai.groq_ai import GroqAI
+from stickerworker.ai.groq_ai import JUDGE_MAX_TOKENS, GroqAI
 from stickerworker.ai.schemas import analysis_schema, caption_schema, judge_schema, pack_name_schema
 from stickerworker.analysis import Caption
 from stickerworker.config import Env
@@ -215,6 +215,31 @@ def test_token_pacing_waits_for_tpm_reset():
     chat(client, max_tokens=4000)  # estimate exceeds the 500 remaining tokens
     assert clock.sleeps == [7.5]
     assert len(requests) == 2
+
+
+def test_token_pacing_is_kept_per_model():
+    # Groq's token limits are per model (9 Dec 2026: the safety model 2000 a minute, the text model 8000). The safety
+    # model's low remaining count must not hold back a text request, and the reverse.
+    def handler(req, n):
+        safety = json.loads(req.content)["model"] == "openai/gpt-oss-safeguard-20b"
+        headers = {"x-ratelimit-remaining-tokens": "300" if safety else "7000", "x-ratelimit-reset-tokens": "4s"}
+        return httpx.Response(200, headers=headers, json=ok_body({"captions": []}))
+    client, _, clock, requests = make(handler, keys=KEYS[:1])
+    chat(client, model="openai/gpt-oss-safeguard-20b", purpose="judge")  # leaves that model 300 tokens this minute
+    chat(client, max_tokens=1000)  # the text model has 7000 of its own: no wait
+    assert clock.sleeps == []
+    chat(client, model="openai/gpt-oss-safeguard-20b", purpose="judge", max_tokens=1000)  # 300 are not enough
+    assert clock.sleeps == [4.0]
+    assert len(requests) == 3
+
+
+def test_the_judge_request_fits_the_safety_models_tokens_a_minute():
+    client, _, _, requests = make(lambda req, n: httpx.Response(200, json=ok_body(
+        {"verdicts": [{"index": 0, "allowed": True, "reason": "ok"}]})))
+    GroqAI(client, Env()).judge_captions(make_analysis(), [Caption("Ye chashma utarne wala nahi")])
+    body = json.loads(requests[0].content)
+    assert body["model"] == Env().safety_model and body["max_completion_tokens"] == JUDGE_MAX_TOKENS
+    assert JUDGE_MAX_TOKENS + 600 < 2000, "the largest live judge input (598 tokens) plus the cap must fit 2000"
 
 
 def test_parse_duration_formats():

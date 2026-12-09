@@ -49,6 +49,13 @@ def _inline(messages: list[dict[str, Any]], schema: dict[str, Any]) -> list[dict
     return [first, *messages[1:]]
 
 
+# The safety model allows 2000 tokens a minute on this account (x-ratelimit-limit-tokens, 9 Dec 2026), and Groq
+# counts a request's input plus its max_completion_tokens against that. At 1500 a judge request whose input passed
+# about 500 tokens failed with HTTP 413 (3 of 130 live calls; the run of 9 Dec 09:16 IST published two stickers with
+# the judge unavailable). Its answers ran 188 tokens at the median and 752 at most; inputs reached 598.
+JUDGE_MAX_TOKENS = 1000
+
+
 class GroqAI:
     provider = "groq"
 
@@ -118,7 +125,7 @@ class GroqAI:
             return []
         if not self.env.safety_model:
             return [True] * len(captions)  # judge disabled by configuration
-        common = dict(purpose="judge", model=self.env.safety_model, kind="text", units=1, max_tokens=1500,
+        common = dict(purpose="judge", model=self.env.safety_model, kind="text", units=1, max_tokens=JUDGE_MAX_TOKENS,
                       temperature=0.0, messages=prompts.judge_messages(analysis, captions))
         try:
             result = self.client.chat_json(json_mode=not self._judge_plain, **common)

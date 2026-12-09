@@ -8,7 +8,9 @@
   cooldown is short (up to max_wait_s) and otherwise raises RateLimited, so the stage stops cleanly and the next
   scheduled run continues where this one stopped.
 - Pacing: at least min_interval_s between requests, and x-ratelimit-remaining-tokens/-requests are honoured
-  before sending, so normal runs stay under the per-minute limits instead of hitting them.
+  before sending, so normal runs stay under the per-minute limits instead of hitting them. Groq's token limits are
+  per model (the safety model allows 2000 tokens a minute, the text model 8000), so remaining tokens are kept per
+  model: one model's headers never pace a request to another.
 - Every HTTP attempt is logged through `ledger` with the key's slot index only.
 - Budget units are taken before sending and refunded when nothing was consumed.
 """
@@ -71,8 +73,8 @@ class KeySlot:
     key: str = field(repr=False)
     cooldown_until: float = 0.0
     disabled: bool = False
-    tokens_remaining: int | None = None
-    tokens_reset_at: float = 0.0
+    # per model: (tokens remaining this minute, when that resets), from the last response of that model
+    tokens: dict[str, tuple[int, float]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -196,10 +198,11 @@ class GroqClient:
         return int(chars / 3.5) + images * IMAGE_TOKENS + max_tokens
 
     # ------------------------------------------------------------ internals
-    def _wait_for(self, slot: KeySlot, estimate: int, now: float) -> float:
+    def _wait_for(self, slot: KeySlot, estimate: int, now: float, model: str = "") -> float:
         wait = max(0.0, slot.cooldown_until - now)
-        if slot.tokens_remaining is not None and slot.tokens_remaining < estimate and slot.tokens_reset_at > now:
-            wait = max(wait, slot.tokens_reset_at - now)
+        remaining, reset_at = slot.tokens.get(model, (None, 0.0))
+        if remaining is not None and remaining < estimate and reset_at > now:
+            wait = max(wait, reset_at - now)
         return wait
 
     def active(self) -> KeySlot:
@@ -209,11 +212,11 @@ class GroqClient:
                 return slot
         raise NoUsableKeys("no_usable_keys")
 
-    def _pick(self, estimate: int) -> KeySlot:
+    def _pick(self, estimate: int, model: str = "") -> KeySlot:
         while True:
             slot = self.active()
             now = self._clock()
-            wait = self._wait_for(slot, estimate, now)
+            wait = self._wait_for(slot, estimate, now, model)
             if self._last_sent is not None:
                 wait = max(wait, self._last_sent + self.min_interval_s - now)
             if wait <= 0:
@@ -222,12 +225,11 @@ class GroqClient:
                 raise RateLimited(wait)
             self._sleep(wait)
 
-    def _absorb(self, slot: KeySlot, headers: httpx.Headers) -> None:
+    def _absorb(self, slot: KeySlot, headers: httpx.Headers, model: str = "") -> None:
         now = self._clock()
         tokens = headers.get("x-ratelimit-remaining-tokens")
         if tokens and tokens.strip().isdigit():
-            slot.tokens_remaining = int(tokens)
-            slot.tokens_reset_at = now + (parse_duration(headers.get("x-ratelimit-reset-tokens")) or 60.0)
+            slot.tokens[model] = (int(tokens), now + (parse_duration(headers.get("x-ratelimit-reset-tokens")) or 60.0))
         if (headers.get("x-ratelimit-remaining-requests") or "").strip() == "0":
             reset = parse_duration(headers.get("x-ratelimit-reset-requests")) or 60.0
             slot.cooldown_until = max(slot.cooldown_until, now + reset)
@@ -249,7 +251,7 @@ class GroqClient:
         transient = 0
         rate_hits = 0
         while True:
-            slot = self._pick(estimate)
+            slot = self._pick(estimate, payload["model"])
             started = self._clock()
             self._last_sent = started
             try:
@@ -262,7 +264,7 @@ class GroqClient:
                     raise GroqError("transport") from None
                 self._sleep(2.0 * transient)
                 continue
-            self._absorb(slot, response.headers)
+            self._absorb(slot, response.headers, payload["model"])
             status = response.status_code
             if status == 200:
                 return self._parse(slot, payload, purpose, units, started, response, validate)
