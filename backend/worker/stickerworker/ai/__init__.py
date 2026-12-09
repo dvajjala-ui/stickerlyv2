@@ -15,6 +15,7 @@ from .base import (
     PackNameRequest,
     QualityInput,
     QualityVerdict,
+    Ranking,
     TrendBrief,
     VisionInput,
 )
@@ -24,8 +25,8 @@ from .groq import GroqClient
 from .groq_ai import GroqAI
 
 __all__ = ["AI", "AIError", "AIInvalid", "AIUnavailable", "Budget", "BudgetExhausted", "CaptionRequest", "FakeAI",
-           "GroqAI", "PackName", "PackNameRequest", "QualityInput", "QualityVerdict", "TrendBrief", "VisionInput",
-           "make_groq"]
+           "GroqAI", "PackName", "PackNameRequest", "QualityInput", "QualityVerdict", "Ranking", "TrendBrief",
+           "VisionInput", "make_groq"]
 
 
 def make_groq(env: Env, budget: Budget, ledger: Callable[[dict[str, Any]], None]) -> GroqAI:

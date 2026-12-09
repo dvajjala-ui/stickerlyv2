@@ -15,8 +15,14 @@ all read the whole joke; the craft gate checks each half and both together.
 Layouts (owner, 9 Dec 2026: every captioned sticker had the same layout, the picture with a line under it): the writer
 gives its general lines three forms, a reply at the bottom, the situation the picture reacts to as top text, and a
 two-part joke. A third of sources each lean to the best line, a top line or a two-part joke (layout_pick, by a hash of
-the source, so a rerun leans the same way); the leaning form wins when the writer scored it at most LAYOUT_SLACK below
-the best line and its ending is not worn where the best line's is fresh.
+the source, so a rerun leans the same way); the leaning form wins when it is ranked right after the best line (or,
+without a ranking, scored at most LAYOUT_SLACK below it) and its ending is not worn where the best line's is fresh.
+
+Ranking (owner, 9 Dec 2026: lines read generic): after the safety judge, the text model orders a picture's lines
+against each other (HUMOR, 2025: compare captions for the same picture rather than score each alone) and names weak
+ones, which go when a line it did not call weak is left for the same rating. Its order replaces the writer's own fit,
+which mostly followed the order it wrote in. One text call for a picture with two lines or more of one rating; when the
+ranker is unavailable the fit order stands.
 
 Template examples (owner, 9 Dec 2026: learn from what became stickers): when the analysis names a meme template, the
 writer gets 3 to 5 lines of our own published stickers on that template, best first, to learn tone and format from.
@@ -31,7 +37,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 
 from .. import vocab
-from ..ai.base import AIError, CaptionRequest, TrendBrief
+from ..ai.base import AIError, CaptionRequest, Ranking, TrendBrief
 from ..ai.prompts import MAX_EXAMPLES, PROMPT_LINES
 from ..analysis import Analysis, Caption, normalize_caption
 from ..imaging.text import complex_shaping_available
@@ -95,6 +101,7 @@ class CaptionSet:
     captions: tuple[Caption, ...]
     judged: bool
     origin: str  # ai | ideas | none
+    ranked: bool = False  # the lines were ordered against each other (rank_lines), not by the writer's own fit
 
 
 class CaptionHistory:
@@ -184,10 +191,12 @@ def _fit(caption: Caption) -> int:
     return NEUTRAL_FIT if caption.fit is None else caption.fit
 
 
-def choose(captions: Sequence[Caption], prefer: str = "", worn: Collection[str] = ()) -> tuple[Caption, ...]:
-    """Keep the first eligible caption per rating, in the writer's order of fit. With `prefer` (layout_pick), a line
-    of that form takes its place when it scores at most LAYOUT_SLACK below it and does not end on a worn phrase
-    where that one ends fresh."""
+def choose(captions: Sequence[Caption], prefer: str = "", worn: Collection[str] = (),
+           ranked: bool = False) -> tuple[Caption, ...]:
+    """Keep the first eligible caption per rating: the ranker's best line when `ranked`, else the writer's best fit.
+    With `prefer` (layout_pick), a line of that form takes its place when it is close: at most LAYOUT_SLACK places
+    after it in the ranker's order, or without a ranking scored at most LAYOUT_SLACK below it; and never a line that
+    ends on a worn phrase over one that ends fresh."""
     picked: dict[str, Caption] = {}
     for caption in captions:
         picked.setdefault(caption.rating, caption)
@@ -195,12 +204,39 @@ def choose(captions: Sequence[Caption], prefer: str = "", worn: Collection[str] 
         if not prefer or form_of(best) == prefer:
             continue
         best_worn = ending(best.text) in worn
-        leaning = next((c for c in captions if c.rating == rating and form_of(c) == prefer
-                        and _fit(c) >= _fit(best) - LAYOUT_SLACK
+        same = [c for c in captions if c.rating == rating]
+        leaning = next((c for place, c in enumerate(same) if form_of(c) == prefer
+                        and (place <= LAYOUT_SLACK if ranked else _fit(c) >= _fit(best) - LAYOUT_SLACK)
                         and (best_worn or ending(c.text) not in worn)), None)
         if leaning is not None:
             picked[rating] = leaning
     return tuple(picked[rating] for rating in ("general", "adult") if rating in picked)
+
+
+def rank_lines(ctx: Context, analysis: Analysis, captions: Sequence[Caption],
+               worn: Collection[str] = ()) -> tuple[list[Caption], bool]:
+    """A picture's lines in the ranker's order (see the module docstring), worn endings still last within a rating,
+    without the lines it called weak when one it did not is left for the same rating. As given, and False, when no
+    rating has two lines to compare or the ranker is unavailable."""
+    if not captions or max(Counter(c.rating for c in captions).values()) < 2:
+        return list(captions), False
+    ranker = getattr(ctx.ai, "rank_captions", None)  # None without an AI, and for test doubles that cannot rank
+    if ranker is None:
+        return list(captions), False
+    try:
+        ranking: Ranking = ranker(analysis, captions)
+    except AIError as error:
+        ctx.log(f"captions: ranking unavailable ({error}); the writer's own fit orders the lines")
+        return list(captions), False
+    if ranking.weak:  # counts and forms only: the run log may be public, and weak lines never publish
+        forms = ", ".join(sorted(form_of(captions[i]) for i in ranking.weak))
+        ctx.log(f"captions: the ranker called {len(ranking.weak)} of {len(captions)} lines weak ({forms})")
+    place = {index: n for n, index in enumerate(ranking.order)}
+    strong = {c.rating for i, c in enumerate(captions) if i not in ranking.weak}
+    kept = [(i, c) for i, c in enumerate(captions) if i not in ranking.weak or c.rating not in strong]
+    kept.sort(key=lambda item: (item[1].rating != "general", ending(item[1].text) in worn,
+                                place.get(item[0], len(captions) + item[0])))
+    return [c for _, c in kept], True
 
 
 def share_pick(key: str, share: float) -> bool:
@@ -335,6 +371,7 @@ def get_captions(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
     captions = sorted(eligible, key=lambda c: (c.rating != "general", ending(c.text) in worn_set,
                                                -(NEUTRAL_FIT if c.fit is None else c.fit)))
     judged = True
+    ranked = False
     if captions:
         try:
             verdicts = ctx.ai.judge_captions(analysis, captions) if ctx.ai is not None else None
@@ -345,4 +382,5 @@ def get_captions(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
             judged = False
         else:
             captions = [c for c, ok in zip(captions, verdicts, strict=True) if ok]
-    return CaptionSet(choose(captions, layout_pick(source_key), worn_set), judged, origin)
+        captions, ranked = rank_lines(ctx, analysis, captions, worn_set)
+    return CaptionSet(choose(captions, layout_pick(source_key), worn_set, ranked), judged, origin, ranked)

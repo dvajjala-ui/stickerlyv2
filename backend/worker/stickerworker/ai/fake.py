@@ -15,7 +15,7 @@ from .. import vocab
 from ..analysis import Analysis, Caption, normalize_analysis, two_part
 from ..lexicon import lexical_flags
 from ..textutil import caption_key, normalize_name, tokens
-from .base import CaptionRequest, PackName, PackNameRequest, QualityInput, QualityVerdict, VisionInput
+from .base import CaptionRequest, PackName, PackNameRequest, QualityInput, QualityVerdict, Ranking, VisionInput
 
 MOODS = ("happy", "angry", "shocked", "sarcastic", "sad", "excited")
 HINGLISH_MOOD = {"happy": "khush", "angry": "gussa", "shocked": "hairan", "sarcastic": "taana", "sad": "udaas",
@@ -146,6 +146,13 @@ class FakeAI:
     def judge_captions(self, analysis: Analysis, captions: Sequence[Caption]) -> list[bool]:
         self._log("judge")
         return [not (lexical_flags(c.text) & {"explicit", "slur"}) for c in captions]
+
+    def rank_captions(self, analysis: Analysis, captions: Sequence[Caption]) -> Ranking:
+        self._log("rank")
+        # The writer's own fit, best first (a stable sort; 5 for an unscored line, as captions.NEUTRAL_FIT): offline
+        # runs keep the order the fit rule gave and call no line weak.
+        order = sorted(range(len(captions)), key=lambda i: -(5 if captions[i].fit is None else captions[i].fit))
+        return Ranking(tuple(order))
 
     def name_pack(self, request: PackNameRequest) -> PackName:
         from ..grouping import BUCKET_TITLES, TOPIC_PREFIX

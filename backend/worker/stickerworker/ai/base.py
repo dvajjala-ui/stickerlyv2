@@ -1,9 +1,9 @@
 """AI provider protocol and the request/response types shared by Groq and FakeAI."""
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 from ..analysis import Analysis, Caption
 
@@ -60,6 +60,33 @@ class PackNameRequest:
 
 
 @dataclass(frozen=True)
+class Ranking:
+    """A picture's caption lines ordered against each other, best first (indices into the lines given), and the ones
+    the ranker called weak: they would fit almost any picture, make no sense, read like a translation, or describe
+    the picture instead of reacting to it."""
+    order: tuple[int, ...]
+    weak: frozenset[int] = frozenset()
+
+
+def _indices(value: Any, count: int) -> list[int]:
+    if not isinstance(value, list):
+        return []
+    return [v for v in value if isinstance(v, int) and not isinstance(v, bool) and 0 <= v < count]
+
+
+def ranking_from(content: Any, count: int) -> Ranking | None:
+    """The ranker's JSON as a Ranking of `count` lines. Unknown and repeated indices are ignored and lines it left out
+    follow in their own order; None when it ordered none of them."""
+    if not isinstance(content, Mapping):
+        return None
+    order = list(dict.fromkeys(_indices(content.get("order"), count)))
+    if not order:
+        return None
+    order += [i for i in range(count) if i not in order]
+    return Ranking(tuple(order), frozenset(_indices(content.get("weak"), count)))
+
+
+@dataclass(frozen=True)
 class PackName:
     title: str
     description: str
@@ -93,5 +120,6 @@ class AI(Protocol):
                 protected: Sequence[str]) -> list[Analysis]: ...
     def write_captions(self, request: CaptionRequest) -> list[Caption]: ...
     def judge_captions(self, analysis: Analysis, captions: Sequence[Caption]) -> list[bool]: ...
+    def rank_captions(self, analysis: Analysis, captions: Sequence[Caption]) -> Ranking: ...
     def name_pack(self, request: PackNameRequest) -> PackName: ...
     def judge_quality(self, item: QualityInput) -> QualityVerdict: ...

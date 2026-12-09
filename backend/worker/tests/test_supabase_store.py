@@ -102,7 +102,7 @@ def test_usage_sums_billed_units_per_call():
         if "analyze" in params["purpose"]:
             assert params["purpose"] == 'in.("analyze","quality_judge")'
             return httpx.Response(200, json=[{"units": 4}, {"units": 3}, {"units": 1}, {"units": None}])
-        assert params["purpose"] == 'in.("caption","judge","pack_title","trend")'
+        assert params["purpose"] == 'in.("caption","judge","pack_title","trend","rank")'  # rank: caption ranking
         return httpx.Response(200, json=[{"units": 1}, {"units": 1}, {"units": 1}])
     store, seen = make(handler)
     usage = store.ai_usage_since(datetime(2026, 11, 4, 18, 30, tzinfo=UTC))

@@ -59,6 +59,7 @@ class Draft:
     text: str = ""
     # where our caption was drawn on the first frame, top first: one box, or a two-part joke's setup and punchline
     caption_boxes: tuple[compose.Box4, ...] = ()
+    ranked: bool = False  # the caption won a ranking of the picture's lines (captions.rank_lines)
 
 
 def raw_prescreen(row: Row) -> float:
@@ -168,7 +169,8 @@ def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequ
             uncaptioned = True
         drafts.append(Draft("caption" if caption else "direct", "animated", animated, caption,
                             ai_generated=caption is not None, judged=found.judged,
-                            text="" if caption else analysis.text, caption_boxes=boxes))
+                            text="" if caption else analysis.text, caption_boxes=boxes,
+                            ranked=found.ranked and caption is not None))
     return drafts
 
 
@@ -206,7 +208,7 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
         if made is not None:
             recipe = "cutout" if subject is not None else "caption"
             out.append((Draft(recipe, "static", encode_static(made.image), caption, True, found.judged,
-                              caption_boxes=made.caption_boxes), made))
+                              caption_boxes=made.caption_boxes, ranked=found.ranked), made))
     if not out and is_template(row) and not analysis.has_text:
         ctx.log(f"create: template {row['id']} got no usable caption; not published bare")
         return []
@@ -282,6 +284,8 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
     if draft.caption is not None and not draft.judged:
         # The AI caption judge was unavailable: the caption passed the hard rules in policy.py only. Recorded, not held.
         signals["caption_judged"] = False
+    if draft.caption is not None and draft.ranked:
+        signals["caption_ranked"] = True  # picked from a ranking of the picture's lines, not by the writer's own fit
     if draft.kind == "animated":
         source_clip = draft.recipe != "motion"
         signals["motion_origin"] = "source_clip" if source_clip else "still_effect"

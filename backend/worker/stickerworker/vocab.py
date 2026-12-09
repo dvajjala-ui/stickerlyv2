@@ -32,7 +32,7 @@ STICKER_RECIPES = ("direct", "caption", "cutout", "motion", "remake", "original"
 STICKER_STATUSES = ("draft", "published", "held", "hidden", "rejected", "taken_down")
 
 SOURCE_STATUSES = ("new", "screened", "analyzing", "analyzed", "used", "rejected", "failed", "taken_down")
-TEXT_PURPOSES = ("caption", "judge", "pack_title", "trend")
+TEXT_PURPOSES = ("caption", "judge", "pack_title", "trend", "rank")
 VISION_PURPOSE = "analyze"
 # Optional vision quality judge: one image per call, counted against budgets.vision_per_day.
 QUALITY_PURPOSE = "quality_judge"

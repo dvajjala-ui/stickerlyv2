@@ -139,7 +139,7 @@ them too.
 * `settings.budgets.vision_per_day` counts **images** per IST day. Usage = sources analyzed today + vision calls that
   returned HTTP 200 but unusable output + quality-judge calls (`ai_calls.purpose = quality_judge`, one image each,
   HTTP 200 whether usable or not). `text_per_day` counts text requests that returned HTTP 200
-  (`caption`, `judge`, `pack_title`, `trend`). Usage is read from the ledger at start and tracked in-process.
+  (`caption`, `judge`, `rank`, `pack_title`, `trend`). Usage is read from the ledger at start and tracked in-process.
   `max_new_stickers_per_day` caps `create`.
 * Every HTTP attempt is logged to `ai_calls`. Rows hold the key's slot index only (never the key) and a short error code (never the body).
 * HTTP 429 → that key cools down for `retry-after` (or the `x-ratelimit-reset-*` value) and the next key is tried. If the
@@ -195,15 +195,20 @@ them too.
      lines over 6 words, weak openers ("me when", "when you"), filler ("so true", "lol") and lines that describe the
      picture (naming an animal, "photo", "meme"). A loose fit (`fit` 4 or less, a line that would suit almost any
      picture) loses to a better-fitting line of the same rating, and a two-word ending that recent captions keep
-     repeating goes last. The worker filters recent repeated general captions by category and keeps the first eligible
-     caption per final rating after the safety judge. The writer can leave a reaction wordless. Text is white with a
+     repeating goes last. The worker filters recent repeated general captions by category; after the safety judge the
+     ranker orders what is left (**Ranking** below) and the first eligible caption per final rating is kept. The
+     writer can leave a reaction wordless. Text is white with a
      black outline ≥ 6 px, auto-wrapped and auto-sized, in Anton or Noto Sans Devanagari. A wide picture with room
      gets a `top` line above it and any other line below it. Otherwise the line goes over the asked-for band (for a
      line without a `place`, from caption ideas or an older provider, the band that covers less of the subject), or
      the picture shrinks and the two stack when that band would cover too much of the subject. A picture that already
      has text is never captioned.
-     **Two-part jokes**: one line is the default; only when a setup and a payoff both fit the picture does the writer
-     return a `setup` (top text) with the punchline in `text`. The craft gate checks each half (6 words at most) and
+     **Three forms** (owner, 9 Dec 2026): the writer gives its general lines in three forms, one each: the reply at
+     the bottom, the situation the picture reacts to as top text, and a two-part joke, a `setup` (top text) with the
+     punchline in `text`. It leaves a form out when no line in it fits. A third of sources each lean to the best line,
+     a top line or a two-part joke (by a hash of the source, so a rerun leans the same way; see **Ranking**). A line
+     that repeats one of the prompt's own examples, whole or as one half, is dropped.
+     **Two-part jokes**: the craft gate checks each half (6 words at most) and
      both together (10 at most). The setup goes at the top and the punchline at the bottom, both at one font size and
      two lines each at most: around a picture with room, over its top and bottom bands when together they cover at most
      12% of the subject, else the picture shrinks between them. The caption is stored as one line, `setup / punchline`
@@ -215,6 +220,15 @@ them too.
      `quality`, then `quality_score`, then newest) to learn tone and format from, with a rule never to copy them. They are read once per template per run, 18+ lines only go
      to a picture that asks for 18+ lines, each must pass this picture's caption rules, and a writer line that repeats
      one is dropped. With fewer than 3, the prompt is unchanged.
+     **Ranking**: the writer's own `fit` mostly follows the order it writes in, so after the safety judge one text call
+     (`ai_calls.purpose = rank`, the text model) orders the picture's lines against each other, best first (HUMOR,
+     2025: compare captions for the same picture), and names weak ones: lines that would fit almost any reaction
+     picture, make no sense, read like a word-for-word translation, or describe the picture. Weak lines go while a line
+     it did not call weak is left for the same rating, so a picture never loses its only line. Its order replaces
+     `fit` (worn endings still go last), and a source's leaning form wins when it is ranked right after the best line
+     and does not end worn where the best line ends fresh. A picture is ranked when one rating has two lines or more;
+     when the ranker fails the `fit` order stands (without a ranking the leaning form may score 1 below the best). A
+     sticker whose caption won a ranking carries `quality_signals.caption_ranked`.
    * *cutout* (extra): rembg subject + 8 px white outline + caption below it, or above it for a `top` line; a two-part
      joke gets its setup above and punchline below.
    * *motion*: pop / shake / zoom-punch / typewriter variants of a strong static sticker (the typewriter types a

@@ -10,7 +10,17 @@ from ..analysis import Analysis, Caption, InvalidAnalysis, normalize_batch, norm
 from ..config import Env
 from ..textutil import clean_text, strip_emoji
 from . import prompts, schemas
-from .base import AIInvalid, CaptionRequest, PackName, PackNameRequest, QualityInput, QualityVerdict, VisionInput
+from .base import (
+    AIInvalid,
+    CaptionRequest,
+    PackName,
+    PackNameRequest,
+    QualityInput,
+    QualityVerdict,
+    Ranking,
+    VisionInput,
+    ranking_from,
+)
 from .groq import IMAGE_TOKENS, ChatResult, GroqClient, GroqError, InvalidResponse, SchemaRejected
 
 
@@ -140,6 +150,16 @@ class GroqAI:
             messages=prompts.quality_messages(item), schema=schemas.quality_schema(), kind="vision", units=1,
             max_tokens=prompts.QUALITY_MAX_TOKENS, temperature=0.0, reasoning=self.env.vision_reasoning)
         return parse_quality_verdict(result.content)
+
+    def rank_captions(self, analysis: Analysis, captions: Sequence[Caption]) -> Ranking:
+        result = self._structured(
+            purpose="rank", model=self.env.text_model, name="caption_ranking",
+            messages=prompts.rank_messages(analysis, captions), schema=schemas.rank_schema(), kind="text", units=1,
+            max_tokens=1000, temperature=0.2, reasoning=self.env.text_reasoning)
+        ranking = ranking_from(result.content, len(captions))
+        if ranking is None:
+            raise AIInvalid("ranking_invalid")
+        return ranking
 
     def name_pack(self, request: PackNameRequest) -> PackName:
         result = self._structured(

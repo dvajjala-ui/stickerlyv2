@@ -75,6 +75,10 @@ def caption_schema() -> dict[str, Any]:
     return strict_object({"captions": _array(item)})
 
 
+def rank_schema() -> dict[str, Any]:
+    return strict_object({"order": _array({"type": "integer"}), "weak": _array({"type": "integer"})})
+
+
 def pack_name_schema() -> dict[str, Any]:
     return strict_object({"coherent": BOOLEAN, "title": STRING, "description": STRING})
 
