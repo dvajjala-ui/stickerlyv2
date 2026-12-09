@@ -363,3 +363,21 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
 - **Reading:** users can make an account and upload stickers; every account is anonymous, not a real identity, so
   nobody can be traced back to a person.
 - **Status:** not started; nothing is decided beyond the lines above.
+
+## 17. Sticker.ly reference pull: phone + pack pages (owner, 9 Dec; waits for the phone)
+- **Asked:** connect the phone with full access and fetch all of Sticker.ly's stickers and packs into a local
+  database, for reference only: how they group, how a pack is organised, what sticker logic looks like there, not
+  generic.
+- **Decided (owner, 9 Dec):** "Phone + pack pages". Then: not now; update the TODO and do the research, do not start
+  implementing while the phone is not connected.
+- **Found (9 Dec):** the phone alone gives fragments (gallery saves, chat stickers, maybe a cache folder); Sticker.ly's
+  own database and its sticker provider are closed to adb. The public pack page gives a pack's name, maker, 9
+  preview stickers and 5 related packs, nothing more; their one open API call is the Status feed and it is empty.
+  Terms: personal, non-commercial use only; the owner accepts the risk for a private, never-published reference set,
+  as with Pinterest. Sources, terms, schema and the step-by-step procedure: docs/research/stickerly-reference-pull.md.
+- **Do (when the phone is here, about 90 minutes, owner present):** read-only pull of the shared folders; a screen
+  walk of the app by deep link and `uiautomator` dumps (never Add, like, follow, report, buy, share, settings, save);
+  then the pack pages by code, two hops of related packs, into `work/stickerly-ref/stickerly.sqlite` (git-ignored).
+  Nothing from Sticker.ly enters the repo or the catalogue.
+- **Owner:** the seed searches (hindi, tamil, telugu, cricket, bollywood, office, savage, love, good morning,
+  birthday?) and the crawl cap (300 pages suggested).

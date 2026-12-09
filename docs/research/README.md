@@ -14,6 +14,7 @@ Research notes and implementation plans, started 7 Nov 2026.
 | [animated-stickers.md](animated-stickers.md) | real animated stickers vs the current synthetic "bounce"; WhatsApp animated-WebP limits; using GIF/video sources well |
 | [competitor-teardown.md](competitor-teardown.md) | Sticker.ly APK teardown (arch, backend, features, monetisation, mod-malware flag), the exact WhatsApp export contract + limits, and what's legally reusable from 5 open-source repos |
 | [deduplication.md](deduplication.md) | the dedupe tool's gaps (app + worker), better near-duplicate detection/clustering, keep-best, review UX |
+| [stickerly-reference-pull.md](stickerly-reference-pull.md) | a local, never-committed reference database of Sticker.ly packs to study grouping: what the phone, the app screens and the public pack pages each give, their terms, the SQLite schema and the 90-minute procedure (waits for the phone) |
 | [app-breakdowns/](app-breakdowns/) | supplied App Breakdown transcripts for future UI/UX research, including onboarding, navigation, motion, trust, feedback and retention patterns |
 
 Related planning already in `docs/`: [UX_RESEARCH_AND_GAPS.md](../UX_RESEARCH_AND_GAPS.md) (send-first flow, competitor
