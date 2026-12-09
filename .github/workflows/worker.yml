@@ -106,6 +106,23 @@ jobs:
         if: steps.config.outputs.ready == 'true'
         run: python -m pip install ".[ocr]"
 
+      # Subject cut-outs (owner approved 9 Dec): rembg with isnet-general-use (Apache-2.0, about 180 MB), downloaded
+      # once into ~/.u2net and kept in the Actions cache. A failed install or download only means no cut-outs: the
+      # worker checks cutout.available() and makes captioned stickers instead, so the run itself goes on.
+      - name: Restore the cut-out model
+        if: steps.config.outputs.ready == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.u2net
+          key: rembg-isnet-general-use-v1
+
+      - name: Install cut-outs
+        if: steps.config.outputs.ready == 'true'
+        continue-on-error: true
+        run: |
+          python -m pip install ".[ocr,cutout]"
+          python -c "from rembg import new_session; new_session('isnet-general-use'); print('cut-out model ready')"
+
       - name: Check queue
         id: queue
         if: steps.config.outputs.ready == 'true'
