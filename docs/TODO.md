@@ -388,11 +388,19 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
 - **Status:** not started; nothing is decided beyond the lines above.
 
 ## 17. Sticker.ly reference pull: phone + pack pages (owner, 9 Dec; waits for the phone)
-- **Asked:** connect the phone with full access and fetch all of Sticker.ly's stickers and packs into a local
+- **Asked (the owner's words, 9 Dec, entire message):** "so if i connect my phone and like give u fulla access for
+  refernce data can u lke featch all the stickly app stckrs and packs for jsut refercne and like how groiping anf
+  aother stuff is groiped and how a stickers logic should be there not gernic and like jsutfor refernce cna u
+  downalod and keep in a db for refernce ? also i ma pllanig to allow users to make accoutnt and like upload stickers
+  andevryone will be anonyms rather than real accoutns so no one sis tracable add this in todo md file dirctlt as how
+  i ahev wrttend" (the accounts half is point 16).
+- **Reading:** connect the phone with full access and fetch all of Sticker.ly's stickers and packs into a local
   database, for reference only: how they group, how a pack is organised, what sticker logic looks like there, not
   generic.
-- **Decided (owner, 9 Dec):** "Phone + pack pages". Then: not now; update the TODO and do the research, do not start
-  implementing while the phone is not connected.
+- **Decided (owner, 9 Dec):** "Phone + pack pages". Then, in the owner's words: "npt curently crerenlty jsut update in
+  todo and like if u want do some resrch and psuh md file realted to that dont currently satrt impimnting as pgone
+  is not cojnnected" (not now; update the TODO and do the research; do not start implementing while the phone is not
+  connected).
 - **Found (9 Dec):** the phone alone gives fragments (gallery saves, chat stickers, maybe a cache folder); Sticker.ly's
   own database and its sticker provider are closed to adb. The public pack page gives a pack's name, maker, 9
   preview stickers and 5 related packs, nothing more; their one open API call is the Status feed and it is empty.
@@ -450,3 +458,4 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   - (f) trending-ai-stickers-poc.md: a free proof of concept fits the worker's existing Cloudflare key (about 90
     images a day, $0) with Hindi captions drawn by the worker itself. Paid step: Nano Banana 3 at about $3.36 a day
     for 100. Every provider forbids politician and actor likenesses, and each AI sticker needs a visible label.
+  - Raw notes behind all six pages, with a link per fact: docs/research/notes/2026-12-09/.
