@@ -78,8 +78,8 @@ def test_the_writer_output_is_read_into_two_parts_forgivingly():
     assert plain is not None and (plain.parts, plain.place) == (("", "Bas kar pagle"), "bottom")
 
 
-def test_the_writer_is_asked_for_two_parts_only_when_both_fit():
-    for words in ("setup:", "two-part joke", "one line is the default", "applies to both halves"):
+def test_the_writer_is_asked_for_a_two_part_joke_among_three_forms():
+    for words in ("setup:", "two-part joke", "three forms", "applies to both halves"):
         assert words in CAPTION_SYSTEM
     item = caption_schema()["properties"]["captions"]["items"]
     assert "setup" in item["required"] and item["properties"]["setup"] == {"type": "string"}
@@ -313,9 +313,9 @@ def test_a_two_part_joke_publishes_as_one_line_with_its_halves_and_boxes_recorde
 
 
 def test_a_one_line_caption_records_no_parts(ctx, store, monkeypatch):
-    monkeypatch.setattr(ctx.ai, "write_captions", lambda request: [Caption("Aaj mujhse baat mat karna", fit=9)])
+    monkeypatch.setattr(ctx.ai, "write_captions", lambda request: [Caption("Ye chashma utarne wala nahi", fit=9)])
     add_source(store, 72, make_analysis(category="office"))
     assert create.run(ctx, 10)["published"] == 1
     (sticker,) = store.rows("stickers")
-    assert sticker["caption"] == "Aaj mujhse baat mat karna"
+    assert sticker["caption"] == "Ye chashma utarne wala nahi"
     assert "caption_parts" not in sticker["quality_signals"] and "caption_boxes" not in sticker["quality_signals"]

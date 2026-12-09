@@ -264,9 +264,11 @@ def cutout_two_part(subject: Image.Image, setup: str, punchline: str) -> Compose
     return Composed(canvas, plain, bottom_layout, bottom, "stacked-top-bottom", top_layout, top)
 
 
-def clip_composed(frames: list[Image.Image], text: str | None, setup: str = "") -> ComposedClip | None:
-    """Animated clip on the canvas; with a caption, the clip shrinks and the caption sits below it, and a two-part
-    joke's `setup` sits above it."""
+def clip_composed(frames: list[Image.Image], text: str | None, setup: str = "",
+                  where: str = "") -> ComposedClip | None:
+    """Animated clip on the canvas; with a caption, the clip shrinks and the caption sits below it, or above it when
+    the writer placed the line on top (`where`, the situation the clip reacts to), and a two-part joke's `setup` sits
+    above it."""
     if not text:
         return ComposedClip(to_canvas(frames)[0])
     if setup:
@@ -281,6 +283,12 @@ def clip_composed(frames: list[Image.Image], text: str | None, setup: str = "") 
         single = layout_caption(text, INNER, CAPTION_MAX_HEIGHT)
         if single is None:
             return None
+        if where == "top":
+            canvases, box = to_canvas(frames, box_h=INNER - single.height - GAP, top=MARGIN + single.height + GAP)
+            above = max(MARGIN, box[1] - GAP - single.height)
+            for canvas in canvases:
+                draw_caption(canvas, single, above)
+            return ComposedClip(canvases, single, above)
         setup_layout, layout, setup_top = None, single, None
         canvases, box = to_canvas(frames, box_h=INNER - layout.height - GAP)
     top = min(CANVAS - MARGIN - layout.height, box[3] + GAP)

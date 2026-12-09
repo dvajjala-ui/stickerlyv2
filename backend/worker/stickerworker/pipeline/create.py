@@ -128,7 +128,7 @@ def _clip_variant(frames: list[Image.Image], caption: Caption | None) -> tuple[b
     """One animated WebP of the clip with this caption (or none when it cannot fit). Returns bytes, the caption that
     was actually drawn and its boxes."""
     setup, line = caption.parts if caption else ("", None)
-    made = compose.clip_composed(frames, line, setup)
+    made = compose.clip_composed(frames, line, setup, caption.place if caption else "")
     if made is None:  # caption could not fit: keep the clip without it
         caption = None
         made = compose.clip_composed(frames, None) or compose.ComposedClip([])

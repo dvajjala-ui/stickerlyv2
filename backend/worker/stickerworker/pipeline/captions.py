@@ -12,6 +12,12 @@ Two-part jokes (owner, 9 Dec 2026): the writer may give a line a setup (top text
 the picture. Caption.text holds both halves ("setup / punchline"), so the hard rules, the judge, history and search
 all read the whole joke; the craft gate checks each half and both together.
 
+Layouts (owner, 9 Dec 2026: every captioned sticker had the same layout, the picture with a line under it): the writer
+gives its general lines three forms, a reply at the bottom, the situation the picture reacts to as top text, and a
+two-part joke. A third of sources each lean to the best line, a top line or a two-part joke (layout_pick, by a hash of
+the source, so a rerun leans the same way); the leaning form wins when the writer scored it at most LAYOUT_SLACK below
+the best line and its ending is not worn where the best line's is fresh.
+
 Template examples (owner, 9 Dec 2026: learn from what became stickers): when the analysis names a meme template, the
 writer gets 3 to 5 lines of our own published stickers on that template, best first, to learn tone and format from.
 They are read once per template per run (TemplateReferences), pass the caption hard rules for this picture, and a
@@ -21,12 +27,12 @@ from __future__ import annotations
 
 import hashlib
 from collections import Counter, defaultdict, deque
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 
 from .. import vocab
 from ..ai.base import AIError, CaptionRequest, TrendBrief
-from ..ai.prompts import MAX_EXAMPLES
+from ..ai.prompts import MAX_EXAMPLES, PROMPT_LINES
 from ..analysis import Analysis, Caption, normalize_caption
 from ..imaging.text import complex_shaping_available
 from ..policy import involves_minor, rate, screen_caption
@@ -150,11 +156,50 @@ def _ideas(analysis: Analysis) -> list[Caption]:
             for text in analysis.caption_ideas]
 
 
-def choose(captions: Sequence[Caption]) -> tuple[Caption, ...]:
-    """Keep the first eligible caption per rating, in the writer's order of fit."""
+# Before this (9 Dec), all 10 captioned stickers since the writer could choose top text or a two-part joke had one
+# line at the bottom, and a probe of the live writer gave 18 of 18 lines that way. Asked for three forms, it gave 8
+# bottom, 6 top and 4 two-part, but scored its top lines a point under its best line, so fit alone would never pick one.
+LAYOUT_PICKS = ("", "top", "two_part")  # "" = the best line, whatever its form
+LAYOUT_SLACK = 1  # how far below the best line a line of the leaning form may score and still be picked
+
+
+def form_of(caption: Caption) -> str:
+    """"two_part" (setup on top, punchline at the bottom), "top" (the situation the picture reacts to) or "bottom" (a
+    reply: under the picture, or where the layout has room when the writer did not say)."""
+    if caption.is_two_part:
+        return "two_part"
+    return "top" if caption.place == "top" else "bottom"
+
+
+def layout_pick(key: str) -> str:
+    """The form a source leans to (one of LAYOUT_PICKS, a third of sources each), the same for the same source every
+    time; "" without a key."""
+    if not key:
+        return ""
+    digest = int(hashlib.sha256(f"layout|{key}".encode()).hexdigest()[:8], 16)
+    return LAYOUT_PICKS[digest % len(LAYOUT_PICKS)]
+
+
+def _fit(caption: Caption) -> int:
+    return NEUTRAL_FIT if caption.fit is None else caption.fit
+
+
+def choose(captions: Sequence[Caption], prefer: str = "", worn: Collection[str] = ()) -> tuple[Caption, ...]:
+    """Keep the first eligible caption per rating, in the writer's order of fit. With `prefer` (layout_pick), a line
+    of that form takes its place when it scores at most LAYOUT_SLACK below it and does not end on a worn phrase
+    where that one ends fresh."""
     picked: dict[str, Caption] = {}
     for caption in captions:
         picked.setdefault(caption.rating, caption)
+    for rating, best in list(picked.items()):
+        if not prefer or form_of(best) == prefer:
+            continue
+        best_worn = ending(best.text) in worn
+        leaning = next((c for c in captions if c.rating == rating and form_of(c) == prefer
+                        and _fit(c) >= _fit(best) - LAYOUT_SLACK
+                        and (best_worn or ending(c.text) not in worn)), None)
+        if leaning is not None:
+            picked[rating] = leaning
     return tuple(picked[rating] for rating in ("general", "adult") if rating in picked)
 
 
@@ -240,6 +285,14 @@ def copies_reference(caption: Caption, copied: set[str]) -> bool:
     return caption_key(caption.text) in copied or caption_key(caption.parts[1]) in copied
 
 
+PROMPT_KEYS = frozenset(caption_key(line) for line in PROMPT_LINES)
+
+
+def copies_prompt(caption: Caption) -> bool:
+    """The line, or one half of a two-part joke, is one of the caption prompt's own example lines."""
+    return any(caption_key(part) in PROMPT_KEYS for part in (caption.text, *caption.parts) if part)
+
+
 def get_captions(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
                  avoid: Sequence[str] = (), *, adult_floor: bool = False, source_key: str = "",
                  worn: Sequence[str] = (), references: Sequence[Caption] = ()) -> CaptionSet:
@@ -268,7 +321,7 @@ def get_captions(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
         rating = rate(analysis, caption, adult_floor=adult_floor)
         if (not tokens(caption.text) or craft_problem(caption) is not None or key in seen
                 or (rating == "general" and key in blocked)
-                or copies_reference(caption, copied)
+                or copies_reference(caption, copied) or copies_prompt(caption)
                 or (caption.rating == "adult" and not allow_adult)
                 or (not has_shaping and has_devanagari(caption.text))
                 or not screen_caption(analysis, caption, ctx.protected, ctx.settings.publish).allowed):
@@ -292,4 +345,4 @@ def get_captions(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
             judged = False
         else:
             captions = [c for c, ok in zip(captions, verdicts, strict=True) if ok]
-    return CaptionSet(choose(captions), judged, origin)
+    return CaptionSet(choose(captions, layout_pick(source_key), worn_set), judged, origin)
