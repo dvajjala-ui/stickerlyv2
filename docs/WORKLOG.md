@@ -2,7 +2,7 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
-## 2026-12-09 (13:20–14:20 IST) — a stranger's child is never a sticker unchanged, clip or still; 18+ clips
+## 2026-12-09 (13:20–14:10 IST) — a stranger's child is never a sticker unchanged, clip or still; 18+ clips
 
 - **Owner (9 Dec, on the 18+ lane):** wants 18+ humour and adult text in video stickers as well as image stickers;
   the app is for adults. That is the 18+ lane of CONTENT_POLICY, which already reached clips: a clip gets an 18+
@@ -24,7 +24,13 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
 - **Verified:** 8 new tests (`test_recipes.py`, `test_create.py`, `test_taste.py`), all failing on the old code
   (run against a copy of `HEAD`'s package). Worker `pytest` 704 passed, 5 skipped (the same five as before);
   ruff clean. A first full run stalled with no CPU use for 10 minutes and was stopped; the rerun took 3 minutes.
-- **Next:** push (with `6360f69`); then the first worker run with HandNavigate's MP4s.
+- **Pushed (13:53 IST):** branch and `main` at `aba8ac0`; the CI test jobs on both passed.
+- **Live (read-only, 18:38 IST):** the last worker run was at 13:52 IST, before the push: the library stage saw the
+  33 MP4s and skipped them (old code), the 15 GIFs wait as `screened`, and analyze stopped on
+  `vision_budget_exhausted` (today's 60 calls were spent). GitHub has fired no scheduled run since 07:53 UTC (the
+  schedule fires 2 to 4 times a day, TODO 0). No published sticker from a moving source is flagged with a minor.
+- **Next:** the first scheduled run after the push should list the 33 MP4s under `library.queued` and read them in
+  prescreen with ffmpeg; analysis waits for the vision budget (resets at IST midnight).
 - **Owner:** add 18+ GIF topics in HandNavigate (for example "adult humor gif", "dark humor gif") so 18+ clips
   come from your own collection, not only from 18+ captions on general GIFs?
 

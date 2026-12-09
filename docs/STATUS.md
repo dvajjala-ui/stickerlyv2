@@ -2,7 +2,7 @@
 
 Only claims backed by a test run, build or device check appear here.
 
-## 2026-12-09 (13:20–14:20 IST) — a private child's clip or photo goes out only with our caption; 18+ clips
+## 2026-12-09 (13:20–14:10 IST) — a private child's clip or photo goes out only with our caption; 18+ clips
 
 - **Worker (TODO 3 and 7; not yet on live):** checked by tests on a local store:
   - a private child's clip whose only text is a watermark is kept as `private_child_photo`, while a child's clip
@@ -22,8 +22,9 @@ Only claims backed by a test run, build or device check appear here.
     [taste tests](../backend/worker/tests/test_taste.py): `test_adult_queries_floor_their_sources_to_the_adult_lane_in_create`).
   All 8 new tests fail on the old code (run against a copy of the package at `ae751b8`). Worker `pytest`: **704
   passed, 5 skipped** (three live-Pinterest tests, two that need ffmpeg); ruff clean.
-- **Not verified:** a live worker run. No clip of a private child is known to have been published; HandNavigate's
-  videos (33) have not been imported yet.
+- **Not verified:** a live worker run. Pushed to `main` at 13:53 IST (CI test jobs passed), but by 18:38 IST
+  GitHub had fired no scheduled worker run since 13:23 IST, and the day's vision budget was spent. A read-only query
+  at 18:38 IST found no published sticker from a moving source flagged with a minor; the 33 MP4s are not imported.
 
 ## 2026-12-09 (12:38–12:55 IST) — the library stage imports HandNavigate's videos (not yet on live)
 
