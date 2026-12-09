@@ -2,6 +2,12 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-10 (01:55–02:20 IST) — moving clips first in the vision queue
+
+- **Done:** prescreen's motion bonus (`b9fd98c`); the 15 waiting GIFs given it on live, 12 now lead the queue.
+- **Next:** the next worker run should analyse those GIFs first, import and screen the MP4s, and make the first
+  moving stickers from Pinterest; check them on the S24.
+
 ## 2026-12-10 (01:33–01:55 IST) — the 18+ edge comes from the pictures
 
 - **Tried:** a separate writer call for adult lines; no edgier (STATUS). Real people get savage and dark only, so

@@ -2,6 +2,19 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-10 (01:55–02:20 IST) — moving clips rank up the vision queue
+
+- **Worker (pushed `b9fd98c`, TODO 7):** analysis takes 60 sources a day by `prescreen_score`, and HandNavigate's
+  15 waiting GIFs sat at places 99 to 120 of 243: a clip seldom carries words, so it got no text bonus. Prescreen
+  now adds `MOTION_BONUS` (1.5) for a clip that moves, after the 0-10 clamp like the HandNavigate bonus, and
+  records it as `prescreen.motion_bonus`. Ranking only: `raw_prescreen` strips it, so publish quality never sees
+  it. Tests: `test_prescreen.py::test_a_moving_clip_gets_the_motion_bonus_for_the_vision_queue_only`,
+  `::test_old_rows_without_raw_score_take_every_ranking_bonus_back_out`; worker 710 passed, 3 skipped; ruff clean.
+- **Live (02:15 IST):** the 15 GIFs screened before the change got the same bonus (dry run first; old scores
+  9.72 to 11.58, now 11.22 to 13.08; subtracting `prescreen.motion_bonus` restores them). 12 of them now lead the
+  queue (places 0 to 11); 3 sit behind the stills tied at 12.0 (places 113, 114, 132). The 33 MP4s and the 18+
+  GIF topics' files get the bonus when the next run screens them.
+
 ## 2026-12-10 (01:33–01:55 IST) — why the 18+ lines are tame; the judge's 413 retry in a real call
 
 - **18+ lines (TODO 2 and 9), read-only probe, not shipped:** a separate writer call for the two adult lines, with a

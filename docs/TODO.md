@@ -226,6 +226,9 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
   the GIF or video form of an 18+ topic also keeps its stickers in the 18+ lane. **Done (9 Dec, 18:51 IST; owner:
   "yes add them"):** HandNavigate has three 18+ GIF topics (`adult_humor_gifs`, `dark_humor_gifs`,
   `double_meaning_gifs`, HandNavigate `c5062a1`), all verified on the VM: 16 GIFs, 18 MP4s and 21 stills so far.
+- **Done (10 Dec, 02:15 IST, `b9fd98c`):** a clip that moves gets a 1.5-point bonus in the vision queue (ranking
+  only), since a clip seldom has words and lost the text bonus to every captioned still. The 15 waiting GIFs got
+  it on live; 12 now lead the queue.
 
 ## 8. Tap opens a sticker, long-press shares it (done, checked on the phone)
 - **Do:** everywhere in the app, a tap opens the sticker page (Send, Save, Add to pack, More like this, Report) and a
