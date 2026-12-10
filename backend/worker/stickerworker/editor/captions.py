@@ -10,6 +10,7 @@ picture whose request wanted none are dropped here too, before the worker drops 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import timedelta
 from typing import Any
 
 from ..store.base import SOURCES_BUCKET, Row, StoreError
@@ -21,6 +22,8 @@ from .sheets import batches, sheet, tile_for
 
 PURPOSE = "editor_captions"
 LIMIT = 36  # pictures per run (three sheets)
+TRENDING = 12  # the day's top topics given to GPT as context for every sheet
+TRENDING_HOURS = 48
 PER_SHEET = 12
 
 
@@ -47,15 +50,35 @@ def _sheet_for(ctx: EditorContext, rows: Sequence[Row]) -> bytes:
     return sheet(tiles)
 
 
+def trending_topics(ctx: EditorContext) -> list[dict[str, Any]]:
+    """The active trends, best first: title and what happened, nothing else."""
+    try:
+        rows = ctx.store.active_trends(ctx.now() - timedelta(hours=TRENDING_HOURS))
+    except StoreError as error:
+        ctx.log(f"editor captions: no trends ({error})")
+        return []
+    rows = sorted(rows, key=lambda row: -float(row.get("score") or 0))
+    topics: list[dict[str, Any]] = []
+    for row in rows:
+        title = str(row.get("title") or "").strip()
+        if title and all(title.casefold() != t["title"].casefold() for t in topics):
+            topics.append({"title": title[:80], "what": str(row.get("summary") or "")[:160]})
+        if len(topics) >= TRENDING:
+            break
+    return topics
+
+
 def run(ctx: EditorContext, limit: int = LIMIT) -> dict[str, Any]:
     rows = [row for row in ctx.store.editor_requests(limit)
             if isinstance((mailbox.entry(row.get("analysis")) or {}).get("request"), Mapping)]
     summary: dict[str, Any] = {"waiting": len(rows), "sheets": 0, "answered": 0, "no_lines": 0, "moved_on": 0,
                                "dry_run": ctx.dry_run}
+    trending = trending_topics(ctx) if rows else []
+    summary["trending"] = len(trending)
     for batch in batches(rows, PER_SHEET):
         requests = [dict(mailbox.entry(row["analysis"])["request"]) for row in batch]  # type: ignore[index]
         try:
-            result = ctx.codex.ask(PURPOSE, captions_prompt(requests), captions_schema(),
+            result = ctx.codex.ask(PURPOSE, captions_prompt(requests, trending), captions_schema(),
                                    images=[_sheet_for(ctx, batch)])
         except CodexError as error:
             summary["stopped"] = str(error)

@@ -590,3 +590,14 @@ Every message the owner sent on 9 Dec, in order, exactly as written.
 - 4 GB RAM, 1 TB disk, weak battery: Ubuntu Server 24.04 LTS, lid closed, charger plus spike guard and a small UPS
   (no stabiliser needed), Tailscale to reach it. A second machine next to the Oracle VM, not a replacement.
 - Research and the to-do list: docs/research/home-server-old-laptop.md.
+
+## 24. Free AI services for picture metadata and sticker images (owner, 10 Dec; researched, nothing built)
+- **Asked:** can Cloudflare Workers AI (FLUX.2 klein 4B), NVIDIA's API catalogue and Gemini 3.1 Flash-Lite be used
+  for free next to the Codex subscription, for picture metadata and other AI jobs?
+- **Found** (docs/research/free-ai-providers.md):
+  - Cloudflare: 10,000 free neurons a day, enough for about 500 picture taggings or about 300 FLUX images.
+  - Gemini 3.1 Flash-Lite: free, but free-tier data is used to improve Google's products. The preview model named in
+    the link was shut down on 25 May 2026.
+  - NVIDIA's free endpoints are for prototyping only, not production.
+- **Next:** test Gemini Flash-Lite and Cloudflare's Llama vision on 30 labelled pictures for metadata; test FLUX.2
+  klein on 20 stickers for restyles. Each needs a free key the owner makes; never send vault pictures to a free tier.

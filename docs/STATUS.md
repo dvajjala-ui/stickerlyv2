@@ -2,6 +2,21 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-10 (17:30 IST) — GPT captions on live; a model per editor task
+
+- **Owner:** "Yes, turn it on"; news on a cheaper model, the lowest effort.
+- **On live, 17:30 IST:** settings row `editor` = `{"captions": "gpt", "wait_minutes": 120}` (read back and parsed:
+  `gpt_captions` true). The next create stage asks the editor; the 15-minute timer answers.
+- **Bench on the VPS (same job per model):** trends: Luna 14.5 s and 467 output tokens, Sol 22.6 s and 817, Terra
+  15.0 s and 549, all about 32,000 input tokens (Codex's own instructions), similar topics. Captions for 3
+  pictures: Sol 19.2 s, the sharpest lines, both 18+ lines on each 18+ picture; Luna close; Terra skipped the 18+
+  lines on one. Effort "minimal" fails; "low" is the lowest.
+- **Code:** `editor.models` per task (defaults: trends Luna, captions Sol, review Terra, all low); the caption
+  sheets carry the day's top 12 trends. Tests: `test_editor.py::test_each_editor_task_has_its_own_model_and_effort`,
+  the captions test checks the trends; worker 779 passed, 6 skipped; ruff clean.
+- **Researched:** free AI services (docs/research/free-ai-providers.md, TODO 24).
+- **Not verified yet:** the first live sticker with a GPT caption (needs a create run with pictures to caption).
+
 ## 2026-12-10 (to 16:30 IST) — the GPT editor on the VPS; strong gaali is 18+ only
 
 - **Owner:** GPT through the CLI on the VPS for news trends, better captions and a daily review of the day's stickers

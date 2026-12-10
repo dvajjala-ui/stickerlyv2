@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
@@ -77,7 +77,13 @@ DEFAULT_ROWS: dict[str, Any] = {
     # The GPT editor (owner, 10 Dec 2026; stickerworker/editor/, on the owner's VPS). `captions`: "gpt" makes the
     # create stage ask the editor for a picture's caption lines (editor/mailbox.py) and wait up to `wait_minutes` for
     # them before its own writer takes over; "off" never asks. Read from these defaults when there is no `editor` row.
-    "editor": {"captions": "off", "wait_minutes": 120},
+    # `models`: the Codex model and reasoning effort per editor task (10 Dec bench on the VPS: Luna reads the news as
+    # well as Sol, faster and with fewer tokens; Sol writes the sharpest lines; Terra is built for pictures). "low" is
+    # the lowest effort Codex accepts.
+    "editor": {"captions": "off", "wait_minutes": 120,
+               "models": {"trends": {"model": "gpt-6-luna", "effort": "low"},
+                          "captions": {"model": "gpt-6.2-sol", "effort": "low"},
+                          "review": {"model": "gpt-6.1-terra", "effort": "low"}}},
 }
 
 HARVEST_SOURCES = ("imgflip", "openverse", "wikimedia")
@@ -103,6 +109,9 @@ DEFAULT_PROTECTED_PEOPLE: tuple[tuple[str, str], ...] = (
 # "review" (or anything else unknown) now reads as "publish" because there are no review rounds any more.
 CONTENT_MODES = ("publish", "block")
 EDITOR_CAPTION_MODES = ("off", "gpt")
+EDITOR_TASKS = ("trends", "captions", "review")
+EDITOR_EFFORTS = ("low", "medium", "high")
+_MODEL_NAME = re.compile(r"[a-z0-9][a-z0-9.\-]{1,47}")
 CLIP_REVIEW_MODES = ("auto", "always")
 
 
@@ -269,10 +278,29 @@ class Harvest:
 
 
 @dataclass(frozen=True)
+class EditorModel:
+    model: str
+    effort: str = "low"
+
+
+def _editor_models(value: Any) -> dict[str, EditorModel]:
+    given = value if isinstance(value, Mapping) else {}
+    models: dict[str, EditorModel] = {}
+    for task in EDITOR_TASKS:
+        default = DEFAULT_ROWS["editor"]["models"][task]
+        raw = given.get(task) if isinstance(given.get(task), Mapping) else {}
+        name = raw.get("model")
+        model = name.strip() if isinstance(name, str) and _MODEL_NAME.fullmatch(name.strip()) else default["model"]
+        models[task] = EditorModel(model, _choice(raw.get("effort"), EDITOR_EFFORTS, default["effort"]))
+    return models
+
+
+@dataclass(frozen=True)
 class Editor:
-    """The GPT editor's switch for captions (DEFAULT_ROWS["editor"])."""
+    """The GPT editor's switch for captions, and its model per task (DEFAULT_ROWS["editor"])."""
     captions: str = "off"
     wait_minutes: int = 120
+    models: Mapping[str, EditorModel] = field(default_factory=lambda: _editor_models(None))
 
     @property
     def gpt_captions(self) -> bool:
@@ -291,7 +319,7 @@ class Settings:
     pack_themes: tuple[PackTheme, ...] = ()
     collect: Collect = Collect()
     harvest: Harvest = Harvest()
-    editor: Editor = Editor()
+    editor: Editor = field(default_factory=lambda: Editor())
 
 
 def _int(value: Any, default: int, low: int = 0, high: int = 1_000_000) -> int:
@@ -448,6 +476,7 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
         editor=Editor(
             captions=_choice(editor.get("captions"), EDITOR_CAPTION_MODES, defaults["editor"]["captions"]),
             wait_minutes=_int(editor.get("wait_minutes"), defaults["editor"]["wait_minutes"], 0, 24 * 60),
+            models=_editor_models(editor.get("models")),
         ),
     )
 

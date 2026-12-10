@@ -202,12 +202,14 @@ def cmd_editor(args: argparse.Namespace, env: Env) -> int:
     store = _supabase(env)
     if store is None:
         return 2
+    settings = parse_settings(store.load_settings())
+    chosen = settings.editor.models[args.task]  # the settings row picks the model; EDITOR_MODEL overrides it
     runner = CodexRunner(binary=os.environ.get("EDITOR_CODEX_BIN", "codex"),
-                         model=os.environ.get("EDITOR_MODEL", "").strip(),
-                         reasoning=os.environ.get("EDITOR_REASONING", "low").strip() or "low",
+                         model=os.environ.get("EDITOR_MODEL", "").strip() or chosen.model,
+                         reasoning=os.environ.get("EDITOR_REASONING", "").strip() or chosen.effort,
                          ledger=None if args.dry_run else store.log_ai_call)
-    ctx = EditorContext(store=store, codex=runner, settings=parse_settings(store.load_settings()),
-                        protected=store.protected_people(), dry_run=args.dry_run)
+    ctx = EditorContext(store=store, codex=runner, settings=settings, protected=store.protected_people(),
+                        dry_run=args.dry_run)
     if args.task == "captions" and not args.dry_run and not store.editor_requests(1):
         _print({"waiting": 0})  # the 15-minute timer: no run row when no picture waits
         return 0

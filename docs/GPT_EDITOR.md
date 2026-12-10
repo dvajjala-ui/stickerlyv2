@@ -55,7 +55,7 @@ possible `minor`, `wrong_lane` (for example a gaali sticker in the general lane)
 never changes a sticker's status, rating or rank. It lists the weak ones, the wrong-lane ones and the better
 captions in the run summary for the owner and the admin.
 
-**Captions (off until the owner turns it on).** With the settings row `editor` set to
+**Captions (on since 10 Dec 2026, 17:30 IST; owner: "Yes, turn it on").** With the settings row `editor` set to
 `{"captions": "gpt", "wait_minutes": 120}`, the worker's create stage (GitHub Actions) does not write captions
 itself:
 - It asks the editor through `source_images.analysis.editor` (the same caption request the Groq writer would get),
@@ -63,8 +63,23 @@ itself:
 - The VPS answers within 15 minutes and lifts the wait. The next worker run uses GPT's lines (origin `gpt`) through
   the same checks as any caption: the child rule, protected people and the 18+ lane.
 - With no answer in time, the worker writes the captions itself, as before.
+- Each sheet also carries the day's top 12 trends (title and what happened). GPT makes one line about a trend only
+  where the picture truly fits it, and keeps the other lines evergreen.
 
-The default is `off`. With it off, nothing changes for the worker.
+The code's default is `off`; the live row says `gpt`. Set `captions` back to `off` to stop asking.
+
+**Model and effort per task.** The `editor` row's `models` picks the Codex model and effort for each task
+(defaults below); `EDITOR_MODEL` / `EDITOR_REASONING` on the VPS override them for every task. "low" is the lowest
+effort Codex accepts ("minimal" fails). Bench on the VPS, 10 Dec, the same job for each model:
+
+| Task | Model | Effort | Measured |
+| --- | --- | --- | --- |
+| trends | gpt-6-luna | low | 14.5 s, 31,599 in / 467 out (Sol: 22.6 s, 33,743 / 817; Terra: 15.0 s, 32,228 / 549); topics as good |
+| captions | gpt-6.2-sol | low | 19.2 s, 15,528 in / 637 out for 3 pictures; the sharpest lines, follows the 18+ counts (Luna close; Terra skipped the 18+ lines on one picture) |
+| review | gpt-6.1-terra | low | "efficient, built for visual understanding"; not benched yet |
+
+About 13,000 to 31,000 input tokens of every call are Codex's own instructions, whatever the model, so fewer and
+bigger batches save the most.
 
 ## Measured on 10 Dec (VPS, model as the ChatGPT plan gives it)
 - `trends`: 70 headlines in, 8 topics out, 22 s, about 33,500 tokens in and 700 out.
@@ -99,12 +114,11 @@ requirements. What it must deliver (docs/PRODUCT.md, docs/CONTENT_POLICY.md, TOD
 - real people get savage and dark lines only, never sexual ones; a child never gets an 18+ line;
 - topics from this week's India, not generic ones.
 
-What runs today: model **GPT-6.2-Sol** (the plan's default, read from the VPS's Codex model list and the trial
-log), reasoning `low`. `ai_calls` records it as `codex-default`, because `EDITOR_MODEL` is not set.
+What runs today: Luna for trends, Sol for captions, Terra for the review, all at effort `low` (the table above);
+`ai_calls` records the model of each call.
 
 To do, in this order:
-- [ ] **Pin and record the model.** Set `EDITOR_MODEL=gpt-6.2-sol` in `run.sh` so `ai_calls` names it, and a plan
-      change cannot silently switch models.
+- [x] **Pin and record the model** (10 Dec): a model and effort per task in the `editor` settings row.
 - [ ] **A graded test set.** The owner grades 20 good and 20 bad stickers in the admin (TODO 20 F). It becomes both
       the examples in the review and caption prompts and a score: how often GPT's `send` agrees with the owner.
 - [ ] **Compare before switching.** Put the same graded sheets through GPT-6.2-Sol and GPT-6.2-Astra, reasoning low
@@ -118,8 +132,7 @@ To do, in this order:
 - [ ] **Learn from use.** Give the caption prompt the stickers people send most (`uses`) as examples of what works.
       Count how many stickers each `gpt_news` topic produced and how often they were sent. Drop the topic kinds
       that produce none.
-- [ ] **Turn on GPT captions** (`editor.captions = "gpt"`) once the review shows GPT lines beat the Groq lines on
-      the graded set (owner's decision).
+- [x] **Turn on GPT captions** (owner, 10 Dec: "Yes, turn it on"), with the day's trends in every sheet.
 - [ ] **Watch the plan's allowance.** Each call uses about 20,000 to 35,000 tokens. Count calls a day (2 trends,
       1 review of up to 10 sheets, captions in sheets of 12). Alert the owner when a run stops on `usage_limit`.
 - [ ] **Hand Codex more parts, one at a time:** the recipe for each picture (caption, cut-out, motion), pack names

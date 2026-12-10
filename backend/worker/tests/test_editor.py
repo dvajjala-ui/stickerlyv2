@@ -281,6 +281,7 @@ def test_the_captions_task_answers_each_picture_and_drops_unasked_adult_lines():
     assert len(store.answers["s2"][mailbox.KEY]["captions"]) == 2 and first["model"] == "gpt-test"
     prompt = codex.asked[0][1]
     assert "a man shrugging" in prompt and '"n": 3' in prompt and "Return JSON only" in prompt
+    assert "Trending in India" in prompt and "Already known" in prompt and summary["trending"] == 1
 
 
 def test_a_picture_gpt_left_without_lines_is_marked_failed():
@@ -379,3 +380,17 @@ def test_the_editor_command_refuses_to_run_on_github_actions(monkeypatch, capsys
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     assert cli.main(["editor", "trends"]) == 2
     assert "never on GitHub Actions" in capsys.readouterr().err
+
+
+def test_each_editor_task_has_its_own_model_and_effort():
+    """Owner, 10 Dec: news on a cheaper model, the lowest effort Codex accepts; the settings row can change both."""
+    models = parse_settings({}).editor.models
+    assert (models["trends"].model, models["trends"].effort) == ("gpt-6-luna", "low")
+    assert models["captions"].model == "gpt-6.2-sol" and models["review"].model == "gpt-6.1-terra"
+    chosen = parse_settings({"editor": {"models": {"trends": {"model": "gpt-6.2-sol", "effort": "medium"},
+                                                   "review": {"model": "x; rm -rf /", "effort": "ultra"}}}})
+    assert chosen.editor.models["trends"].model == "gpt-6.2-sol" and chosen.editor.models["trends"].effort == "medium"
+    assert chosen.editor.models["review"].model == "gpt-6.1-terra" and chosen.editor.models["review"].effort == "low"
+    command = CodexRunner(model="gpt-6-luna").command(workdir=Path("w"), schema=Path("s"), answer=Path("o"), images=[],
+                                                      search=False)
+    assert command[command.index("-m") + 1] == "gpt-6-luna"

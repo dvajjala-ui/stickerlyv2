@@ -2,6 +2,14 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-10 (17:30 IST) — GPT captions on; model per task; free AI research
+
+- **Done:** GPT captions on live; per-task Codex model and effort (`editor.models`); trends in every caption sheet;
+  free-AI research (Cloudflare, NVIDIA, Gemini). TODO 21 cherry-picked to main earlier (`2c39568`).
+- **Verified:** see STATUS.
+- **Next:** watch the first create run ask GPT and the next one publish GPT-captioned stickers; read tonight's
+  review (Terra).
+
 ## 2026-12-10 (to 16:30 IST) — the GPT editor on the VPS; strong gaali 18+ only
 
 - **Owner:** GPT via the CLI on the VPS for trends, captions and a daily review sheet; signed Codex in on the VPS
