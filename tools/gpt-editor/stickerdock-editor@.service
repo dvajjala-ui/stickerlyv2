@@ -1,0 +1,11 @@
+# GPT editor task %i (trends | review | captions), started by its timer. User unit: systemctl --user.
+[Unit]
+Description=StickerDock GPT editor: %i
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/stickerdock-editor/run.sh %i
+Nice=10
+MemoryMax=600M
+TimeoutStartSec=45min

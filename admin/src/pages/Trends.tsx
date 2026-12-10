@@ -9,7 +9,7 @@ import { categoryOptions, useReference } from '../lib/reference'
 import { useToast } from '../lib/toast'
 import { toError, useAsync } from '../lib/useAsync'
 
-const SOURCE_LABEL: Record<string, string> = { owner: 'owner', google_trends_in: 'Google Trends IN', pib: 'PIB' }
+const SOURCE_LABEL: Record<string, string> = { owner: 'owner', google_trends_in: 'Google Trends IN', pib: 'PIB', gpt_news: 'GPT (news)' }
 
 function AddTopic({ day, onAdded }: { day: string; onAdded: (t: Trend) => void }) {
   const toast = useToast()

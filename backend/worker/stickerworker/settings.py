@@ -74,6 +74,10 @@ DEFAULT_ROWS: dict[str, Any] = {
     "harvest": {"enabled": True, "daily_images": 30, "per_run": 6, "sources": ["imgflip", "openverse", "wikimedia"],
                 "topics": [], "stock": False, "video": True, "risk_sources": ["imgur"],
                 "learned": 4, "adult_share": 0.25, "backlog_pause": 20},
+    # The GPT editor (owner, 10 Dec 2026; stickerworker/editor/, on the owner's VPS). `captions`: "gpt" makes the
+    # create stage ask the editor for a picture's caption lines (editor/mailbox.py) and wait up to `wait_minutes` for
+    # them before its own writer takes over; "off" never asks. Read from these defaults when there is no `editor` row.
+    "editor": {"captions": "off", "wait_minutes": 120},
 }
 
 HARVEST_SOURCES = ("imgflip", "openverse", "wikimedia")
@@ -98,6 +102,7 @@ DEFAULT_PROTECTED_PEOPLE: tuple[tuple[str, str], ...] = (
 # Owner content switches for famous people and politics. "review" was a third mode until 2026-12-09; a stored
 # "review" (or anything else unknown) now reads as "publish" because there are no review rounds any more.
 CONTENT_MODES = ("publish", "block")
+EDITOR_CAPTION_MODES = ("off", "gpt")
 CLIP_REVIEW_MODES = ("auto", "always")
 
 
@@ -264,6 +269,17 @@ class Harvest:
 
 
 @dataclass(frozen=True)
+class Editor:
+    """The GPT editor's switch for captions (DEFAULT_ROWS["editor"])."""
+    captions: str = "off"
+    wait_minutes: int = 120
+
+    @property
+    def gpt_captions(self) -> bool:
+        return self.captions == "gpt" and self.wait_minutes > 0
+
+
+@dataclass(frozen=True)
 class Settings:
     publish: PublishPolicy
     budgets: Budgets
@@ -275,6 +291,7 @@ class Settings:
     pack_themes: tuple[PackTheme, ...] = ()
     collect: Collect = Collect()
     harvest: Harvest = Harvest()
+    editor: Editor = Editor()
 
 
 def _int(value: Any, default: int, low: int = 0, high: int = 1_000_000) -> int:
@@ -357,6 +374,8 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
     harvest = raw_harvest if isinstance(raw_harvest, Mapping) else {}
     raw_packs = rows.get("packs")
     packs = raw_packs if isinstance(raw_packs, Mapping) else {}
+    raw_editor = rows.get("editor")
+    editor = raw_editor if isinstance(raw_editor, Mapping) else {}
     defaults = DEFAULT_ROWS
     enabled = tuple(dict.fromkeys(str(c).strip().lower() for c in categories if str(c).strip())) \
         if isinstance(categories, list) else ()
@@ -425,6 +444,10 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             learned=_int(harvest.get("learned"), defaults["harvest"]["learned"], 0, 8),
             adult_share=_share(harvest.get("adult_share"), defaults["harvest"]["adult_share"]),
             backlog_pause=_int(harvest.get("backlog_pause"), defaults["harvest"]["backlog_pause"], 0, 1000),
+        ),
+        editor=Editor(
+            captions=_choice(editor.get("captions"), EDITOR_CAPTION_MODES, defaults["editor"]["captions"]),
+            wait_minutes=_int(editor.get("wait_minutes"), defaults["editor"]["wait_minutes"], 0, 24 * 60),
         ),
     )
 

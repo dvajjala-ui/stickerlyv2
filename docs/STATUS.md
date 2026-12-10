@@ -2,6 +2,33 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-10 (to 16:30 IST) — the GPT editor on the VPS; strong gaali is 18+ only
+
+- **Owner:** GPT through the CLI on the VPS for news trends, better captions and a daily review of the day's stickers
+  as one picture (docs/GPT_EDITOR.md). Strong gaali stickers are 18+ content.
+- **Gaali (worker):** madarchod, behenchod, bhosdike and their spellings, split forms ("madar chod", "bhosdi ke"),
+  leetspeak and Devanagari read as `profanity`, not `explicit`. A sticker with them is published 18+, never general,
+  never with a child; "madarchod lund" is still `explicit_caption`. Tests:
+  `test_policy.py::test_strong_gaali_goes_to_the_18plus_lane_only`, `::test_nukta_spellings_read_the_same`.
+- **The editor (worker package `editor/`):** the Codex runner with every tool off, contact sheets, trends from
+  fetched headlines, the review, and the caption mailbox. The create stage's hand-off is behind `editor.captions`,
+  which is off. Tests: `tests/test_editor.py` (15), including the hand-off: ask, wait, GPT lines published; no answer
+  in time means the worker's own writer; GPT lines still meet the child rule. Worker 778 passed, 6 skipped, on
+  the final code; ruff clean.
+- **On the VPS (`ubuntu@130.210.17.187`):**
+  - Lockdown: GPT, asked for a planted file and a fake key, answered "NO_TOOLS" and leaked nothing (two prompts,
+    with and without search).
+  - Trends, real run at 16:23 IST: 70 headlines in, 8 `gpt_news` topics out, 22 s. Read back: 8 `trends` rows with
+    Google News links, one `worker_runs` row `editor_trends` ok, one `ai_calls` row from provider `codex` (33,559
+    tokens in).
+  - Review dry run: 16 live stickers on one sheet in 34 s; `2df2636c` flagged as being in the wrong lane.
+  - Timers enabled: trends 07:00 and 16:00 IST, review 23:30 IST, captions every 15 minutes (no run row when nothing
+    waits; checked once).
+- **Not verified:** the first scheduled review that writes `editor_review`; GPT captions end to end on live (the
+  setting is off); the collection plan turning a `gpt_news` row into a search on the next worker run.
+- **Not done:** sticker `2df2636c` is still in the general lane on live; the owner moves it in the admin. The new
+  lexicon reaches live only when this branch is merged.
+
 ## 2026-12-10 (12:27 IST) — the 70 live non-stickers are hidden
 
 - **Owner:** "Yes, hide them" (the 70 live stickers the new check would have kept back).

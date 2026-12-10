@@ -23,6 +23,13 @@ Two core capabilities, nothing else until they work end to end:
   with Pinterest's developer rules (docs/research/sourcing-and-selection.md). Source credit and the takedown flow
   stay mandatory. The worker's own `harvest` stage uses only permitted sources.
 
+- (2026-12-10) Strong Hindi gaali (madarchod, behenchod, bhosdike and their spellings) is 18+ content: published in
+  the 18+ lane only, never in general and never with a child (docs/CONTENT_POLICY.md). The owner keeps stickers
+  `2df2636c` (gaali subtitle, to be moved to 18+) and `00060795` (stick-figure joke "1 2 3 4 5 6"); the automatic
+  check for nudity, genitals and sex acts is unchanged.
+- (2026-12-10) GPT through the owner's ChatGPT login (Codex CLI) runs only on the Oracle VPS, never on GitHub
+  Actions; the login file never leaves the VPS (docs/GPT_EDITOR.md).
+
 ## Hard rules (not owner-adjustable)
 - Never publish sexually explicit material (nudity, sex acts). Never sexualise a real,
   identifiable person. Anything showing a child is never 18+ and never paired with adult text.

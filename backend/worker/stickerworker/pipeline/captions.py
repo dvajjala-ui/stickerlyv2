@@ -121,7 +121,7 @@ def craft_problem(caption: Caption) -> str | None:
 class CaptionSet:
     captions: tuple[Caption, ...]
     judged: bool
-    origin: str  # ai | ideas | none
+    origin: str  # ai | gpt (the GPT editor) | ideas | none
     ranked: bool = False  # the lines were ordered against each other (rank_lines), not by the writer's own fit
 
 
@@ -360,22 +360,38 @@ def copies_prompt(caption: Caption) -> bool:
     return any(caption_key(part) in PROMPT_KEYS for part in (caption.text, *caption.parts) if part)
 
 
+def caption_request(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
+                    avoid: Sequence[str] = (), *, adult_floor: bool = False, source_key: str = "",
+                    worn: Sequence[str] = (), references: Sequence[Caption] = (),
+                    crutch: Sequence[str] = ()) -> CaptionRequest:
+    """The writer's input for this picture: what get_captions asks its own writer, and what the GPT editor gets
+    (editor/mailbox.ask)."""
+    allow_adult = adult_wanted(ctx, analysis, source_key=source_key, adult_floor=adult_floor)
+    return CaptionRequest(
+        analysis, tuple(trends), general=3, adult=ADULT_VARIANTS if allow_adult else 0,
+        adult_styles=adult_styles(analysis) if allow_adult else (), avoid=tuple(avoid),
+        avoid_endings=tuple(worn), examples=template_examples(ctx, analysis, references, allow_adult),
+        avoid_words=tuple(crutch))
+
+
 def get_captions(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
                  avoid: Sequence[str] = (), *, adult_floor: bool = False, source_key: str = "",
                  worn: Sequence[str] = (), references: Sequence[Caption] = (),
-                 crutch: Sequence[str] = ()) -> CaptionSet:
+                 crutch: Sequence[str] = (), written: Sequence[Caption] | None = None) -> CaptionSet:
     """`references`: published lines on this picture's meme template (TemplateReferences.lookup), best first.
-    `crutch`: words recent captions lean on (CaptionHistory.crutch_words), passed to the writer as overused."""
+    `crutch`: words recent captions lean on (CaptionHistory.crutch_words), passed to the writer as overused.
+    `written`: lines the GPT editor already wrote for this picture (editor/mailbox.lines); the writer is not asked
+    then, and the lines go through every check below like the writer's own."""
     allow_adult = adult_wanted(ctx, analysis, source_key=source_key, adult_floor=adult_floor)
     captions: list[Caption] | None = None
     origin = "none"
-    if ctx.ai is not None and ctx.ai.remaining("text") > 0:
+    if written is not None:
+        captions, origin = list(written), "gpt"
+    elif ctx.ai is not None and ctx.ai.remaining("text") > 0:
         try:
-            captions = ctx.ai.write_captions(CaptionRequest(
-                analysis, tuple(trends), general=3, adult=ADULT_VARIANTS if allow_adult else 0,
-                adult_styles=adult_styles(analysis) if allow_adult else (), avoid=tuple(avoid),
-                avoid_endings=tuple(worn), examples=template_examples(ctx, analysis, references, allow_adult),
-                avoid_words=tuple(crutch)))
+            captions = ctx.ai.write_captions(caption_request(
+                ctx, analysis, trends, avoid, adult_floor=adult_floor, source_key=source_key, worn=worn,
+                references=references, crutch=crutch))
             origin = "ai"
         except AIError as error:
             ctx.log(f"captions: falling back to caption ideas ({error})")

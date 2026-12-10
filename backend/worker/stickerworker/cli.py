@@ -80,6 +80,10 @@ def build_parser() -> argparse.ArgumentParser:
     pending = sub.add_parser("pending", help="print queue counts (for CI gating)")
     pending.add_argument("--github-output", action="store_true", help="also write work=/media= to $GITHUB_OUTPUT")
     sub.add_parser("status", help="print a live pipeline snapshot (queue, published content, today's AI spend)")
+    editor = sub.add_parser("editor", help="GPT editor tasks through the Codex CLI (the owner's VPS only)")
+    editor.add_argument("task", choices=("trends", "review", "captions"))
+    editor.add_argument("--limit", type=int, help="most stickers (review) or pictures (captions) this run")
+    editor.add_argument("--dry-run", action="store_true", help="ask GPT and print the result, write nothing")
     migrate = sub.add_parser("migrate", help="apply backend/supabase/migrations to SUPABASE_DB_* (each file once)")
     migrate.add_argument("--dry-run", action="store_true", help="list the files that would be applied")
     return parser
@@ -183,6 +187,50 @@ def cmd_status(env: Env) -> int:
     return 0
 
 
+def cmd_editor(args: argparse.Namespace, env: Env) -> int:
+    """One GPT editor task (stickerworker/editor/). Never on GitHub Actions: it signs in with the owner's ChatGPT
+    login, which OpenAI says must not be used for automation in a public repository."""
+    from .editor import captions as editor_captions
+    from .editor import review as editor_review
+    from .editor import trends as editor_trends
+    from .editor.codex import CodexError, CodexRunner
+    from .editor.context import EditorContext
+
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print("error: the GPT editor runs on the owner's VPS, never on GitHub Actions", file=sys.stderr)
+        return 2
+    store = _supabase(env)
+    if store is None:
+        return 2
+    runner = CodexRunner(binary=os.environ.get("EDITOR_CODEX_BIN", "codex"),
+                         model=os.environ.get("EDITOR_MODEL", "").strip(),
+                         reasoning=os.environ.get("EDITOR_REASONING", "low").strip() or "low",
+                         ledger=None if args.dry_run else store.log_ai_call)
+    ctx = EditorContext(store=store, codex=runner, settings=parse_settings(store.load_settings()),
+                        protected=store.protected_people(), dry_run=args.dry_run)
+    if args.task == "captions" and not args.dry_run and not store.editor_requests(1):
+        _print({"waiting": 0})  # the 15-minute timer: no run row when no picture waits
+        return 0
+    stage = f"editor_{args.task}"
+    run_id = None if args.dry_run else store.start_run(stage)
+    ok = True
+    try:
+        if args.task == "trends":
+            summary = editor_trends.run(ctx)
+        elif args.task == "review":
+            summary = editor_review.run(ctx, args.limit or editor_review.LIMIT)
+        else:
+            summary = editor_captions.run(ctx, args.limit or editor_captions.LIMIT)
+        ok = "stopped" not in summary
+    except CodexError as error:
+        summary, ok = {"error": str(error)}, False
+    summary["codex_calls"] = runner.calls
+    if not args.dry_run:
+        store.finish_run(run_id, ok, summary)
+    _print(summary)
+    return 0 if ok else 1
+
+
 def cmd_pending(args: argparse.Namespace, env: Env) -> int:
     counts = {"new": 0, "screened": 0, "analyzed": 0}
     if env.has_supabase:
@@ -249,6 +297,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "status":
             return cmd_status(env)
+        if args.command == "editor":
+            return cmd_editor(args, env)
         return cmd_pending(args, env)
     except (StoreError, FileNotFoundError, RuntimeError) as error:
         print(f"error: {error}", file=sys.stderr)

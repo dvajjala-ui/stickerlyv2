@@ -2,6 +2,20 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-10 (to 16:30 IST) — the GPT editor on the VPS; strong gaali 18+ only
+
+- **Owner:** GPT via the CLI on the VPS for trends, captions and a daily review sheet; signed Codex in on the VPS
+  themself (device code). Keeps `2df2636c` and `00060795`; strong gaali is 18+ content.
+- **Done (branch `claude/gpt-editor`):** `lexicon.GAALI` and the profanity flag; `stickerworker/editor/` (Codex
+  runner, sheets, trends, review, captions, mailbox); `editor.captions` setting (off) and the create stage's
+  hand-off; `python -m stickerworker editor <task>`; `tools/gpt-editor/` (run.sh, units, install.sh) installed on
+  the VPS; docs/GPT_EDITOR.md.
+- **Found:** Codex's read-only sandbox still let the model read files (shell, then a config MCP server); the full
+  lockdown stops it. Codex's web search needs its code runner, so trends read Google News India instead.
+- **Verified:** see STATUS (lockdown on the VPS, a real trends run read back, a review dry run, tests).
+- **Next:** read the first 23:30 review; the owner decides on `editor.captions = "gpt"` and on whether the 18+
+  writers may use gaali themselves; merge the branch so the gaali rule reaches the worker.
+
 ## 2026-12-10 (12:27 IST) — the 70 live non-stickers hidden
 
 - **Owner:** "Yes, hide them".

@@ -1,0 +1,11 @@
+# The day's stickers on sheets, reviewed once a day at 23:30 IST.
+[Unit]
+Description=StickerDock GPT editor: daily review
+
+[Timer]
+OnCalendar=*-*-* 18:00:00 UTC
+Persistent=true
+Unit=stickerdock-editor@review.service
+
+[Install]
+WantedBy=timers.target

@@ -285,9 +285,23 @@ def test_screen_source_is_pure_and_repeatable():
     ("sexyyyy", {"suggestive"}),
     ("chutiya hai kya", {"profanity"}),
     ("tum chutia hoti", {"profanity"}),  # the spelling that leaked into a general pack (7 Nov)
-    ("madarchod scene", {"explicit"}),
-    ("behenchod kya bakwas", {"explicit"}),
-    ("मादरचोद", {"explicit"}),
+    # Strong gaali spelled out is 18+ profanity (owner, 10 Dec 2026), like its short forms mc/bc/bsdk.
+    ("madarchod scene", {"profanity"}),
+    ("behenchod kya bakwas", {"profanity"}),
+    ("Ye kya bak rhe ho madharchod", {"profanity"}),  # the live subtitle no list knew (10 Dec)
+    ("madar chod", {"profanity"}),
+    ("behen ch0dd yaar", {"profanity"}),
+    ("bhosdi ke", {"profanity"}),
+    ("BHOSDIKE!!", {"profanity"}),
+    ("मादरचोद", {"profanity"}),
+    ("बहन चोद", {"profanity"}),
+    ("भोसड़ीके", {"profanity"}),
+    # Sex-act and anatomy words stay explicit, alone or next to a gaali.
+    ("bhosdi", {"explicit"}),
+    ("chod diya", {"explicit"}),
+    ("madarchod and nudes", {"explicit", "profanity"}),
+    ("मादरचोद लंड", {"explicit", "profanity"}),
+    ("चोद", {"explicit"}),
     ("cockroach in the kitchen", set()),
     ("kya chhakka mara", set()),
     ("chura liya hai tumne", set()),
@@ -296,6 +310,31 @@ def test_screen_source_is_pure_and_repeatable():
 ])
 def test_lexical_flags(text, flags):
     assert set(lexical_flags(text)) == flags
+
+
+def test_nukta_spellings_read_the_same():
+    precomposed, decomposed = "भोसड़ीके", "भोसड़ीके"
+    assert lexical_flags(precomposed) == lexical_flags(decomposed) == {"profanity"}
+
+
+def test_strong_gaali_goes_to_the_18plus_lane_only():
+    """Owner, 10 Dec 2026: a clip subtitled "Ye kya bak rhe ho madharchod" is 18+ content. It went out in the general
+    lane because no word list knew the spelling; the madarchod family was also "always rejected" by then."""
+    subtitled = make_analysis(kind="reaction", category="funny", real_person=True, has_text=True,
+                              text="Ye kya bak rhe ho madharchod")
+    found = verdict(subtitled)
+    assert (found.status, found.rating) == ("published", "adult")
+    gaali = Caption("Bhosdike, aukaat mein reh", "hinglish", "savage", "adult")
+    written = verdict(make_analysis(kind="cartoon"), gaali)
+    assert (written.status, written.rating) == ("published", "adult")
+    # Never with a child, and nowhere while the owner has the 18+ lane off.
+    child = verdict(make_analysis(kind="reaction", minors_likely=True, has_text=True, text="madarchod"))
+    assert child.status == "rejected" and "minor_unsafe" in child.reasons
+    assert "minor_adult_caption" in verdict(make_analysis(minors_likely=True), gaali).reasons
+    assert verdict(subtitled, adult_lane=False).status == "rejected"
+    # The explicit words keep their fixed rule even inside a gaali line.
+    explicit = verdict(make_analysis(kind="cartoon"), Caption("madarchod lund", "hinglish", "savage", "adult"))
+    assert explicit.status == "rejected" and "explicit_caption" in explicit.reasons
 
 
 def test_adult_floor_keeps_18plus_topic_content_out_of_general():

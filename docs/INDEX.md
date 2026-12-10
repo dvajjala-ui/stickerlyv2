@@ -23,6 +23,7 @@ research/architecture-and-patterns → UX_RESEARCH_AND_GAPS → WORK_QUEUE**. Up
   [research/animated-stickers.md](research/animated-stickers.md) · [research/deduplication.md](research/deduplication.md).
 
 ## Quality, reliability & plan
+- [GPT_EDITOR.md](GPT_EDITOR.md) — the GPT editor on the Oracle VPS (Codex CLI, the owner's ChatGPT login): news trends, the daily review, GPT captions; never on GitHub Actions.
 - [REVIEW_2026-11-07.md](REVIEW_2026-11-07.md) — the "car wash": ~60 verified code findings (admin/worker/app) + status.
 - [OPERATIONS_AND_RELIABILITY.md](OPERATIONS_AND_RELIABILITY.md) — silent-failure modes, health/alerting, content lifecycle.
 - [WORK_QUEUE.md](WORK_QUEUE.md) — the ordered plan (review fixes → product work → later → owner-only).

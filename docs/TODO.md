@@ -567,3 +567,16 @@ Every message the owner sent on 9 Dec, in order, exactly as written.
   content about a real person, a child in adult content, hate, people protected by a court order, jokes about
   victims and false claims about real people. Sticker.ly hosts what its users upload; here the app itself chooses
   and publishes, so the app is the publisher.
+
+## 22. Codex runs more of sticker making: tune it until it meets the requirements (owner, 10 Dec; to do)
+- The GPT editor runs on the Oracle VPS with the owner's ChatGPT login (GPT-6.2-Sol, reasoning low): news trends,
+  the daily review, and GPT captions (built, off). The owner wants Codex to take over more parts, so its results
+  must be tuned against the requirements: stickers not memes, readable at chat size, short Hinglish lines, sharper
+  18+ within the hard rules.
+- The ordered to-do list is in docs/GPT_EDITOR.md, "Making Codex's results better": pin the model, a graded test set,
+  compare models, versioned prompts, bigger tiles, the review in the admin, learn from use, then GPT captions on.
+
+## 23. An old laptop as a home server (owner, 10 Dec; researched, nothing done)
+- 4 GB RAM, 1 TB disk, weak battery: Ubuntu Server 24.04 LTS, lid closed, charger plus spike guard and a small UPS
+  (no stabiliser needed), Tailscale to reach it. A second machine next to the Oracle VM, not a replacement.
+- Research and the to-do list: docs/research/home-server-old-laptop.md.

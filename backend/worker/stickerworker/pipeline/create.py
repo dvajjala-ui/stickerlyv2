@@ -20,6 +20,7 @@ from PIL import Image, ImageSequence
 from .. import vocab
 from ..ai.base import TrendBrief
 from ..analysis import Analysis, Caption, Crop, InvalidAnalysis, analysis_from_row
+from ..editor import mailbox
 from ..imaging import clip, compose, cutout, motion
 from ..imaging.decode import DecodeError, decode_image, open_image, sniff_mime
 from ..imaging.encode import ANIMATED_MAX, EncodeError, encode_animated, encode_static
@@ -27,9 +28,10 @@ from ..imaging.validate import InvalidSticker, require_valid
 from ..policy import decide, private_child_photo, screen_source
 from ..store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
 from ..textutil import unique
+from ..timeutil import iso
 from . import stickerfit, taste
 from .analyze import hints, is_animated_source
-from .captions import CaptionHistory, CaptionSet, TemplateReferences, form_of, get_captions
+from .captions import CaptionHistory, CaptionSet, TemplateReferences, caption_request, form_of, get_captions
 from .context import Context
 from .gate import QualityGate
 from .rank import feed_rank
@@ -155,7 +157,8 @@ def _clip_variant(frames: list[Image.Image], caption: Caption | None) -> tuple[b
 
 def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequence[TrendBrief],
           avoid: Sequence[str], *, adult_floor: bool, source_key: str = "", worn: Sequence[str] = (),
-          references: Sequence[Caption] = (), crutch: Sequence[str] = ()) -> list[Draft]:
+          references: Sequence[Caption] = (), crutch: Sequence[str] = (),
+          written: Sequence[Caption] | None = None) -> list[Draft]:
     """One animated sticker per chosen caption (a general and, when the 18+ lane asks for one, an adult one), or
     a single uncaptioned clip. A private child's clip (policy.private_child_photo) goes out only with our caption on
     it, like the photo: no uncaptioned variant, so no caption that fits means no sticker (process keeps the source)."""
@@ -166,7 +169,7 @@ def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequ
         raise clip.ClipError("clip_no_visible_motion")
     found = (CaptionSet((), True, "none") if analysis.has_text
              else get_captions(ctx, analysis, trends, avoid, adult_floor=adult_floor, source_key=source_key, worn=worn,
-                               references=references, crutch=crutch))
+                               references=references, crutch=crutch, written=written))
     child = private_child_photo(analysis)
     drafts: list[Draft] = []
     uncaptioned = False
@@ -198,14 +201,15 @@ def _composed(image: Image.Image, subject: Image.Image | None, crop: Crop,
 def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Image.Image,
              trends: Sequence[TrendBrief], avoid: Sequence[str],
              worn: Sequence[str] = (), references: Sequence[Caption] = (), *,
-             crutch: Sequence[str] = ()) -> list[tuple[Draft, compose.Composed]]:
+             crutch: Sequence[str] = (),
+             written: Sequence[Caption] | None = None) -> list[tuple[Draft, compose.Composed]]:
     base = plan.recipes[0]
     if base == "direct":
         composed = compose.direct(image, analysis.crop, analysis.has_text)
         return [(Draft("direct", "static", encode_static(composed.image), ai_generated=False, text=analysis.text),
                  composed)]
     found = get_captions(ctx, analysis, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row),
-                         worn=worn, references=references, crutch=crutch)
+                         worn=worn, references=references, crutch=crutch, written=written)
     subject = None
     if base == "cutout":
         try:
@@ -249,13 +253,15 @@ def writes_captions(plan: Plan, analysis: Analysis) -> bool:
 
 def render(ctx: Context, row: Row, analysis: Analysis, plan: Plan, data: bytes,
            trends: Sequence[TrendBrief], avoid: Sequence[str] = (), worn: Sequence[str] = (),
-           references: Sequence[Caption] = (), *, crutch: Sequence[str] = ()) -> list[Draft]:
+           references: Sequence[Caption] = (), *, crutch: Sequence[str] = (),
+           written: Sequence[Caption] | None = None) -> list[Draft]:
+    """`written`: the GPT editor's lines for this picture (editor/mailbox.lines), used instead of the writer."""
     mime = sniff_mime(data) or row.get("mime", "")
     if "clip" in plan.recipes:
         return _clip(ctx, analysis, data, mime, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row),
-                     worn=worn, references=references, crutch=crutch)
+                     worn=worn, references=references, crutch=crutch, written=written)
     statics = _statics(ctx, row, analysis, plan, decode_image(data).image, trends, avoid, worn, references,
-                       crutch=crutch)
+                       crutch=crutch, written=written)
     drafts = [draft for draft, _ in statics]
     if "motion" in plan.recipes and statics:
         drafts.append(_motion(*statics[0], seed=row["id"]))
@@ -347,6 +353,28 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
     return "published"
 
 
+def ask_editor(ctx: Context, row: Row, analysis: Analysis, trends: Sequence[TrendBrief], avoid: Sequence[str],
+               worn: Sequence[str], references: Sequence[Caption],
+               crutch: Sequence[str]) -> tuple[dict[str, Any], Counter[str]] | None:
+    """settings.editor.captions = "gpt" (owner, 10 Dec 2026): a picture that needs caption lines first asks the GPT
+    editor (editor/mailbox.py) and waits, leased for settings.editor.wait_minutes with its claim handed back. Returns
+    the source update while it waits; None when it should be made now (GPT answered, or the wait is over)."""
+    handback = max(0, int(row.get("attempts") or 1) - 1)
+    now = ctx.now()
+    if mailbox.state(row) is None:
+        wait = timedelta(minutes=ctx.settings.editor.wait_minutes)
+        request = caption_request(ctx, analysis, trends, avoid, adult_floor=adult_topic(row),
+                                  source_key=source_key(row), worn=worn, references=references, crutch=crutch)
+        asked = mailbox.ask(row["analysis"], request, now=now, wait=wait)
+        return ({"status": "analyzed", "last_error": "editor_waiting", "attempts": handback,
+                 "locked_until": iso(now + wait), "analysis": asked}, Counter(editor_asked=1))
+    if mailbox.waiting(row, now):  # claimed although its wait is still running: keep waiting until `until`
+        until = str((mailbox.entry(row["analysis"]) or {}).get("until") or iso(now))
+        return ({"status": "analyzed", "last_error": "editor_waiting", "attempts": handback, "locked_until": until},
+                Counter(editor_waiting=1))
+    return None
+
+
 def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: QualityGate | None = None,
             history: CaptionHistory | None = None,
             references: TemplateReferences | None = None) -> tuple[dict[str, Any], Counter[str]]:
@@ -380,14 +408,24 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
     if unfit:
         return {**done, "status": "rejected", "last_error": stickerfit.PREFIX + unfit}, \
             Counter(rejected=1, not_a_sticker=1)
-    data = ctx.store.download(SOURCES_BUCKET, row["storage_path"])
     compatible_trends = source_trends(analysis, trends)
     avoid = history.avoid_for(analysis.category, row["id"]) if history is not None else ()
     worn = history.worn_endings() if history is not None else ()
     crutch = history.crutch_words() if history is not None else ()
     examples = (references.lookup(analysis.template)
                 if references is not None and analysis.template and writes_captions(plan, analysis) else ())
-    drafts = render(ctx, row, analysis, plan, data, compatible_trends, avoid, worn, examples, crutch=crutch)
+    written: list[Caption] | None = None
+    if ctx.settings.editor.gpt_captions and writes_captions(plan, analysis):
+        wait = ask_editor(ctx, row, analysis, compatible_trends, avoid, worn, examples, crutch)
+        if wait is not None:
+            return {**done, **wait[0]}, wait[1]
+        written = mailbox.lines(row)
+        if written is None and mailbox.state(row) == mailbox.WANTED:
+            ctx.log(f"create: no GPT lines in time for {row['id']}; the worker's own writer takes over")
+            done["analysis"] = mailbox.expire(row["analysis"], ctx.now())
+    data = ctx.store.download(SOURCES_BUCKET, row["storage_path"])
+    drafts = render(ctx, row, analysis, plan, data, compatible_trends, avoid, worn, examples, crutch=crutch,
+                    written=written)
     if not drafts:
         # Only a blank template or a private child's picture (still or clip) makes nothing: neither is published
         # without our caption, and no caption fitted this time (the writer may be back, or write differently, on the

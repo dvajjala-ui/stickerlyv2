@@ -28,6 +28,11 @@ Plain reference: which instance runs the collector, what is open, and what I'd n
 - A signed-in Chrome profile for Pinterest (and Reddit once earned) lives in the VM's data dir. Logins are done by a
   person over a VNC-over-SSH tunnel; they are never automated.
 
+- Since 10 Dec 2026, **the GPT editor** (docs/GPT_EDITOR.md): Codex CLI signed in with the owner's ChatGPT
+  login, `~/stickerdock-editor/` (its own venv), and three user timers `stickerdock-editor-{trends,review,captions}`
+  that run `stickerdock-editor@<task>.service`. It reads the Supabase keys from the collector's `.env`, takes one
+  task at a time (`flock`) and is capped at 600 MB.
+
 ## What is open (network)
 - **SSH (TCP 22):** allowed from **one IP only** — the workstation used to deploy it (per the deploy notes). From any
   other IP, SSH will time out until that IP is added to the subnet's security list.

@@ -421,6 +421,31 @@ class SupabaseStore:
                                             "order": "started_at.desc", "limit": "1"})
         return parse_iso(rows[0]["started_at"]) if rows else None
 
+    # ------------------------------------------------------------ the GPT editor (editor/, on the owner's VPS)
+    def editor_requests(self, limit: int) -> list[Row]:
+        """Pictures whose caption request waits in the mailbox (editor/mailbox.py), oldest first."""
+        return self._select("source_images", {
+            "select": "id,storage_path,mime,analysis", "status": "eq.analyzed",
+            "analysis->editor->>state": "eq.wanted", "order": "collected_at.asc,id.asc", "limit": str(limit)})
+
+    def answer_editor_request(self, source_id: str, analysis: Row) -> bool:
+        """Store the answer and lift the worker's wait, only while the picture is still waiting for it (the worker may
+        have stopped waiting and moved on). Returns whether it was stored."""
+        rows = self._update("source_images", {"id": f"eq.{source_id}", "status": "eq.analyzed",
+                                              "analysis->editor->>state": "eq.wanted"},
+                            {"analysis": analysis, "locked_until": None}, returning=True)
+        return bool(rows)
+
+    def stickers_for_review(self, since: datetime, limit: int) -> list[Row]:
+        """Published stickers made since then, oldest first, for the daily review."""
+        return self._select_all("stickers", {
+            "select": "id,file_path,kind,rating,category,caption,created_at,quality_signals",
+            "status": "eq.published", "created_at": f"gte.{iso(since)}", "order": "created_at.asc,id.asc"},
+            cap=limit)
+
+    def set_quality_signals(self, sticker_id: str, signals: Row) -> None:
+        self._update("stickers", {"id": f"eq.{sticker_id}"}, {"quality_signals": signals})
+
     def refresh_sticker_uses(self) -> int:
         # One call: the database sums the last 7 days and deletes counts older than 30 (service role only).
         return int(self._call("POST", "/rest/v1/rpc/refresh_sticker_uses", json_body={}).json() or 0)

@@ -28,7 +28,8 @@ PIB_RSS = "https://www.pib.gov.in/ViewRss.aspx?lang=1&reg=1"
 TRENDS_NS = "{https://trends.google.com/trending/rss}"
 MAX_FEED_BYTES = 2_000_000
 WINDOW = timedelta(hours=48)
-FETCHED_SOURCES = ("google_trends_in", "pib")
+# "gpt_news": the GPT editor's topics (stickerworker/editor/trends.py, on the owner's VPS), expired here like the rest.
+FETCHED_SOURCES = ("google_trends_in", "pib", "gpt_news")
 PIB_LIMIT = 10
 
 SENSITIVE = frozenset({

@@ -1,0 +1,11 @@
+# Pictures waiting for GPT captions (only when the owner sets editor.captions to "gpt"); quiet when none wait.
+[Unit]
+Description=StickerDock GPT editor: captions
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=15min
+Unit=stickerdock-editor@captions.service
+
+[Install]
+WantedBy=timers.target

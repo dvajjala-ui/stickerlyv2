@@ -11,8 +11,11 @@
 6. Jokes about victims of tragedies; false factual claims about real people (defamation).
 
 ## 18+ lane
-Allowed: double-meaning/"non-veg" humor, flirty and spicy relationship lines, savage roasts, mild gaali humor, dark
-jokes, party/drinking jokes — with clothed imagery. Age gate (self-declared 18+), blurred until opted in, never shown
+Allowed: double-meaning/"non-veg" humor, flirty and spicy relationship lines, savage roasts, gaali humor, dark
+jokes, party/drinking jokes — with clothed imagery. Strong gaali (madarchod, behenchod, bhosdike and their
+spellings, in Latin or Devanagari letters) is 18+ only (owner, 10 Dec 2026): a sticker carrying it is rated 18+,
+never general, never with a child, and it is still checked against rules 2 to 5 (worker `lexicon.GAALI`, flag
+`profanity`). Words for sex acts and body parts stay explicit and are never published. Age gate (self-declared 18+), blurred until opted in, never shown
 in the default feed, never mixed into general packs. The private vault holds users' own imports, stays offline.
 The lane is the same for video stickers as for image stickers (owner, 9 Dec 2026).
 

@@ -1,0 +1,13 @@
+# Sticker topics from the news, twice a day: 07:00 and 16:00 IST (the VPS clock is UTC).
+[Unit]
+Description=StickerDock GPT editor: trends
+
+[Timer]
+OnCalendar=*-*-* 01:30:00 UTC
+OnCalendar=*-*-* 10:30:00 UTC
+RandomizedDelaySec=5min
+Persistent=true
+Unit=stickerdock-editor@trends.service
+
+[Install]
+WantedBy=timers.target
