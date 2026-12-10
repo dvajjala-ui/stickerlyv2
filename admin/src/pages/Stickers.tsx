@@ -17,7 +17,7 @@ import { checkEmojis } from '../lib/emoji'
 import { fmtBytes, fmtDate, fmtDateTime, safeHref, timeAgo } from '../lib/format'
 import { usePageFix } from '../lib/paging'
 import { useSelection, useUrlState } from '../lib/params'
-import { reasonText } from '../lib/reasons'
+import { hiddenForQuality, reasonText } from '../lib/reasons'
 import { announceReportsChanged, categoryOptions, useReference } from '../lib/reference'
 import { errorsOf, isPrivateClip, ratingBreaksPacks, stickerIssues, waBadge, type StickerLike } from '../lib/stickerRules'
 import { useToast } from '../lib/toast'
@@ -28,7 +28,7 @@ const PAGE = 60
 /** Status filter. Draft and held only exist on older rows (owner decision 9 Dec 2026: no review rounds). */
 const STATUS_OPTIONS: { value: StickerStatus; label: string }[] = [
   { value: 'published', label: 'Published' },
-  { value: 'hidden', label: 'Hidden by reports' },
+  { value: 'hidden', label: 'Hidden' },
   { value: 'rejected', label: 'Rejected' },
   { value: 'taken_down', label: 'Taken down' },
   { value: 'draft', label: 'Draft (old)' },
@@ -275,10 +275,16 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
             {dirty && <p className="muted small">Save your edits before publishing this clip.</p>}
           </>}
           {s.status === 'rejected' && <div className="note note-danger">Blocked by the rules: {blockedReason(s)}.</div>}
-          {s.status === 'hidden' && (
+          {s.status === 'hidden' && !hiddenForQuality(s.hidden_reason) && (
             <div className="note note-warn">
               Hidden from everyone after reports from different people. Restore it, or take it down below. Its reports are in{' '}
               <Link to="/reports">Reports</Link>.
+            </div>
+          )}
+          {s.status === 'hidden' && hiddenForQuality(s.hidden_reason) && (
+            <div className="note note-warn">
+              Hidden from everyone for quality, not by reports: {hiddenForQuality(s.hidden_reason)}. Nothing was deleted. Restore it to
+              make it live again.
             </div>
           )}
           {s.status === 'taken_down' && <div className="note note-danger">Taken down{s.review_note ? `: ${s.review_note}` : ''}. Editing is turned off.</div>}
@@ -652,6 +658,9 @@ export function Stickers() {
                   <span>{r.kind === 'animated' ? 'Animated' : 'Static'}</span>
                 </div>
                 {r.status === 'rejected' && <div className="tile-reasons" title={blockedReason(r)}>{blockedReason(r)}</div>}
+                {r.status === 'hidden' && hiddenForQuality(r.hidden_reason) && (
+                  <div className="tile-reasons" title={hiddenForQuality(r.hidden_reason)}>{hiddenForQuality(r.hidden_reason)}</div>
+                )}
               </div>
             </article>
           )

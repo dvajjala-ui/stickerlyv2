@@ -21,7 +21,7 @@ export const BUCKET_LABEL: Record<WipeBucket, string> = {
   published: 'Published',
   draft: 'Draft',
   held: 'Held',
-  hidden: 'Hidden by reports',
+  hidden: 'Hidden',
   archived: 'Archived',
   rejected: 'Rejected',
   taken_down: 'Taken down',

@@ -77,6 +77,16 @@ export function reasonList(note: string | null | undefined): string[] {
   return [...new Set(note.split(',').map(words).filter((w): w is string => !!w))]
 }
 
+/**
+ * Why a hidden sticker is hidden, in plain words, or '' when community reports hid it (stickers.hidden_reason is
+ * 'reports', or empty on rows hidden before the column was read). Anything else is a worker reason code: the
+ * sticker was hidden for quality, not because anyone reported it.
+ */
+export function hiddenForQuality(hiddenReason: string | null | undefined): string {
+  const reason = (hiddenReason ?? '').trim()
+  return !reason || reason === 'reports' ? '' : reasonText(reason)
+}
+
 /** All reasons as one line, or '' when there is none. */
 export function reasonText(note: string | null | undefined): string {
   return reasonList(note).join(', ')

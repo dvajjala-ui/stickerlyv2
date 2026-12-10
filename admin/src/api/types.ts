@@ -121,7 +121,8 @@ export type UploadOutcome =
  * Publish or Take down for them, nothing else.
  * `hidden` = community moderation (20261204000001): unpublished automatically once enough distinct people reported
  * it (settings.moderation.auto_hide_reports, default 3). Only the database sets it; an admin restores it
- * (→ published) or takes it down.
+ * (→ published) or takes it down. Since 10 Dec 2026 a sticker can also be hidden for quality: the 70 live stickers
+ * the worker's "is it a sticker?" check would have kept back were hidden that day. `hidden_reason` says which.
  */
 export const STICKER_STATUSES = ['draft', 'held', 'published', 'hidden', 'rejected', 'taken_down'] as const
 export type StickerStatus = (typeof STICKER_STATUSES)[number]
@@ -160,6 +161,9 @@ export interface Sticker {
   trend_id: Uuid | null
   status: StickerStatus
   review_note: string | null
+  /** Why a hidden sticker is hidden: 'reports' (community reports), or a worker reason code such as
+   *  'not_a_sticker:model_skip' (hidden for quality, 10 Dec 2026). Null unless status is `hidden`. */
+  hidden_reason?: string | null
   published_at: Iso | null
   created_at: Iso
   updated_at: Iso
@@ -182,7 +186,7 @@ export const STICKER_COLUMNS = [
   'id', 'source_id', 'recipe', 'kind', 'rating', 'category', 'caption', 'language', 'tags', 'emojis', 'description',
   'file_path', 'sha256', 'phash', 'bytes', 'ai_generated', 'credit', 'quality', 'trend_id', 'status', 'review_note',
   'published_at', 'created_at', 'updated_at', 'quality_score', 'quality_reasons', 'quality_signals', 'render_phash',
-  'rank', 'uses_7d',
+  'rank', 'uses_7d', 'hidden_reason',
 ] as const satisfies readonly (keyof Sticker)[]
 
 /** Safety/provenance flags of a sticker's source, embedded with each sticker. */

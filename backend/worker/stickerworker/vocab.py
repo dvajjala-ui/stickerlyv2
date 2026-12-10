@@ -28,7 +28,9 @@ MINOR_BLOCKED_CATEGORIES = frozenset({"adult", "dark", "relationship"})
 # stickers.recipe values (DB check constraint).
 STICKER_RECIPES = ("direct", "caption", "cutout", "motion", "remake", "original", "upload")
 # stickers.status values (DB check constraint). `held` = below the quality gate, waiting for an admin.
-# `hidden` = unpublished by community reports (migration 20261204000001), waiting for an admin to restore or take down.
+# `hidden` = unpublished by community reports (migration 20261204000001), waiting for an admin to restore or take down;
+# or hidden for quality by the owner (10 Dec 2026: 70 stickers the "is it a sticker?" check would have kept back).
+# stickers.hidden_reason says which: 'reports', or a reason code such as 'not_a_sticker:model_skip'.
 STICKER_STATUSES = ("draft", "published", "held", "hidden", "rejected", "taken_down")
 
 SOURCE_STATUSES = ("new", "screened", "analyzing", "analyzed", "used", "rejected", "failed", "taken_down")

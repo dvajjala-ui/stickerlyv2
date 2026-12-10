@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { reasonList, reasonText } from './reasons'
+import { hiddenForQuality, reasonList, reasonText } from './reasons'
 
 describe('block reasons in plain words', () => {
   it('reads the fixed rules the worker blocks on', () => {
@@ -25,6 +25,15 @@ describe('block reasons in plain words', () => {
     expect(reasonText('not_a_sticker:too_much_text')).toBe('Not a sticker: too many words to read in a chat')
     expect(reasonText('no_sticker:judge_small_text')).toBe('Sticker judge: words too small to read in a chat')
     expect(reasonText('judge_waiting')).toBe('Waiting for the sticker judge')
+  })
+
+  it('tells a sticker hidden for quality from one hidden by reports', () => {
+    expect(hiddenForQuality('not_a_sticker:model_skip'))
+      .toBe('Not a sticker: the AI said to skip it (comic strip, screenshot, ad or text wall)')
+    expect(hiddenForQuality('not_a_sticker:stock_photo')).toBe('Not a sticker: a stock photo')
+    expect(hiddenForQuality('reports')).toBe('')
+    expect(hiddenForQuality(null)).toBe('')
+    expect(hiddenForQuality(undefined)).toBe('')
   })
 
   it('reads source prescreen reasons and hides ids', () => {

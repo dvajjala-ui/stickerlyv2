@@ -168,7 +168,7 @@ def status_summary(store: Store, now: Any = None) -> dict[str, Any]:
         "stickers": stickers,
         "stickers_published": stickers.get("published", 0),
         "stickers_held": stickers.get("held", 0),  # made by older runs only: nothing is held since 2026-12-09
-        "stickers_hidden": stickers.get("hidden", 0),  # hidden by community reports, waiting for restore/takedown
+        "stickers_hidden": stickers.get("hidden", 0),  # hidden by reports or for quality (stickers.hidden_reason)
         "packs_total": len(packs),
         "packs_published": sum(1 for p in packs if p.get("status") == "published"),
         "ai_today": store.ai_usage_since(ist_day_start(moment)),
