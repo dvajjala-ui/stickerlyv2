@@ -2,6 +2,26 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-10 (12:27 IST) — the 70 live non-stickers are hidden
+
+- **Owner:** "Yes, hide them" (the 70 live stickers the new check would have kept back).
+- **Before (read-only):** still 177 published, no worker run since 05:34 IST; the check with the live settings
+  picks 70 (62 `model_skip`, 5 `too_much_text`, 3 `stock_photo`; 56 used as found, 14 with our caption; 60 general,
+  10 18+; 63 still, 7 moving; Openverse 25, Pinterest 20, Wikimedia 16, Imgflip 9). No public pack would drop
+  under 3; no open reports.
+- **Done on live, one transaction, 06:57:17 UTC:** `status = 'hidden'`, `hidden_reason = 'not_a_sticker:<why>'`,
+  `hidden_at` on exactly those 70 (each had to be still published, or nothing would have changed).
+- **Read back:** published 177 → 107, hidden 70; `discover_stickers` has 107 rows and none of the 70;
+  `discover_packs` still has its 4 packs, now with 8, 6, 11 and 10 stickers (the database's own recount). No file
+  and no row was deleted. Restore: `restore_hidden()`, the admin's Restore button.
+- **Admin:** the Stickers filter reads "Hidden" and each hidden sticker shows why (by reports, or the quality
+  reason) from `stickers.hidden_reason`: `reasons.test.ts` (6 passed); admin 266 tests passed, `tsc -b` and oxlint
+  clean. The admin role can read the column and call `restore_hidden` on live (checked with
+  `has_column_privilege` / `has_function_privilege`).
+- **Not verified:** the admin page itself in a browser after the deploy; the next compose run pruning the 70 from
+  their packs (23 draft packs lose stickers); the app on the S24 after the change.
+- **Not done:** the 67 source pictures still read `used`, so the collector's yield still counts them as successes.
+
 ## 2026-12-10 (to 12:05 IST) — only stickers publish: the "is it a sticker?" check, the sticker judge, no stock stills
 
 - **The check (worker, TODO 20):** a picture the AI says to skip, a text post, more than 12 words, a score under

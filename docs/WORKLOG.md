@@ -2,6 +2,16 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-10 (12:27 IST) — the 70 live non-stickers hidden
+
+- **Owner:** "Yes, hide them".
+- **Done:** 70 published stickers set to `hidden` with `hidden_reason = 'not_a_sticker:<why>'` on live (one
+  transaction); Discover 177 → 107, the 4 public packs stay public. Admin: "Hidden" filter and the reason on each
+  hidden sticker. Nothing deleted; Restore in the admin brings any of them back.
+- **Verified:** read back from the tables and the Discover views; admin 266 tests, tsc, oxlint.
+- **Next:** the next worker run (compose prunes the 70 from their packs; the check applies to new pictures; the
+  first stickers from the reaction-face topics). Then (B) cut-out with a white outline by default.
+
 ## 2026-12-10 (to 12:05 IST) — only stickers publish; the sticker judge; reaction-face topics
 
 - **Owner:** from TODO 20's plan: stop publishing what is not a sticker, check at chat size, collect better

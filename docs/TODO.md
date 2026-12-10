@@ -551,6 +551,12 @@ Every message the owner sent on 9 Dec, in order, exactly as written.
   - **Sources:** the worker no longer searches Openverse and Wikimedia for stills (`harvest.stock`, off). HandNavigate
     has seven new Pinterest topics (migration 007): reaction faces, funny expressions, Bollywood reactions, Indian
     meme faces, cartoon reactions, ready-cut sticker pictures, WhatsApp stickers.
+- **Hidden (10 Dec, 12:27 IST; owner: "Yes, hide them"):** the 70 live stickers the check would have kept back
+  (62 the AI said to skip, 5 with too many words, 3 stock photos) are `hidden` with
+  `hidden_reason = 'not_a_sticker:<why>'`. Discover shows 107 stickers; the four public packs stay public with 8,
+  6, 11 and 10 stickers. Nothing was deleted. To bring one back: admin → Stickers → status **Hidden** → Restore
+  (one, or select several and "Restore N"). Their 67 source pictures still read `used`, so the collector's learning
+  still counts them as pictures that worked.
 - **Not done:** (B) cut-out with a white outline by default; (D) restyle with an image model; (F) grading in the
   admin, and with it the 20 good and 20 bad examples for the judge (today it has only written rules).
 - **Owner to do for the judge:** make a free Gemini API key at aistudio.google.com (or a Z.ai key), then GitHub →

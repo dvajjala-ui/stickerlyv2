@@ -10,7 +10,7 @@ Owner decision: Discover is community-moderated instead of approval-gated. Gener
    reporters** (default **5**), a trigger sets it to `status = 'hidden'`, `hidden_reason = 'reports'`, `hidden_at`.
    Hidden is unpublished, not deleted: every `discover_*` view/RPC, `search_stickers` and the anon RLS policy only
    serve `published`, and pack counts drop at once. The reports stay open for the admin.
-4. **Admin decides** (admin → **Reports**, items marked *auto-hidden*; or Stickers → *Hidden by reports*):
+4. **Admin decides** (admin → **Reports**, items marked *auto-hidden*; or Stickers → *Hidden*):
    - **Restore** → `restore_hidden()` republishes it and dismisses those reports, so it takes fresh reports to
      hide it again. (Republishing a hidden item any other way also dismisses its open reports.)
    - **Take down** → the existing `take_down()`: fingerprint recorded, never collected or published again.
@@ -48,3 +48,10 @@ reports can't be linked across items. Rows with no identity count once each. Lim
 Set it in **`site/contact.js`** (`const TAKEDOWN_EMAIL = "";`). It feeds the contact spots on `terms.html`,
 `privacy.html` and `support.html` and the Report link of the web pack sheet. While it is empty no address is shown
 and every spot tells people to use the Report button in the app.
+
+## Hidden for quality (10 Dec 2026)
+`hidden` is also used when the owner hides stickers for quality. On 10 Dec 2026 the 70 live stickers that the
+worker's "is it a sticker?" check would have kept back were hidden in one go, with
+`hidden_reason = 'not_a_sticker:<why>'` (`model_skip`, `too_much_text`, `stock_photo`). Nobody reported them and
+they have no reports to dismiss. The admin's Stickers → *Hidden* filter shows the reason on each one, and
+**Restore** makes it live again exactly as for a sticker hidden by reports. Nothing was deleted.
