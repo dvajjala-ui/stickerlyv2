@@ -117,8 +117,8 @@ def test_ledger_and_runs_are_recorded(run_dir):
     # The namer is asked only when a building pack goes public; the samples are too few for that.
     assert ("pack_title" in purposes) == any(p["status"] == "published" for p in store.packs())
     runs = store.rows("worker_runs")
-    assert {r["stage"] for r in runs} == {"trends", "plan", "harvest", "library", "prescreen", "analyze", "create",
-                                          "compose", "uses"}
+    assert {r["stage"] for r in runs} == {"trends", "plan", "harvest", "library", "prescreen", "analyze", "metadata",
+                                          "create", "compose", "uses"}
     assert all(r["ok"] and r["finished_at"] for r in runs)
 
 

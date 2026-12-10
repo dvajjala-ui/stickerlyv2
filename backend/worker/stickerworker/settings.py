@@ -80,6 +80,10 @@ DEFAULT_ROWS: dict[str, Any] = {
     # `models`: the Codex model and reasoning effort per editor task (10 Dec bench on the VPS: Luna reads the news as
     # well as Sol, faster and with fewer tokens; Sol writes the sharpest lines; Terra is built for pictures). "low" is
     # the lowest effort Codex accepts.
+    # Picture metadata (ai/metadata.py; worker `metadata` command). `enabled` off until a GEMINI_API_KEY is set and
+    # the owner turns it on; `per_day` caps calls so a free tier is not blown; `backfill` enriches already-published
+    # stickers' pictures first. Collected public pictures only; never a user's own upload or the 18+ vault.
+    "metadata": {"enabled": False, "per_day": 60, "backfill": True},
     "editor": {"captions": "off", "wait_minutes": 120,
                "models": {"trends": {"model": "gpt-6-luna", "effort": "low"},
                           "captions": {"model": "gpt-6.2-sol", "effort": "low"},
@@ -278,6 +282,14 @@ class Harvest:
 
 
 @dataclass(frozen=True)
+class Metadata:
+    """The picture-metadata stage's switch (DEFAULT_ROWS["metadata"])."""
+    enabled: bool = False
+    per_day: int = 60
+    backfill: bool = True
+
+
+@dataclass(frozen=True)
 class EditorModel:
     model: str
     effort: str = "low"
@@ -320,6 +332,7 @@ class Settings:
     collect: Collect = Collect()
     harvest: Harvest = Harvest()
     editor: Editor = field(default_factory=lambda: Editor())
+    metadata: Metadata = Metadata()
 
 
 def _int(value: Any, default: int, low: int = 0, high: int = 1_000_000) -> int:
@@ -404,6 +417,8 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
     packs = raw_packs if isinstance(raw_packs, Mapping) else {}
     raw_editor = rows.get("editor")
     editor = raw_editor if isinstance(raw_editor, Mapping) else {}
+    raw_metadata = rows.get("metadata")
+    metadata = raw_metadata if isinstance(raw_metadata, Mapping) else {}
     defaults = DEFAULT_ROWS
     enabled = tuple(dict.fromkeys(str(c).strip().lower() for c in categories if str(c).strip())) \
         if isinstance(categories, list) else ()
@@ -477,6 +492,11 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             captions=_choice(editor.get("captions"), EDITOR_CAPTION_MODES, defaults["editor"]["captions"]),
             wait_minutes=_int(editor.get("wait_minutes"), defaults["editor"]["wait_minutes"], 0, 24 * 60),
             models=_editor_models(editor.get("models")),
+        ),
+        metadata=Metadata(
+            enabled=_bool(metadata.get("enabled"), defaults["metadata"]["enabled"]),
+            per_day=_int(metadata.get("per_day"), defaults["metadata"]["per_day"], 0, 5000),
+            backfill=_bool(metadata.get("backfill"), defaults["metadata"]["backfill"]),
         ),
     )
 

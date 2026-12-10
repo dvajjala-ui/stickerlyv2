@@ -591,10 +591,11 @@ Every message the owner sent on 9 Dec, in order, exactly as written.
   (no stabiliser needed), Tailscale to reach it. A second machine next to the Oracle VM, not a replacement.
 - Research and the to-do list: docs/research/home-server-old-laptop.md.
 
-## 24. Free AI services next to GPT: Gemini, Cloudflare and NVIDIA (owner, 10 Dec; planned, nothing built)
+## 24. Free AI services next to GPT: Gemini, Cloudflare and NVIDIA (owner, 10 Dec; step 1 built, needs the key)
 - **Asked (owner, 10 Dec):** use Cloudflare Workers AI (FLUX.2 klein 4B), NVIDIA's API catalogue and Gemini 3.1
   Flash-Lite for free, next to the Codex subscription, to assign metadata to pictures and for other AI jobs.
   Research: docs/research/free-ai-providers.md (limits, terms and sources, read 10 Dec).
+  **Owner setup for all three: docs/AI_SERVICES_SETUP.md** (which key to make, where it goes).
 
 ### Who does what once this is built
 | Service | Cost | Job in the factory | Runs on |
@@ -608,7 +609,16 @@ Every message the owner sent on 9 Dec, in order, exactly as written.
 The hard rules stay in our code. Whatever a provider says, the worker's own checks run after it: explicit
 content, children, real people, protected people, slurs. No provider's filter replaces them.
 
-### Step 1: metadata with Gemini (first, because search and Discover need it most)
+### Step 1: metadata with Gemini (first, because search and Discover need it most) — BUILT 10 Dec, needs GEMINI_API_KEY
+- **Done (commit after this):** `ai/metadata.py` (OpenAI-compatible Gemini client, JSON answer, `ai_calls`
+  provider `gemini`, the sticker-judge error split); a `metadata` stage (runner, after analyze, before create)
+  and a `metadata` CLI command; `settings.metadata` (enabled/per_day/backfill, off by default); Env `GEMINI_*`;
+  `sources_missing_metadata`/`stickers_of_source` on both stores; 21 unit tests. Enrich is a no-op until the key
+  is set and `enabled` is turned on. Owner: make the key (docs/AI_SERVICES_SETUP.md), then I turn it on small.
+- Still to do once it runs with a real key: tune the prompt on 30 labelled pictures; have create read
+  `analysis.metadata` for richer sticker tags at creation; backfill the 116 live Discover stickers.
+
+_Original plan:_
 - **What it fills, per picture:**
   - search words in Hinglish and English (for example "gussa, angry, naraz");
   - mood, occasion (Monday, salary day, exams, Diwali), and the chat situation it answers;

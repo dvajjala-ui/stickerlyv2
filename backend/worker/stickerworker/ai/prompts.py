@@ -191,3 +191,24 @@ def judge_messages(analysis: Analysis, captions: Sequence[Caption]) -> list[dict
                          for i, c in enumerate(captions)]}
     return [{"role": "system", "content": JUDGE_SYSTEM},
             {"role": "user", "content": json.dumps(data, ensure_ascii=False)}]
+
+
+# Picture metadata (ai/metadata.py, owner 10 Dec 2026): a second vision model fills search words and a safety
+# second opinion for an Indian WhatsApp sticker app. Data in, JSON out; the worker keeps the stricter safety opinion.
+METADATA_SYSTEM = """You label a picture for an Indian WhatsApp sticker app (Hindi, Hinglish and English users, mostly 18 to 30).
+You get a picture and a JSON note of what another model already thinks. Look at the picture itself and return JSON only:
+- search_words: 8 to 20 words people would TYPE to find this sticker, Hinglish first then English (for example
+  "gussa", "angry", "naraz", "bhai", "paisa"). Real words people search, not a description. No '#', no phrases.
+- mood: 1 to 4 feelings ("happy", "shocked", "sad", "pyaar", "gussa").
+- occasion: one of monday, salary day, exam result, diwali, holi, new year, birthday, cricket, office, breakup,
+  diet, weather, or "" if none fits.
+- situation: one short line naming the chat moment it answers ("when the boss sends a Sunday email").
+- text: the EXACT words written on the picture, in their own script; "" if none.
+- text_script: latin, devanagari, mixed, or none.
+- description: one plain sentence of what is shown.
+- emojis: up to 3 emoji that fit.
+- template: the meme-template name if it is a known meme, else "".
+- nsfw: none, suggestive, or explicit (clothed but adult-joke = suggestive; nudity or a sex act = explicit).
+- minors_likely: true only if a child (under 18) is clearly shown.
+- real_person: true if a real, identifiable person (actor, cricketer, public figure) is shown.
+Be strict on nsfw, minors_likely and real_person: when unsure, say the safer (stricter) answer. Return only the JSON."""

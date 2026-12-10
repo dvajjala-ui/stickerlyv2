@@ -1,0 +1,88 @@
+"""Metadata stage (owner, 10 Dec 2026): a second vision model (Gemini's free tier by default) enriches a collected
+picture with search words and a safety second opinion, so the app's search finds the sticker and the stricter of the
+two safety opinions always wins.
+
+It reads pictures that have an analysis but no `analysis.metadata` yet, asks the model, and writes the metadata back
+into `source_images.analysis.metadata`. The search words and mood extend the picture's `tags` (the database rebuilds
+`search_text` from them), and any published sticker of that picture gets the same words, so live search improves.
+Status is never changed here: the create stage still turns the picture into a sticker. Safety is merged
+stricter-only (ai/metadata.merge_into_analysis), so this can hold or re-rate a picture as unsafe but never clear one.
+
+Off unless `settings.metadata.enabled` and a GEMINI_API_KEY are set (ctx.metadata). A rate limit or timeout stops the
+run cleanly for the next one; a wrong key turns the stage off for the run and says so. Collected public pictures
+only: a user's own upload or the 18+ vault is never sent to a free tier that may train on it.
+"""
+from __future__ import annotations
+
+from collections import Counter
+from typing import Any
+
+from ..ai.metadata import MetadataBroken, MetadataWaiting, merge_into_analysis, new_tags
+from ..imaging import clip
+from ..imaging.decode import VIDEO_MIMES, DecodeError, decode_image, sniff_mime, vision_jpeg
+from ..store.base import SOURCES_BUCKET, StoreError
+from ..timeutil import iso, ist_day_start
+from .context import Context
+
+PER_RUN = 60
+
+
+def _still_jpeg(data: bytes, mime: str) -> bytes:
+    """One JPEG for the model: the picture itself, or a video/clip poster frame (same as analyze.prepare)."""
+    image = clip.poster(data, mime) if mime in VIDEO_MIMES else decode_image(data).image
+    return vision_jpeg(image)
+
+
+def run(ctx: Context, limit: int = PER_RUN) -> dict[str, Any]:
+    client = ctx.metadata
+    if client is None:
+        return {"skipped": "metadata_off"}
+    # per_day is a real daily cap: subtract what today's earlier runs already spent (the auto chain runs every 30 min).
+    spent_today = ctx.store.metadata_calls_since(ist_day_start(ctx.now()))
+    left_today = max(0, ctx.settings.metadata.per_day - spent_today)
+    if left_today == 0:
+        return {"skipped": "daily_cap", "spent_today": spent_today}
+    cap = min(limit, left_today, client.per_run)
+    rows = ctx.store.sources_missing_metadata(cap, backfill=ctx.settings.metadata.backfill)
+    summary: Counter[str] = Counter()
+    summary["waiting"] = len(rows)
+    for row in rows:
+        mime = str(row.get("mime") or "")
+        try:
+            data = ctx.store.download(SOURCES_BUCKET, row["storage_path"])
+            jpeg = _still_jpeg(data, sniff_mime(data) or mime)
+        except (StoreError, DecodeError, OSError) as error:
+            ctx.log(f"metadata: skip {row['id']} ({type(error).__name__})")
+            summary["unreadable"] += 1
+            continue
+        context = {"category": (row.get("analysis") or {}).get("category"),
+                   "note": (row.get("analysis") or {}).get("description")}
+        try:
+            meta = client.describe(jpeg, context=context)
+        except MetadataBroken as error:
+            summary["stopped"] = str(error)
+            break
+        except MetadataWaiting as error:
+            summary["stopped"] = str(error)
+            break
+        if ctx.dry_run:
+            summary["would_enrich"] += 1
+            continue
+        merged = merge_into_analysis(row.get("analysis") or {}, meta)
+        merged["metadata"]["at"] = iso(ctx.now())  # the marker that this picture has been enriched
+        # The safety second opinion may have tightened these denormalised columns; keep them in step with analysis.
+        fields: dict[str, Any] = {"analysis": merged, "tags": merged.get("tags"),
+                                  "nsfw": merged.get("nsfw"), "minors": merged.get("minors_likely")}
+        try:
+            ctx.store.update_source(row["id"], fields)
+        except StoreError as error:
+            ctx.log(f"metadata: could not save {row['id']} ({error})")
+            summary["save_failed"] += 1
+            continue
+        summary["enriched"] += 1
+        for sticker in ctx.store.stickers_of_source(row["id"]):
+            with_words = new_tags(sticker.get("tags") or [], meta)
+            if with_words != (sticker.get("tags") or []):
+                ctx.store.update_sticker(sticker["id"], {"tags": with_words})
+                summary["stickers_tagged"] += 1
+    return dict(summary)

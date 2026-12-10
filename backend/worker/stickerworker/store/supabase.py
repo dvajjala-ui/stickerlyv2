@@ -393,6 +393,12 @@ class SupabaseStore:
             return sum(int(row.get("units") or 1) for row in rows)
         return {"vision": billed((vocab.VISION_PURPOSE, vocab.QUALITY_PURPOSE)), "text": billed(vocab.TEXT_PURPOSES)}
 
+    def metadata_calls_since(self, since: datetime) -> int:
+        """Billed metadata calls (ai/metadata.py) since `since`, for the true per-day cap. Legacy rows count as one."""
+        rows = self._select_all("ai_calls", {"select": "units", "status": "eq.200", "provider": "eq.gemini",
+                                             "purpose": "eq.metadata", "at": f"gte.{iso(since)}"})
+        return sum(int(row.get("units") or 1) for row in rows)
+
     def planned_collection_images(self, plan_date: str) -> int:
         rows = self._select_all("collection_queue", {"select": "image_limit", "plan_date": f"eq.{plan_date}",
                                                     "status": "neq.CANCELLED", "cancel_requested": "is.false"})
@@ -422,6 +428,19 @@ class SupabaseStore:
         return parse_iso(rows[0]["started_at"]) if rows else None
 
     # ------------------------------------------------------------ the GPT editor (editor/, on the owner's VPS)
+    def sources_missing_metadata(self, limit: int, *, backfill: bool = True) -> list[Row]:
+        """Analyzed/used pictures that have an analysis but no `analysis.metadata` yet (ai/metadata.py).
+        backfill: the ones that already became stickers first (so live search improves first), else newest first."""
+        params = {"select": "id,storage_path,mime,analysis,status",
+                  "status": "in.(analyzed,used)", "analysis": "not.is.null",
+                  "analysis->metadata": "is.null", "limit": str(limit),
+                  "order": "collected_at.desc,id.asc" if not backfill else "status.asc,collected_at.desc,id.asc"}
+        return self._select("source_images", params)
+
+    def stickers_of_source(self, source_id: str) -> list[Row]:
+        return self._select("stickers", {"select": "id,tags,status", "source_id": f"eq.{source_id}",
+                                         "status": "in.(published,draft,held,hidden)"})
+
     def editor_requests(self, limit: int) -> list[Row]:
         """Pictures whose caption request waits in the mailbox (editor/mailbox.py), oldest first."""
         return self._select("source_images", {

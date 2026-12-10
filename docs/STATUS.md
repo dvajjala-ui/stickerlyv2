@@ -2,6 +2,20 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-10 (19:30 IST) — picture metadata via Gemini (built, off until the key is set)
+
+- **Built:** `ai/metadata.py` (Gemini, OpenAI-compatible, JSON answer, strict error split), a `metadata` stage
+  (runner, after analyze and before create), a `metadata` CLI command, `settings.metadata` (off by default), Env
+  `GEMINI_*`, and `sources_missing_metadata`/`stickers_of_source` on both stores. The safety second opinion is merged
+  stricter-only, so it can hold a picture but never clear a flag.
+- **Verified:** `tests/test_metadata.py` 21 passed (parse, the client's 400-retry / bad-key / rate-limit / per-run
+  cap, the stricter-only safety merge, the stage enriching a picture and tagging its sticker, dry-run writing
+  nothing). Full worker suite **799 passed, 6 skipped**; ruff clean. The `metadata` stage is in the chain and is a
+  no-op (`skipped: metadata_off`) until a `GEMINI_API_KEY` and `settings.metadata.enabled` are both set.
+- **Not yet:** no live run (needs the owner's key); admin shows no metadata yet. Setup: docs/AI_SERVICES_SETUP.md.
+- **Admin (live earlier today):** the GPT caption badge and "Caption by" filter deployed (`e498acd`, Pages success);
+  the 11 GPT samples are marked `caption_by=gpt`.
+
 ## 2026-12-10 (17:30 IST) — GPT captions on live; a model per editor task
 
 - **Owner:** "Yes, turn it on"; news on a cheaper model, the lowest effort.

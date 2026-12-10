@@ -65,11 +65,19 @@ class Env:
     judge_key: str = field(default="", repr=False)
     judge_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
     judge_model: str = "gemini-2.5-flash-lite"
+    # Picture metadata (ai/metadata.py, owner 10 Dec 2026): any OpenAI-compatible vision model. No key, no metadata.
+    gemini_key: str = field(default="", repr=False)
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    gemini_model: str = "gemini-flash-lite-latest"
     out_dir: Path = field(default_factory=default_out_dir)
 
     @property
     def has_judge(self) -> bool:
         return bool(self.judge_key)
+
+    @property
+    def has_gemini(self) -> bool:
+        return bool(self.gemini_key)
 
     @property
     def has_supabase(self) -> bool:
@@ -111,5 +119,8 @@ class Env:
             judge_key=text("JUDGE_API_KEY", ""),
             judge_base_url=text("JUDGE_BASE_URL", "") or cls.judge_base_url,
             judge_model=text("JUDGE_MODEL", "") or cls.judge_model,
+            gemini_key=text("GEMINI_API_KEY", ""),
+            gemini_base_url=text("GEMINI_BASE_URL", "") or cls.gemini_base_url,
+            gemini_model=text("GEMINI_MODEL", "") or cls.gemini_model,
             out_dir=Path(out) if out else default_out_dir(),
         )

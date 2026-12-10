@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .ai import AI, Budget, FakeAI, make_groq
+from .ai.metadata import MetadataClient
 from .ai.sticker_judge import StickerJudge
 from .config import Env
 from .pipeline import source_search
@@ -84,6 +85,10 @@ def build_parser() -> argparse.ArgumentParser:
     editor.add_argument("task", choices=("trends", "review", "captions"))
     editor.add_argument("--limit", type=int, help="most stickers (review) or pictures (captions) this run")
     editor.add_argument("--dry-run", action="store_true", help="ask GPT and print the result, write nothing")
+    meta = sub.add_parser("metadata", help="enrich pictures with search words via Gemini; needs GEMINI_API_KEY "
+                          "and settings.metadata.enabled")
+    meta.add_argument("--limit", type=int, help="most pictures this run (capped by settings.metadata.per_day)")
+    meta.add_argument("--dry-run", action="store_true", help="ask the model and count, write nothing")
     migrate = sub.add_parser("migrate", help="apply backend/supabase/migrations to SUPABASE_DB_* (each file once)")
     migrate.add_argument("--dry-run", action="store_true", help="list the files that would be applied")
     return parser
@@ -120,6 +125,14 @@ def _judge(env: Env, store: Store, per_run: int, *, offline: bool) -> StickerJud
                         ledger=store.log_ai_call)
 
 
+def _metadata(env: Env, store: Store, settings: Any, *, offline: bool) -> MetadataClient | None:
+    """The picture-metadata client, when its key is set and the owner turned the stage on. A real, metered service."""
+    if offline or not env.has_gemini or not settings.metadata.enabled:
+        return None
+    return MetadataClient(env.gemini_key, base_url=env.gemini_base_url, model=env.gemini_model,
+                          per_run=settings.metadata.per_day, ledger=store.log_ai_call)
+
+
 def cmd_run(args: argparse.Namespace, env: Env) -> int:
     out = Path(args.out or env.out_dir)
     base: Store | None
@@ -137,7 +150,8 @@ def cmd_run(args: argparse.Namespace, env: Env) -> int:
     settings = parse_settings(rows)
     ctx = Context(store=store, settings=settings, env=env,
                   ai=_ai(env, base, rows, local=bool(args.local), dry_run=args.dry_run), dry_run=args.dry_run,
-                  judge=_judge(env, base, settings.quality.judge_per_run, offline=bool(args.local) or args.dry_run))
+                  judge=_judge(env, base, settings.quality.judge_per_run, offline=bool(args.local) or args.dry_run),
+                  metadata=_metadata(env, base, settings, offline=bool(args.local) or args.dry_run))
     report: dict[str, Any] = {"store": store.kind, "ai": getattr(ctx.ai, "provider", None)}
     if args.local:
         report["intake"] = intake_folder(ctx.store, args.local, site="local", collector="local",
@@ -233,6 +247,31 @@ def cmd_editor(args: argparse.Namespace, env: Env) -> int:
     return 0 if ok else 1
 
 
+def cmd_metadata(args: argparse.Namespace, env: Env) -> int:
+    """Enrich collected pictures with search words and a safety second opinion (pipeline/metadata.py). On GitHub
+    Actions too (Gemini is a normal API key, not the ChatGPT login)."""
+    from .pipeline import metadata as metadata_stage
+    store = _supabase(env)
+    if store is None:
+        return 2
+    settings = parse_settings(store.load_settings())
+    if not env.has_gemini:
+        print("error: set GEMINI_API_KEY (and settings.metadata.enabled = true)", file=sys.stderr)
+        return 2
+    if not settings.metadata.enabled:
+        print("error: settings.metadata.enabled is false; turn it on first", file=sys.stderr)
+        return 2
+    client = _metadata(env, store, settings, offline=False)
+    ctx = Context(store=store, settings=settings, env=env, metadata=client, dry_run=args.dry_run)
+    run_id = None if args.dry_run else store.start_run("metadata")
+    summary = metadata_stage.run(ctx, args.limit or metadata_stage.PER_RUN)
+    ok = "stopped" not in summary
+    if not args.dry_run:
+        store.finish_run(run_id, ok, summary)
+    _print(summary)
+    return 0 if ok else 1
+
+
 def cmd_pending(args: argparse.Namespace, env: Env) -> int:
     counts = {"new": 0, "screened": 0, "analyzed": 0}
     if env.has_supabase:
@@ -301,6 +340,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_status(env)
         if args.command == "editor":
             return cmd_editor(args, env)
+        if args.command == "metadata":
+            return cmd_metadata(args, env)
         return cmd_pending(args, env)
     except (StoreError, FileNotFoundError, RuntimeError) as error:
         print(f"error: {error}", file=sys.stderr)

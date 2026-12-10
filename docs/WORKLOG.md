@@ -2,6 +2,17 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-10 (19:30 IST) — picture metadata via Gemini; admin GPT badge
+
+- **Done:** admin marks who wrote a caption (`quality_signals.caption_by`), a "GPT caption" badge and a "Caption by"
+  filter, the 11 samples backfilled to `gpt` (`e498acd`, deployed). Built the Gemini metadata path (TODO 24 step 1):
+  client, `metadata` stage + CLI, settings switch (off), Env keys, store queries, 21 tests. Wrote
+  docs/AI_SERVICES_SETUP.md — the owner's key setup for all three services.
+- **Verified:** worker 799 passed / 6 skipped, ruff clean; admin 267 tests, tsc + oxlint clean (earlier).
+- **Next:** owner makes the `GEMINI_API_KEY` secret; then turn `settings.metadata.enabled` on small, run once, show
+  the search words in the admin, watch day-one free usage. Later: Cloudflare (steps 2–3), create reads
+  `analysis.metadata`, backfill live Discover stickers.
+
 ## 2026-12-10 (17:30 IST) — GPT captions on; model per task; free AI research
 
 - **Done:** GPT captions on live; per-task Codex model and effort (`editor.models`); trends in every caption sheet;

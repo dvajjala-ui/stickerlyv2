@@ -87,6 +87,13 @@ jobs:
       JUDGE_API_KEY: ${{ secrets.JUDGE_API_KEY }}
       JUDGE_MODEL: ${{ vars.JUDGE_MODEL || 'gemini-2.5-flash-lite' }}
       JUDGE_BASE_URL: ${{ vars.JUDGE_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai' }}
+      # Picture metadata (stickerworker/ai/metadata.py): any OpenAI-compatible vision model, Gemini's free tier by
+      # default. Optional and off at the settings level too (settings.metadata.enabled): without the GEMINI_API_KEY
+      # secret, or with the switch off, the metadata stage is a no-op. Gemini is a normal API key, not the ChatGPT
+      # login, so it is safe on GitHub Actions.
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-flash-lite-latest' }}
+      GEMINI_BASE_URL: ${{ vars.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai' }}
       # rembg (2.0.90) keeps its models in $REMBG_HOME (it expands the ~); without it they land under
       # $XDG_DATA_HOME/rembg, which the cache step below did not save (run 170: "Path(s) ... do(es) not exist").
       REMBG_HOME: '~/.rembg'

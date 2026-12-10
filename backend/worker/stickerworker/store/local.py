@@ -395,6 +395,20 @@ class LocalStore:
                                (limit,)).fetchall()
         return [(r[0], r[1], r[2]) for r in rows]
 
+    def sources_missing_metadata(self, limit: int, *, backfill: bool = True) -> list[Row]:
+        order = ("case when status = 'used' then 0 else 1 end, collected_at desc, id asc"
+                 if backfill else "collected_at desc, id asc")
+        rows = self._select("source_images",
+                            "select id, storage_path, mime, analysis, status from source_images "
+                            "where status in ('analyzed', 'used') and analysis is not null "
+                            f"order by {order} limit ?", (int(limit) * 4,))
+        out = [r for r in rows if not isinstance(r.get("analysis"), dict) or r["analysis"].get("metadata") is None]
+        return out[: int(limit)]
+
+    def stickers_of_source(self, source_id: str) -> list[Row]:
+        return self._select("stickers", "select id, tags, status from stickers where source_id = ? and status in "
+                            "('published', 'draft', 'held', 'hidden')", (source_id,))
+
     def has_stickers(self, source_id: str) -> bool:
         return self.db.execute("select 1 from stickers where source_id = ? and status in "
                                "('published', 'draft', 'held') limit 1", (source_id,)).fetchone() is not None
@@ -520,6 +534,11 @@ class LocalStore:
         return cursor.rowcount
 
     # ------------------------------------------------------------ collection queue
+    def metadata_calls_since(self, since: datetime) -> int:
+        n = self.db.execute("select coalesce(sum(units), 0) from ai_calls where status = 200 and provider = 'gemini' "
+                            "and purpose = 'metadata' and at >= ?", (iso(since),)).fetchone()[0]
+        return int(n)
+
     def planned_collection_images(self, plan_date: str) -> int:
         row = self.db.execute("select coalesce(sum(image_limit), 0) from collection_queue where plan_date = ? and "
                               "status != 'CANCELLED' and cancel_requested = 0", (plan_date,)).fetchone()

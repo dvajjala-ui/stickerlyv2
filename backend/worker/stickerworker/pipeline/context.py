@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from ..ai.base import AI
+from ..ai.metadata import MetadataClient
 from ..ai.sticker_judge import StickerJudge
 from ..analysis import Caption
 from ..config import Env
@@ -28,6 +29,8 @@ class Context:
     ai: AI | None = None
     # The judge of finished stickers (another provider than `ai`); None without JUDGE_API_KEY, offline and in dry runs.
     judge: StickerJudge | None = None
+    # Picture metadata enricher (ai/metadata.py); None without GEMINI_API_KEY, offline, in a dry run, or when off.
+    metadata: MetadataClient | None = None
     dry_run: bool = False
     now: Callable[[], datetime] = utcnow
     log: Callable[[str], None] = _stderr

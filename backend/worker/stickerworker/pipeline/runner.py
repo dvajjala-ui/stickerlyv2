@@ -9,10 +9,10 @@ from datetime import timedelta
 from typing import Any
 
 from ..store.base import StoreError
-from . import analyze, create, harvest, library, packs, plan, prescreen, trends, uses
+from . import analyze, create, harvest, library, metadata, packs, plan, prescreen, trends, uses
 from .context import Context
 
-STAGES = ("trends", "plan", "harvest", "library", "prescreen", "analyze", "create", "compose", "uses")
+STAGES = ("trends", "plan", "harvest", "library", "prescreen", "analyze", "metadata", "create", "compose", "uses")
 QUEUE_STAGES = ("prescreen", "analyze", "create")
 DEFAULT_LIMITS = {"prescreen": 50, "analyze": 6, "create": 20}
 LOCAL_LIMITS = {"prescreen": 1000, "analyze": 1000, "create": 1000}
@@ -89,6 +89,8 @@ def run_stages(ctx: Context, stage: str, limit: int | None = None, *, offline: b
                 summary = harvest.run(ctx, offline=offline)
             elif name == "library":
                 summary = library.run(ctx)
+            elif name == "metadata":
+                summary = metadata.run(ctx)
             elif name == "plan":
                 summary = plan.run(ctx)
             elif name == "compose":
