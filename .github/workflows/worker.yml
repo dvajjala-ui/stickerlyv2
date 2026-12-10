@@ -9,7 +9,7 @@ on:
       stage:
         description: Stage to run
         type: choice
-        options: [all, trends, plan, harvest, library, prescreen, analyze, create, compose]
+        options: [all, trends, plan, harvest, library, prescreen, analyze, metadata, create, compose, uses]
         default: all
       limit:
         description: Max sources per queue stage (blank = defaults)
@@ -92,7 +92,7 @@ jobs:
       # secret, or with the switch off, the metadata stage is a no-op. Gemini is a normal API key, not the ChatGPT
       # login, so it is safe on GitHub Actions.
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-flash-lite-latest' }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash-lite' }}
       GEMINI_BASE_URL: ${{ vars.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai' }}
       # rembg (2.0.90) keeps its models in $REMBG_HOME (it expands the ~); without it they land under
       # $XDG_DATA_HOME/rembg, which the cache step below did not save (run 170: "Path(s) ... do(es) not exist").

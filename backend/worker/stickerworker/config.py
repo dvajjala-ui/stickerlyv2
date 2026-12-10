@@ -68,7 +68,7 @@ class Env:
     # Picture metadata (ai/metadata.py, owner 10 Dec 2026): any OpenAI-compatible vision model. No key, no metadata.
     gemini_key: str = field(default="", repr=False)
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
-    gemini_model: str = "gemini-flash-lite-latest"
+    gemini_model: str = "gemini-2.5-flash-lite"
     out_dir: Path = field(default_factory=default_out_dir)
 
     @property

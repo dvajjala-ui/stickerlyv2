@@ -41,7 +41,7 @@ Nothing happens until both the key is set **and** I turn the switch on, so addin
   safety opinion on every picture.
 
 ### Optional env (only if you want to change the model)
-`GEMINI_MODEL` (default `gemini-flash-lite-latest`), `GEMINI_BASE_URL` (default Google's OpenAI-compatible endpoint).
+`GEMINI_MODEL` (default `gemini-2.5-flash-lite`, the same model the sticker judge uses), `GEMINI_BASE_URL` (default Google's OpenAI-compatible endpoint).
 
 ---
 

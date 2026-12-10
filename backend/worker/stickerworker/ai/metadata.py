@@ -34,7 +34,7 @@ from ..textutil import clean_text
 from .prompts import METADATA_SYSTEM
 
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
-DEFAULT_MODEL = "gemini-flash-lite-latest"
+DEFAULT_MODEL = "gemini-2.5-flash-lite"
 PROVIDER = "gemini"
 PURPOSE = "metadata"
 MAX_TOKENS = 500
