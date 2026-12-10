@@ -19,6 +19,7 @@ import {
   type StickerStatus,
   type Uuid,
 } from './types'
+import { captionBy } from '../lib/reasons'
 import { chunk, friendlyMessage, matchesTerms, searchTerms, unwrap, unwrapCount } from './util'
 
 /**
@@ -102,6 +103,7 @@ export function supabaseStickers(sb: SupabaseClient): StickersApi {
       if (f.kind) q = q.eq('kind', f.kind)
       if (f.recipe) q = q.eq('recipe', f.recipe)
       if (f.excludeRecipe) q = q.neq('recipe', f.excludeRecipe)
+      if (f.captionBy) q = q.eq('quality_signals->>caption_by', f.captionBy)
       if (f.excludeIds?.length) q = q.not('id', 'in', `(${f.excludeIds.slice(0, MAX_IN).join(',')})`)
       for (const term of searchTerms(f.q)) q = q.ilike('search_text', `%${term}%`)
       if (f.sort === 'published') q = q.order('published_at', { ascending: false, nullsFirst: false })
@@ -264,6 +266,7 @@ export function demoStickers(db: DemoDb): StickersApi {
             (!f.kind || s.kind === f.kind) &&
             (!f.recipe || s.recipe === f.recipe) &&
             s.recipe !== f.excludeRecipe &&
+            (!f.captionBy || captionBy(s.quality_signals) === f.captionBy) &&
             !f.excludeIds?.includes(s.id) &&
             (!terms.length || matchesTerms(stickerSearchText(s), terms)),
         ),

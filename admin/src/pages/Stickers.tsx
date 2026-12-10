@@ -17,7 +17,7 @@ import { checkEmojis } from '../lib/emoji'
 import { fmtBytes, fmtDate, fmtDateTime, safeHref, timeAgo } from '../lib/format'
 import { usePageFix } from '../lib/paging'
 import { useSelection, useUrlState } from '../lib/params'
-import { hiddenForQuality, reasonText } from '../lib/reasons'
+import { captionBy, hiddenForQuality, reasonText } from '../lib/reasons'
 import { announceReportsChanged, categoryOptions, useReference } from '../lib/reference'
 import { errorsOf, isPrivateClip, ratingBreaksPacks, stickerIssues, waBadge, type StickerLike } from '../lib/stickerRules'
 import { useToast } from '../lib/toast'
@@ -229,6 +229,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
               </div>
               <div className="pill-row">
                 {s.ai_generated ? <Pill tone="volt">AI-generated</Pill> : <Pill>as found</Pill>}
+                {captionBy(s.quality_signals) === 'gpt' && <Pill tone="info">GPT caption</Pill>}
                 <Pill>{s.recipe}</Pill>
                 {s.quality !== null && <Pill tone="ink">quality {s.quality}/10</Pill>}
                 {s.rank !== null && (
@@ -404,6 +405,7 @@ export function Stickers() {
       rating: get('rating') as Rating | undefined,
       kind: get('kind') as StickerKind | undefined,
       recipe: get('recipe') as Recipe | undefined,
+      captionBy: (['gpt', 'ai'] as const).find((v) => v === get('by')),
       q: get('q'),
       sort: (get('sort') as StickerSort | undefined) ?? (status === 'published' ? 'published' : 'created'),
     }),
@@ -574,6 +576,14 @@ export function Stickers() {
           </select>
         </label>
         <label className="filter">
+          <span>Caption by</span>
+          <select className="select" value={filter.captionBy ?? ''} onChange={(e) => set({ by: e.target.value })}>
+            <option value="">Anyone</option>
+            <option value="gpt">GPT</option>
+            <option value="ai">Worker AI</option>
+          </select>
+        </label>
+        <label className="filter">
           <span>Category</span>
           <select className="select" value={filter.category ?? ''} onChange={(e) => set({ cat: e.target.value })}>
             <option value="">Any</option>
@@ -656,6 +666,7 @@ export function Stickers() {
                 <div className="tile-flags">
                   <span className={r.rating === 'adult' ? 'flag-danger' : undefined}>{r.rating === 'adult' ? '18+' : 'General'}</span>
                   <span>{r.kind === 'animated' ? 'Animated' : 'Static'}</span>
+                  {captionBy(r.quality_signals) === 'gpt' && <span>GPT caption</span>}
                 </div>
                 {r.status === 'rejected' && <div className="tile-reasons" title={blockedReason(r)}>{blockedReason(r)}</div>}
                 {r.status === 'hidden' && hiddenForQuality(r.hidden_reason) && (

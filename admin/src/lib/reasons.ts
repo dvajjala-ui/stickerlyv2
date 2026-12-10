@@ -37,6 +37,8 @@ const WORDS: Record<string, string> = {
   low_sticker_score: 'Not a sticker: the AI scored it low',
   stock_photo: 'Not a sticker: a stock photo',
   private_child_photo: 'Photo of a private child, kept back',
+  // A GPT caption sample of a picture that is already live (10 Dec 2026): Restore publishes it.
+  gpt_sample: 'GPT caption sample: Restore to publish it',
   // The judge of the finished sticker at chat size (worker ai/sticker_judge.py).
   judge_waiting: 'Waiting for the sticker judge',
   judge_low_score: 'The sticker judge scored it low',
@@ -85,6 +87,12 @@ export function reasonList(note: string | null | undefined): string[] {
 export function hiddenForQuality(hiddenReason: string | null | undefined): string {
   const reason = (hiddenReason ?? '').trim()
   return !reason || reason === 'reports' ? '' : reasonText(reason)
+}
+
+/** Who wrote a sticker's caption (quality_signals.caption_by, worker since 10 Dec 2026): 'gpt' is the GPT editor. */
+export function captionBy(signals: unknown): string {
+  const by = signals && typeof signals === 'object' && !Array.isArray(signals) ? (signals as Record<string, unknown>).caption_by : null
+  return typeof by === 'string' ? by : ''
 }
 
 /** All reasons as one line, or '' when there is none. */

@@ -329,6 +329,7 @@ def test_with_gpt_captions_on_the_worker_asks_waits_and_then_publishes_gpt_lines
     assert summary["published"] == 1
     sticker = store.rows("stickers")[0]
     assert sticker["caption"] == "Kal pakka, promise" and sticker["ai_generated"] is True
+    assert sticker["quality_signals"]["caption_by"] == "gpt"  # the admin's GPT badge
     assert store.source(sid)["status"] == "used"
 
 
@@ -347,6 +348,7 @@ def test_without_an_answer_in_time_the_workers_own_writer_takes_over(ctx, store,
 
     monkeypatch.setattr(ctx.ai, "write_captions", writer)
     assert create.run(ctx, 10)["published"] == 1 and len(written) == 1
+    assert store.rows("stickers")[0]["quality_signals"]["caption_by"] == "ai"
     assert mailbox.state(store.source(sid)) == "expired"
 
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hiddenForQuality, reasonList, reasonText } from './reasons'
+import { captionBy, hiddenForQuality, reasonList, reasonText } from './reasons'
 
 describe('block reasons in plain words', () => {
   it('reads the fixed rules the worker blocks on', () => {
@@ -48,5 +48,15 @@ describe('block reasons in plain words', () => {
     expect(reasonText(null)).toBe('')
     expect(reasonText('  ,')).toBe('')
     expect(reasonList(undefined)).toEqual([])
+  })
+})
+
+describe('captionBy', () => {
+  it('reads who wrote the caption from quality_signals', () => {
+    expect(captionBy({ caption_by: 'gpt' })).toBe('gpt')
+    expect(captionBy({ caption_by: 'ai' })).toBe('ai')
+    expect(captionBy(null)).toBe('')
+    expect(captionBy(['gpt'])).toBe('')
+    expect(captionBy({ caption_by: 3 })).toBe('')
   })
 })

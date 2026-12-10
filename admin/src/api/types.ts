@@ -213,6 +213,8 @@ export interface StickerFilter {
   kind?: StickerKind
   recipe?: Recipe
   excludeRecipe?: Recipe
+  /** Who wrote the caption: 'gpt' (the GPT editor) or 'ai' (the worker's own writer). */
+  captionBy?: 'gpt' | 'ai'
   q?: string
   excludeIds?: Uuid[]
   sort?: StickerSort

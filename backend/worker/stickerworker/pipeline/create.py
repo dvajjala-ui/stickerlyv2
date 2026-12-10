@@ -62,6 +62,7 @@ class Draft:
     # where our caption was drawn on the first frame, top first: one box, or a two-part joke's setup and punchline
     caption_boxes: tuple[compose.Box4, ...] = ()
     ranked: bool = False  # the caption won a ranking of the picture's lines (captions.rank_lines)
+    caption_by: str = ""  # who wrote the caption: "gpt" (the GPT editor), "ai" (the worker's writer) or "ideas"
 
 
 def raw_prescreen(row: Row) -> float:
@@ -131,7 +132,7 @@ def _motion(base: Draft, composed: compose.Composed, seed: str) -> Draft:
         frames, durations = motion.SIMPLE_EFFECTS.get(effect, motion.pop)(composed.image)
     # Every effect starts on the complete static sticker, so the caption boxes are the static ones.
     return Draft("motion", "animated", encode_animated(frames, durations), base.caption, base.ai_generated,
-                 base.judged, base.text, composed.caption_boxes)
+                 base.judged, base.text, composed.caption_boxes, caption_by=base.caption_by)
 
 
 def _clip_variant(frames: list[Image.Image], caption: Caption | None) -> tuple[bytes, Caption | None, Any]:
@@ -182,7 +183,8 @@ def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequ
         drafts.append(Draft("caption" if caption else "direct", "animated", animated, caption,
                             ai_generated=caption is not None, judged=found.judged,
                             text="" if caption else analysis.text, caption_boxes=boxes,
-                            ranked=found.ranked and caption is not None))
+                            ranked=found.ranked and caption is not None,
+                            caption_by=found.origin if caption is not None else ""))
     return drafts
 
 
@@ -222,7 +224,7 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
         if made is not None:
             recipe = "cutout" if subject is not None else "caption"
             out.append((Draft(recipe, "static", encode_static(made.image), caption, True, found.judged,
-                              caption_boxes=made.caption_boxes, ranked=found.ranked), made))
+                              caption_boxes=made.caption_boxes, ranked=found.ranked, caption_by=found.origin), made))
     if not out and is_template(row) and not analysis.has_text:
         ctx.log(f"create: template {row['id']} got no usable caption; not published bare")
         return []
@@ -317,6 +319,8 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
     if draft.caption is not None and not draft.judged:
         # The AI caption judge was unavailable: the caption passed the hard rules in policy.py only. Recorded, not held.
         signals["caption_judged"] = False
+    if draft.caption is not None and draft.caption_by:
+        signals["caption_by"] = draft.caption_by  # the admin's "GPT" badge and filter read this
     if draft.caption is not None and draft.ranked:
         signals["caption_ranked"] = True  # picked from a ranking of the picture's lines, not by the writer's own fit
     if draft.kind == "animated":

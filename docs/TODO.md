@@ -591,13 +591,72 @@ Every message the owner sent on 9 Dec, in order, exactly as written.
   (no stabiliser needed), Tailscale to reach it. A second machine next to the Oracle VM, not a replacement.
 - Research and the to-do list: docs/research/home-server-old-laptop.md.
 
-## 24. Free AI services for picture metadata and sticker images (owner, 10 Dec; researched, nothing built)
-- **Asked:** can Cloudflare Workers AI (FLUX.2 klein 4B), NVIDIA's API catalogue and Gemini 3.1 Flash-Lite be used
-  for free next to the Codex subscription, for picture metadata and other AI jobs?
-- **Found** (docs/research/free-ai-providers.md):
-  - Cloudflare: 10,000 free neurons a day, enough for about 500 picture taggings or about 300 FLUX images.
-  - Gemini 3.1 Flash-Lite: free, but free-tier data is used to improve Google's products. The preview model named in
-    the link was shut down on 25 May 2026.
-  - NVIDIA's free endpoints are for prototyping only, not production.
-- **Next:** test Gemini Flash-Lite and Cloudflare's Llama vision on 30 labelled pictures for metadata; test FLUX.2
-  klein on 20 stickers for restyles. Each needs a free key the owner makes; never send vault pictures to a free tier.
+## 24. Free AI services next to GPT: Gemini, Cloudflare and NVIDIA (owner, 10 Dec; planned, nothing built)
+- **Asked (owner, 10 Dec):** use Cloudflare Workers AI (FLUX.2 klein 4B), NVIDIA's API catalogue and Gemini 3.1
+  Flash-Lite for free, next to the Codex subscription, to assign metadata to pictures and for other AI jobs.
+  Research: docs/research/free-ai-providers.md (limits, terms and sources, read 10 Dec).
+
+### Who does what once this is built
+| Service | Cost | Job in the factory | Runs on |
+| --- | --- | --- | --- |
+| Groq (today) | free/paid keys | first look at every picture (analyze), the caption writer's fallback | GitHub Actions |
+| GPT via Codex (today) | the owner's ChatGPT plan | trends from the news (Luna), captions (Sol), the nightly review (Terra) | Oracle VPS |
+| Gemini 3.1 Flash-Lite | free tier | **metadata**: search words, mood, occasion, text on the picture, a second opinion on the 18+ and child flags | GitHub Actions |
+| Cloudflare Workers AI | free 10,000 neurons a day | **pictures**: FLUX.2 klein 4B restyles and new stickers; Llama 3.2 vision as the metadata fallback; text embeddings for search and repeats | GitHub Actions |
+| NVIDIA API catalogue | free for prototyping only | **tests only**: compare image editors (Qwen-Image-Edit, FLUX Kontext), OCR and its content-safety model before choosing; never in the live pipeline (its terms forbid production use) | the owner's PC |
+
+The hard rules stay in our code. Whatever a provider says, the worker's own checks run after it: explicit
+content, children, real people, protected people, slurs. No provider's filter replaces them.
+
+### Step 1: metadata with Gemini (first, because search and Discover need it most)
+- **What it fills, per picture:**
+  - search words in Hinglish and English (for example "gussa, angry, naraz");
+  - mood, occasion (Monday, salary day, exams, Diwali), and the chat situation it answers;
+  - the exact words on the picture and their script (Latin or Devanagari);
+  - a short description, and emoji suggestions;
+  - meme template name when it is one;
+  - a second opinion on `nsfw`, `minors_likely`, `real_person`.
+- **Where it goes:** a new `metadata` part of `source_images.analysis` (no migration: the analysis is JSON).
+  Published stickers get it in `tags`, `emojis` and `search_text`, so the app's search finds them.
+- **When the two disagree on safety:** the stricter answer wins (child or explicit from either one blocks or
+  holds the picture).
+- **Backfill:** the 116 live Discover stickers first, at a few dozen a day, so search improves for what is live now.
+- **Privacy:** Gemini's free tier uses what we send to improve Google's products. Send only collected public
+  pictures; never users' own uploads, the 18+ vault or anything from a user's phone.
+- **Budget:** a settings row `metadata` (on/off, pictures a day, which provider). Gemini's free limits are not
+  published, so the stage stops for the day on the first rate-limit answer and says so in its run summary.
+- **Code:** `ai/gemini.py` (OpenAI-compatible endpoint, JSON schema answers), a `metadata` stage after analyze,
+  `ai_calls` rows with provider `gemini`.
+- **Tests:** a fake Gemini in the tests; then 30 labelled pictures (Hinglish text, Devanagari, clothed 18+ jokes,
+  a child, a real person), scored against Groq's analysis before it goes live.
+- **Owner to do:** make a free key at aistudio.google.com, add it as the GitHub secret `GEMINI_API_KEY`.
+
+### Step 2: Cloudflare as the fallback and for search
+- **Metadata fallback:** Llama 3.2 11B vision when Gemini is out for the day (about 500 pictures a day inside the
+  free neurons, zero data retention).
+- **Embeddings** (`bge-m3`, text): one vector per caption to spot near-repeat captions across stickers, and "more
+  like this" in Discover later. Stored in a new table only when that feature is built (an additive migration).
+- **Owner to do:** a free Cloudflare account; its account ID and an API token with Workers AI permission, as the
+  GitHub secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
+
+### Step 3: new pictures with FLUX.2 klein 4B (TODO 20 D, restyle)
+- **Restyle:** a photo becomes a cartoon or sticker-art version of the same moment (clean outline, plain
+  background), for pictures that are good moments but poor stickers (busy background, low quality, too small).
+- **Remake:** a meme template redrawn cleanly when the only copy we have is blurry.
+- **Never:** a real, identifiable person restyled into anything sexual; nudity of any kind; removing a watermark or
+  credit; copying an artist's style by name. Restyled stickers carry the AI-generated label and the source credit.
+- **Volume:** about 300 stickers a day inside the free neurons (shared with Step 2). Start with 10 a day.
+- **Checks:** every new picture goes back through the same analysis and safety checks as a collected one before it
+  can publish; the GPT review sees them that night.
+- **Tests:** 20 restyles judged by the owner in the admin before it runs daily.
+
+### Step 4: NVIDIA, tests only
+- On the owner's PC with a free developer key (never in GitHub secrets): compare Qwen-Image-Edit and FLUX Kontext
+  against FLUX.2 klein on the same 20 pictures, OCR models on Devanagari captions, and the Nemotron content-safety
+  model as a possible second safety check. Whichever wins moves to a provider whose terms allow production use.
+
+### How we know it works
+- Search: share of app searches that find a sticker, before and after the metadata backfill.
+- Safety: zero stickers published that the stricter of the two opinions flagged.
+- Restyle: the owner keeps at least 15 of the first 20.
+- Cost: `ai_calls` per provider per day stays inside each free tier; the run summary says when a tier ran out.
