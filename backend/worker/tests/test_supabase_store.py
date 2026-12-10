@@ -306,3 +306,12 @@ def test_compose_reads_every_column_building_packs_sort_by():
         columns = set(request.url.params["select"].split(","))
         assert {"kind", "rating", "category", "caption", "tags", "description", "topic", "language", "phash",
                 "source_id", "sha256", "quality", "status", "recipe", "file_path"} <= columns
+
+
+def test_supabase_store_implements_the_whole_store_protocol():
+    """Guard against a LocalStore-only method (the metadata stage called update_sticker, which SupabaseStore lacked,
+    so tests on LocalStore passed but live crashed). Every method the Store protocol declares must exist here."""
+    from stickerworker.store.base import Store
+    expected = {n for n in dir(Store) if not n.startswith("_") and callable(getattr(Store, n, None))}
+    absent = sorted(n for n in expected if not hasattr(SupabaseStore, n))
+    assert absent == [], f"SupabaseStore is missing Store methods: {absent}"

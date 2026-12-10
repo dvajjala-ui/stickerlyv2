@@ -349,6 +349,14 @@ class LocalStore:
             raise StoreError("no such sticker")
         return rows[0]
 
+    def set_sticker_tags(self, sticker_id: str, tags: Sequence[str]) -> None:
+        cur = self.sticker(sticker_id)
+        tags = list(tags)
+        search_text = " ".join(str(v) for v in (cur.get("caption"), cur.get("description"), " ".join(tags),
+                                                " ".join(cur.get("emojis") or []), cur.get("category")) if v)
+        self._update("stickers", "id", sticker_id,
+                     {"tags": tags, "search_text": search_text, "updated_at": self._stamp()})
+
     def update_sticker(self, sticker_id: str, fields: Row) -> None:
         """Admin emulation, e.g. approving a held sticker: update_sticker(id, {"status": "published"})."""
         current = self.sticker(sticker_id)

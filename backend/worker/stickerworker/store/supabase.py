@@ -465,6 +465,10 @@ class SupabaseStore:
     def set_quality_signals(self, sticker_id: str, signals: Row) -> None:
         self._update("stickers", {"id": f"eq.{sticker_id}"}, {"quality_signals": signals})
 
+    def set_sticker_tags(self, sticker_id: str, tags: Sequence[str]) -> None:
+        # The database rebuilds stickers.search_text from tags, so metadata search words become searchable.
+        self._update("stickers", {"id": f"eq.{sticker_id}"}, {"tags": list(tags)})
+
     def refresh_sticker_uses(self) -> int:
         # One call: the database sums the last 7 days and deletes counts older than 30 (service role only).
         return int(self._call("POST", "/rest/v1/rpc/refresh_sticker_uses", json_body={}).json() or 0)

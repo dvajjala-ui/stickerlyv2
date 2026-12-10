@@ -83,6 +83,6 @@ def run(ctx: Context, limit: int = PER_RUN) -> dict[str, Any]:
         for sticker in ctx.store.stickers_of_source(row["id"]):
             with_words = new_tags(sticker.get("tags") or [], meta)
             if with_words != (sticker.get("tags") or []):
-                ctx.store.update_sticker(sticker["id"], {"tags": with_words})
+                ctx.store.set_sticker_tags(sticker["id"], with_words)
                 summary["stickers_tagged"] += 1
     return dict(summary)
