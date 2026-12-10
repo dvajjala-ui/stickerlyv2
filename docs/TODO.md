@@ -567,3 +567,13 @@ Every message the owner sent on 9 Dec, in order, exactly as written.
   content about a real person, a child in adult content, hate, people protected by a court order, jokes about
   victims and false claims about real people. Sticker.ly hosts what its users upload; here the app itself chooses
   and publishes, so the app is the publisher.
+
+## 21. Owners never upload; uploads come from separate anonymous accounts (owner, 10 Dec; not started)
+- **Asked (the owner's words, 10 Dec):** "add this to todo list so basiclly as app owners we cant and should ot make
+  liek addd the bad stickers make usere naomimsus and make differnt suers accoutn to uaaod this stickers rather than the
+  admin acc"
+- **Reading:** the people who run the app do not add stickers from the admin account, good or bad. Every upload comes
+  from a separate anonymous user account, as point 16 describes. The admin account is for review and removal only.
+- **Status:** not started; nothing is built. No code changes the admin upload path yet.
+- **Owner:** does this rule cover the stickers the AI worker makes and publishes itself (point 20), or only uploads a
+  person makes? And should the owner's own uploads, if any, go through an anonymous account like anyone else's?
