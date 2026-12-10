@@ -2,6 +2,15 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-10 (19:00 IST) — Gemini metadata live and verified
+
+- **Done:** turned the metadata stage on (per_day 20, backfill); fixed the model id (2.5-flash-lite 404 → the
+  flash-lite-latest alias) and a store-parity crash (set_sticker_tags added to both stores + a guard test). Verified
+  live: pictures enriched with Hinglish/English search words, their stickers re-tagged, safety second opinion stored.
+- **Next:** let the 30-min schedule keep backfilling (~20/day, capped), watch the free-tier 503 rate; then Cloudflare
+  steps 2-3 (metadata fallback, FLUX sticker art — secrets are in); later have create read analysis.metadata so new
+  stickers inherit the richer tags at creation.
+
 ## 2026-12-10 (19:30 IST) — picture metadata via Gemini; admin GPT badge
 
 - **Done:** admin marks who wrote a caption (`quality_signals.caption_by`), a "GPT caption" badge and a "Caption by"

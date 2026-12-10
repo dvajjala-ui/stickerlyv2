@@ -591,7 +591,7 @@ Every message the owner sent on 9 Dec, in order, exactly as written.
   (no stabiliser needed), Tailscale to reach it. A second machine next to the Oracle VM, not a replacement.
 - Research and the to-do list: docs/research/home-server-old-laptop.md.
 
-## 24. Free AI services next to GPT: Gemini, Cloudflare and NVIDIA (owner, 10 Dec; step 1 built, needs the key)
+## 24. Free AI services next to GPT: Gemini, Cloudflare and NVIDIA (owner, 10 Dec; step 1 LIVE, steps 2-4 next)
 - **Asked (owner, 10 Dec):** use Cloudflare Workers AI (FLUX.2 klein 4B), NVIDIA's API catalogue and Gemini 3.1
   Flash-Lite for free, next to the Codex subscription, to assign metadata to pictures and for other AI jobs.
   Research: docs/research/free-ai-providers.md (limits, terms and sources, read 10 Dec).
@@ -609,7 +609,7 @@ Every message the owner sent on 9 Dec, in order, exactly as written.
 The hard rules stay in our code. Whatever a provider says, the worker's own checks run after it: explicit
 content, children, real people, protected people, slurs. No provider's filter replaces them.
 
-### Step 1: metadata with Gemini (first, because search and Discover need it most) — BUILT 10 Dec, needs GEMINI_API_KEY
+### Step 1: metadata with Gemini (first, because search and Discover need it most) — LIVE 10 Dec (verified)
 - **Done (commit after this):** `ai/metadata.py` (OpenAI-compatible Gemini client, JSON answer, `ai_calls`
   provider `gemini`, the sticker-judge error split); a `metadata` stage (runner, after analyze, before create)
   and a `metadata` CLI command; `settings.metadata` (enabled/per_day/backfill, off by default); Env `GEMINI_*`;

@@ -2,6 +2,21 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-10 (19:00 IST) — Gemini metadata is LIVE and verified
+
+- **Working on live.** Owner set GEMINI_API_KEY; `settings.metadata` = `{enabled:true, per_day:20, backfill:true}`.
+  A dispatched `metadata` run enriched real pictures and re-tagged their live stickers. Examples (search_words read
+  off the picture): a gyan/lecture meme → `podcast, interview, baba, gyan, bhashan, bol, sun`; a sad face whose text
+  "Me after thinking my future 🥺" was read → `future, tension, soch, sad, pareshan`; a food reaction → `khaana,
+  sandwich, bhai, bol, food, hungry`. Safety second opinion recorded (nsfw none on these).
+- **Two bugs found and fixed on the way:** `gemini-2.5-flash-lite` 404s in this timeline — reverted to the rolling
+  `gemini-flash-lite-latest` alias (fff43f3 / 9119368); and the stage called `update_sticker`, a LocalStore-only
+  method, so tests passed but the Supabase run crashed — added `set_sticker_tags` to the Store protocol and both
+  stores, plus a parity test that fails if SupabaseStore ever lacks a protocol method.
+- **Throughput:** Gemini's free tier returns intermittent 503s; the stage stops cleanly on one and the next run
+  continues, so backfill proceeds at up to 20 pictures a day. Verified via worker_runs (stage `metadata`, enriched
+  counts) and ai_calls (provider `gemini`, ok=200s).
+
 ## 2026-12-10 (19:30 IST) — picture metadata via Gemini (built, off until the key is set)
 
 - **Built:** `ai/metadata.py` (Gemini, OpenAI-compatible, JSON answer, strict error split), a `metadata` stage
