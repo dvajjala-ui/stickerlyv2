@@ -394,8 +394,8 @@ class SupabaseStore:
         return {"vision": billed((vocab.VISION_PURPOSE, vocab.QUALITY_PURPOSE)), "text": billed(vocab.TEXT_PURPOSES)}
 
     def metadata_calls_since(self, since: datetime) -> int:
-        """Billed metadata calls (ai/metadata.py) since `since`, for the true per-day cap. Legacy rows count as one."""
-        rows = self._select_all("ai_calls", {"select": "units", "status": "eq.200", "provider": "eq.gemini",
+        """Successful metadata calls (any provider) since `since`, for the true per-day cap on pictures enriched."""
+        rows = self._select_all("ai_calls", {"select": "units", "status": "eq.200",
                                              "purpose": "eq.metadata", "at": f"gte.{iso(since)}"})
         return sum(int(row.get("units") or 1) for row in rows)
 

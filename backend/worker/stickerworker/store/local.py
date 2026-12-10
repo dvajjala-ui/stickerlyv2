@@ -543,7 +543,7 @@ class LocalStore:
 
     # ------------------------------------------------------------ collection queue
     def metadata_calls_since(self, since: datetime) -> int:
-        n = self.db.execute("select coalesce(sum(units), 0) from ai_calls where status = 200 and provider = 'gemini' "
+        n = self.db.execute("select coalesce(sum(units), 0) from ai_calls where status = 200 "
                             "and purpose = 'metadata' and at >= ?", (iso(since),)).fetchone()[0]
         return int(n)
 

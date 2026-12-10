@@ -36,6 +36,7 @@ from .prompts import METADATA_SYSTEM
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 DEFAULT_MODEL = "gemini-flash-lite-latest"
 PROVIDER = "gemini"
+CF_VISION_MODEL = "@cf/meta/llama-3.2-11b-vision-instruct"  # Cloudflare Workers AI fallback (zero data retention)
 PURPOSE = "metadata"
 MAX_TOKENS = 500
 TIMEOUT_S = 40.0
@@ -135,6 +136,7 @@ class MetadataClient:
     key: str = field(repr=False)
     base_url: str = DEFAULT_BASE_URL
     model: str = DEFAULT_MODEL
+    provider: str = PROVIDER  # "gemini" or "cloudflare"; ai_calls.provider
     per_run: int = 60
     ledger: Callable[[dict[str, Any]], None] | None = None
     transport: httpx.BaseTransport | None = None
@@ -147,7 +149,7 @@ class MetadataClient:
         self._http = httpx.Client(timeout=TIMEOUT_S, transport=self.transport)
 
     def __repr__(self) -> str:  # never the key
-        return f"MetadataClient(provider={PROVIDER}, model={self.model!r}, calls={self.calls})"
+        return f"MetadataClient(provider={self.provider}, model={self.model!r}, calls={self.calls})"
 
     def close(self) -> None:
         self._http.close()
@@ -159,7 +161,7 @@ class MetadataClient:
         usage = usage or {}
         tokens = {name: usage.get(field_) if isinstance(usage.get(field_), int) else None
                   for name, field_ in (("input_tokens", "prompt_tokens"), ("output_tokens", "completion_tokens"))}
-        row = {"provider": PROVIDER, "model": self.model, "key_slot": 0, "purpose": PURPOSE, "ok": ok,
+        row = {"provider": self.provider, "model": self.model, "key_slot": 0, "purpose": PURPOSE, "ok": ok,
                "status": status, "units": 1, "latency_ms": int((self.clock() - started) * 1000), "error": error,
                **tokens}
         with contextlib.suppress(Exception):
@@ -241,3 +243,13 @@ def new_tags(existing: Sequence[str], meta: Metadata, cap: int = 24) -> list[str
         if word and word not in out:
             out.append(word)
     return out[:cap]
+
+
+def cloudflare_client(account_id: str, api_token: str, *, model: str = CF_VISION_MODEL, per_run: int = 60,
+                      ledger: Callable[[dict[str, Any]], None] | None = None,
+                      transport: httpx.BaseTransport | None = None) -> MetadataClient:
+    """A Cloudflare Workers AI metadata client (OpenAI-compatible endpoint), the fallback when Gemini is unavailable.
+    Account-scoped base URL; the API token is the key. Logs as provider "cloudflare"."""
+    base_url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
+    return MetadataClient(api_token, base_url=base_url, model=model, provider="cloudflare",
+                          per_run=per_run, ledger=ledger, transport=transport)

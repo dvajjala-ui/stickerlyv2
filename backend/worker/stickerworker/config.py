@@ -69,6 +69,10 @@ class Env:
     gemini_key: str = field(default="", repr=False)
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
     gemini_model: str = "gemini-flash-lite-latest"
+    # Cloudflare Workers AI (ai/metadata.cloudflare_client): the metadata fallback when Gemini is unavailable.
+    cloudflare_account_id: str = field(default="", repr=False)
+    cloudflare_api_token: str = field(default="", repr=False)
+    cloudflare_vision_model: str = "@cf/meta/llama-3.2-11b-vision-instruct"
     out_dir: Path = field(default_factory=default_out_dir)
 
     @property
@@ -78,6 +82,10 @@ class Env:
     @property
     def has_gemini(self) -> bool:
         return bool(self.gemini_key)
+
+    @property
+    def has_cloudflare(self) -> bool:
+        return bool(self.cloudflare_account_id and self.cloudflare_api_token)
 
     @property
     def has_supabase(self) -> bool:
@@ -122,5 +130,8 @@ class Env:
             gemini_key=text("GEMINI_API_KEY", ""),
             gemini_base_url=text("GEMINI_BASE_URL", "") or cls.gemini_base_url,
             gemini_model=text("GEMINI_MODEL", "") or cls.gemini_model,
+            cloudflare_account_id=text("CLOUDFLARE_ACCOUNT_ID", ""),
+            cloudflare_api_token=text("CLOUDFLARE_API_TOKEN", ""),
+            cloudflare_vision_model=text("CLOUDFLARE_VISION_MODEL", "") or cls.cloudflare_vision_model,
             out_dir=Path(out) if out else default_out_dir(),
         )

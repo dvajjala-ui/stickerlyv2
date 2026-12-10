@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
-from ..ai.metadata import MetadataBroken, MetadataWaiting, merge_into_analysis, new_tags
+from ..ai.metadata import Metadata, MetadataBroken, MetadataClient, MetadataWaiting, merge_into_analysis, new_tags
 from ..imaging import clip
 from ..imaging.decode import VIDEO_MIMES, DecodeError, decode_image, sniff_mime, vision_jpeg
 from ..store.base import SOURCES_BUCKET, StoreError
@@ -33,16 +33,34 @@ def _still_jpeg(data: bytes, mime: str) -> bytes:
     return vision_jpeg(image)
 
 
+def _enrich_one(clients: list[MetadataClient], jpeg: bytes, context: dict[str, Any],
+                summary: Counter, log: Any) -> Metadata | None:
+    """Ask each provider in turn until one answers. A provider that is misconfigured (MetadataBroken) is dropped for
+    the rest of the run; a transient failure (MetadataWaiting) just moves to the next provider. None = none could."""
+    for client in list(clients):
+        try:
+            meta = client.describe(jpeg, context=context)
+            summary["by_" + client.provider] += 1
+            return meta
+        except MetadataBroken as error:
+            log(f"metadata: {client.provider} off for this run ({error})")
+            summary["broken_" + client.provider] = str(error)
+            clients.remove(client)
+        except MetadataWaiting:
+            continue
+    return None
+
+
 def run(ctx: Context, limit: int = PER_RUN) -> dict[str, Any]:
-    client = ctx.metadata
-    if client is None:
+    clients = [c for c in (ctx.metadata, ctx.metadata_fallback) if c is not None]
+    if not clients:
         return {"skipped": "metadata_off"}
-    # per_day is a real daily cap: subtract what today's earlier runs already spent (the auto chain runs every 30 min).
+    # per_day is a real daily cap across providers: subtract what today's runs already enriched (chain runs every 30m).
     spent_today = ctx.store.metadata_calls_since(ist_day_start(ctx.now()))
     left_today = max(0, ctx.settings.metadata.per_day - spent_today)
     if left_today == 0:
         return {"skipped": "daily_cap", "spent_today": spent_today}
-    cap = min(limit, left_today, client.per_run)
+    cap = min(limit, left_today)
     rows = ctx.store.sources_missing_metadata(cap, backfill=ctx.settings.metadata.backfill)
     summary: Counter[str] = Counter()
     summary["waiting"] = len(rows)
@@ -57,13 +75,9 @@ def run(ctx: Context, limit: int = PER_RUN) -> dict[str, Any]:
             continue
         context = {"category": (row.get("analysis") or {}).get("category"),
                    "note": (row.get("analysis") or {}).get("description")}
-        try:
-            meta = client.describe(jpeg, context=context)
-        except MetadataBroken as error:
-            summary["stopped"] = str(error)
-            break
-        except MetadataWaiting as error:
-            summary["stopped"] = str(error)
+        meta = _enrich_one(clients, jpeg, context, summary, ctx.log)
+        if meta is None:
+            summary["stopped"] = "all_providers_broken" if not clients else "all_providers_waiting"
             break
         if ctx.dry_run:
             summary["would_enrich"] += 1

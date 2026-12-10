@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .ai import AI, Budget, FakeAI, make_groq
-from .ai.metadata import MetadataClient
+from .ai.metadata import MetadataClient, cloudflare_client
 from .ai.sticker_judge import StickerJudge
 from .config import Env
 from .pipeline import source_search
@@ -126,11 +126,19 @@ def _judge(env: Env, store: Store, per_run: int, *, offline: bool) -> StickerJud
 
 
 def _metadata(env: Env, store: Store, settings: Any, *, offline: bool) -> MetadataClient | None:
-    """The picture-metadata client, when its key is set and the owner turned the stage on. A real, metered service."""
+    """The primary picture-metadata client (Gemini), when its key is set and the stage is on. A metered service."""
     if offline or not env.has_gemini or not settings.metadata.enabled:
         return None
     return MetadataClient(env.gemini_key, base_url=env.gemini_base_url, model=env.gemini_model,
                           per_run=settings.metadata.per_day, ledger=store.log_ai_call)
+
+
+def _metadata_fallback(env: Env, store: Store, settings: Any, *, offline: bool) -> MetadataClient | None:
+    """Cloudflare Workers AI, the metadata fallback when Gemini is unavailable. Only when the stage is on."""
+    if offline or not env.has_cloudflare or not settings.metadata.enabled:
+        return None
+    return cloudflare_client(env.cloudflare_account_id, env.cloudflare_api_token, model=env.cloudflare_vision_model,
+                             per_run=settings.metadata.per_day, ledger=store.log_ai_call)
 
 
 def cmd_run(args: argparse.Namespace, env: Env) -> int:
@@ -151,7 +159,8 @@ def cmd_run(args: argparse.Namespace, env: Env) -> int:
     ctx = Context(store=store, settings=settings, env=env,
                   ai=_ai(env, base, rows, local=bool(args.local), dry_run=args.dry_run), dry_run=args.dry_run,
                   judge=_judge(env, base, settings.quality.judge_per_run, offline=bool(args.local) or args.dry_run),
-                  metadata=_metadata(env, base, settings, offline=bool(args.local) or args.dry_run))
+                  metadata=_metadata(env, base, settings, offline=bool(args.local) or args.dry_run),
+                  metadata_fallback=_metadata_fallback(env, base, settings, offline=bool(args.local) or args.dry_run))
     report: dict[str, Any] = {"store": store.kind, "ai": getattr(ctx.ai, "provider", None)}
     if args.local:
         report["intake"] = intake_folder(ctx.store, args.local, site="local", collector="local",
@@ -255,14 +264,15 @@ def cmd_metadata(args: argparse.Namespace, env: Env) -> int:
     if store is None:
         return 2
     settings = parse_settings(store.load_settings())
-    if not env.has_gemini:
-        print("error: set GEMINI_API_KEY (and settings.metadata.enabled = true)", file=sys.stderr)
+    if not (env.has_gemini or env.has_cloudflare):
+        print("error: set GEMINI_API_KEY and/or CLOUDFLARE_ACCOUNT_ID+CLOUDFLARE_API_TOKEN", file=sys.stderr)
         return 2
     if not settings.metadata.enabled:
         print("error: settings.metadata.enabled is false; turn it on first", file=sys.stderr)
         return 2
-    client = _metadata(env, store, settings, offline=False)
-    ctx = Context(store=store, settings=settings, env=env, metadata=client, dry_run=args.dry_run)
+    ctx = Context(store=store, settings=settings, env=env,
+                  metadata=_metadata(env, store, settings, offline=False),
+                  metadata_fallback=_metadata_fallback(env, store, settings, offline=False), dry_run=args.dry_run)
     run_id = None if args.dry_run else store.start_run("metadata")
     summary = metadata_stage.run(ctx, args.limit or metadata_stage.PER_RUN)
     ok = "stopped" not in summary

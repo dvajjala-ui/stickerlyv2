@@ -15,6 +15,7 @@ from stickerworker.ai.metadata import (
     MetadataBroken,
     MetadataClient,
     MetadataWaiting,
+    cloudflare_client,
     merge_into_analysis,
     new_tags,
     parse_metadata,
@@ -176,7 +177,59 @@ def test_dry_run_writes_nothing(ctx):
     assert "metadata" not in (ctx.store.source(sid)["analysis"] or {})
 
 
+def test_cloudflare_client_is_account_scoped_and_logs_as_cloudflare():
+    calls = []
+    c = cloudflare_client("ACC", "tok", ledger=calls.append, transport=httpx.MockTransport(lambda r: answer(GOOD)))
+    assert c.provider == "cloudflare" and "/accounts/ACC/ai/v1/chat/completions" in c.url
+    c.describe(b"x")
+    assert calls[0]["provider"] == "cloudflare"
+
+
+def test_the_fallback_takes_over_when_gemini_is_waiting(ctx):
+    sid = add_analyzed_with_analysis(ctx.store, 20)
+    ctx.store.insert_sticker({"source_id": sid, "recipe": "caption", "kind": "static", "rating": "general",
+                              "category": "reactions", "caption": "hi", "file_path": "s.webp", "sha256": "b" * 64,
+                              "bytes": 100, "status": "published", "tags": ["old"]})
+    ctx.metadata = client_with(lambda r: httpx.Response(503, json={}))          # Gemini keeps 503ing
+    ctx.metadata_fallback = cloudflare_client("ACC", "tok", transport=httpx.MockTransport(lambda r: answer(GOOD)))
+    ctx.settings = parse_settings({"metadata": {"enabled": True, "per_day": 60}})
+    summary = stage.run(ctx)
+    assert summary["enriched"] == 1 and summary["by_cloudflare"] == 1 and "by_gemini" not in summary
+    assert "gussa" in ctx.store.source(sid)["analysis"]["metadata"]["search_words"]
+
+
+def test_a_broken_primary_is_dropped_but_the_fallback_still_runs(ctx):
+    add_analyzed_with_analysis(ctx.store, 21)
+    add_analyzed_with_analysis(ctx.store, 22)
+    ctx.metadata = client_with(lambda r: httpx.Response(404, json={}))          # Gemini misconfigured
+    ctx.metadata_fallback = cloudflare_client("ACC", "tok", transport=httpx.MockTransport(lambda r: answer(GOOD)))
+    ctx.settings = parse_settings({"metadata": {"enabled": True, "per_day": 60}})
+    summary = stage.run(ctx)
+    assert summary["enriched"] == 2 and summary["by_cloudflare"] == 2
+    assert summary["broken_gemini"].startswith("http_404")
+
+
+def test_both_providers_down_stops_cleanly(ctx):
+    add_analyzed_with_analysis(ctx.store, 23)
+    ctx.metadata = client_with(lambda r: httpx.Response(503, json={}))
+    ctx.metadata_fallback = cloudflare_client("ACC", "tok",
+                                              transport=httpx.MockTransport(lambda r: httpx.Response(503, json={})))
+    ctx.settings = parse_settings({"metadata": {"enabled": True, "per_day": 60}})
+    summary = stage.run(ctx)
+    assert summary["stopped"] == "all_providers_waiting" and summary.get("enriched", 0) == 0
+
+
 def test_a_broken_key_stops_the_run(ctx):
     add_analyzed_with_analysis(ctx.store, 4)
     summary = stage.run(_ctx(ctx, client_with(lambda request: httpx.Response(401, json={}))))
     assert "stopped" in summary and summary.get("enriched", 0) == 0
+
+
+def test_a_new_sticker_inherits_metadata_search_words(ctx):
+    """When metadata enriched a source before create reached it, the published sticker carries the search words."""
+    from stickerworker.pipeline.create import metadata_words, publish_draft  # noqa: F401
+    base = make_analysis().to_json()
+    enriched = merge_into_analysis(base, parse_metadata(GOOD))
+    row = {"id": "src1", "analysis": enriched}
+    assert "gussa" in metadata_words(row) and "naraz" in metadata_words(row)
+    assert metadata_words({"id": "x", "analysis": None}) == []

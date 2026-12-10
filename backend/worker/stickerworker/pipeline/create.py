@@ -279,6 +279,15 @@ def clip_fully_analyzed(row: Row) -> bool:
     return isinstance(frames, int) and not isinstance(frames, bool) and frames >= MIN_CLIP_FRAMES_ANALYZED
 
 
+def metadata_words(row: Row) -> list[str]:
+    """Search words the metadata stage (ai/metadata.py) read off the picture, so a new sticker inherits them when its
+    source was enriched before create reached it. Empty when the picture has no metadata yet."""
+    analysis = row.get("analysis")
+    meta = analysis.get("metadata") if isinstance(analysis, dict) else None
+    words = meta.get("search_words") if isinstance(meta, dict) else None
+    return [w for w in words if isinstance(w, str) and w.strip()] if isinstance(words, list) else []
+
+
 def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, trends: Sequence[TrendBrief],
                   gate: QualityGate, history: CaptionHistory | None = None) -> str:
     """Validate, decide, score, upload and insert one sticker. Returns "published" or 'rejected:<why>'."""
@@ -340,7 +349,7 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
     ctx.store.insert_sticker({
         "id": sticker_id, "source_id": row["id"], "recipe": draft.recipe, "kind": draft.kind,
         "rating": decision.rating, "category": analysis.category, "caption": caption_text, "language": language,
-        "tags": list(unique([*analysis.tags, *analysis.mood], 20)),
+        "tags": list(unique([*analysis.tags, *analysis.mood, *metadata_words(row)], 20)),
         "emojis": list((draft.caption.emojis if draft.caption and draft.caption.emojis else analysis.emojis)[:3]),
         "description": analysis.description or None, "topic": analysis.topic or None,
         "file_path": path, "sha256": sha, "phash": row.get("phash"),

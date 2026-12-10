@@ -31,6 +31,7 @@ class Context:
     judge: StickerJudge | None = None
     # Picture metadata enricher (ai/metadata.py); None without GEMINI_API_KEY, offline, in a dry run, or when off.
     metadata: MetadataClient | None = None
+    metadata_fallback: MetadataClient | None = None
     dry_run: bool = False
     now: Callable[[], datetime] = utcnow
     log: Callable[[str], None] = _stderr
