@@ -81,6 +81,12 @@ jobs:
       GROQ_SMALL_TEXT_MODEL: ${{ vars.GROQ_SMALL_TEXT_MODEL || 'openai/gpt-oss-20b' }}
       GROQ_SAFETY_MODEL: ${{ vars.GROQ_SAFETY_MODEL || 'openai/gpt-oss-safeguard-20b' }}
       GROQ_VISION_TPM: ${{ vars.GROQ_VISION_TPM || '8000' }}
+      # The sticker judge (backend/worker/stickerworker/ai/sticker_judge.py): any OpenAI-compatible vision model.
+      # Optional: without the JUDGE_API_KEY secret there is no judge. The model and address are repository variables,
+      # so a cheaper model is a settings change, not a code change.
+      JUDGE_API_KEY: ${{ secrets.JUDGE_API_KEY }}
+      JUDGE_MODEL: ${{ vars.JUDGE_MODEL || 'gemini-2.5-flash-lite' }}
+      JUDGE_BASE_URL: ${{ vars.JUDGE_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai' }}
       # rembg (2.0.90) keeps its models in $REMBG_HOME (it expands the ~); without it they land under
       # $XDG_DATA_HOME/rembg, which the cache step below did not save (run 170: "Path(s) ... do(es) not exist").
       REMBG_HOME: '~/.rembg'

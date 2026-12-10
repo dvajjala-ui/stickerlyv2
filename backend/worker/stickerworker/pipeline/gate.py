@@ -1,4 +1,4 @@
-"""Quality scoring between `create` and Discover. It records; it never holds.
+"""Quality scoring between `create` and Discover. The local score records and never holds; the sticker judge can.
 
 Every finished sticker gets a local 0-100 score (imaging/quality.py), including a near-duplicate check
 against existing stickers' visible-area pHash, and the score, reasons and signals are stored with it.
@@ -12,6 +12,12 @@ The optional vision judge (settings.quality_gate.vision_judge, off by default) o
 local score is within `judge_band` of the threshold and that have no hard problem. Each call is one image
 of budgets.vision_per_day. When the budget is spent, or the provider fails, the judge stops for the rest of
 the run and the local score is recorded.
+
+The sticker judge (10 Dec 2026, ai/sticker_judge.py, only with JUDGE_API_KEY) is a different thing: it looks at the
+finished sticker at chat size and answers "would you send this?". With settings.quality_gate.sticker_judge =
+"enforce" a sticker it would not send is not published (its source is kept with its analysis); "record" stores the
+verdict only. While it cannot answer (rate limit, per-run cap) nothing it should have seen is published: the rest of
+the run waits for the next one. A wrong key or model switches it off for the run, and the run summary says so.
 """
 from __future__ import annotations
 
@@ -25,6 +31,8 @@ from PIL import Image
 
 from ..ai.base import AIError, AIUnavailable, QualityInput
 from ..ai.budget import BudgetExhausted
+from ..ai.sticker_judge import JudgeBroken, JudgeWaiting
+from ..imaging.chatsize import chat_sheet
 from ..imaging.decode import vision_jpeg
 from ..imaging.quality import Box4, QualityReport, decode_frames, render_phash, score_image, with_judge
 from .context import Context
@@ -43,6 +51,8 @@ class QualityGate:
         self.known: list[tuple[str, str, str | None]] = list(rows)  # (sticker id, render pHash, source id)
         self.counts: Counter[str] = Counter()
         self.judge_stopped = ""
+        self.sticker_judge_waiting = ""  # why the sticker judge cannot answer in this run ("" while it can)
+        self.sticker_judge_broken = ""  # why it is switched off for this run (wrong key, model or address)
 
     # ------------------------------------------------------------ scoring
     def check(self, data: bytes, *, kind: str, source_id: str | None, caption_box: Box4 | None = None,
@@ -63,8 +73,60 @@ class QualityGate:
             return report
         if self._judge_wanted(report):
             report = self._judge(report, image, data, kind=kind, caption=caption, hints=hints)
+        report = self._ask_sticker_judge(report, data, kind=kind, caption=caption)
         self._count(report)
         return report
+
+    # ------------------------------------------------------------ the sticker judge
+    @property
+    def _sticker_judge_on(self) -> bool:
+        return (self.ctx.judge is not None and self.settings.sticker_judge != "off"
+                and not self.sticker_judge_broken)
+
+    @property
+    def waiting(self) -> bool:
+        """True when stickers must wait for a later run: the judge decides what publishes and cannot answer now."""
+        return (self._sticker_judge_on and self.settings.sticker_judge == "enforce"
+                and bool(self.sticker_judge_waiting))
+
+    def _ask_sticker_judge(self, report: QualityReport, data: bytes, *, kind: str, caption: str) -> QualityReport:
+        judge = self.ctx.judge
+        if judge is None or not self._sticker_judge_on:
+            return report
+        if not self.sticker_judge_waiting:
+            try:
+                verdict = judge.judge(chat_sheet(data), kind=kind, caption=caption)
+            except JudgeBroken as error:
+                self.sticker_judge_broken = str(error)
+                self.ctx.log(f"quality: the sticker judge is OFF for this run ({error}): check JUDGE_API_KEY, "
+                             "JUDGE_MODEL and JUDGE_BASE_URL. Stickers publish without it.")
+                return report
+            except (JudgeWaiting, OSError, ValueError) as error:
+                self.sticker_judge_waiting = str(error) or type(error).__name__
+                self.ctx.log(f"quality: the sticker judge cannot answer ({self.sticker_judge_waiting}); "
+                             "the rest of this run waits for the next one")
+            else:
+                passed = verdict.send and verdict.score >= self.settings.judge_min_score
+                self.counts["sticker_judged"] += 1
+                if not passed:
+                    self.counts["sticker_judge_no"] += 1
+                seen = {"send": verdict.send, "score": verdict.score, "problems": list(verdict.problems),
+                        "passed": passed, "model": judge.model}
+                return replace(report, signals={**report.signals, "sticker_judge": seen})
+        return replace(report, signals={**report.signals, "sticker_judge": {"waiting": self.sticker_judge_waiting}})
+
+    def held_by_judge(self, report: QualityReport) -> str:
+        """"" when the sticker may publish; "wait" when the judge must see it in a later run; otherwise the reason it
+        is kept back ("judge_small_text"). Only "enforce" ever holds."""
+        seen = report.signals.get("sticker_judge")
+        if self.settings.sticker_judge != "enforce" or not isinstance(seen, dict):
+            return ""
+        if "waiting" in seen:
+            return "wait"
+        if seen.get("passed") is not False:
+            return ""
+        problems = seen.get("problems") or []
+        return "judge_" + (problems[0] if problems else "low_score")
 
     def _count(self, report: QualityReport) -> None:
         if self.settings.enabled and report.score < self.settings.min_score:
@@ -112,4 +174,8 @@ class QualityGate:
         out: dict[str, Any] = {f"quality_{key}": value for key, value in self.counts.items() if value}
         if self.judge_stopped:
             out["quality_judge_stopped"] = self.judge_stopped
+        if self.sticker_judge_waiting:
+            out["sticker_judge_waiting"] = self.sticker_judge_waiting
+        if self.sticker_judge_broken:
+            out["sticker_judge_broken"] = self.sticker_judge_broken
         return out

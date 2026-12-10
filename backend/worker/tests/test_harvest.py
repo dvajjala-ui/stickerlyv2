@@ -84,7 +84,9 @@ def web():
 def configure(ctx, **overrides):
     # The permitted-lane tests predate the video + take-risk lanes and the learned/18+ searches (2026-12-08), so
     # default those off here; they have their own tests below that enable them explicitly.
-    base = {"video": False, "risk_sources": (), "learned": 0, "adult_share": 0.0}
+    # They also predate the `stock` switch (10 Dec 2026, off by default): these tests exercise the Openverse and
+    # Wikimedia still searches themselves, so it is on here; test_stock_photo_libraries_* covers the default.
+    base = {"video": False, "risk_sources": (), "learned": 0, "adult_share": 0.0, "stock": True}
     base.update(overrides)
     ctx.settings = dataclasses.replace(ctx.settings, harvest=dataclasses.replace(Harvest(), **base))
     return ctx
@@ -513,6 +515,19 @@ PROFILE = taste.Profile(still=("office boss meme", "exam tension meme"), motion=
 def all_lanes(ctx, **overrides):
     return configure(ctx, **{"sources": ("imgflip", "openverse", "wikimedia"), "video": True,
                              "risk_sources": ("imgur", "giphy"), "learned": 4, "adult_share": 0.25, **overrides})
+
+
+def test_stock_photo_libraries_are_not_searched_for_stills_unless_switched_on(ctx):
+    # Owner, 10 Dec: 41 of the 47 stock photos published were not stickers, and each cost a vision image.
+    assert parse_settings({}).harvest.stock is False
+    assert parse_settings({"harvest": {"sources": ["imgflip", "openverse", "wikimedia"]}}).harvest.stock is False
+    assert parse_settings({"harvest": {"stock": True}}).harvest.stock is True
+    all_lanes(ctx, stock=False)
+    sites = {site for site, _ in harvest.arm_plan(ctx, PROFILE, adult=True).arms}
+    assert "imgflip" in sites and not {"openverse", "wikimedia"} & sites
+    assert "wikimedia_video" in sites  # the clip arm is a separate switch (`video`)
+    all_lanes(ctx, stock=True)
+    assert {"openverse", "wikimedia"} <= {site for site, _ in harvest.arm_plan(ctx, PROFILE, adult=True).arms}
 
 
 def test_learned_searches_go_to_the_providers_that_serve_them(ctx):

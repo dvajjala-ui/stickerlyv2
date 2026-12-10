@@ -61,7 +61,15 @@ class Env:
     # Take-risk harvest lane (pipeline/harvest.py). Optional: an adapter that needs a key stays inert until it is set.
     imgur_client_id: str = field(default="", repr=False)
     giphy_key: str = field(default="", repr=False)
+    # The sticker judge (ai/sticker_judge.py): any OpenAI-compatible vision model. No key, no judge.
+    judge_key: str = field(default="", repr=False)
+    judge_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    judge_model: str = "gemini-2.5-flash-lite"
     out_dir: Path = field(default_factory=default_out_dir)
+
+    @property
+    def has_judge(self) -> bool:
+        return bool(self.judge_key)
 
     @property
     def has_supabase(self) -> bool:
@@ -100,5 +108,8 @@ class Env:
             rembg_model=text("REMBG_MODEL", cls.rembg_model) or cls.rembg_model,
             imgur_client_id=text("IMGUR_CLIENT_ID", ""),
             giphy_key=text("GIPHY_API_KEY", ""),
+            judge_key=text("JUDGE_API_KEY", ""),
+            judge_base_url=text("JUDGE_BASE_URL", "") or cls.judge_base_url,
+            judge_model=text("JUDGE_MODEL", "") or cls.judge_model,
             out_dir=Path(out) if out else default_out_dir(),
         )

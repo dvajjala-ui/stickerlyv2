@@ -30,10 +30,31 @@ const WORDS: Record<string, string> = {
   duplicate_of: 'Same as an earlier picture',
   quality_check_failed: 'Quality check failed',
   none: 'No sticker could be made',
+  // "Is it a sticker?" (worker pipeline/stickerfit.py, 10 Dec 2026): kept with its analysis, not published.
+  model_skip: 'Not a sticker: the AI said to skip it (comic strip, screenshot, ad or text wall)',
+  text_post: 'Not a sticker: a post to read',
+  too_much_text: 'Not a sticker: too many words to read in a chat',
+  low_sticker_score: 'Not a sticker: the AI scored it low',
+  stock_photo: 'Not a sticker: a stock photo',
+  private_child_photo: 'Photo of a private child, kept back',
+  // The judge of the finished sticker at chat size (worker ai/sticker_judge.py).
+  judge_waiting: 'Waiting for the sticker judge',
+  judge_low_score: 'The sticker judge scored it low',
+  judge_several_panels: 'Sticker judge: several panels',
+  judge_small_text: 'Sticker judge: words too small to read in a chat',
+  judge_too_much_text: 'Sticker judge: too many words',
+  judge_screenshot_or_chart: 'Sticker judge: a screenshot or chart',
+  judge_subject_too_small: 'Sticker judge: face or subject too small',
+  judge_no_clear_feeling: 'Sticker judge: no clear feeling',
+  judge_stock_photo: 'Sticker judge: a stock photo',
+  judge_caption_does_not_fit: 'Sticker judge: the caption does not fit the picture',
+  judge_caption_generic: 'Sticker judge: the caption would fit any picture',
+  judge_cluttered: 'Sticker judge: cluttered',
+  judge_other: 'The sticker judge would not send it',
 }
 
 /** Prefixes that only say where the reason came from. */
-const WRAPPERS = new Set(['policy', 'no_sticker', 'rejected'])
+const WRAPPERS = new Set(['policy', 'no_sticker', 'rejected', 'not_a_sticker'])
 
 function words(token: string): string | null {
   let rest = token.trim()

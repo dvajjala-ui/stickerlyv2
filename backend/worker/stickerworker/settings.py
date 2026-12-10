@@ -31,7 +31,16 @@ DEFAULT_ROWS: dict[str, Any] = {
                                "dark", "relationship", "office", "festivals", "baby", "trending", "adult"]},
     # The quality gate only scores and records (2026-12-09: it never holds a sticker). `enabled` / `min_score` mark
     # the weak ones in the run report; `vision_judge` asks the vision model about stickers near that line.
-    "quality_gate": {"enabled": False, "min_score": 60, "vision_judge": False, "judge_band": 20},
+    # `sticker_judge` (10 Dec 2026): what the judge of the finished sticker (ai/sticker_judge.py, needs JUDGE_API_KEY)
+    # does: "enforce" keeps back a sticker it would not send or scores below `judge_min_score` (0-10), "record" only
+    # stores its verdict, "off" never asks. `judge_per_run`: the most stickers one run may show it.
+    "quality_gate": {"enabled": False, "min_score": 60, "vision_judge": False, "judge_band": 20,
+                     "sticker_judge": "enforce", "judge_min_score": 6, "judge_per_run": 60},
+    # "Is it a sticker?" (owner, 10 Dec 2026: "they are memes, not stickers"; pipeline/stickerfit.py). A picture that
+    # fails is kept with its analysis and not published. `min_score`: the vision model's sticker_score (0-10) a
+    # picture needs; `max_words`: the most words already on a picture; `stock_min_score`: the score a stock-library
+    # photo (Openverse, Wikimedia) needs. Read from these defaults when the live table has no `sticker_fit` row.
+    "sticker_fit": {"enabled": True, "min_score": 5, "max_words": 12, "stock_min_score": 8},
     # Owner decision 2026-12-03: real video stickers. `clip` turns genuine GIF/MP4/WebM motion into animated
     # stickers (not the old `motion` zoom-on-a-still, which the owner dislikes and stays off). `clip_review` is
     # still parsed (migration 20261203000002 writes the row) but no longer used: since 2026-12-09 a clip publishes
@@ -63,7 +72,7 @@ DEFAULT_ROWS: dict[str, Any] = {
     # the share of a run's provider calls spent on 18+ humour searches; `backlog_pause` makes harvest step back while
     # that many HandNavigate sources wait for prescreen/analysis (0 = never). All read from defaults when omitted.
     "harvest": {"enabled": True, "daily_images": 30, "per_run": 6, "sources": ["imgflip", "openverse", "wikimedia"],
-                "topics": [], "video": True, "risk_sources": ["imgur"],
+                "topics": [], "stock": False, "video": True, "risk_sources": ["imgur"],
                 "learned": 4, "adult_share": 0.25, "backlog_pause": 20},
 }
 
@@ -109,6 +118,7 @@ class PublishPolicy:
 
 
 COLLECTOR_BONUS_RANGE = (-5.0, 5.0)
+JUDGE_MODES = ("off", "record", "enforce")
 
 
 @dataclass(frozen=True)
@@ -138,6 +148,29 @@ class QualityGate:
     min_score: int = 60
     vision_judge: bool = False
     judge_band: int = 20
+    # The judge of the finished sticker at chat size (ai/sticker_judge.py; owner, 10 Dec 2026: quality is the
+    # bottleneck). It runs only when JUDGE_API_KEY is set. "enforce": a sticker it would not send, or scores below
+    # `judge_min_score`, is not published and its source is kept; "record": the verdict is only stored; "off".
+    sticker_judge: str = "enforce"
+    judge_min_score: int = 6
+    judge_per_run: int = 60
+
+
+@dataclass(frozen=True)
+class StickerFit:
+    """"Is it a sticker?" (pipeline/stickerfit.py): what a picture needs before it is made into a sticker. A picture
+    that fails is kept with its analysis and not published; nothing is deleted. `enabled` off brings back the
+    "use everything" rule of 9 Dec 2026.
+
+    `min_score`: the vision model's sticker_score, 0-10 ("5-6 works with a caption; 3-4 weak; 0-2 not a sticker").
+    `max_words`: words already on the picture. At chat size (about 140 px) three lines of four words is what still
+    reads. `stock_min_score`: the score a photo from a stock library needs (8: the office-meeting photos that went out
+    with a caption on 9 Dec scored 7).
+    """
+    enabled: bool = True
+    min_score: int = 5
+    max_words: int = 12
+    stock_min_score: int = 8
 
 
 @dataclass(frozen=True)
@@ -211,12 +244,18 @@ class Harvest:
     `adult_share` caps the share of a run's provider calls spent on 18+ humour searches (adult lane on only).
     `backlog_pause`: harvest skips a run while this many HandNavigate sources wait for prescreen/analysis and
     shrinks its per-run quota in proportion below that (0 = never step back).
+
+    `stock` (10 Dec 2026, off): search the stock-photo libraries in `sources` (Openverse, Wikimedia Commons) for
+    still pictures. 41 of the 47 stock photos published by 10 Dec were not stickers (pipeline/stickerfit.py), and each
+    one had cost an image of the vision budget. Off, only Imgflip's templates and the clip arms are searched; the
+    Wikimedia clip arm (`video`) is not affected. Read from this default when the live row omits it.
     """
     enabled: bool = True
     daily_images: int = 30
     per_run: int = 6
     sources: tuple[str, ...] = ("imgflip", "openverse", "wikimedia")
     topics: tuple[str, ...] = ()
+    stock: bool = False
     video: bool = True
     risk_sources: tuple[str, ...] = ("imgur",)
     learned: int = 4
@@ -230,6 +269,7 @@ class Settings:
     budgets: Budgets
     categories: tuple[str, ...]
     quality: QualityGate = QualityGate()
+    sticker_fit: StickerFit = StickerFit()
     recipes: Recipes = Recipes()
     packs: Packs = Packs()
     pack_themes: tuple[PackTheme, ...] = ()
@@ -307,6 +347,8 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
     categories = raw_categories.get("enabled") if isinstance(raw_categories, Mapping) else None
     raw_gate = rows.get("quality_gate")
     gate = raw_gate if isinstance(raw_gate, Mapping) else {}
+    raw_fit = rows.get("sticker_fit")
+    fit = raw_fit if isinstance(raw_fit, Mapping) else {}
     raw_recipes = rows.get("recipes")
     recipes = raw_recipes if isinstance(raw_recipes, Mapping) else {}
     raw_collect = rows.get("collect")
@@ -342,6 +384,15 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             min_score=_int(gate.get("min_score"), defaults["quality_gate"]["min_score"], 0, 100),
             vision_judge=_bool(gate.get("vision_judge"), False),
             judge_band=_int(gate.get("judge_band"), defaults["quality_gate"]["judge_band"], 0, 100),
+            sticker_judge=_choice(gate.get("sticker_judge"), JUDGE_MODES, defaults["quality_gate"]["sticker_judge"]),
+            judge_min_score=_int(gate.get("judge_min_score"), defaults["quality_gate"]["judge_min_score"], 0, 10),
+            judge_per_run=_int(gate.get("judge_per_run"), defaults["quality_gate"]["judge_per_run"], 0, 500),
+        ),
+        sticker_fit=StickerFit(
+            enabled=_bool(fit.get("enabled"), defaults["sticker_fit"]["enabled"]),
+            min_score=_int(fit.get("min_score"), defaults["sticker_fit"]["min_score"], 0, 10),
+            max_words=_int(fit.get("max_words"), defaults["sticker_fit"]["max_words"], 1, 200),
+            stock_min_score=_int(fit.get("stock_min_score"), defaults["sticker_fit"]["stock_min_score"], 0, 10),
         ),
         recipes=Recipes(
             motion=_bool(recipes.get("motion"), defaults["recipes"]["motion"]),
@@ -367,6 +418,7 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             sources=tuple(s for s in _slugs(harvest.get("sources"), tuple(defaults["harvest"]["sources"]), 8)
                           if s in HARVEST_SOURCES),
             topics=_topics(harvest.get("topics")),
+            stock=_bool(harvest.get("stock"), defaults["harvest"]["stock"]),
             video=_bool(harvest.get("video"), defaults["harvest"]["video"]),
             risk_sources=_risk_sources(harvest.get("risk_sources"),
                                        tuple(defaults["harvest"]["risk_sources"])),

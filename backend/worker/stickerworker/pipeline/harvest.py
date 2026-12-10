@@ -63,6 +63,7 @@ from .intake import MAX_BYTES, probe
 from .occasions import occasion_searches
 from .selection import OutcomeStats, rank_percentiles, relevance, spread, thompson_order
 from .source_search import SourceSearchError, _https, _json, client, search_commons
+from .stickerfit import STOCK_SITES
 from .taste import CHILD_WORDS  # lives in taste.py now (shared with plan); still importable from here
 
 IMGFLIP_API = "https://api.imgflip.com/get_memes"
@@ -495,7 +496,8 @@ def arm_plan(ctx: Context, profile: taste.Profile | None = None, *, skip: frozen
     """Arms for this run. `skip`: risk providers that cannot run (no key). `adult`: include 18+ humour searches."""
     cfg = ctx.settings.harvest
     risk = [s for s in cfg.risk_sources if s in RISK_PROVIDERS and s not in skip]
-    permitted = [s for s in cfg.sources if s in PROVIDERS]
+    # Stock-photo libraries are searched for stills only when the owner turns `stock` on (settings.Harvest).
+    permitted = [s for s in cfg.sources if s in PROVIDERS and (cfg.stock or s not in STOCK_SITES)]
     video = [WIKIMEDIA_VIDEO] if cfg.video and "wikimedia" in cfg.sources else []
     every_site = [*permitted, *video, *risk]
     still_sites = [*permitted, *(s for s in risk if s in STILL_RISK)]

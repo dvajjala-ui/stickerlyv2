@@ -27,7 +27,7 @@ from ..imaging.validate import InvalidSticker, require_valid
 from ..policy import decide, private_child_photo, screen_source
 from ..store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
 from ..textutil import unique
-from . import taste
+from . import stickerfit, taste
 from .analyze import hints, is_animated_source
 from .captions import CaptionHistory, CaptionSet, TemplateReferences, form_of, get_captions
 from .context import Context
@@ -294,6 +294,13 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
     drawn = " ".join(draft.caption.parts).strip() if draft.caption else (caption_text or "")
     report = gate.check(draft.data, kind=draft.kind, source_id=row["id"], caption_boxes=draft.caption_boxes,
                         caption=drawn, hints=hints(row))
+    # The sticker judge saw the finished sticker at chat size (gate.py). In "enforce" a sticker it would not send is
+    # not published, and one it could not see yet waits for the next run: nothing is uploaded in either case.
+    held = gate.held_by_judge(report)
+    if held == "wait":
+        return "deferred:judge_waiting"
+    if held:
+        return "rejected:" + held
     signals = dict(report.signals)
     if draft.caption is not None:
         # The writer's form: "bottom" (a reply), "top" (the situation, as a meme's top text) or "two_part", so live runs
@@ -365,6 +372,14 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
                         template=is_template(row))
     if not plan.recipes:
         return {**done, "status": "rejected", "last_error": plan.reason}, Counter(rejected=1)
+    # "Is it a sticker?" (owner, 10 Dec 2026): a comic strip, a text post, a stock photo or a picture the model scores
+    # low is kept with its analysis and not published. The searches and topics that brought it lose yield (taste.py).
+    # Asked after the planner, so a source it already keeps (a private child's photo) keeps that reason.
+    unfit = stickerfit.problem(analysis, site=str(row.get("site") or ""), template=is_template(row),
+                               rules=ctx.settings.sticker_fit)
+    if unfit:
+        return {**done, "status": "rejected", "last_error": stickerfit.PREFIX + unfit}, \
+            Counter(rejected=1, not_a_sticker=1)
     data = ctx.store.download(SOURCES_BUCKET, row["storage_path"])
     compatible_trends = source_trends(analysis, trends)
     avoid = history.avoid_for(analysis.category, row["id"]) if history is not None else ()
@@ -392,9 +407,16 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
         outcomes[result.split(":", 1)[0]] += 1
         if result.startswith("rejected:"):
             outcomes[f"why:{result.split(':', 2)[1]}"] += 1
+        if result.startswith("deferred:"):
+            break  # the judge cannot answer: do not render or ask about this source's other variants now
     created = sum(outcomes[status] for status in CREATED)
     if created:
         return {**done, "status": "used", "last_error": None, "attempts": 0}, outcomes
+    if outcomes["deferred"]:
+        # Not this source's fault: it stays analysed with its attempt handed back, and the next run shows it to the
+        # judge again.
+        return {**done, "status": "analyzed", "last_error": "judge_waiting",
+                "attempts": max(0, int(row.get("attempts") or 1) - 1)}, outcomes
     reasons = sorted(k.removeprefix("why:") for k in outcomes if k.startswith("why:"))
     return {**done, "status": "rejected", "last_error": "no_sticker:" + ",".join(reasons or ["none"])}, outcomes
 
@@ -428,7 +450,7 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
     history = CaptionHistory(recent)
     references = TemplateReferences(ctx)  # each template's published lines are read once per run (cached on ctx)
     for row in rows:
-        if room <= 0:
+        if room <= 0 or gate.waiting:
             ctx.store.update_source(row["id"], {"locked_until": None,
                                                 "attempts": max(0, int(row.get("attempts", 1)) - 1)})
             totals["deferred"] += 1

@@ -18,6 +18,15 @@ describe('block reasons in plain words', () => {
     expect(reasonText('no_sticker:none')).toBe('No sticker could be made')
   })
 
+  it('says why a picture was kept back as not a sticker, and what the sticker judge said', () => {
+    expect(reasonText('not_a_sticker:model_skip'))
+      .toBe('Not a sticker: the AI said to skip it (comic strip, screenshot, ad or text wall)')
+    expect(reasonText('not_a_sticker:stock_photo')).toBe('Not a sticker: a stock photo')
+    expect(reasonText('not_a_sticker:too_much_text')).toBe('Not a sticker: too many words to read in a chat')
+    expect(reasonText('no_sticker:judge_small_text')).toBe('Sticker judge: words too small to read in a chat')
+    expect(reasonText('judge_waiting')).toBe('Waiting for the sticker judge')
+  })
+
   it('reads source prescreen reasons and hides ids', () => {
     expect(reasonText('too_small')).toBe('Picture too small')
     expect(reasonText('duplicate_of:3f1c2a9e-0000-4000-8000-000000000001:4')).toBe('Same as an earlier picture')

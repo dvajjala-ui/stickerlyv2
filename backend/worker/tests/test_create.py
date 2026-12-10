@@ -237,13 +237,53 @@ def test_create_makes_no_drafts_or_held_stickers(ctx, store, monkeypatch):
     assert not {"draft", "held"} & set(summary)
 
 
-def test_a_doubtful_picture_is_published_as_found(ctx, store):
+def test_a_picture_the_model_says_to_skip_is_kept_and_not_published(ctx, store):
+    # Owner, 10 Dec: "they are memes, not stickers". 62 of the 177 stickers live that day were pictures the model
+    # said to skip (comic strips, charts, stock scenes), used as found under the 9 Dec "use everything" rule.
+    sid = add_analyzed(store, 95)
+    store.update_source(sid, {"analysis": make_analysis(best_recipe="skip", sticker_score=6).to_json()})
+    summary = create.run(ctx, 10)
+    assert summary.get("published", 0) == 0 and summary["not_a_sticker"] == 1 and store.rows("stickers") == []
+    row = store.source(sid)
+    assert (row["status"], row["last_error"]) == ("rejected", "not_a_sticker:model_skip")
+    assert row["analysis"] and store.download(SOURCES_BUCKET, row["storage_path"])  # kept: nothing is deleted
+
+
+def test_with_the_sticker_check_off_a_doubtful_picture_is_published_as_found(ctx, store):
+    ctx.settings = parse_settings({"sticker_fit": {"enabled": False}})
     sid = add_analyzed(store, 95)
     store.update_source(sid, {"analysis": make_analysis(best_recipe="skip", sticker_score=3).to_json()})
     assert create.run(ctx, 10)["published"] == 1
     (sticker,) = store.rows("stickers")
     assert (sticker["recipe"], sticker["status"], sticker["caption"]) == ("direct", "published", None)
     assert store.source(sid)["status"] == "used"
+
+
+@pytest.mark.parametrize(("site", "fields", "why"), [
+    ("pinterest", {"kind": "text_post", "has_text": True, "text": "Good morning"}, "text_post"),
+    ("pinterest", {"has_text": True, "text": "one two three four five six seven eight nine ten eleven twelve more",
+                   "best_recipe": "direct"}, "too_much_text"),
+    ("pinterest", {"sticker_score": 4}, "low_sticker_score"),
+    ("openverse", {"sticker_score": 7}, "stock_photo"),
+    ("wikimedia", {"sticker_score": 7, "best_recipe": "cutout"}, "stock_photo"),
+])
+def test_what_is_not_a_sticker_is_kept_with_its_reason(ctx, store, site, fields, why):
+    sid = add_analyzed(store, 98)
+    store.update_source(sid, {"site": site, "analysis": make_analysis(**fields).to_json()})
+    assert create.run(ctx, 10).get("published", 0) == 0 and store.rows("stickers") == []
+    row = store.source(sid)
+    assert (row["status"], row["last_error"]) == ("rejected", f"not_a_sticker:{why}") and row["analysis"]
+
+
+@pytest.mark.parametrize(("site", "fields"), [
+    ("pinterest", {"sticker_score": 5}),  # "works with a caption"
+    ("openverse", {"sticker_score": 8}),  # the rare stock photo that is a clear reaction
+    ("pinterest", {"has_text": True, "text": "Ruk jaa helmet nahi hai", "best_recipe": "direct"}),
+])
+def test_a_real_sticker_still_publishes(ctx, store, site, fields):
+    sid = add_analyzed(store, 99)
+    store.update_source(sid, {"site": site, "analysis": make_analysis(**fields).to_json()})
+    assert create.run(ctx, 10)["published"] >= 1 and store.source(sid)["status"] == "used"
 
 
 def test_a_picture_scored_below_three_is_kept_and_not_published(ctx, store):
@@ -329,12 +369,14 @@ def test_stickers_from_an_18plus_topic_go_to_the_18plus_lane_as_clips_and_stills
 
 
 def test_each_sticker_carries_its_discover_rank(ctx, store):
-    # 9 Dec: Discover sorts by this rank plus freshness, so a picture used as found ranks by its score alone.
+    # 9 Dec: Discover sorts by this rank plus freshness. A picture the AI picked to go out as found, without words,
+    # ranks by that pick (10) plus its score. (Until 10 Dec this test used a picture the AI said to skip, rank 6;
+    # those are no longer published.)
     sid = add_analyzed(store, 94)
-    store.update_source(sid, {"analysis": make_analysis(best_recipe="skip", sticker_score=6).to_json()})
+    store.update_source(sid, {"analysis": make_analysis(best_recipe="direct", sticker_score=6).to_json()})
     create.run(ctx, 10)
     [sticker] = store.rows("stickers")
-    assert (sticker["recipe"], sticker["caption"], sticker["rank"]) == ("direct", None, 6)
+    assert (sticker["recipe"], sticker["caption"], sticker["rank"]) == ("direct", None, 16)
 
 
 def test_a_blank_template_without_a_usable_caption_is_kept_for_another_try(ctx, store, monkeypatch):

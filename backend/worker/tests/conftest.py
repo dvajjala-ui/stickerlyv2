@@ -23,7 +23,8 @@ from stickerworker.pipeline.context import Context  # noqa: E402
 from stickerworker.settings import PublishPolicy, parse_settings  # noqa: E402
 from stickerworker.store import LocalStore  # noqa: E402
 
-SECRET_VARS = ("GROQ_API_KEYS", "GROQ_API_KEY", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY")
+SECRET_VARS = ("GROQ_API_KEYS", "GROQ_API_KEY", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY",
+               "JUDGE_API_KEY", "JUDGE_BASE_URL", "JUDGE_MODEL")
 
 
 @pytest.fixture(autouse=True)

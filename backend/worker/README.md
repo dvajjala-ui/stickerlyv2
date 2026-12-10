@@ -73,6 +73,8 @@ Exit codes: `0` ok (also when budgets or rate limits stopped a stage early), `1`
 | `GROQ_VISION_TPM` | `8000` | Tokens/minute of your tier. On free tier (8K) batches shrink to 2 images (each image ≈ 2,048 tokens). |
 | `GROQ_VISION_REASONING` / `GROQ_TEXT_REASONING` | `none` / `low` | Sent as `reasoning_effort` (empty = omit). |
 | `GROQ_MAX_WAIT_SECONDS` | `75` | Longest the client sleeps for a rate-limit reset before ending the stage cleanly. |
+| `JUDGE_API_KEY` | none | The sticker judge (`ai/sticker_judge.py`): a cheap vision model that sees each finished sticker at chat size and says send or keep. No key, no judge. CI secret / local `.env` only. |
+| `JUDGE_MODEL` / `JUDGE_BASE_URL` | `gemini-2.5-flash-lite` / Google's OpenAI-compatible address | Any OpenAI-compatible vision model works (Gemini, Z.ai GLM, OpenRouter); see `docs/research/cheap-vision-models.md`. `settings.quality_gate.sticker_judge` is `enforce`, `record` or `off`. |
 | `REMBG_MODEL` | `isnet-general-use` | Only `isnet-general-use` or `birefnet-general` are accepted. rembg's default model is never used. |
 | `STICKERWORKER_OUT` | `backend/worker/out` | Output folder for `--local` / `--dry-run`. |
 | `IMGUR_CLIENT_ID` | none | Imgur API v3 Client-ID for the `imgur` risk lane. Without it imgur is inert before any request (`risk_inert_reason_imgur = needs_key:IMGUR_CLIENT_ID`). CI secret / local `.env` only. |

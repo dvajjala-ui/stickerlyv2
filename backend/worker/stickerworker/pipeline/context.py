@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from ..ai.base import AI
+from ..ai.sticker_judge import StickerJudge
 from ..analysis import Caption
 from ..config import Env
 from ..settings import Settings
@@ -25,6 +26,8 @@ class Context:
     settings: Settings
     env: Env
     ai: AI | None = None
+    # The judge of finished stickers (another provider than `ai`); None without JUDGE_API_KEY, offline and in dry runs.
+    judge: StickerJudge | None = None
     dry_run: bool = False
     now: Callable[[], datetime] = utcnow
     log: Callable[[str], None] = _stderr

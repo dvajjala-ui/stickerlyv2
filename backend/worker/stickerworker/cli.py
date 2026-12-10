@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .ai import AI, Budget, FakeAI, make_groq
+from .ai.sticker_judge import StickerJudge
 from .config import Env
 from .pipeline import source_search
 from .pipeline.context import Context
@@ -107,6 +108,14 @@ def _ai(env: Env, store: Store, settings_rows: dict[str, Any], *, local: bool, d
     return None
 
 
+def _judge(env: Env, store: Store, per_run: int, *, offline: bool) -> StickerJudge | None:
+    """The sticker judge, when its key is set. Never offline or in a dry run: it is a real, metered service."""
+    if offline or not env.has_judge:
+        return None
+    return StickerJudge(env.judge_key, base_url=env.judge_base_url, model=env.judge_model, per_run=per_run,
+                        ledger=store.log_ai_call)
+
+
 def cmd_run(args: argparse.Namespace, env: Env) -> int:
     out = Path(args.out or env.out_dir)
     base: Store | None
@@ -121,8 +130,10 @@ def cmd_run(args: argparse.Namespace, env: Env) -> int:
             return 2
     rows = base.load_settings()
     store: Store = DryRunStore(base, out / "dry-run") if args.dry_run else base
-    ctx = Context(store=store, settings=parse_settings(rows), env=env,
-                  ai=_ai(env, base, rows, local=bool(args.local), dry_run=args.dry_run), dry_run=args.dry_run)
+    settings = parse_settings(rows)
+    ctx = Context(store=store, settings=settings, env=env,
+                  ai=_ai(env, base, rows, local=bool(args.local), dry_run=args.dry_run), dry_run=args.dry_run,
+                  judge=_judge(env, base, settings.quality.judge_per_run, offline=bool(args.local) or args.dry_run))
     report: dict[str, Any] = {"store": store.kind, "ai": getattr(ctx.ai, "provider", None)}
     if args.local:
         report["intake"] = intake_folder(ctx.store, args.local, site="local", collector="local",
