@@ -12,7 +12,8 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
 - **Found:** the free check keeps back 70 of 177 live stickers but only 19 of the newest 48; a pixel measure of
   what survives at 140 px does not tell good from bad, so the judge is the chat-size check. Cheaper models:
   docs/research/cheap-vision-models.md (Gemini Flash-Lite with a free tier, Z.ai's free GLM-4.6V-Flash).
-- **Verified:** worker 749 passed, 6 skipped; ruff clean; admin reasons test. Two of seven topics verified on the VM.
+- **Verified:** worker 749 passed, 6 skipped; ruff clean; admin reasons test; CI passed on `63545cb`. All seven
+  topics verified on the VM by 12:13 IST (123 pictures, mostly single faces and characters without words).
 - **Not verified:** the judge on a real model; the first live run.
 - **Next:** the owner adds `JUDGE_API_KEY` (TODO 20 has the steps); then read the first run's verdicts against the
   stickers and tune the prompt. Then (B) cut-out with a white outline by default, and grading in the admin.

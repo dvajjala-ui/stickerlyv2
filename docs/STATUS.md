@@ -22,8 +22,13 @@ Only claims backed by a test run, build or device check appear here.
 - **Admin:** plain words for the new reasons (`reasons.test.ts`, 5 passed).
 - **Whole worker suite:** 749 passed, 6 skipped; ruff clean.
 - **HandNavigate:** migration 007 adds seven reaction-face and ready-cut sticker topics; applied to the live
-  database (31 → 38 topics) and copied to the VM. The first signed-in batch verified `bollywood_reactions` (18 new
-  pictures) and `cartoon_reactions` (20) by 12:00 IST; the other five were still running.
+  database (31 → 38 topics) and copied to the VM (HandNavigate `c690d1b`). The first signed-in batch verified all
+  seven by 12:13 IST, 123 new pictures: bollywood_reactions 18, cartoon_reactions 20, funny_expressions 19,
+  indian_meme_faces 14, reaction_faces 13, sticker_png 19, whatsapp_stickers 20; the collector service is active
+  again. Looked at the first 71: nearly all are one face or character with one expression and no words (film
+  stills, Shrek, Jerry, Mr Bean, SpongeBob). `funny_expressions` also brought children and a few animals; the child
+  rules and the animals switch cover those.
+- **CI on `63545cb`:** Sticker worker run 48487986060 and Admin web run 48487986008 passed.
 - **Not verified:** the judge against a real model (there is no `JUDGE_API_KEY` yet), so its prompt, its taste on
   Hinglish stickers and the default model name are untested. The first live worker run with the check. Whether the
   new topics bring better pictures than the meme topics: nothing from them has been analysed yet.
