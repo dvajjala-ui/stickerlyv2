@@ -2,6 +2,32 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-10 (to 12:05 IST) — only stickers publish: the "is it a sticker?" check, the sticker judge, no stock stills
+
+- **The check (worker, TODO 20):** a picture the AI says to skip, a text post, more than 12 words, a score under
+  5, or a stock photo scored under 8 is kept with its analysis and not published (`pipeline/stickerfit.py`,
+  `settings.sticker_fit`, on by default; the live table has no such row, so the defaults apply on the next run).
+  Tests: `test_create.py::test_a_picture_the_model_says_to_skip_is_kept_and_not_published`,
+  `::test_what_is_not_a_sticker_is_kept_with_its_reason` (5 cases), `::test_a_real_sticker_still_publishes` (3),
+  `::test_with_the_sticker_check_off_a_doubtful_picture_is_published_as_found`. Read-only backtest on live: of 177
+  published stickers it keeps back 70 (62 skip, 5 words, 3 stock), 41 of the 47 stock photos; of the newest 48, 19.
+- **The sticker judge (worker):** any OpenAI-compatible vision model sees the finished sticker at chat size and
+  answers send or keep (`ai/sticker_judge.py`, `imaging/chatsize.py`, `pipeline/gate.py`). 31 tests in
+  `test_sticker_judge.py`, with a mock transport and a stand-in judge: a no is not published and the source is
+  kept; a yes carries the verdict; while the judge cannot answer nothing publishes and every source waits with its
+  attempt handed back; a wrong key switches it off and the run says so; no key, no judge; the key is in no log row
+  and no repr.
+- **Stock stills (worker):** harvest no longer searches Openverse and Wikimedia for stills unless `harvest.stock` is
+  on: `test_harvest.py::test_stock_photo_libraries_are_not_searched_for_stills_unless_switched_on`.
+- **Admin:** plain words for the new reasons (`reasons.test.ts`, 5 passed).
+- **Whole worker suite:** 749 passed, 6 skipped; ruff clean.
+- **HandNavigate:** migration 007 adds seven reaction-face and ready-cut sticker topics; applied to the live
+  database (31 → 38 topics) and copied to the VM. The first signed-in batch verified `bollywood_reactions` (18 new
+  pictures) and `cartoon_reactions` (20) by 12:00 IST; the other five were still running.
+- **Not verified:** the judge against a real model (there is no `JUDGE_API_KEY` yet), so its prompt, its taste on
+  Hinglish stickers and the default model name are untested. The first live worker run with the check. Whether the
+  new topics bring better pictures than the meme topics: nothing from them has been analysed yet.
+
 ## 2026-12-10 (02:18–02:50 IST) — a real Pinterest-shaped MP4 goes the whole way; why no cut-outs yet
 
 - **Worker (pushed `c0c0a64`, TODO 7):** a new test makes an MP4 shaped like HandNavigate's video pins (portrait

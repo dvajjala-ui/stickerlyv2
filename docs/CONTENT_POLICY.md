@@ -23,6 +23,10 @@ The lane is the same for video stickers as for image stickers (owner, 9 Dec 2026
   `takedowns`, so the same image is never ingested or published again. Target: act on reports within hours
   (court/government orders: 3 hours; non-consensual intimate imagery: 2 hours).
 - `settings.publish_policy` can force review for specific sites or raise the quality bar.
+- Since 10 Dec 2026 only a picture that is a sticker is published (`settings.sticker_fit`, worker
+  `pipeline/stickerfit.py`): comic strips, text posts, pictures with more than 12 words, low-scored pictures and
+  stock photos are kept with their analysis, not published and not deleted. This is a quality rule, not a safety
+  rule: the owner can switch it off.
 - A plain photo of a private child (a real person, likely a minor, not a public figure, with no words on it and no
   known meme template; a watermark, web address or @handle is not words) is never published unchanged, whatever the AI suggests; it is kept with its analysis. A caption
   on such a picture follows rule 3. (9 Dec 2026: five photos of strangers' children had gone out as found.) The same

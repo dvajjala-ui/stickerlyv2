@@ -501,7 +501,7 @@ Every message the owner sent on 9 Dec, in order, exactly as written.
 8. "psuh all finding to repo and also the preomte i agveu in todo md file"
 9. "add in todo list jsut do what i say absiclly th eproemt ei gave u"
 
-## 20. Sticker quality: stickers, not memes (owner, 9 Dec; researched, nothing built)
+## 20. Sticker quality: stickers, not memes (owner, 9 Dec; the check, the judge and the sources built 10 Dec; cut-out by default, restyle and grading not built)
 - **Asked (the owner's words, 9 Dec):** "if u see the stikcers they are not basiclly stickers there are meems like
   funny image on top of etxt yeah meems can be stciekrly like some of the meems look greta as stickers but rest feel
   genric this s a boototale nec i am trying t solve since much time like. quality of the stickrs and content its
@@ -526,3 +526,38 @@ Every message the owner sent on 9 Dec, in order, exactly as written.
 - **Owner:** (1) stop publishing what is not a sticker (strips, charts, screenshots, paragraph memes, stock photos;
   kept, not deleted)? (2) buy a Gemini key with a monthly cap (recommended: one key judges and draws; about $45 to
   $90 a month at 100 judged and 30 restyled a day)? (3) grade 20 good and 20 bad once in the admin?
+- **Owner (10 Dec), picked from the plan:** stop publishing what is not a sticker; check each sticker at chat size;
+  collect reaction faces and ready-cut sticker pictures, not stock photos; and the AI judge, in the owner's words:
+  "explore good model for cheaper proce and new ai like gm /kimi maybe google that have same capability like these
+  calude and ope but lelss api cost". Also asked: "like what do u need to keep rules like the sticekly app basiclly i
+  dont think has any restrication like differt user directly uplaod there stickerly i dont think they scan them all
+  and stuff maybe there can be ban or rmeoval but they dont ave any restriction on uplaod and many image ofpm and
+  other movdie chacters and perons are aviable there".
+- **Done (10 Dec, 12:05 IST):**
+  - **The check** (`pipeline/stickerfit.py`, `settings.sticker_fit`, on): a picture the AI says to skip, a text
+    post, more than 12 words, a score under 5, or a stock photo scored under 8 is kept with its analysis, not
+    published, not deleted. On the 177 stickers live that morning it would have kept back 70 (41 of the 47 stock
+    photos), but only 19 of the newest 48: the vision model scores two-panel memes with small words 8 or 9.
+  - **Chat size:** no pixel measure told good from bad on the newest 48 (detail that survives shrinking to 140 px
+    was the same for both), so the chat-size check is the judge, which sees the sticker that small.
+  - **The judge** (`ai/sticker_judge.py`, `imaging/chatsize.py`, `pipeline/gate.py`): one cheap vision model sees
+    each finished sticker at chat size (a still on light and dark, a clip as three moments) and answers send or
+    keep. It works with any OpenAI-compatible model, so a cheaper one is a setting. It runs only with the
+    `JUDGE_API_KEY` secret. A sticker it would not send is not published; while it cannot answer, the run waits; a
+    wrong key switches it off and the run says so. **Never run against a real model: there is no key yet.**
+  - **Cheaper models** (`docs/research/cheap-vision-models.md`): Gemini Flash-Lite about $0.11 to $0.44 for 1,000
+    stickers, with a free tier; Z.ai's GLM-4.6V-Flash is free and FlashX about $0.06; OpenRouter has free Gemma 4.
+    Kimi is about 20 times dearer. None was tested on Hinglish stickers.
+  - **Sources:** the worker no longer searches Openverse and Wikimedia for stills (`harvest.stock`, off). HandNavigate
+    has seven new Pinterest topics (migration 007): reaction faces, funny expressions, Bollywood reactions, Indian
+    meme faces, cartoon reactions, ready-cut sticker pictures, WhatsApp stickers.
+- **Not done:** (B) cut-out with a white outline by default; (D) restyle with an image model; (F) grading in the
+  admin, and with it the 20 good and 20 bad examples for the judge (today it has only written rules).
+- **Owner to do for the judge:** make a free Gemini API key at aistudio.google.com (or a Z.ai key), then GitHub →
+  stickerlyv2 → Settings → Secrets and variables → Actions → New repository secret, name `JUDGE_API_KEY`. For
+  another model also set the variables `JUDGE_MODEL` and `JUDGE_BASE_URL`. Set a monthly spending cap at the provider.
+- **On the rules:** ours are already close to Sticker.ly's. Film characters, actors and politicians are allowed as
+  reaction stickers. Six things are never published (docs/CONTENT_POLICY.md): explicit sexual material, sexual
+  content about a real person, a child in adult content, hate, people protected by a court order, jokes about
+  victims and false claims about real people. Sticker.ly hosts what its users upload; here the app itself chooses
+  and publishes, so the app is the publisher.

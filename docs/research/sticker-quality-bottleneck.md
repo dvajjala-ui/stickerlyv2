@@ -86,6 +86,21 @@ worker's own daily budgets (`budgets.vision_per_day`, `image_gen_per_day`, today
 2. Buy a Gemini key with a monthly cap? It goes into GitHub's repository secrets only, never into Git.
 3. Grade 20 good and 20 bad stickers once (in the admin) so the judge learns your taste?
 
+## 10 Dec: what was built, and what the numbers said
+- **The free check alone is not enough.** On the 177 stickers live on 10 Dec it would have kept back 70 (62 the AI
+  said to skip, 5 with too many words, 3 stock photos scored 7), 41 of the 47 stock photos among them. On the newest
+  48 it keeps back 19 and lets 29 through, and about 8 of those 29 are still not stickers: two-panel memes with
+  small words, tall videos with black bars, a tiny picture under a big caption. The vision model scores them 8 or 9
+  because it looks at the picture large.
+- **No pixel measure works as a chat-size check.** On those 48, the share of edge detail that survives shrinking to
+  140 px was 0.05 to 0.11 for the good stickers and 0.06 to 0.13 for the unreadable ones. So the chat-size check is
+  a model that looks at the small picture: the sticker judge.
+- **Built:** the check (`pipeline/stickerfit.py`), the judge for any OpenAI-compatible model
+  (`ai/sticker_judge.py`), no stock stills in harvest, seven reaction-face topics in HandNavigate. The judge has not
+  run against a real model: it needs a key. Cheaper models: [cheap-vision-models.md](cheap-vision-models.md).
+- **Still the biggest step left:** the cut-out with a white outline (B). The newest stickers are a picture in a
+  rounded box with a caption above or below, and a tall picture ends up small next to its caption.
+
 ## Sources
 - [Gemini API image pricing (developersdigest)](https://www.developersdigest.tech/models/image-generation/google-gemini-api)
 - [Gemini image cost calculator (aifreeapi)](https://www.aifreeapi.com/en/posts/gemini-image-generation-api-pricing)
