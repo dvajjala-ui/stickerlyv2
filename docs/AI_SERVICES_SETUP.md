@@ -93,3 +93,32 @@ PC and never goes into a GitHub secret or the live worker.
 
 Do **Gemini** first — that is the only one wired up. The other two can wait until I build their steps; make their
 keys whenever you like.
+
+---
+
+## Troubleshooting: Cloudflare returns 403
+
+If the metadata fallback (or FLUX later) logs `broken_cloudflare: http_403`, the token or account id is the problem,
+not our code. Test the token yourself (PowerShell; paste the output back, it has no token in it):
+
+```powershell
+$acc="9ead015f59cf17f4d87729203e6d5138"; $tok="PASTE_CLOUDFLARE_API_TOKEN"
+try { Invoke-RestMethod -Method Post -Uri "https://api.cloudflare.com/client/v4/accounts/$acc/ai/run/@cf/meta/llama-3.2-11b-vision-instruct" -Headers @{Authorization="Bearer $tok"} -ContentType "application/json" -Body '{"messages":[{"role":"user","content":"say hi"}]}' } catch { "ERR: "+$_.Exception.Message; $_.ErrorDetails.Message }
+```
+
+- If it prints a reply → the token works; the secret in GitHub may have a typo — re-paste `CLOUDFLARE_API_TOKEN`.
+- If it errors 403/authentication → the token is missing **Workers AI** permission, or the **Account ID** is wrong.
+  Re-make the token with the *Workers AI* template (Read is enough) and check the account id matches your dashboard.
+- Cloudflare powers both the metadata fallback and FLUX sticker art, so this is worth fixing before step 3.
+
+## NVIDIA (tests only, your PC)
+
+Added key `NVIDIABUILD_AUTOGEN_27` as a GitHub secret — note nothing in the worker reads it, by design (NVIDIA's free
+tier is licensed for prototyping only, so it never runs in the live pipeline). To compare an NVIDIA vision model with
+our Gemini metadata on one picture, on your PC:
+
+```powershell
+$env:NVIDIA_API_KEY="your-nvidia-key"; python -m tools.nvidia_bench path	o\picture.jpg
+```
+
+(run from `backend/worker` with the worker venv active; `--model nvidia/...` to try a different model).

@@ -641,7 +641,7 @@ _Original plan:_
   a child, a real person), scored against Groq's analysis before it goes live.
 - **Owner to do:** make a free key at aistudio.google.com, add it as the GitHub secret `GEMINI_API_KEY`.
 
-### Step 2: Cloudflare as the fallback and for search
+### Step 2: Cloudflare as the fallback and for search — BUILT 10 Dec (fallback live, pending CF 403 fix)
 - **Metadata fallback:** Llama 3.2 11B vision when Gemini is out for the day (about 500 pictures a day inside the
   free neurons, zero data retention).
 - **Embeddings** (`bge-m3`, text): one vector per caption to spot near-repeat captions across stickers, and "more

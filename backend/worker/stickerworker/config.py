@@ -73,6 +73,7 @@ class Env:
     cloudflare_account_id: str = field(default="", repr=False)
     cloudflare_api_token: str = field(default="", repr=False)
     cloudflare_vision_model: str = "@cf/meta/llama-3.2-11b-vision-instruct"
+    cloudflare_image_model: str = "@cf/black-forest-labs/flux-2-klein-4b"
     out_dir: Path = field(default_factory=default_out_dir)
 
     @property
@@ -133,5 +134,6 @@ class Env:
             cloudflare_account_id=text("CLOUDFLARE_ACCOUNT_ID", ""),
             cloudflare_api_token=text("CLOUDFLARE_API_TOKEN", ""),
             cloudflare_vision_model=text("CLOUDFLARE_VISION_MODEL", "") or cls.cloudflare_vision_model,
+            cloudflare_image_model=text("CLOUDFLARE_IMAGE_MODEL", "") or cls.cloudflare_image_model,
             out_dir=Path(out) if out else default_out_dir(),
         )
