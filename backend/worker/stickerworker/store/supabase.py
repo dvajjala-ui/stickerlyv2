@@ -469,6 +469,47 @@ class SupabaseStore:
         # The database rebuilds stickers.search_text from tags, so metadata search words become searchable.
         self._update("stickers", {"id": f"eq.{sticker_id}"}, {"tags": list(tags)})
 
+    def stickers_missing_embedding(self, limit: int) -> list[Row]:
+        """Published stickers with a caption and no embedding yet (an anti-join, filtered in Python: the embedded
+        sticker_embeddings array is empty when none exists)."""
+        rows = self._select("stickers", {
+            "select": "id,caption,category,status,published_at,sticker_embeddings(sticker_id)",
+            "status": "eq.published", "caption": "not.is.null",
+            "order": "published_at.desc,id.desc", "limit": str(max(limit * 5, 200))})
+        out = []
+        for r in rows:
+            if r.get("sticker_embeddings") or not (r.get("caption") or "").strip():
+                continue
+            r.pop("sticker_embeddings", None)
+            out.append(r)
+            if len(out) >= limit:
+                break
+        return out
+
+    def set_sticker_embedding(self, sticker_id: str, model: str, vector: Sequence[float]) -> None:
+        vec = [float(x) for x in vector]
+        self._insert("sticker_embeddings",
+                     [{"sticker_id": sticker_id, "model": model, "dim": len(vec), "vector": vec}],
+                     returning=False, on_conflict="sticker_id", merge=True)
+
+    def caption_embeddings(self, limit: int, *, category: str | None = None) -> list[Row]:
+        params = {"select": "sticker_id,vector,stickers!inner(caption,category,status,published_at)",
+                  "stickers.status": "eq.published", "order": "created_at.desc", "limit": str(limit)}
+        if category:
+            params["stickers.category"] = f"eq.{category}"
+        rows = self._select("sticker_embeddings", params)
+        out = []
+        for r in rows:
+            sticker = r.get("stickers") or {}
+            out.append({"sticker_id": r.get("sticker_id"), "caption": sticker.get("caption"),
+                        "category": sticker.get("category"), "vector": r.get("vector") or []})
+        return out
+
+    def embedding_calls_since(self, since: datetime) -> int:
+        rows = self._select_all("ai_calls", {"select": "units", "status": "eq.200",
+                                             "purpose": "eq.embedding", "at": f"gte.{iso(since)}"})
+        return sum(int(row.get("units") or 1) for row in rows)
+
     def refresh_sticker_uses(self) -> int:
         # One call: the database sums the last 7 days and deletes counts older than 30 (service role only).
         return int(self._call("POST", "/rest/v1/rpc/refresh_sticker_uses", json_body={}).json() or 0)

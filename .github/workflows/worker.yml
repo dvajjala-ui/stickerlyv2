@@ -9,7 +9,7 @@ on:
       stage:
         description: Stage to run
         type: choice
-        options: [all, trends, plan, harvest, library, prescreen, analyze, metadata, create, compose, uses]
+        options: [all, trends, plan, harvest, library, prescreen, analyze, metadata, create, compose, uses, embed]
         default: all
       limit:
         description: Max sources per queue stage (blank = defaults)
@@ -94,6 +94,9 @@ jobs:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-flash-lite-latest' }}
       GEMINI_BASE_URL: ${{ vars.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai' }}
+      # Caption embeddings (stickerworker/ai/embeddings.py): the `embed` stage, Gemini's free embeddings model. Off at
+      # the settings level (settings.embeddings.enabled); reuses GEMINI_API_KEY above.
+      GEMINI_EMBED_MODEL: ${{ vars.GEMINI_EMBED_MODEL || 'text-embedding-004' }}
       # Cloudflare Workers AI: the metadata fallback when Gemini is unavailable (503 / daily limit). Optional; without
       # both secrets the stage just uses Gemini. Zero data retention on the Llama vision model.
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

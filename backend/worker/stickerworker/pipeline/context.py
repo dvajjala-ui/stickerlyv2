@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from ..ai.base import AI
+from ..ai.embeddings import EmbeddingsClient
 from ..ai.metadata import MetadataClient
 from ..ai.sticker_judge import StickerJudge
 from ..analysis import Caption
@@ -32,6 +33,8 @@ class Context:
     # Picture metadata enricher (ai/metadata.py); None without GEMINI_API_KEY, offline, in a dry run, or when off.
     metadata: MetadataClient | None = None
     metadata_fallback: MetadataClient | None = None
+    # Caption embeddings (ai/embeddings.py); None without GEMINI_API_KEY, offline, in a dry run, or when off.
+    embedder: EmbeddingsClient | None = None
     dry_run: bool = False
     now: Callable[[], datetime] = utcnow
     log: Callable[[str], None] = _stderr

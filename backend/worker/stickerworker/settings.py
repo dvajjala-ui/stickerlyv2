@@ -84,6 +84,10 @@ DEFAULT_ROWS: dict[str, Any] = {
     # the owner turns it on; `per_day` caps calls so a free tier is not blown; `backfill` enriches already-published
     # stickers' pictures first. Collected public pictures only; never a user's own upload or the 18+ vault.
     "metadata": {"enabled": False, "per_day": 60, "backfill": True},
+    # Caption embeddings (ai/embeddings.py; worker `embed` command). `enabled` runs the backfill; `dedupe` lets
+    # create refuse a caption almost identical to one already published (off until the owner has seen samples);
+    # `threshold` is the cosine score above which two captions count as the same.
+    "embeddings": {"enabled": False, "per_day": 200, "dedupe": False, "threshold": 0.93},
     "editor": {"captions": "off", "wait_minutes": 120,
                "models": {"trends": {"model": "gpt-6-luna", "effort": "low"},
                           "captions": {"model": "gpt-6.2-sol", "effort": "low"},
@@ -290,6 +294,15 @@ class Metadata:
 
 
 @dataclass(frozen=True)
+class Embeddings:
+    """The caption-embeddings stage's switch (DEFAULT_ROWS["embeddings"])."""
+    enabled: bool = False
+    per_day: int = 200
+    dedupe: bool = False
+    threshold: float = 0.93
+
+
+@dataclass(frozen=True)
 class EditorModel:
     model: str
     effort: str = "low"
@@ -333,12 +346,19 @@ class Settings:
     harvest: Harvest = Harvest()
     editor: Editor = field(default_factory=lambda: Editor())
     metadata: Metadata = Metadata()
+    embeddings: Embeddings = Embeddings()
 
 
 def _int(value: Any, default: int, low: int = 0, high: int = 1_000_000) -> int:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return default
     return max(low, min(high, int(value)))
+
+
+def _float(value: Any, default: float, low: float = 0.0, high: float = 1.0) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return default
+    return max(low, min(high, float(value)))
 
 
 def _bool(value: Any, default: bool) -> bool:
@@ -419,6 +439,8 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
     editor = raw_editor if isinstance(raw_editor, Mapping) else {}
     raw_metadata = rows.get("metadata")
     metadata = raw_metadata if isinstance(raw_metadata, Mapping) else {}
+    raw_embeddings = rows.get("embeddings")
+    embeddings = raw_embeddings if isinstance(raw_embeddings, Mapping) else {}
     defaults = DEFAULT_ROWS
     enabled = tuple(dict.fromkeys(str(c).strip().lower() for c in categories if str(c).strip())) \
         if isinstance(categories, list) else ()
@@ -497,6 +519,12 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             enabled=_bool(metadata.get("enabled"), defaults["metadata"]["enabled"]),
             per_day=_int(metadata.get("per_day"), defaults["metadata"]["per_day"], 0, 5000),
             backfill=_bool(metadata.get("backfill"), defaults["metadata"]["backfill"]),
+        ),
+        embeddings=Embeddings(
+            enabled=_bool(embeddings.get("enabled"), defaults["embeddings"]["enabled"]),
+            per_day=_int(embeddings.get("per_day"), defaults["embeddings"]["per_day"], 0, 10000),
+            dedupe=_bool(embeddings.get("dedupe"), defaults["embeddings"]["dedupe"]),
+            threshold=_float(embeddings.get("threshold"), defaults["embeddings"]["threshold"], 0.5, 1.0),
         ),
     )
 

@@ -69,6 +69,7 @@ class Env:
     gemini_key: str = field(default="", repr=False)
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
     gemini_model: str = "gemini-flash-lite-latest"
+    gemini_embed_model: str = "text-embedding-004"
     # Cloudflare Workers AI (ai/metadata.cloudflare_client): the metadata fallback when Gemini is unavailable.
     cloudflare_account_id: str = field(default="", repr=False)
     cloudflare_api_token: str = field(default="", repr=False)
@@ -135,5 +136,6 @@ class Env:
             cloudflare_api_token=text("CLOUDFLARE_API_TOKEN", ""),
             cloudflare_vision_model=text("CLOUDFLARE_VISION_MODEL", "") or cls.cloudflare_vision_model,
             cloudflare_image_model=text("CLOUDFLARE_IMAGE_MODEL", "") or cls.cloudflare_image_model,
+            gemini_embed_model=text("GEMINI_EMBED_MODEL", "") or cls.gemini_embed_model,
             out_dir=Path(out) if out else default_out_dir(),
         )

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .ai import AI, Budget, FakeAI, make_groq
+from .ai.embeddings import EmbeddingsClient
 from .ai.metadata import MetadataClient, cloudflare_client
 from .ai.sticker_judge import StickerJudge
 from .config import Env
@@ -89,6 +90,10 @@ def build_parser() -> argparse.ArgumentParser:
                           "and settings.metadata.enabled")
     meta.add_argument("--limit", type=int, help="most pictures this run (capped by settings.metadata.per_day)")
     meta.add_argument("--dry-run", action="store_true", help="ask the model and count, write nothing")
+    emb = sub.add_parser("embed", help="embed published captions via Gemini for near-duplicate search; "
+                         "needs GEMINI_API_KEY and settings.embeddings.enabled")
+    emb.add_argument("--limit", type=int, help="most captions this run (capped by settings.embeddings.per_day)")
+    emb.add_argument("--dry-run", action="store_true", help="embed and count, write nothing")
     migrate = sub.add_parser("migrate", help="apply backend/supabase/migrations to SUPABASE_DB_* (each file once)")
     migrate.add_argument("--dry-run", action="store_true", help="list the files that would be applied")
     return parser
@@ -160,7 +165,8 @@ def cmd_run(args: argparse.Namespace, env: Env) -> int:
                   ai=_ai(env, base, rows, local=bool(args.local), dry_run=args.dry_run), dry_run=args.dry_run,
                   judge=_judge(env, base, settings.quality.judge_per_run, offline=bool(args.local) or args.dry_run),
                   metadata=_metadata(env, base, settings, offline=bool(args.local) or args.dry_run),
-                  metadata_fallback=_metadata_fallback(env, base, settings, offline=bool(args.local) or args.dry_run))
+                  metadata_fallback=_metadata_fallback(env, base, settings, offline=bool(args.local) or args.dry_run),
+                  embedder=_embedder(env, base, settings, offline=bool(args.local) or args.dry_run))
     report: dict[str, Any] = {"store": store.kind, "ai": getattr(ctx.ai, "provider", None)}
     if args.local:
         report["intake"] = intake_folder(ctx.store, args.local, site="local", collector="local",
@@ -282,6 +288,38 @@ def cmd_metadata(args: argparse.Namespace, env: Env) -> int:
     return 0 if ok else 1
 
 
+def _embedder(env: Env, store: Store, settings: Any, *, offline: bool) -> EmbeddingsClient | None:
+    """The caption-embeddings client (Gemini), when its key is set and the stage is on. A metered service."""
+    if offline or not env.has_gemini or not settings.embeddings.enabled:
+        return None
+    return EmbeddingsClient(env.gemini_key, base_url=env.gemini_base_url, model=env.gemini_embed_model,
+                            per_run=settings.embeddings.per_day, ledger=store.log_ai_call)
+
+
+def cmd_embed(args: argparse.Namespace, env: Env) -> int:
+    """Embed published captions for near-duplicate search (pipeline/embed.py). Gemini key, runs on GitHub Actions."""
+    from .pipeline import embed as embed_stage
+    store = _supabase(env)
+    if store is None:
+        return 2
+    settings = parse_settings(store.load_settings())
+    if not env.has_gemini:
+        print("error: set GEMINI_API_KEY", file=sys.stderr)
+        return 2
+    if not settings.embeddings.enabled:
+        print("error: settings.embeddings.enabled is false; turn it on first", file=sys.stderr)
+        return 2
+    ctx = Context(store=store, settings=settings, env=env,
+                  embedder=_embedder(env, store, settings, offline=False), dry_run=args.dry_run)
+    run_id = None if args.dry_run else store.start_run("embed")
+    summary = embed_stage.run(ctx, args.limit or embed_stage.PER_RUN)
+    ok = "stopped" not in summary
+    if not args.dry_run:
+        store.finish_run(run_id, ok, summary)
+    _print(summary)
+    return 0 if ok else 1
+
+
 def cmd_pending(args: argparse.Namespace, env: Env) -> int:
     counts = {"new": 0, "screened": 0, "analyzed": 0}
     if env.has_supabase:
@@ -352,6 +390,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_editor(args, env)
         if args.command == "metadata":
             return cmd_metadata(args, env)
+        if args.command == "embed":
+            return cmd_embed(args, env)
         return cmd_pending(args, env)
     except (StoreError, FileNotFoundError, RuntimeError) as error:
         print(f"error: {error}", file=sys.stderr)

@@ -57,6 +57,8 @@ create table if not exists trends (
 create table if not exists ai_calls (id integer primary key autoincrement, at text not null, provider text not null,
   model text not null, key_slot integer, purpose text not null, ok integer not null, status integer,
   units integer not null default 1, input_tokens integer, output_tokens integer, latency_ms integer, error text);
+create table if not exists sticker_embeddings (sticker_id text primary key, model text not null,
+  dim integer not null, vector text not null, created_at text not null);
 create table if not exists collected_images (id text primary key, source text not null, topic_key text not null,
   source_page_url text not null, source_image_url text not null, storage_path text not null unique,
   sha256 text not null unique, mime_type text not null, rights_status text not null default 'reference_only',
@@ -356,6 +358,43 @@ class LocalStore:
                                                 " ".join(cur.get("emojis") or []), cur.get("category")) if v)
         self._update("stickers", "id", sticker_id,
                      {"tags": tags, "search_text": search_text, "updated_at": self._stamp()})
+
+    def stickers_missing_embedding(self, limit: int) -> list[Row]:
+        return self._select("stickers",
+                            "select s.* from stickers s left join sticker_embeddings e on e.sticker_id = s.id "
+                            "where s.status = 'published' and s.caption is not null and s.caption != '' "
+                            "and e.sticker_id is null order by s.published_at desc, s.id desc limit ?", (limit,))
+
+    def set_sticker_embedding(self, sticker_id: str, model: str, vector: Sequence[float]) -> None:
+        vec = [float(x) for x in vector]
+        self.db.execute(
+            "insert into sticker_embeddings(sticker_id, model, dim, vector, created_at) values (?, ?, ?, ?, ?) "
+            "on conflict(sticker_id) do update set model = excluded.model, dim = excluded.dim, "
+            "vector = excluded.vector, created_at = excluded.created_at",
+            (sticker_id, model, len(vec), json.dumps(vec), self._stamp()))
+        self.db.commit()
+
+    def caption_embeddings(self, limit: int, *, category: str | None = None) -> list[Row]:
+        sql = ("select s.id as sticker_id, s.caption, s.category, e.vector from sticker_embeddings e "
+               "join stickers s on s.id = e.sticker_id where s.status = 'published'")
+        args: list[object] = []
+        if category:
+            sql += " and s.category = ?"
+            args.append(category)
+        sql += " order by s.published_at desc, s.id desc limit ?"
+        args.append(limit)
+        rows = self.db.execute(sql, tuple(args)).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["vector"] = json.loads(d["vector"]) if d.get("vector") else []
+            out.append(d)
+        return out
+
+    def embedding_calls_since(self, since: datetime) -> int:
+        n = self.db.execute("select coalesce(sum(units), 0) from ai_calls where status = 200 "
+                            "and purpose = 'embedding' and at >= ?", (iso(since),)).fetchone()[0]
+        return int(n)
 
     def update_sticker(self, sticker_id: str, fields: Row) -> None:
         """Admin emulation, e.g. approving a held sticker: update_sticker(id, {"status": "published"})."""

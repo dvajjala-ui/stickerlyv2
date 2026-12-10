@@ -279,6 +279,25 @@ def clip_fully_analyzed(row: Row) -> bool:
     return isinstance(frames, int) and not isinstance(frames, bool) and frames >= MIN_CLIP_FRAMES_ANALYZED
 
 
+def caption_embedding_check(ctx: Context, caption: str | None,
+                            category: str | None) -> tuple[list[float] | None, str | None, float]:
+    """When settings.embeddings.dedupe is on, embed the caption and find the nearest already-published caption in the
+    same category. Returns (vector, nearest_sticker_id, score); (None, None, 0.0) when the check is off or the
+    embedder is unavailable, or a transient embedding failure — a near-duplicate check never blocks publishing on an
+    outage. The returned vector is stored on the new sticker so the catalogue stays current without the embed stage."""
+    from ..ai.embeddings import EmbeddingError, most_similar
+    if not (ctx.settings.embeddings.dedupe and ctx.embedder is not None and caption and caption.strip()):
+        return None, None, 0.0
+    try:
+        vector = ctx.embedder.embed(caption)
+    except EmbeddingError:
+        return None, None, 0.0
+    others = [(r["sticker_id"], r.get("vector") or [])
+              for r in ctx.store.caption_embeddings(5000, category=category) if r.get("sticker_id")]
+    nearest_id, score = most_similar(vector, others)
+    return vector, nearest_id, score
+
+
 def metadata_words(row: Row) -> list[str]:
     """Search words the metadata stage (ai/metadata.py) read off the picture, so a new sticker inherits them when its
     source was enriched before create reached it. Empty when the picture has no metadata yet."""
@@ -318,6 +337,11 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
         return "deferred:judge_waiting"
     if held:
         return "rejected:" + held
+    # Near-duplicate caption guard (ai/embeddings.py), off unless settings.embeddings.dedupe. The vector is reused as
+    # this sticker's stored embedding after it publishes.
+    embedding, dup_id, dup_score = caption_embedding_check(ctx, caption_text, analysis.category)
+    if dup_id is not None and dup_score >= ctx.settings.embeddings.threshold:
+        return f"rejected:near_duplicate:{dup_id}:{dup_score:.2f}"
     signals = dict(report.signals)
     if draft.caption is not None:
         # The writer's form: "bottom" (a reply), "top" (the situation, as a meme's top text) or "two_part", so live runs
@@ -360,6 +384,11 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
         "render_phash": report.render_phash,
     })
     gate.remember(sticker_id, report, row["id"], "published")
+    if embedding is not None and ctx.embedder is not None:
+        try:  # keep the near-duplicate catalogue current; never fail a publish over its bookkeeping
+            ctx.store.set_sticker_embedding(sticker_id, ctx.embedder.model, embedding)
+        except StoreError as error:
+            ctx.log(f"create: could not store embedding for {sticker_id} ({error})")
     if (history is not None and draft.caption is not None and draft.recipe in ("caption", "cutout")
             and decision.rating == "general"):
         history.remember(analysis.category, row["id"], draft.caption.text)

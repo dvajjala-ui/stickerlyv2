@@ -122,3 +122,13 @@ $env:NVIDIA_API_KEY="your-nvidia-key"; python -m tools.nvidia_bench path	o\pictu
 ```
 
 (run from `backend/worker` with the worker venv active; `--model nvidia/...` to try a different model).
+
+## Caption embeddings (near-duplicate captions) — Gemini, no Cloudflare
+
+Built on the Gemini key (same as metadata). The `embed` stage gives every published caption a vector; create can
+refuse a new caption almost identical to one already published. Both off until you turn them on.
+
+1. Apply the migration once (adds the `sticker_embeddings` table): on the VPS, `python -m stickerworker migrate`.
+2. Turn the backfill on in settings: `embeddings.enabled = true` (it then embeds ~200 captions a run, capped by
+   `embeddings.per_day`). Watch a run, then if you want the duplicate guard, set `embeddings.dedupe = true`
+   (threshold 0.93 by default — higher is stricter). Leave `dedupe` off until you have seen the vectors look right.
