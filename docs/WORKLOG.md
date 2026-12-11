@@ -2,6 +2,21 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-11 — everything confirmed in main; handoff refreshed; TODO 25–28
+
+- **Owner:** closing this chat and project; wants all code and context in main so a new session can pick up from
+  the repo alone. New requests: likes with a Liked section on the profile; the WhatsApp tab replaced by a
+  Sticker.ly-style profile page (make and edit packs, liked stickers); bug: a sticker opened from another
+  sticker's page starts scrolled down; bug: the reply finder (chat reply, screenshot, text) cannot be found.
+- **Checked:** `git fetch`; every branch is merged into `origin/main` (`c8842b4`); `git cherry` and a line diff show
+  the two unmerged branches hold only copies of `2c39568` and `53526e4`; the main checkout and all four worktrees
+  had no uncommitted changes. Local `main` was 13 behind and was fast-forwarded.
+- **Done (docs only):** TODO 25–28 written with the owner's words, where each lives in the code and a likely cause
+  for the two bugs (read from the code, not run); AI_HANDOFF.md has an 11 Dec "start here" section (state, paths,
+  owner preferences, PC facts carried over from the session notes).
+- **Next:** TODO 27 and 28 are small app fixes (Root.kt sticker navigation; a lasting door to FindReplyScreen); 25
+  and 26 need the owner's answers in TODO first. Old branches can be deleted.
+
 ## 2026-12-10 (19:00 IST) — Gemini metadata live and verified
 
 - **Done:** turned the metadata stage on (per_day 20, backfill); fixed the model id (2.5-flash-lite 404 → the

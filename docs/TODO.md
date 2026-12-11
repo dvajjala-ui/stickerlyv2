@@ -670,3 +670,65 @@ _Original plan:_
 - Safety: zero stickers published that the stricter of the two opinions flagged.
 - Restyle: the owner keeps at least 15 of the first 20.
 - Cost: `ai_calls` per provider per day stays inside each free tier; the run summary says when a tier ran out.
+
+## 25. Like stickers; liked stickers on the profile (owner, 11 Dec; not started)
+- **Asked (the owner's words, 11 Dec):** "adding a like feature in app so we can like and add stickers into our like
+  section of profile"
+- **Reading:** a Like (heart) on every sticker: the Discover sticker page, pack pages, Mine, Home rows and search.
+  Since a tap opens a sticker and a hold shares it (point 8), Like sits on the sticker page and in the sticker's
+  menu. Liked stickers gather in a **Liked** section of the new profile page (point 26); tapping the heart again
+  unlikes.
+- **Already there:** Mine has a favourite (star) for the phone's own stickers and a Saved list for Discover stickers
+  saved into the library (points 5, 8, 11). Point 11 already planned a Saved (liked) tab in Sticker.ly's shape.
+- **Suggested shape:** one heart for both kinds. A Discover sticker is liked by its id without downloading it; a
+  local sticker's like replaces the star. Likes live on the phone first; once anonymous accounts exist (point 16) they
+  sync, and Discover can count likes to rank stickers and packs (point 18, "ranking of packs and stickers").
+- **Status:** not started; nothing built.
+- **Owner:** one heart that replaces the favourite star, or keep both? Show like counts on Discover?
+
+## 26. Replace the WhatsApp tab with a profile page (owner, 11 Dec; not started)
+- **Asked (the owner's words, 11 Dec):** "rmve the amobile app last tab of the whataspp and we willl add suers page
+  there where user can make and updaets packs and see like stickers and otehr stuff basic stuff simarl to liek
+  stickely app"
+- **Today:** the bottom tabs are Home, Discover, Mine, WhatsApp (`HomeTab` in
+  `app/shared/src/commonMain/kotlin/app/stickerdock/ui/Root.kt`). The WhatsApp tab holds: which WhatsApps are ready
+  (personal, Business, Dual Messenger), the packs offered to WhatsApp ("N of 10") with remove, the StickerDock
+  keyboard switch, and "Remove a pack from WhatsApp" (point 6).
+- **Do:** the last tab becomes **Profile**, in Sticker.ly's shape (point 11; docs/research/stickerly-live-tour.md
+  2.12): a header (anonymous name and picture, counts of packs, stickers and likes), then tabs **My packs** (make a
+  pack, rename, change the cover, add or remove stickers, reorder, delete, Add to WhatsApp in one tap), **Liked**
+  (point 25) and **Sent** (history), plus a way into Settings.
+- **Keep the WhatsApp tab's jobs:** move them to a WhatsApp row on the profile or in Settings, so the readiness check,
+  the keyboard switch, the pack count and the remove help stay one or two taps away.
+- **Overlap with Mine:** Mine already lists packs and stickers. Sticker.ly has no separate "mine": the profile is the
+  library. Decide whether Mine folds into Profile (tabs then: Home, Discover, Profile, with Create as the + button).
+- **Status:** not started; written down only.
+- **Owner:** fold Mine into Profile, or keep both tabs?
+
+## 27. Bug: a sticker opened from another sticker's page starts scrolled down (owner, 11 Dec; not fixed)
+- **Reported (the owner's words, 11 Dec):** "when i open a sticker and nest open a sticker i founf in taht tab the page
+  open below and not from the top hwich is wred"
+- **Where:** a sticker's page, then a sticker from its "More like this" row: the new page opens part way down, not at
+  the top.
+- **Likely cause (read from the code, not yet checked on the phone):** `Root.kt` opens a Discover sticker with
+  `nav.navigate(RemoteStickerRoute(id)) { launchSingleTop = true }`. When the top page is already a sticker page,
+  single-top reuses that page for the new id instead of stacking a new one, so the grid in `DiscoverStickerPage.kt`
+  (a `LazyVerticalGrid` with no scroll state tied to the sticker) keeps the old scroll position. The same reuse
+  probably makes Back skip the previous sticker, though the page's own comment says Back returns to it.
+- **Fix:** stack a new page for a different sticker (keep the double-tap guard by skipping only when the top page
+  already shows the same id), or key the grid state to the sticker id so a new sticker starts at the top. Check pack
+  pages (`DiscoverPackPage.kt`, `PackScreen.kt`) and Mine's sticker sheet for the same thing.
+- **Test:** a `DiscoverFlowTest` case: scroll down, open a related sticker, it starts at the top, Back returns to the
+  first sticker. Then the S24.
+
+## 28. The reply finder (reply to a chat, screenshot, text message) cannot be found (owner, 11 Dec; not fixed)
+- **Reported (the owner's words, 11 Dec):** "the reoly to caht , scheeshot , etxt message cant be seen in any page"
+- **What it is:** Find a reply (`FindReplyScreen.kt`): type or paste the message you got, or pick a screenshot
+  (read on the phone by `ScreenshotText.kt`), choose a tone, get stickers to answer with (`ReplyMatch.kt`).
+- **Why it is hidden (from the code):** its only door is the reply banner on Home (`ReplyBanner` in
+  `ReactionHome.kt`). The banner has a close button; once closed (`home_reply_closed`), the only way back is the
+  home-cards switch in Settings, which nobody will find.
+- **Do:** a permanent door that cannot be closed: a "Reply to a chat" button by Home's search, in the Create (+)
+  menu and on the profile page (point 26). Also let Android's share sheet send text or a screenshot to StickerDock
+  and open the reply finder with it.
+- **Test:** a UI test that the reply finder opens from each door with the banner closed; then the S24.

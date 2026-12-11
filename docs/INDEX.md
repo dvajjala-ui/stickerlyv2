@@ -1,7 +1,8 @@
 # Docs index
 
 Every planning/record doc, grouped by purpose. New here? Read in this order: **AI_HANDOFF → SUMMARY →
-research/architecture-and-patterns → UX_RESEARCH_AND_GAPS → WORK_QUEUE**. Updated 7 Nov 2026.
+research/architecture-and-patterns → UX_RESEARCH_AND_GAPS → WORK_QUEUE**. Updated 7 Nov 2026. Current open work
+(11 Dec): [TODO.md](TODO.md), points 0–28.
 
 ## Start here
 - [AI_HANDOFF.md](AI_HANDOFF.md) — repos, live services, where creds live, how to run, full lineage, pending. **First read.**

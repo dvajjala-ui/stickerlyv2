@@ -1,6 +1,51 @@
 # AI / engineer handoff — read this first
 
-One page to pick up StickerDock v2 without re-discovering everything. Written 7 Nov 2026.
+One page to pick up StickerDock v2 without re-discovering everything. Written 7 Nov 2026; the section below is
+the 11 Dec 2026 update and wins where they differ.
+
+## Update, 11 Dec 2026: start here
+- **All code is in GitHub `main`.** Checked 11 Dec: every branch is merged into `origin/main` (tip `c8842b4` before
+  this docs commit), and no worktree had uncommitted changes. Two old branches, `claude/todo-owner-upload-rule` and
+  `codex/sticker-factory-pilot`, hold only copies of commits already in main (TODO 21 = `2c39568`, TODO 20 research =
+  `53526e4`). Start from a fresh `git clone` or `git pull` of main.
+- **Paths now:** this repo at `F:\dwarkesh\stickerlyv2`, HandNavigate at `F:\dwarkesh\handNavigate` (the
+  `D:\5. GitUploaded\…` paths further down are from November).
+- **Read next:** [TODO.md](TODO.md) (every owner request, 0–28, with status and the owner's own words), the top of
+  [WORKLOG.md](WORKLOG.md) (newest first, "Next" on each entry), [STATUS.md](STATUS.md) (what is verified),
+  [GPT_EDITOR.md](GPT_EDITOR.md) (Codex on the Oracle VPS), [AI_SERVICES_SETUP.md](AI_SERVICES_SETUP.md) (Gemini,
+  Cloudflare, NVIDIA keys).
+- **Open work:** TODO 16 anonymous accounts, 17 Sticker.ly reference pull (needs the phone), 20 cut-out and restyle,
+  21 owners never upload, 22 Codex tuning, 23 home server, 24 steps 2–4, and from 11 Dec: 25 likes, 26 a profile tab
+  in place of the WhatsApp tab, 27 the sticker page opening scrolled down, 28 the reply finder has no lasting door.
+
+### Owner preferences to keep
+- Content: no animal stickers; video stickers ship; packs are topic-specific, not generic; stickers, not memes
+  (TODO 20); 18+ humour is wanted in clips and stills alike, and strong gaali or crude cartoon humour go in the 18+
+  lane, not general.
+- Design: "like a real Sticker.ly app", content first with a vivid accent; Sticker.ly is inspiration only.
+- Working style: the owner writes quickly and informally; record their words as-is in TODO "Asked" lines, then a
+  plain reading. Parallel agents and sessions are fine. Research and write-up subagents run on a cheaper model
+  (Sonnet) and resume saved notes rather than restart. When the phone is not connected, do docs and research only.
+
+### This PC, as found on 9–10 Dec
+- `D:\dev` (JDK, SDK, Gradle in AGENTS.md) is often missing. A working toolchain is at
+  `F:\dwarkesh\.stickerdock-toolchain\` (`android-sdk\platform-tools\adb.exe` verified; java and gradle there not
+  tried). `tools/device-facts.sh` takes `ADB=/f/dwarkesh/.stickerdock-toolchain/android-sdk/platform-tools/adb.exe`.
+- When no local Android build is possible, CI (`app.yml`: `:shared:jvmTest`, `:shared:verifySqlDelightMigration`,
+  `:androidApp:assembleDebug`) is the compile check; stay with APIs already used in the app (icons from
+  material-icons-core only).
+- Worker venv runs Python 3.14 (CI runs 3.12, keep code 3.12-compatible); the full pytest run takes about 2.5 min;
+  ffmpeg is installed, and the MP4/WebM tests need the real `ffmpeg` on the path.
+- No `gh` CLI: the repo is public, so `curl https://api.github.com/repos/dvajjala-ui/stickerlyv2/actions/runs`
+  lists CI and worker runs.
+- HandNavigate: GitHub main can be ahead of the local checkout and of the VM copy (a plain copy, not a git
+  checkout). `git fetch` and compare `main..origin/main` before editing; compare file md5s before deploying.
+- Competitor study: a stdlib Python script reads an APK as a zip in memory (manifest, DEX strings,
+  resources.arsc) with no SDK. Uptodown's file is its store app, not the target app; get the real one from
+  APKMirror/APKPure or `adb pull`.
+- GPT editor: redeploy with `tools/gpt-editor/install.sh` after copying `backend/worker`; each Codex call costs about
+  20–35k tokens of the plan, so pictures go in batched sheets; trends come from Google News India RSS that the task
+  fetches itself.
 
 ## What StickerDock is
 India-first WhatsApp sticker app. One sticker library across every WhatsApp on a phone (personal, Business, Dual
