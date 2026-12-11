@@ -179,6 +179,7 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
     val stickers = result?.second.orEmpty()
     val settled = result?.first == filter
     val showRemoteLikes = mode == LibraryMode.STICKERS && kindFilter == KindFilter.FAVORITES && !app.vaultOpen && !selecting
+    var sharingLikedSticker by remember { mutableStateOf(false) }
     var likesRetry by remember { mutableStateOf(0) }
     val remoteLikes = if (showRemoteLikes && app.discover.configured) {
         likedDiscover(app, likesRetry)
@@ -343,7 +344,9 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                             StickerTile(app.discover.imageUrl(sticker.filePath), sticker.caption ?: "Sticker", favorite = true,
                                 animated = sticker.animated, onClickLabel = StickerGestures.OPEN, onLongClickLabel = StickerGestures.SHARE,
                                 onLike = { toggleRemoteLike(app, sticker) }, onClick = { onOpenRemoteSticker(sticker) },
-                                onLongClick = { SendFirst.sendRemote(app, sticker, scope, snackbar) })
+                                onLongClick = {
+                                    if (!sharingLikedSticker) SendFirst.sendRemote(app, sticker, scope, snackbar) { sharingLikedSticker = it }
+                                })
                         }
                     }
                     if (remoteLikes.failed || remoteLikes.loading) {
