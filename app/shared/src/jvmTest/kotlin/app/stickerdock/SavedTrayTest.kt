@@ -70,7 +70,7 @@ class SavedTrayTest {
         val adult = (1..4).map { saved("a$it", 200L + it, rating = Rating.ADULT) }
         assertEquals(
             "Goes to WhatsApp: the newest 30 of 35 still stickers and 4 18+ still stickers. 18+ stickers get their own pack. " +
-                "2 moving stickers wait: a WhatsApp pack needs 3, so save 1 more.",
+                "2 moving stickers wait: a WhatsApp pack needs 3, so like 1 more in your library.",
             SavedTray.summary(SavedTray.plan(still + moving + adult)))
         assertEquals("Goes to WhatsApp: 5 still stickers and 3 moving stickers. Still and moving go in separate packs.",
             SavedTray.summary(SavedTray.plan(still.take(5) + (1..3).map { saved("m$it", 100L + it, kind = StickerKind.ANIMATED) })))
