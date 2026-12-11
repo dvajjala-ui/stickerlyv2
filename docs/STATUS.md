@@ -2,6 +2,21 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-11 — sticker navigation, reply shortcuts and local Likes
+
+- **Navigation:** `DiscoverFlowTest.relatedStickersStartAtTheTopAndBackRestoresThePreviousScroll` covers the new
+  page starting at the top, Back restoring the prior scroll, and the direct return to Discover.
+- **Reply finder:** `UiSnapshotTest.replyIsAvailableFromHomeAndCreateEvenAfterClosingTheWhatsAppCard` covers the
+  permanent Home and `+` entry points. `sharedChatTextOpensFromLaunchAndANewScreenshotReplacesIt` and the existing
+  screenshot review test cover the shared-input path with a stand-in for on-device text recognition.
+- **Likes:** `DiscoverFlowTest.likingADiscoverStickerShowsItInMineWithoutSavingIt` covers the heart, the Liked list
+  and removing a like. `StickerLikesTest` covers persisted IDs, existing favorites, saved copies, the age gate and
+  private vault isolation.
+- **CI on `02c5a29`:** [App run 48799727631](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/48799727631)
+  passed the shared and Android unit tests, SQLDelight migrations and the debug APK build. The
+  [Android release build and publish jobs](https://github.com/dvajjala-ui/stickerlyv2/actions/runs/48799727816) passed.
+- **Pending on the S24 Ultra:** Android Sharesheet handoff and screenshot text recognition in a real app session.
+
 ## 2026-12-10 (19:00 IST) — Gemini metadata is LIVE and verified
 
 - **Working on live.** Owner set GEMINI_API_KEY; `settings.metadata` = `{enabled:true, per_day:20, backfill:true}`.

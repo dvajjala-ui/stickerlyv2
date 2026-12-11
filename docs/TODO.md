@@ -4,6 +4,10 @@ The owner's 15 points from 9 Dec, with what was found, what we do, and where eac
 Status words: **done**, **doing**, **next**, **owner** (needs the owner), **later**.
 Live numbers are from read-only queries of the live project around 00:30 IST on 9 Dec.
 
+**11 Dec update:** TODO 25 (Likes in Mine), TODO 27 (sticker navigation) and TODO 28 (permanent reply entry and
+Android sharing) landed in `02c5a29`. See [STATUS.md](STATUS.md) for verification. The requests and original plans
+are preserved below. TODO 26 still tracks the Profile redesign.
+
 ## 0. Deployments and security (from the 9 Dec review)
 - **Where things run:** GitHub `dvajjala-ui/stickerlyv2` (public repo): a push to main rebuilds the Android and
   iPhone builds on the rolling release, redeploys the Pages site and admin, and the worker runs every 30 minutes in
