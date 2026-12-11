@@ -24,7 +24,7 @@ import httpx
 
 PROVIDER = "gemini"
 PURPOSE = "embedding"
-DEFAULT_MODEL = "text-embedding-004"
+DEFAULT_MODEL = "gemini-embedding-001"  # text-embedding-004 is retired in this timeline (404)
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 TIMEOUT_S = 30.0
 MAX_CHARS = 2000
