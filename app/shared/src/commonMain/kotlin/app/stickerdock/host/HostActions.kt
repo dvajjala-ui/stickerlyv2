@@ -80,10 +80,22 @@ sealed interface ReplyScreenshot {
     data object ModelUnavailable : ReplyScreenshot
 }
 
+/** One incoming share, held in memory until the reply screen takes it. */
+sealed interface ReplyShare {
+    class Text(val value: String) : ReplyShare
+    class Screenshot(val source: String) : ReplyShare
+
+    companion object {
+        const val MESSAGE_LIMIT = 280
+    }
+}
+
 interface HostActions {
     val canReadReplyScreenshot: Boolean get() = false
     /** Returns null when the picker is cancelled. The image is never imported into the library. */
     suspend fun readReplyScreenshot(): ReplyScreenshot? = null
+    val replyShares: Flow<ReplyShare> get() = emptyFlow()
+    suspend fun readSharedReplyScreenshot(source: String): ReplyScreenshot = ReplyScreenshot.Unreadable
     val whatsApp: StateFlow<WhatsAppState>
     val importProgress: StateFlow<ImportProgress?>
     val prefs: Prefs

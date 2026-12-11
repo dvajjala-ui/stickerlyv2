@@ -1,0 +1,8 @@
+-- Discover likes live on the device and do not need a downloaded sticker.
+CREATE TABLE discover_like (
+    remote_id TEXT NOT NULL PRIMARY KEY,
+    sha256 TEXT NOT NULL,
+    rating TEXT NOT NULL,
+    liked_at INTEGER NOT NULL
+);
+CREATE INDEX discover_like_sha ON discover_like(sha256);

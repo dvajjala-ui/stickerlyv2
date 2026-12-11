@@ -39,13 +39,13 @@ class TileBadgesTest {
                 }
             }
         }
-        val badges = setOf(TileBadges.MOVING, TileBadges.SAVED)
+        val badges = setOf(TileBadges.MOVING, TileBadges.LIKED)
         fun said(name: String) = onNode(hasContentDescription(name) and hasClickAction()).fetchSemanticsNode()
             .config[SemanticsProperties.ContentDescription]
 
         val moving = said("Arre yaar")
         assertEquals("Arre yaar", moving.first(), "the sticker's name comes first")
-        assertEquals(listOf(TileBadges.MOVING, TileBadges.SAVED), moving.filter { it in badges })
+        assertEquals(listOf(TileBadges.MOVING, TileBadges.LIKED), moving.filter { it in badges })
         assertEquals(emptyList(), said("Kya baat hai").filter { it in badges }, "a still, unsaved tile says neither")
         assertTrue(onAllNodes(hasText("Moving") or hasText("★")).fetchSemanticsNodes().isEmpty(), "no badge words over the art")
     }

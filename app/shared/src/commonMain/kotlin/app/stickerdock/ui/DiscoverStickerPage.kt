@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -47,6 +48,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stickerdock.discover.DiscoverRules
 import app.stickerdock.discover.RemoteSticker
 import app.stickerdock.discover.SourceCredit
@@ -57,14 +60,19 @@ private const val RELATED_STICKERS = 30
 private const val RELATED_PLACEHOLDERS = 9
 private const val MAX_TAGS = 12
 
+/** This page's related rows survive covering it with another entry, and are released when the entry is popped. */
+private class StickerRelatedState : ViewModel() {
+    var matches by mutableStateOf<Pair<Boolean, List<RemoteSticker>>?>(null)
+}
+
 /**
  * A Discover sticker's own page: a large preview, what it says, its tags (each one a search), where it came from,
  * Send and Save, Report, and more like it. Tapping a related sticker opens that sticker's page on top, so Back
  * returns to this one; holding one shares it.
  */
 @Composable
-internal fun DiscoverStickerPage(app: AppModel, stickerId: String, onBack: () -> Unit, onOpenSticker: (RemoteSticker) -> Unit,
-                                 onSearch: (String) -> Unit) {
+internal fun DiscoverStickerPage(app: AppModel, stickerId: String, onBack: () -> Unit, onBackToDiscover: () -> Unit,
+                                 onOpenSticker: (RemoteSticker) -> Unit, onSearch: (String) -> Unit) {
     val client = app.discover
     val ui = app.discoverUi
     val snackbar = LocalSnackbar.current
@@ -105,13 +113,14 @@ internal fun DiscoverStickerPage(app: AppModel, stickerId: String, onBack: () ->
         return
     }
 
-    var related by remember(stickerId) { mutableStateOf<List<RemoteSticker>?>(null) }
-    var relatedFailed by remember(stickerId) { mutableStateOf(false) }
+    val relatedState = viewModel { StickerRelatedState() }
+    val related = relatedState.matches?.takeIf { it.first == adult }?.second
+    var relatedFailed by remember(stickerId, adult) { mutableStateOf(false) }
     var relatedAttempt by remember(stickerId) { mutableIntStateOf(0) }
     LaunchedEffect(stickerId, adult, relatedAttempt) {
         relatedFailed = false
         try {
-            related = ui.search.relatedStickers(current, adult, RELATED_STICKERS)
+            relatedState.matches = adult to ui.search.relatedStickers(current, adult, RELATED_STICKERS)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -127,9 +136,15 @@ internal fun DiscoverStickerPage(app: AppModel, stickerId: String, onBack: () ->
     var report by remember { mutableStateOf(false) }
     val credit = remember(current.credit) { SourceCredit.from(current.credit) }
     val tags = remember(current.tags) { current.tags.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_TAGS) }
+    val grid = rememberLazyGridState()
+    // After process recreation the scroll can be restored before the results arrive. Keep enough rows for that offset.
+    val placeholderCount = remember(grid) {
+        if (grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 0) RELATED_STICKERS else RELATED_PLACEHOLDERS
+    }
 
     DiscoverPage("Sticker", onBack,
         actions = {
+            TextButton(onBackToDiscover) { Text("Back to Discover", maxLines = 1) }
             IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
             DropdownMenu(menu, { menu = false }) {
                 DropdownMenuItem({ Text("Add to WhatsApp") }, {
@@ -149,11 +164,13 @@ internal fun DiscoverStickerPage(app: AppModel, stickerId: String, onBack: () ->
                         Modifier.weight(1.4f).height(48.dp), enabled = !sending) { Text(if (sending) "Getting it…" else "Send", maxLines = 1) }
                     OutlinedButton({ SendFirst.saveRemote(app, current, scope, snackbar) },
                         Modifier.weight(1f).height(48.dp)) { Text("Save", maxLines = 1) }
+                    RemoteLikeButton(app, current)
                 }
             }
         },
     ) {
         LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.widthIn(max = ScreenWidth).fillMaxSize(),
+            state = grid,
             contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "header") {
@@ -185,7 +202,7 @@ internal fun DiscoverStickerPage(app: AppModel, stickerId: String, onBack: () ->
                     }
                 }
             }
-            if (more == null && !relatedFailed) items(RELATED_PLACEHOLDERS, key = { "wait-$it" }) { StickerTilePlaceholder() }
+            if (more == null && !relatedFailed) items(placeholderCount, key = { "wait-$it" }) { StickerTilePlaceholder() }
             items(more.orEmpty(), key = { it.id }) { s ->
                 StickerTile(client.imageUrl(s.filePath), s.caption ?: "Sticker", animated = s.animated,
                     onClickLabel = StickerGestures.OPEN, onLongClickLabel = StickerGestures.SHARE,

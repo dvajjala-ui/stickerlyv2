@@ -60,7 +60,7 @@ fun SettingsScreen(
     var askVaultBackup by remember { mutableStateOf(false) }
     var diagnostics by remember { mutableStateOf<String?>(null) }
     var digest by remember { mutableStateOf(host.prefs.getBoolean(SettingsLayout.KEY_NOTIFY_DIGEST, SettingsLayout.NOTIFY_DEFAULT)) }
-    var homeCards by remember { mutableStateOf(!HomeCards.anyClosed(host.prefs)) }
+    var showWhatsAppCard by remember { mutableStateOf(!host.prefs.getBoolean(HomeCards.KEY_WHATSAPP_CLOSED)) }
     val unread = WhatsNew.unreadCount(host.prefs.getString(WhatsNew.KEY_SEEN))
     val clipboard = LocalClipboardManager.current
     val sections = SettingsLayout.sections(app.vaultOpen, host.canExportVault, host.canAutoTag)
@@ -91,9 +91,9 @@ fun SettingsScreen(
                                 SettingId.KEYBOARD_TEST -> ActionRow(id, onClick = host::openKeyboardTest)
                                 SettingId.THEME -> ThemeRow(app)
                                 SettingId.REDUCE_MOTION -> SwitchRow(id, app.reduceMotion, app::setReducedMotion)
-                                SettingId.HOME_CARDS -> SwitchRow(id, homeCards) { on ->
-                                    homeCards = on
-                                    HomeCards.setClosed(host.prefs, !on)
+                                SettingId.HOME_CARDS -> SwitchRow(id, showWhatsAppCard) { on ->
+                                    showWhatsAppCard = on
+                                    host.prefs.putBoolean(HomeCards.KEY_WHATSAPP_CLOSED, !on)
                                 }
                                 SettingId.DUPLICATES -> ActionRow(id, onClick = onOpenDuplicates)
                                 SettingId.AUTO_TAG -> AutoTagRow(app)

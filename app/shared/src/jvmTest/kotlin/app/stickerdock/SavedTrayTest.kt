@@ -74,7 +74,7 @@ class SavedTrayTest {
             SavedTray.summary(SavedTray.plan(still + moving + adult)))
         assertEquals("Goes to WhatsApp: 5 still stickers and 3 moving stickers. Still and moving go in separate packs.",
             SavedTray.summary(SavedTray.plan(still.take(5) + (1..3).map { saved("m$it", 100L + it, kind = StickerKind.ANIMATED) })))
-        assertEquals("1 still sticker waits: a WhatsApp pack needs 3, so save 2 more.", SavedTray.summary(SavedTray.plan(still.take(1))))
+        assertEquals("1 still sticker waits: a WhatsApp pack needs 3, so like 2 more in your library.", SavedTray.summary(SavedTray.plan(still.take(1))))
         assertEquals("", SavedTray.summary(emptyList()))
     }
 

@@ -50,28 +50,38 @@ import androidx.compose.ui.unit.dp
 import app.stickerdock.core.ReplyIntent
 import app.stickerdock.core.ReplyTone
 import app.stickerdock.host.ReplyScreenshot
+import app.stickerdock.host.ReplyShare
 import app.stickerdock.library.StickerFilter
 import app.stickerdock.library.StickerItem
 import app.stickerdock.resources.Res
 import app.stickerdock.resources.reply_playful
 import app.stickerdock.resources.reply_surprised
 import app.stickerdock.resources.reply_warm
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 
 private const val EXAMPLE_MESSAGE = "Can we move the call to tomorrow?"
-private const val MESSAGE_LIMIT = 280
 
 @Composable
-internal fun FindReplyScreen(app: AppModel, onBack: () -> Unit, onBrowse: () -> Unit) {
+internal fun FindReplyScreen(
+    app: AppModel,
+    onBack: () -> Unit,
+    onBrowse: () -> Unit,
+    sharedInput: ReplyShare? = null,
+    onSharedInputHandled: () -> Unit = {},
+) {
     var tone by rememberSaveable { mutableStateOf(ReplyTone.PLAYFUL) }
     // Chat text stays in this screen's composition and is excluded from Android saved state.
     var excerpt by remember { mutableStateOf("") }
     var lines by remember { mutableStateOf(emptyList<String>()) }
     var confirmed by remember { mutableStateOf(false) }
-    var reading by remember { mutableStateOf(false) }
+    var readingPickedScreenshot by remember { mutableStateOf(false) }
+    val reading = readingPickedScreenshot || sharedInput is ReplyShare.Screenshot
     var notice by remember { mutableStateOf<String?>(null) }
+    var pickerJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val clipboard = LocalClipboardManager.current
@@ -79,6 +89,39 @@ internal fun FindReplyScreen(app: AppModel, onBack: () -> Unit, onBrowse: () -> 
     val intent = if (confirmed) ReplyIntent.detect(excerpt) else null
     val draft = intent?.draft(tone)
     val colors = MaterialTheme.colorScheme
+
+    fun applyScreenshot(result: ReplyScreenshot?) {
+        when (result) {
+            is ReplyScreenshot.Lines -> {
+                lines = result.values
+                excerpt = ""
+                confirmed = false
+            }
+            ReplyScreenshot.ModelUnavailable ->
+                notice = "Can't read the text right now. Try again later, or paste the message instead."
+            ReplyScreenshot.Unreadable ->
+                notice = "Couldn’t read that image. Try another screenshot or paste a message."
+            null -> Unit
+        }
+    }
+
+    LaunchedEffect(sharedInput) {
+        if (sharedInput == null) return@LaunchedEffect
+        try {
+            pickerJob?.cancelAndJoin()
+            focus.clearFocus()
+            excerpt = ""
+            lines = emptyList()
+            confirmed = false
+            notice = null
+            when (sharedInput) {
+                is ReplyShare.Text -> excerpt = sharedInput.value.take(ReplyShare.MESSAGE_LIMIT)
+                is ReplyShare.Screenshot -> applyScreenshot(app.host.readSharedReplyScreenshot(sharedInput.source))
+            }
+        } finally {
+            onSharedInputHandled()
+        }
+    }
 
     Scaffold(
         topBar = { PaperAppBar("Find a reply", onBack = onBack) },
@@ -95,7 +138,7 @@ internal fun FindReplyScreen(app: AppModel, onBack: () -> Unit, onBrowse: () -> 
                         Text("Reply to a message", style = MaterialTheme.typography.titleLarge)
                         Text("Paste a message and we'll suggest stickers. It stays on your phone.", style = MaterialTheme.typography.bodySmall)
                         OutlinedTextField(excerpt, {
-                            excerpt = it.take(MESSAGE_LIMIT)
+                            excerpt = it.take(ReplyShare.MESSAGE_LIMIT)
                             confirmed = false
                         }, Modifier.fillMaxWidth(), enabled = !reading, shape = MaterialTheme.shapes.medium,
                             label = { Text("Paste a message") }, minLines = 2, maxLines = 4)
@@ -104,24 +147,13 @@ internal fun FindReplyScreen(app: AppModel, onBack: () -> Unit, onBrowse: () -> 
                                 enabled = !reading,
                                 onClick = {
                                     focus.clearFocus()
-                                    reading = true
+                                    readingPickedScreenshot = true
                                     notice = null
-                                    scope.launch {
+                                    pickerJob = scope.launch {
                                         try {
-                                            when (val result = app.host.readReplyScreenshot()) {
-                                                is ReplyScreenshot.Lines -> {
-                                                    lines = result.values
-                                                    excerpt = ""
-                                                    confirmed = false
-                                                }
-                                                ReplyScreenshot.ModelUnavailable ->
-                                                    notice = "Can't read the text right now. Try again later, or paste the message instead."
-                                                ReplyScreenshot.Unreadable ->
-                                                    notice = "Couldn’t read that image. Try another screenshot or paste a message."
-                                                null -> Unit
-                                            }
+                                            applyScreenshot(app.host.readReplyScreenshot())
                                         } finally {
-                                            reading = false
+                                            readingPickedScreenshot = false
                                         }
                                     }
                                 },

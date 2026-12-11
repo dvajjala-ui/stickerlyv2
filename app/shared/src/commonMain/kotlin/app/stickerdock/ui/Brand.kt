@@ -545,21 +545,22 @@ object DockIcons {
 
     // The sticker sheet's action row (9 Dec: custom icons instead of text glyphs).
 
-    /** Five-point star: save to favourites. */
-    val Star: ImageVector by lazy { stroked("Star") { addStar() } }
+    val Heart: ImageVector by lazy { stroked("Heart") { addHeart() } }
 
-    /** The same star, filled: saved. */
-    val StarFilled: ImageVector by lazy {
-        ImageVector.Builder("StarFilled", 24.dp, 24.dp, 24f, 24f).apply {
+    val HeartFilled: ImageVector by lazy {
+        ImageVector.Builder("HeartFilled", 24.dp, 24.dp, 24f, 24f).apply {
             path(fill = SolidColor(Color.Black), stroke = SolidColor(Color.Black), strokeLineWidth = 2f,
-                strokeLineJoin = StrokeJoin.Round) { addStar() }
+                strokeLineJoin = StrokeJoin.Round) { addHeart() }
         }.build()
     }
 
-    /** Outer radius 9.5 and inner 4.1 around (12, 12.6), point up. */
-    private fun androidx.compose.ui.graphics.vector.PathBuilder.addStar() {
-        moveTo(12f, 3.1f); lineTo(14.41f, 9.28f); lineTo(21.04f, 9.66f); lineTo(15.9f, 13.87f); lineTo(17.58f, 20.29f)
-        lineTo(12f, 16.71f); lineTo(6.42f, 20.29f); lineTo(8.1f, 13.87f); lineTo(2.96f, 9.66f); lineTo(9.59f, 9.28f); close()
+    private fun androidx.compose.ui.graphics.vector.PathBuilder.addHeart() {
+        moveTo(12f, 20f)
+        curveTo(10f, 18.5f, 3f, 13.6f, 3f, 8.9f)
+        curveTo(3f, 4.5f, 8.6f, 2.6f, 12f, 7f)
+        curveTo(15.4f, 2.6f, 21f, 4.5f, 21f, 8.9f)
+        curveTo(21f, 13.6f, 14f, 18.5f, 12f, 20f)
+        close()
     }
 
     /** An arrow leaving a box: share to other apps. */

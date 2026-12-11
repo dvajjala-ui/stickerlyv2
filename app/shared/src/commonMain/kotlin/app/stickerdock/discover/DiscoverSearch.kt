@@ -211,6 +211,21 @@ class DiscoverSearch(private val client: DiscoverClient) {
         return response.body<List<RemoteSticker>>().firstOrNull()
     }
 
+    /** Refresh bookmarks from the published view so withdrawn stickers never appear from saved metadata. */
+    suspend fun likedStickers(ids: List<String>, includeAdult: Boolean): List<RemoteSticker> {
+        val safeIds = ids.filter(DiscoverRules::isId).distinct()
+        val rows = safeIds.chunked(100).flatMap { batch ->
+            val response = client.client().get("${client.base}/rest/v1/discover_stickers") {
+                parameter("select", "*")
+                parameter("id", "in.(${batch.joinToString(",")})")
+                if (!includeAdult) parameter("rating", "eq.general")
+            }
+            check(response.status.isSuccess()) { "Liked stickers didn't load (${response.status.value})" }
+            DiscoverRules.stickers(response.body(), includeAdult)
+        }.associateBy { it.id }
+        return safeIds.mapNotNull(rows::get)
+    }
+
     /**
      * Sticker search inside the chosen category and motion. Without [RPC_SEARCH] the first search function answers
      * and the two filters are applied here, over as many rows as it will give ([FALLBACK_ROWS]).

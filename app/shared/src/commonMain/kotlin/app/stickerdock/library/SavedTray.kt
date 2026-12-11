@@ -52,7 +52,7 @@ object SavedTray {
         }
         val waiting = lanes.filterNot { it.ready }.map { lane ->
             "${stickers(lane, lane.stickerIds.size)} ${if (lane.stickerIds.size == 1) "waits" else "wait"}: " +
-                "a WhatsApp pack needs ${StickerRules.MIN_PACK}, so save ${lane.missing} more."
+                "a WhatsApp pack needs ${StickerRules.MIN_PACK}, so like ${lane.missing} more in your library."
         }
         return buildList {
             if (going.isNotEmpty()) add(buildString {

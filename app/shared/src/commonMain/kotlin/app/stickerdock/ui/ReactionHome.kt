@@ -40,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -62,7 +63,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.stickerdock.core.StickerKind
 import app.stickerdock.core.Tags
-import app.stickerdock.host.Prefs
 import app.stickerdock.discover.DiscoverClient
 import app.stickerdock.discover.ForYou
 import app.stickerdock.discover.RemotePack
@@ -84,7 +84,7 @@ internal val MOODS = listOf(
 )
 
 /**
- * Home: search and moods up top, your on-repeat stickers as two rows of four, then the AI reply finder, fresh packs
+ * Home: search, reply shortcut and moods up top, your on-repeat stickers as two rows of four, then fresh packs
  * and your WhatsApp status. Content first, one screen of chrome at most — the old Home opened with a 28 sp serif
  * headline, an outlined form field and four full-width link cards before showing a single sticker.
  */
@@ -140,14 +140,15 @@ internal fun ReactionHome(
     val whatsApp by app.host.whatsApp.collectAsState()
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbar.current
-    // Owner, 9 Dec: Home's cards close with their X and stay closed; Settings → Appearance → Home cards brings them back.
     val prefs = app.host.prefs
-    var replyClosed by remember { mutableStateOf(prefs.getBoolean(HomeCards.KEY_REPLY_CLOSED)) }
     var whatsAppClosed by remember { mutableStateOf(prefs.getBoolean(HomeCards.KEY_WHATSAPP_CLOSED)) }
-    fun close(key: String, set: (Boolean) -> Unit) {
-        set(true)
-        prefs.putBoolean(key, true)
-        scope.notify(snackbar, "Card closed. You can bring it back in Settings.") { set(false); prefs.putBoolean(key, false) }
+    fun closeWhatsApp() {
+        whatsAppClosed = true
+        prefs.putBoolean(HomeCards.KEY_WHATSAPP_CLOSED, true)
+        scope.notify(snackbar, "Card closed. You can bring it back in Settings.") {
+            whatsAppClosed = false
+            prefs.putBoolean(HomeCards.KEY_WHATSAPP_CLOSED, false)
+        }
     }
     var packsRow by remember { mutableStateOf(emptyList<RemotePack>()) }
     var preview by remember { mutableStateOf<RemotePack?>(null) }
@@ -192,8 +193,14 @@ internal fun ReactionHome(
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         item("search") {
-            SearchPill(query, { query = it }, "Search your stickers, try “arre yaar”", Modifier.padding(gutter),
-                onSearch = { focus.clearFocus() })
+            Column(Modifier.fillMaxWidth().padding(gutter)) {
+                SearchPill(query, { query = it }, "Search your stickers, try “arre yaar”", onSearch = { focus.clearFocus() })
+                TextButton(onClick = onFindReply, contentPadding = PaddingValues(horizontal = Spacing.md)) {
+                    Icon(DockIcons.Chat, contentDescription = null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(Spacing.xs))
+                    Text(HomeText.REPLY_TITLE)
+                }
+            }
         }
         item("moods") {
             // Owner, 9 Dec (TODO 15): bigger mood chips, the quickest way to a sticker.
@@ -219,7 +226,7 @@ internal fun ReactionHome(
                 item("quick-title") {
                     SectionRow(when {
                         !recent.isNullOrEmpty() -> "On repeat"
-                        !favourites.isNullOrEmpty() -> "Favourites"
+                        !favourites.isNullOrEmpty() -> "Liked"
                         else -> "Just added"
                     }, Modifier.padding(gutter), action = "See all", onAction = onLibrary)
                 }
@@ -243,9 +250,6 @@ internal fun ReactionHome(
                 }
                 item("for-you") { ForYouRow(app, forYou, forYouTerms) { sticker -> onOpenRemoteSticker?.invoke(sticker) } }
             }
-            if (!replyClosed) item("reply") {
-                ReplyBanner(onFindReply, onClose = { close(HomeCards.KEY_REPLY_CLOSED) { replyClosed = it } }, Modifier.padding(gutter))
-            }
             if (packsRow.isNotEmpty()) {
                 item("fresh-title") { SectionRow("Fresh packs", Modifier.padding(gutter), action = "See all", onAction = onDiscover) }
                 val fresh = packsRow.take(3)
@@ -266,7 +270,7 @@ internal fun ReactionHome(
                 HomeLink("Browse Discover", HomeText.DISCOVER_LINE, onDiscover, Modifier.padding(gutter))
             }
             if (!whatsAppClosed) item("whatsapp") {
-                WhatsAppStrip(whatsApp, onWhatsApp, onClose = { close(HomeCards.KEY_WHATSAPP_CLOSED) { whatsAppClosed = it } },
+                WhatsAppStrip(whatsApp, onWhatsApp, onClose = ::closeWhatsApp,
                     Modifier.padding(gutter))
             }
         }
@@ -345,8 +349,7 @@ private fun StartCard(app: AppModel, modifier: Modifier) {
  * is one edit.
  */
 internal object HomeText {
-    const val REPLY_TITLE = "Find a reply"
-    const val REPLY_LINE = "Paste a message, get a sticker reply"
+    const val REPLY_TITLE = "Reply to a chat"
     const val FIRST_PACK = "Add your first pack to WhatsApp"
     const val KEYBOARD_ON = "Keyboard on: stickers work in every WhatsApp"
     const val KEYBOARD_OFF = "Turn on the keyboard for every WhatsApp"
@@ -356,50 +359,16 @@ internal object HomeText {
     const val DISCOVER_LINE = "New stickers every day"
 }
 
-/**
- * Home's closable cards (owner, 9 Dec): each closes with its X and stays closed until the Home cards switch in
- * Settings turns them back on.
- */
+/** The WhatsApp status card can be closed and restored in Settings. */
 object HomeCards {
-    const val KEY_REPLY_CLOSED = "home_reply_closed"
     const val KEY_WHATSAPP_CLOSED = "home_whatsapp_closed"
-    const val CLOSE_REPLY = "Close Find a reply"
     const val CLOSE_WHATSAPP = "Close the WhatsApp card"
-
-    fun anyClosed(prefs: Prefs) = prefs.getBoolean(KEY_REPLY_CLOSED) || prefs.getBoolean(KEY_WHATSAPP_CLOSED)
-
-    fun setClosed(prefs: Prefs, closed: Boolean) {
-        prefs.putBoolean(KEY_REPLY_CLOSED, closed)
-        prefs.putBoolean(KEY_WHATSAPP_CLOSED, closed)
-    }
 }
 
 /** The X on a Home card: a 48 dp target, so it is easy to hit without opening the card. */
 @Composable
 private fun CloseCardButton(label: String, tint: Color, onClose: () -> Unit) {
     IconButton(onClose, Modifier.size(48.dp)) { Icon(DockIcons.Close, label, Modifier.size(18.dp), tint = tint) }
-}
-
-/** The AI reply finder, in violet: the one card on Home that uses AI. */
-@Composable
-private fun ReplyBanner(onClick: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
-    val sd = MaterialTheme.sd
-    Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.lg)).background(sd.popSoft)
-            .clickable(role = Role.Button, onClick = onClick).padding(start = Spacing.md, top = Spacing.md, bottom = Spacing.md),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(Radius.md)).background(sd.pop), contentAlignment = Alignment.Center) {
-            Icon(DockIcons.Sparkle, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.surfaceContainerLowest)
-        }
-        Column(Modifier.weight(1f)) {
-            Text(HomeText.REPLY_TITLE, style = MaterialTheme.typography.titleMedium, color = sd.onPopSoft)
-            // No line cap: at a large font this line can need more lines, and a cap cut it mid-word.
-            Text(HomeText.REPLY_LINE, style = MaterialTheme.typography.bodySmall,
-                color = sd.onPopSoft.copy(alpha = 0.8f))
-        }
-        CloseCardButton(HomeCards.CLOSE_REPLY, sd.onPopSoft, onClose)
-    }
 }
 
 /** The weekly recap: the week's counts, then the most used stickers (a tap opens one, a hold shares it). */

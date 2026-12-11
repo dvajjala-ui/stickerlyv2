@@ -16,9 +16,9 @@ The linked project is a Claude Code coaching skill. Its screenshot workflow chec
 
 | Surface | Behavior |
 | --- | --- |
-| **Home → Find a reply** | One **Choose screenshot** action opens the system photo picker. **Paste a message** also works for a copied chat line or while the on-device OCR models are downloading. |
+| **Home or + → Reply to a chat** | One **Choose screenshot** action opens the system photo picker. **Paste a message** also works for a copied chat line or while the on-device OCR models are downloading. |
 | **Find a reply results** | Show an editable excerpt above the tone picker. Put the first three sticker suggestions directly below the picker. Keep a short **Copy reply** option beside or below them. Use the existing tap-to-send and long-press preview behavior for stickers. |
-| **Android Sharesheet** | Later add a distinct **Find a reply with StickerDock** target for a screenshot the user shares. The current image share target imports assets to the sticker library. [Current share routing](../../app/androidApp/src/main/kotlin/app/stickerdock/android/MainActivity.kt) |
+| **Android Sharesheet** | Choose **Reply to a chat** for a screenshot or copied message. Use the **StickerDock** target to import photos or packs. [Reply share routing](../../app/androidApp/src/main/kotlin/app/stickerdock/android/ReplyShareActivity.kt) |
 | **StickerDock keyboard** | Keep the keyboard's first step a shortcut to the same screen if needed. Its current context comes from the host's draft before the cursor. Use the image picker or the user's explicit share to get the incoming message. [Keyboard input path](../../app/androidApp/src/main/kotlin/app/stickerdock/android/keyboard/StickerKeyboardService.kt) |
 
 For “Can we move the call to tomorrow?”, a direct reply could be “Sure. What time works?” with a nod or calendar sticker. Switching to playful can surface a work-safe calendar joke if a matching sticker exists. A pasted message, a screenshot with one message, and a group screenshot with six messages all land on the same editable **Reply to** control.

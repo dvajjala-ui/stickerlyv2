@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -32,8 +33,6 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.DropdownMenu
@@ -63,6 +62,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -85,6 +85,7 @@ import app.stickerdock.core.Rating
 import app.stickerdock.core.StickerKind
 import app.stickerdock.core.StickerRules
 import app.stickerdock.core.Tags
+import app.stickerdock.discover.RemoteSticker
 import app.stickerdock.host.WhatsAppState
 import app.stickerdock.library.Library
 import app.stickerdock.library.PackInfo
@@ -95,6 +96,7 @@ import kotlinx.coroutines.flow.map
 import app.stickerdock.library.StickerItem
 import app.stickerdock.library.StickerSort
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -104,11 +106,12 @@ private const val PAGE = 300
 private const val KEY_SORT = "library_sort"
 private const val KEY_IMPORT_DISMISSED = "import_banner_dismissed"
 private const val KEY_TIDY_DISMISSED = "pack_tidy_dismissed"
-private enum class KindFilter(val label: String) { ALL("All"), FAVORITES("★ Saved"), STATIC("Still"), ANIMATED("Moving") }
+private enum class KindFilter(val label: String) { ALL("All"), FAVORITES("Liked"), STATIC("Still"), ANIMATED("Moving") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Unit, scope: CoroutineScope, packsRequest: Int = 0) {
+fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Unit, scope: CoroutineScope, packsRequest: Int = 0,
+                  onOpenRemoteSticker: (RemoteSticker) -> Unit) {
     val library = app.library
     val host = app.host
     val snackbar = LocalSnackbar.current
@@ -175,6 +178,17 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
     val result by remember(filter) { library.stickersFlow(filter).map { filter to it } }.collectAsState(null)
     val stickers = result?.second.orEmpty()
     val settled = result?.first == filter
+    val showRemoteLikes = mode == LibraryMode.STICKERS && kindFilter == KindFilter.FAVORITES && !app.vaultOpen && !selecting
+    var likesRetry by remember { mutableStateOf(0) }
+    val remoteLikes = if (showRemoteLikes && app.discover.configured) {
+        likedDiscover(app, likesRetry)
+    } else LikedDiscover()
+    val term = query.trim()
+    val likedFromDiscover = remoteLikes.stickers.filter { sticker ->
+        term.isEmpty() || sticker.caption.orEmpty().contains(term, ignoreCase = true) ||
+            sticker.tags.any { it.contains(term, ignoreCase = true) }
+    }
+    val hasRemoteResults = likedFromDiscover.isNotEmpty() || remoteLikes.failed || remoteLikes.loading
     // Pack names for describing stickers that have no words of their own (screen readers).
     val packNames by remember(app.adultEnabled, app.vaultOpen) {
         library.packNamesFlow(app.adultEnabled || app.vaultOpen, app.vaultOpen)
@@ -285,7 +299,7 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
             }
             when {
                 // Still loading this filter's rows: an empty state now would flash and go.
-                mode == LibraryMode.STICKERS && stickers.isEmpty() && !settled -> Unit
+                mode == LibraryMode.STICKERS && stickers.isEmpty() && !hasRemoteResults && !settled -> Unit
                 app.vaultOpen && mode == LibraryMode.STICKERS && stickers.isEmpty() && query.isBlank() && kindFilter == KindFilter.ALL ->
                     EmptyState("Your vault is empty",
                         "To move a sticker here, close the vault, tap the sticker in My stickers and choose Move to private vault from its ⋮ menu.",
@@ -297,7 +311,7 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                         "Add from this phone" to host::importPhoneFolder,
                         "Open a sticker file" to host::importArchives,
                     )
-                mode == LibraryMode.STICKERS && stickers.isEmpty() -> Column(Modifier.verticalScroll(rememberScrollState())) {
+                mode == LibraryMode.STICKERS && stickers.isEmpty() && !hasRemoteResults -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     StickersEmpty(query, kindFilter, app.vaultOpen, host,
                         onClearSearch = { query = "" }, onShowAll = { kindFilter = KindFilter.ALL })
                 }
@@ -310,19 +324,36 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 ) {
                     items(stickers, key = { it.id }) { item ->
-                        // A tap opens the sticker's sheet, a long press shares it, ★ favourites (TalkBack action).
+                        // A tap opens the sticker's sheet, a long press shares it, and TalkBack can also reach Like.
                         // While selecting, a tap picks or drops it, and a hold starts a drag that picks a run.
                         val picked = item.id in selection
                         StickerTile(
                             model = app.model(item), description = item.spokenName(packNames[item.id]), selected = picked,
                             favorite = item.favorite, animated = item.kind == StickerKind.ANIMATED,
-                            saveActive = item.favorite,
-                            onSave = { SendFirst.toggleFavorite(app, item) },
+                            onLike = if (selecting) null else ({ SendFirst.toggleFavorite(app, item) }),
                             onClickLabel = if (selecting) StickerGestures.select(picked) else StickerGestures.OPEN,
                             onLongClickLabel = if (selecting) null else StickerGestures.SHARE,
                             onClick = { if (selecting) selection = selection.toggle(item.id) else detailId = item.id },
                             onLongClick = if (selecting) null else ({ SendFirst.sendLocal(app, item.id) }),
                         )
+                    }
+                    if (likedFromDiscover.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "liked-discover-heading") { SectionRow("From Discover") }
+                        items(likedFromDiscover, key = { "liked-discover-${it.id}" }) { sticker ->
+                            StickerTile(app.discover.imageUrl(sticker.filePath), sticker.caption ?: "Sticker", favorite = true,
+                                animated = sticker.animated, onClickLabel = StickerGestures.OPEN, onLongClickLabel = StickerGestures.SHARE,
+                                onLike = { toggleRemoteLike(app, sticker) }, onClick = { onOpenRemoteSticker(sticker) },
+                                onLongClick = { SendFirst.sendRemote(app, sticker, scope, snackbar) })
+                        }
+                    }
+                    if (remoteLikes.failed || remoteLikes.loading) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "liked-discover-state") {
+                            if (remoteLikes.failed) Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Couldn't load liked stickers from Discover", Modifier.weight(1f))
+                                TextButton({ likesRetry++ }) { Text("Retry") }
+                            } else if (likedFromDiscover.isEmpty()) Text("Loading likes from Discover…",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
                 visiblePacks.isEmpty() && query.isNotBlank() -> EmptyState("No pack called “${query.trim()}”",
@@ -468,6 +499,36 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
     }
 }
 
+private data class LikedDiscover(
+    val stickers: List<RemoteSticker> = emptyList(),
+    val loadedIds: List<String> = emptyList(),
+    val loading: Boolean = false,
+    val failed: Boolean = false,
+)
+
+@Composable
+private fun likedDiscover(app: AppModel, retry: Int): LikedDiscover = key(app.adultEnabled) {
+    val adult = app.adultEnabled
+    val ids by remember(app.library, adult) { app.library.likedDiscoverIdsFlow(adult) }.collectAsState(null)
+    val wanted = ids.orEmpty()
+    val result by produceState(LikedDiscover(), wanted, retry) {
+        if (wanted.isEmpty()) {
+            value = LikedDiscover()
+        } else {
+            value = try {
+                LikedDiscover(app.discoverUi.search.likedStickers(wanted, adult), loadedIds = wanted)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                LikedDiscover(loadedIds = wanted, failed = true)
+            }
+        }
+    }
+    result.copy(stickers = result.stickers.filter { it.id in wanted },
+        loading = ids == null || result.loadedIds != wanted,
+        failed = result.failed && result.loadedIds == wanted)
+}
+
 /**
  * How many are picked, as the tiles' check mark and the number. The words "2 selected" were cut to "2 selec…" next to
  * the bar's actions on the S24 (384 dp wide; phone check, 9 Dec). TalkBack still hears "2 selected", and hears it
@@ -526,9 +587,8 @@ private fun StickersEmpty(query: String, kindFilter: KindFilter, vault: Boolean,
             else "Nothing under ${kindFilter.label} matches. Search all your stickers, or try another word.",
             "Clear search" to onClearSearch,
             if (kindFilter == KindFilter.ALL) null else "Search all stickers" to onShowAll)
-        kindFilter == KindFilter.FAVORITES -> EmptyState("Nothing saved yet",
-            "Open a sticker and tap Save, here or in Discover. Saved stickers collect here, and one tap " +
-                "sends the newest 30 to WhatsApp.",
+        kindFilter == KindFilter.FAVORITES -> EmptyState("Nothing liked yet",
+            "Open a sticker and tap the heart to find it here again.",
             "Show all stickers" to onShowAll)
         kindFilter == KindFilter.ANIMATED -> EmptyState("No moving stickers yet",
             "Make one from a short video or GIF. It takes a few seconds.",
@@ -543,8 +603,8 @@ private fun StickersEmpty(query: String, kindFilter: KindFilter, vault: Boolean,
 private const val SAVED_SCAN = 2000
 
 /**
- * ★ Saved → WhatsApp (Sticker.ly tour §6.9 item 1): one button that builds or refreshes the "Newest saved" packs from
- * the 30 newest saved stickers, still and moving apart, and a line saying which ones go in. Adding goes through the
+ * Liked → WhatsApp: one button that builds or refreshes the "Newest saved" packs from
+ * the 30 newest liked stickers available on the phone, still and moving apart, and a line saying which ones go in. Adding goes through the
  * same host path as a pack's own Add to WhatsApp bar; one pack per tap, because WhatsApp confirms each itself.
  */
 @Composable
@@ -574,7 +634,7 @@ private fun SavedTrayBar(app: AppModel, packs: List<PackInfo>, whatsApp: WhatsAp
         val packIds = ready.associateWith { library.syncSavedTray(it.kind, it.rating, it.stickerIds) }
         val lane = ready.firstOrNull { l -> targets.any { it.id !in whatsApp.added[packIds.getValue(l)].orEmpty() } }
         when {
-            targets.isEmpty() -> scope.notify(snackbar, "Pack made from your saved stickers. No WhatsApp was found on this phone, see the WhatsApp tab.")
+            targets.isEmpty() -> scope.notify(snackbar, "Pack made from your liked stickers. No WhatsApp was found on this phone, see the WhatsApp tab.")
             lane == null -> scope.notify(snackbar, "Updated. WhatsApp reloads the pack by itself.")
             else -> {
                 val packId = packIds.getValue(lane)
@@ -604,7 +664,7 @@ private fun SavedTrayBar(app: AppModel, packs: List<PackInfo>, whatsApp: WhatsAp
     }
 }
 
-/** The ★ Saved button's label: [next] is the lane WhatsApp still lacks somewhere, null when it has them all. */
+/** [next] is the lane WhatsApp still lacks somewhere, null when it has them all. */
 private fun savedTrayAction(next: SavedTray.Lane?, readyLanes: Int, anyWhatsApp: Boolean): String = when {
     next == null && anyWhatsApp -> "Update in WhatsApp"
     next == null || readyLanes == 1 -> "Add to WhatsApp"
@@ -685,7 +745,10 @@ fun StickerSheet(app: AppModel, item: StickerItem, onDismiss: () -> Unit, onAddT
             // The everyday actions as one row of labelled buttons (research: export and save were buried in menus).
             var fav by remember(item.id) { mutableStateOf(item.favorite) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                SheetAction(if (fav) "Saved" else "Save", if (fav) DockIcons.StarFilled else DockIcons.Star) { fav = !fav; library.setFavorite(item.id, fav) }
+                SheetAction(if (fav) "Liked" else "Like", if (fav) DockIcons.HeartFilled else DockIcons.Heart) {
+                    fav = !fav
+                    library.setFavorite(item.id, fav)
+                }
                 if (!item.vault) SheetAction("Share", DockIcons.Share) { app.host.shareStickersAsImages(listOf(item.id)) }
                 if (!item.vault) SheetAction("Gallery", DockIcons.BringIn) { app.host.saveStickersToPhone(listOf(item.id)) }
                 SheetAction("Pack", DockIcons.Plus, onAddToPack)
@@ -757,7 +820,7 @@ internal fun StickerMoreMenu(
             if (onSelect != null) DropdownMenuItem({ Text("Select multiple") }, { open = false; onSelect() })
             if (withFavorite) {
                 val allFavorite = items.all { it.favorite }
-                DropdownMenuItem({ Text(if (allFavorite) "Remove from favourites" else "Add to favourites") }, {
+                DropdownMenuItem({ Text(if (allFavorite) "Unlike stickers" else "Like stickers") }, {
                     open = false
                     ids.forEach { library.setFavorite(it, !allFavorite) }
                     onDone()

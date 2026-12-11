@@ -2,6 +2,13 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-11 — sticker navigation, reply shortcuts and local Likes
+
+- TODO 27: separate sticker pages for related stickers, with Back through the pages and a direct Back to Discover action.
+- TODO 28: permanent Reply to a chat shortcut under Home search, the same action in `+`, and an Android share target for text and screenshots.
+- TODO 25: the existing favourites become hearts, with a Liked filter in Mine for them and for bookmarked Discover IDs. Discover Save still puts a copy in the library. The Profile redesign is tracked in TODO 26.
+- Verification is recorded in [STATUS.md](STATUS.md).
+
 ## 2026-12-11 — everything confirmed in main; handoff refreshed; TODO 25–28
 
 - **Owner:** closing this chat and project; wants all code and context in main so a new session can pick up from

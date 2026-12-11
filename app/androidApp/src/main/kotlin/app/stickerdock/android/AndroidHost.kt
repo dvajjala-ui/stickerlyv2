@@ -36,6 +36,7 @@ import app.stickerdock.host.HostActions
 import app.stickerdock.host.ImportProgress
 import app.stickerdock.host.Prefs
 import app.stickerdock.host.ReplyScreenshot
+import app.stickerdock.host.ReplyShare
 import app.stickerdock.host.TargetKind
 import app.stickerdock.host.WhatsAppState
 import app.stickerdock.host.WhatsAppTarget
@@ -43,10 +44,12 @@ import app.stickerdock.library.PackInfo
 import app.stickerdock.ui.SendFirst
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -76,6 +79,12 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
     private var pendingAdd: Pair<String, String>? = null
     private val _addOutcomes = MutableSharedFlow<AddOutcome>(extraBufferCapacity = 4)
     override val addOutcomes: Flow<AddOutcome> = _addOutcomes
+    private val pendingReplyShares = Channel<ReplyShare>(Channel.CONFLATED)
+    override val replyShares: Flow<ReplyShare> = pendingReplyShares.receiveAsFlow()
+
+    internal fun openReply(input: ReplyShare) {
+        pendingReplyShares.trySend(input)
+    }
 
     override fun applySystemBars(dark: Boolean) {
         val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
@@ -201,8 +210,13 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
         } finally {
             selection.cancel()
         } ?: return null
-        return withContext(Dispatchers.IO) { ScreenshotText.read(activity.contentResolver, uri) }
+        return readReplyImage(uri)
     }
+
+    override suspend fun readSharedReplyScreenshot(source: String): ReplyScreenshot = readReplyImage(Uri.parse(source))
+
+    private suspend fun readReplyImage(uri: Uri): ReplyScreenshot =
+        withContext(Dispatchers.IO) { ScreenshotText.read(activity.contentResolver, uri) }
 
     private val videoLauncher = activity.registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) app.stickerdock.android.create.CreateVideoStickerActivity.start(activity, uri)

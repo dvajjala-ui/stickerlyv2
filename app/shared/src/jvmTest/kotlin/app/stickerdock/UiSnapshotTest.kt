@@ -42,7 +42,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.isRoot
-import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
@@ -73,6 +72,7 @@ import app.stickerdock.host.HostActions
 import app.stickerdock.host.ImportProgress
 import app.stickerdock.host.Prefs
 import app.stickerdock.host.ReplyScreenshot
+import app.stickerdock.host.ReplyShare
 import app.stickerdock.host.TargetKind
 import app.stickerdock.host.WhatsAppState
 import app.stickerdock.host.WhatsAppTarget
@@ -91,7 +91,9 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.map.Mapper
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import java.io.File
@@ -198,7 +200,7 @@ class UiSnapshotTest {
             onAllNodes(hasContentDescription("Make a sticker") and hasClickAction()).onFirst().performClick()
             tap("Use pictures as they are")
             assertEquals(1, host.imageImports)
-            action("Find a reply").performScrollTo().performClick()
+            action(HomeText.REPLY_TITLE).performScrollTo().performClick()
             if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("reply-entry-320dp")
             action("Warm").assertIsDisplayed().performClick()
             waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("No warm stickers in your library yet.")).fetchSemanticsNodes().isNotEmpty() }
@@ -285,11 +287,7 @@ class UiSnapshotTest {
                     StickerDockRoot(host, library, discover, dark = true)
                 }
             }
-            // The library loads off the main thread; Home shows the "Just added" strip once it has answered.
-            runCatching { waitUntil(timeoutMillis = 30_000) { onAllNodes(hasText("Just added")).fetchSemanticsNodes().isNotEmpty() } }
-                .onFailure { File("build/debug-tree.txt").writeText(onAllNodes(isRoot()).onFirst().printToString(maxDepth = 40)); throw it }
-            onAllNodes(hasText("Just added")).onFirst().performScrollTo().assertIsDisplayed()
-            action("Find a reply").performScrollTo().performClick()
+            tap(HomeText.REPLY_TITLE)
             tap("Choose screenshot")
             tap("Can we move the call to tomorrow?")
             onAllNodes(hasText("Copy reply") and hasClickAction()).assertCountEquals(0)
@@ -526,35 +524,68 @@ class UiSnapshotTest {
         }
     }
 
-    @Test fun homeCardsCloseAndComeBackAndTheWhatsAppTabSaysHowToRemoveAPack() {
+    @Test fun replyIsAvailableFromHomeAndCreateEvenAfterClosingTheWhatsAppCard() {
         val library = libraryWith(emptyList())
         library.addSticker(TestWebp.vp8(salt = 1), Origin.IMPORT, label = "Arre yaar")
-        val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
+        val host = FakeHost().apply {
+            prefs.putBoolean(AppModel.KEY_WELCOME, true)
+            prefs.putBoolean("home_reply_closed", true)
+        }
         val discover = DiscoverClient.create("", "")
         clearLinkInbox()
         runDesktopComposeUiTest(720, 1400, testTimeout = 3.minutes) {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
             }
-            // Owner, 9 Dec (TODO 15): the mood chips are the big ones, and a Home card closes with its X and stays closed.
-            awaitText("Find a reply")
+            awaitText(HomeText.REPLY_TITLE)
             assertTrue(heightOf("lol") >= 44.dp, "the lol mood chip is ${heightOf("lol")} tall")
-            press(hasContentDescription(HomeCards.CLOSE_REPLY) and hasClickAction())
-            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Find a reply")).fetchSemanticsNodes().isEmpty() }
-            assertTrue(host.prefs.getBoolean(HomeCards.KEY_REPLY_CLOSED))
+            scrollList().performScrollToKey("whatsapp")
+            press(hasContentDescription(HomeCards.CLOSE_WHATSAPP) and hasClickAction())
+            assertTrue(host.prefs.getBoolean(HomeCards.KEY_WHATSAPP_CLOSED))
             awaitText("Card closed. You can bring it back in Settings.")
-            // Settings → Appearance → Home cards brings it back.
-            press(hasContentDescription("Settings") and hasClickAction())
-            press(hasText("Home cards") and hasClickAction())
-            assertFalse(HomeCards.anyClosed(host.prefs))
-            back()
+            scrollList().performScrollToKey("search")
+            tap(HomeText.REPLY_TITLE)
             awaitText("Find a reply")
+            back()
+            press(hasContentDescription("Settings") and hasClickAction())
+            action("WhatsApp status on Home").performScrollTo().performClick()
+            assertFalse(host.prefs.getBoolean(HomeCards.KEY_WHATSAPP_CLOSED))
+            back()
+            tab("Discover")
+            press(hasContentDescription("Make a sticker") and hasClickAction())
+            action(HomeText.REPLY_TITLE).performScrollTo().performClick()
+            awaitText("Find a reply")
+            back()
             // TODO 6: WhatsApp lets no app remove a pack, so its tab says how to do it in WhatsApp.
             tab("WhatsApp")
             waitUntil(timeoutMillis = 5_000) { onAllNodes(hasScrollAction()).fetchSemanticsNodes().isNotEmpty() }
             scrollList().performScrollToKey("remove-help")
             press(hasText(RemoveInWhatsApp.TITLE) and hasClickAction())
             RemoveInWhatsApp.STEPS.forEach { awaitText(it) }
+        }
+    }
+
+    @Test fun sharedChatTextOpensFromLaunchAndANewScreenshotReplacesIt() {
+        val excerpt = "Thanks for the update"
+        val line = "Can we move the call to tomorrow?"
+        val library = libraryWith(emptyList())
+        val host = FakeHost(ReplyScreenshot.Lines(listOf(line))).apply { postReply(ReplyShare.Text(excerpt)) }
+        val discover = DiscoverClient.create("", "")
+        clearLinkInbox()
+        runDesktopComposeUiTest(720, 1400, testTimeout = 3.minutes) {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
+            }
+            awaitText("Find a reply")
+            awaitText(excerpt)
+            host.postReply(ReplyShare.Screenshot("content://example/screenshot"))
+            tap(line)
+            onAllNodes(hasText(excerpt)).assertCountEquals(0)
+            onAllNodes(hasText("Copy reply") and hasClickAction()).assertCountEquals(0)
+            back()
+            awaitText(HomeText.REPLY_TITLE)
+            tap(HomeText.REPLY_TITLE)
+            onAllNodes(hasText(line)).assertCountEquals(0)
         }
     }
 
@@ -639,7 +670,7 @@ class UiSnapshotTest {
                 CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
             }
             tab("Mine")
-            tap("★ Saved")
+            tap("Liked")
             awaitText("Goes to WhatsApp: 4 still stickers.")
             tap("Add to WhatsApp")
             waitUntil(timeoutMillis = 5_000) { host.addedToAll.isNotEmpty() || host.addedToOne.isNotEmpty() }
@@ -671,8 +702,8 @@ class UiSnapshotTest {
             tab("Mine")
             waitUntil(timeoutMillis = 5_000) { onAllNodes(sticker).fetchSemanticsNodes().isNotEmpty() }
             // Nothing saved yet: how to save, and the way back to the stickers.
-            tap("★ Saved")
-            awaitText("Nothing saved yet")
+            tap("Liked")
+            awaitText("Nothing liked yet")
             tap("Show all stickers")
             waitUntil(timeoutMillis = 5_000) { onAllNodes(sticker).fetchSemanticsNodes().isNotEmpty() }
             // A word that matches nothing says so; with one letter missing ("drma") the sticker is found again.
@@ -721,7 +752,7 @@ class UiSnapshotTest {
                             StickerDockRoot(host, library, discover, dark = false)
                         }
                     }
-                    val labels = listOf("lol", HomeText.REPLY_TITLE, HomeText.REPLY_LINE, HomeText.FIRST_PACK, HomeText.KEYBOARD_ON) +
+                    val labels = listOf("lol", HomeText.REPLY_TITLE, HomeText.FIRST_PACK, HomeText.KEYBOARD_ON) +
                         if (withPack) listOf("Office Ke Dukh") else listOf(HomeText.START_TITLE, "Add from WhatsApp", "Make one")
                     awaitText(labels.last())
                     labels.forEach { label -> assertNotCutOff(label, "font scale $fontScale") }
@@ -951,6 +982,10 @@ class UiSnapshotTest {
     private class FakeHost(private val screenshot: ReplyScreenshot? = null) : HostActions {
         override val canReadReplyScreenshot: Boolean get() = screenshot != null
         override suspend fun readReplyScreenshot(): ReplyScreenshot? = screenshot
+        override suspend fun readSharedReplyScreenshot(source: String): ReplyScreenshot = screenshot ?: ReplyScreenshot.Unreadable
+        private val pendingReplies = Channel<ReplyShare>(Channel.CONFLATED)
+        override val replyShares = pendingReplies.receiveAsFlow()
+        fun postReply(input: ReplyShare) { pendingReplies.trySend(input) }
         val sharedStickers = mutableListOf<String>()
         var imageImports = 0
             private set

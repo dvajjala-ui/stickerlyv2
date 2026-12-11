@@ -17,9 +17,11 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -193,7 +195,7 @@ class DiscoverFlowTest {
      * Starts the app on Home against a fresh fake backend and library. The window is a phone's width and taller than
      * one, so what a page puts below the fold (related packs, suggestions) is composed without scripted scrolling.
      */
-    private fun flow(modern: Boolean = false, script: ComposeUiTest.(feed: Feed, host: Host, library: Library) -> Unit) {
+    private fun flow(modern: Boolean = false, height: Int = 2000, script: ComposeUiTest.(feed: Feed, host: Host, library: Library) -> Unit) {
         DeepLinkInbox.pending.value?.let { DeepLinkInbox.consume(it) }
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties().apply { put("foreign_keys", "true") })
         StickerDatabase.Schema.create(driver)
@@ -204,7 +206,7 @@ class DiscoverFlowTest {
         Feed(modern).use { feed ->
             current = feed
             val discover = DiscoverClient.create(feed.url, "dev")
-            runDesktopComposeUiTest(640, 2000, testTimeout = 3.minutes) {
+            runDesktopComposeUiTest(640, height, testTimeout = 3.minutes) {
                 setContent {
                     CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
                 }
@@ -354,6 +356,54 @@ class DiscoverFlowTest {
         tapTile("Sticker 1")
         waitFor("Report this sticker")
         assertEquals(4, host.shared.size)
+    }
+
+    @Test fun relatedStickersStartAtTheTopAndBackRestoresThePreviousScroll() = flow(height = 850) { _, _, _ ->
+        val grid = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        fun scrollPosition() = onAllNodes(grid).fetchSemanticsNodes().singleOrNull()
+            ?.config?.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.value?.invoke()
+        fun hasPreview(caption: String) = onAllNodes(hasContentDescription(caption) and
+            SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick) and !hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+
+        openDiscover()
+        tap("Stickers", substring = false)
+        tapTile("Sticker 1")
+        await("the first sticker at the top") { scrollPosition() == 0f && hasPreview("Sticker 1") }
+        onAllNodes(grid).onFirst().performScrollToIndex(1)
+        val related = tile("Sticker 2")
+        val previousPosition = requireNotNull(scrollPosition())
+        assertTrue(previousPosition > 0f, "the first sticker's page is scrolled")
+
+        related.performSemanticsAction(SemanticsActions.OnClick)
+        await("the second sticker at the top") { scrollPosition() == 0f && hasPreview("Sticker 2") }
+        tapDescribed("Back")
+        await("the first sticker's scroll position restored") { scrollPosition() == previousPosition }
+        tapTile("Sticker 2")
+        await("the second sticker reopened at the top") { scrollPosition() == 0f && hasPreview("Sticker 2") }
+        tap("Back to Discover", substring = false)
+        await("the Discover feed directly") { shows(TypeChipText.TYPE, substring = false) && !shows("Back to Discover") }
+    }
+
+    @Test fun likingADiscoverStickerShowsItInMineWithoutSavingIt() = flow { _, _, library ->
+        openDiscover()
+        tap("Stickers", substring = false)
+        tapTile("Sticker 1")
+        val heart = hasContentDescription("Like sticker") and hasClickAction() and isEnabled()
+        await("the like button to be ready") { onAllNodes(heart).fetchSemanticsNodes().isNotEmpty() }
+        onAllNodes(heart).onFirst().performClick()
+        await("the filled heart") { onAllNodes(hasContentDescription("Unlike sticker")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(0L, library.counts().values.sum())
+
+        tapDescribed("Back")
+        tap("Mine", substring = false)
+        tap("Liked", substring = false)
+        waitFor("From Discover", substring = false)
+        tapTile("Sticker 1")
+        val unlike = hasContentDescription("Unlike sticker") and hasClickAction() and isEnabled()
+        await("the persisted like") { onAllNodes(unlike).fetchSemanticsNodes().isNotEmpty() }
+        onAllNodes(unlike).onFirst().performClick()
+        tapDescribed("Back")
+        waitFor("Nothing liked yet", substring = false)
     }
 
     @Test fun aSearchWithNoResultsOffersMoodsAndNewStickersAndRecentSearchesCanBeRemoved() = flow { _, host, _ ->

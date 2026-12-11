@@ -138,7 +138,7 @@ fun StickerTile(
     blurred: Boolean = false,
     cover: Boolean = false,
     onSave: (() -> Unit)? = null,
-    saveActive: Boolean = false,
+    onLike: (() -> Unit)? = null,
     onClickLabel: String? = null,
     onLongClickLabel: String? = null,
     onClick: () -> Unit,
@@ -158,11 +158,12 @@ fun StickerTile(
             .combinedClickable(interactionSource = interaction, indication = null,
                 onClickLabel = onClickLabel, onLongClickLabel = onLongClickLabel.takeIf { onLongClick != null },
                 hapticFeedbackEnabled = true, onClick = onClick, onLongClick = longClick)
-            // The sticker is the whole tile: Save stays reachable as a screen-reader action, not as a button over the art.
+            // Keep the whole tile for opening and sharing. TalkBack can also reach the actions on its sticker page.
             .semantics {
-                if (onSave != null) {
-                    customActions = listOf(CustomAccessibilityAction(if (saveActive) "Remove from favourites" else "Save") { onSave(); true })
-                }
+                customActions = listOfNotNull(
+                    onSave?.let { save -> CustomAccessibilityAction("Save") { save(); true } },
+                    onLike?.let { like -> CustomAccessibilityAction(if (favorite) "Unlike sticker" else "Like sticker") { like(); true } },
+                )
             },
     ) {
         // A picture that fails to load (a weak mobile connection, 8 Dec phone check) is tried once more by itself, then
@@ -189,12 +190,12 @@ fun StickerTile(
         }
         if (blurred) Text("18+", Modifier.align(Alignment.Center).clip(CircleShape).background(MaterialTheme.sd.adult)
             .padding(horizontal = Spacing.sm, vertical = 3.dp), color = MaterialTheme.sd.onAdult, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        // Moving and saved are round icons: the word "Moving" covered half the top of a small tile (screen review, 9 Dec).
+        // Round badges leave room for the sticker art.
         Row(Modifier.align(Alignment.TopEnd).padding(Spacing.xs), horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (cover) Badge("Cover", MaterialTheme.sd.volt, MaterialTheme.sd.onVolt)
             if (animated) IconBadge(DockIcons.Moving, TileBadges.MOVING)
-            if (favorite || saveActive) IconBadge(DockIcons.StarFilled, TileBadges.SAVED, MaterialTheme.sd.volt, MaterialTheme.sd.onVolt)
+            if (favorite) IconBadge(DockIcons.HeartFilled, TileBadges.LIKED, MaterialTheme.sd.volt, MaterialTheme.sd.onVolt)
         }
         if (selected) Box(Modifier.align(Alignment.TopStart).padding(Spacing.xs).size(20.dp).clip(CircleShape)
             .background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
@@ -226,7 +227,7 @@ fun Badge(text: String, color: Color = MaterialTheme.sd.ink.copy(alpha = 0.82f),
 /** What TalkBack says for the round badges on a [StickerTile]. */
 object TileBadges {
     const val MOVING = "Moving"
-    const val SAVED = "Saved"
+    const val LIKED = "Liked"
 }
 
 /** An 18 dp round badge with a 12 dp icon for a tile's corner, where a word would cover the art. */

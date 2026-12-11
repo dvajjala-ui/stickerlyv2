@@ -29,6 +29,8 @@ internal object ScreenshotText {
             return ReplyScreenshot.Unreadable
         } catch (_: SecurityException) {
             return ReplyScreenshot.Unreadable
+        } catch (_: IllegalArgumentException) {
+            return ReplyScreenshot.Unreadable
         }
         val image = InputImage.fromBitmap(bitmap, 0)
         var modelUnavailable = false

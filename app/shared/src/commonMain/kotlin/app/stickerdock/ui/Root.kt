@@ -64,6 +64,7 @@ import app.stickerdock.discover.DiscoverSaver
 import app.stickerdock.discover.RemotePack
 import app.stickerdock.discover.RemoteSticker
 import app.stickerdock.host.HostActions
+import app.stickerdock.host.ReplyShare
 import app.stickerdock.library.Library
 import app.stickerdock.library.StickerItem
 import kotlinx.coroutines.CancellationException
@@ -168,6 +169,7 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
         var tab by rememberSaveable { mutableStateOf(HomeTab.HOME) }
         var packsRequest by rememberSaveable { mutableIntStateOf(0) }
         var firstSavedPack by rememberSaveable { mutableStateOf<String?>(null) }
+        var replyShare by remember(host) { mutableStateOf<ReplyShare?>(null) }
         val openPack: (String) -> Unit = { nav.navigate(PackRoute(it)) }
         val openSettings = { nav.navigate(SettingsRoute) }
         val goBack: () -> Unit = { nav.popBackStack() }
@@ -189,14 +191,30 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
         // WhatsApp setup is a tab now (the "WhatsApp everywhere" half of the product deserves one), so every
         // "WhatsApp setup" link jumps there instead of stacking a second copy of the screen.
         val openWhatsApp = { showHome(HomeTab.WHATSAPP) }
+        val openFindReply: () -> Unit = {
+            if (nav.currentDestination?.hasRoute<FindReplyRoute>() != true) nav.navigate(FindReplyRoute)
+        }
+        LaunchedEffect(host, nav) {
+            host.replyShares.collect { input ->
+                val destination = nav.currentDestination
+                if (destination?.hasRoute<WelcomeRoute>() == true || destination?.hasRoute<OnboardingRoute>() == true) {
+                    backToHome(HomeTab.HOME)
+                }
+                replyShare = input
+                openFindReply()
+            }
+        }
         // Discover pages. The tapped item is kept so its page draws at once; a second tap on the same one is ignored.
         val openRemotePack: (RemotePack) -> Unit = { pack ->
             app.discoverUi.keep(pack)
             nav.navigate(RemotePackRoute(pack.id)) { launchSingleTop = true }
         }
         val openRemoteSticker: (RemoteSticker) -> Unit = { sticker ->
-            app.discoverUi.keep(sticker)
-            nav.navigate(RemoteStickerRoute(sticker.id)) { launchSingleTop = true }
+            val showingSticker = nav.currentBackStackEntry?.takeIf { it.destination.hasRoute<RemoteStickerRoute>() }
+            if (showingSticker?.toRoute<RemoteStickerRoute>()?.id != sticker.id) {
+                app.discoverUi.keep(sticker)
+                nav.navigate(RemoteStickerRoute(sticker.id))
+            }
         }
         // A tag or a category chosen on a Discover page: Discover shows it.
         val showInDiscover: (DiscoverRequest) -> Unit = { request ->
@@ -264,7 +282,7 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
                             tab = it
                         }, packsRequest = packsRequest,
                         onOpenPack = openPack, onOpenSettings = openSettings,
-                        onFindReply = { nav.navigate(FindReplyRoute) },
+                        onFindReply = { replyShare = null; openFindReply() },
                         onPackSaved = packSaved,
                         onOpenRemotePack = openRemotePack, onOpenRemoteSticker = openRemoteSticker,
                     )
@@ -277,10 +295,14 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
                     }
                 }
                 composable<FindReplyRoute> {
-                    FindReplyScreen(app, onBack = goBack, onBrowse = {
-                        tab = if (app.discover.configured) HomeTab.DISCOVER else HomeTab.LIBRARY
-                        goBack()
-                    })
+                    val input = replyShare
+                    FindReplyScreen(
+                        app,
+                        onBack = goBack,
+                        onBrowse = { showHome(if (app.discover.configured) HomeTab.DISCOVER else HomeTab.LIBRARY) },
+                        sharedInput = input,
+                        onSharedInputHandled = { if (replyShare === input) replyShare = null },
+                    )
                 }
                 composable<PackRoute> { entry ->
                     // Deleting a pack both pops and makes the pack vanish (which pops again); only pop while this pack
@@ -314,6 +336,7 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
                 composable<RemoteStickerRoute> { entry ->
                     DiscoverStickerPage(app, entry.toRoute<RemoteStickerRoute>().id,
                         onBack = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() },
+                        onBackToDiscover = { if (nav.currentBackStackEntry?.id == entry.id) showHome(HomeTab.DISCOVER) },
                         onOpenSticker = openRemoteSticker, onSearch = { showInDiscover(DiscoverRequest(query = it)) })
                 }
             }
@@ -380,7 +403,10 @@ private fun HomeScreen(
                         onWhatsApp = { onSelectTab(HomeTab.WHATSAPP) }, onOpenPack = onOpenPack, onPackSaved = onPackSaved,
                         onOpenRemotePack = onOpenRemotePack, onOpenRemoteSticker = onOpenRemoteSticker)
                     HomeTab.DISCOVER -> DiscoverScreen(app, content, scope, onOpenRemotePack, onOpenRemoteSticker)
-                    HomeTab.LIBRARY -> LibraryScreen(app, content, onOpenPack, scope, if (inVault) 0 else packsRequest)
+                    HomeTab.LIBRARY -> LibraryScreen(
+                        app, content, onOpenPack, scope, if (inVault) 0 else packsRequest,
+                        onOpenRemoteSticker = onOpenRemoteSticker,
+                    )
                     HomeTab.WHATSAPP -> WhatsAppScreen(app, content, onOpenPack, onOpenSettings,
                         onOpenLibrary = { onSelectTab(HomeTab.LIBRARY) })
                 }
@@ -392,6 +418,7 @@ private fun HomeScreen(
         onPhoto = { createOpen = false; app.host.createFromPhoto() },
         onVideo = { createOpen = false; app.host.createFromVideo() },
         onText = { createOpen = false; app.host.createTextSticker() },
+        onFindReply = { createOpen = false; onFindReply() },
         onImport = { createOpen = false; app.host.importImages() },
         onWhatsAppFolder = { createOpen = false; onSelectTab(HomeTab.LIBRARY); app.host.importPhoneFolder() },
     )
@@ -427,8 +454,15 @@ internal fun AdultSwitch(on: Boolean, onTurnOn: () -> Unit, onTurnOff: () -> Uni
 /** The Create entry: a photo or a short video becomes a sticker, or bring in what's already on the phone. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CreateSheet(onDismiss: () -> Unit, onPhoto: () -> Unit, onVideo: () -> Unit, onText: () -> Unit, onImport: () -> Unit,
-                        onWhatsAppFolder: () -> Unit) {
+private fun CreateSheet(
+    onDismiss: () -> Unit,
+    onPhoto: () -> Unit,
+    onVideo: () -> Unit,
+    onText: () -> Unit,
+    onFindReply: () -> Unit,
+    onImport: () -> Unit,
+    onWhatsAppFolder: () -> Unit,
+) {
     val sd = MaterialTheme.sd
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface) {
@@ -442,6 +476,7 @@ private fun CreateSheet(onDismiss: () -> Unit, onPhoto: () -> Unit, onVideo: () 
                 CreateTile("Video / GIF", "A moving sticker", sd.ink, sd.onInk, DockIcons.Motion, Modifier.weight(1f), onVideo)
             }
             CreateRow("Text sticker", "Type a line and pick a look. No photo needed", DockIcons.Lettering, onText)
+            CreateRow(HomeText.REPLY_TITLE, "Find a sticker from a message or screenshot", DockIcons.Chat, onFindReply)
             CreateRow("Use pictures as they are", "Photos and memes from this phone", DockIcons.Picture, onImport)
             CreateRow("Bring in WhatsApp stickers", "Pack names come along", DockIcons.BringIn, onWhatsAppFolder)
         }

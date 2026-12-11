@@ -241,8 +241,7 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
             val id = (result as? AddResult.Added)?.id ?: (result as? AddResult.Duplicate)?.id ?: return@withContext result
             library.addToPack(library.savedPack(if (sticker.animated) StickerKind.ANIMATED else StickerKind.STATIC,
                 if (sticker.adult) Rating.ADULT else Rating.GENERAL), listOf(id))
-            // One meaning of "saved": what Discover's Save keeps is what My stickers lists under its Saved filter.
-            library.setFavorite(id, true)
+            library.connectDiscoverLike(sticker.id, id, if (sticker.adult) Rating.ADULT else Rating.GENERAL)
             result
         }
     }
@@ -266,13 +265,14 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
             val ids = newOnes.mapNotNull { s ->
                 val bytes = runCatching { client.download(s.filePath) }.getOrNull()?.let(::repairAnimated) ?: return@mapNotNull null
                 fetched += s.id
-                when (val r = library.addSticker(bytes, Origin.DISCOVER, originRef = s.id, label = s.caption.orEmpty(),
+                val id = when (val r = library.addSticker(bytes, Origin.DISCOVER, originRef = s.id, label = s.caption.orEmpty(),
                     tags = s.tags.joinToString(" "), emojis = s.emojis.joinToString(","),
                     rating = if (s.adult) Rating.ADULT else Rating.GENERAL, undelete = false)) {
                     is AddResult.Added -> r.id
                     is AddResult.Duplicate -> r.id
                     is AddResult.Rejected -> null
                 }
+                id?.also { library.connectDiscoverLike(s.id, it, if (s.adult) Rating.ADULT else Rating.GENERAL) }
             }
             val fresh = ids.filterNot { library.isInPack(local.id, it) }
             if (fresh.isNotEmpty()) library.addToPack(local.id, fresh)
@@ -307,6 +307,7 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
             }
             val local = library.sticker(id)
             id.takeIf { local != null && !local.vault && local.kind == kind && local.rating == rating }
+                ?.also { library.connectDiscoverLike(s.id, it, rating) }
         }
         check(ids.isNotEmpty()) { "No stickers could be saved from this pack" }
         val packId = library.packByRemote(pack.id)?.id ?: library.createPack(pack.title, kind, rating,

@@ -1,5 +1,6 @@
 package app.stickerdock.android
 
+import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -12,6 +13,7 @@ import app.stickerdock.android.dual.Dual
 import app.stickerdock.android.imports.ImportWorker
 import app.stickerdock.core.DeepLinkInbox
 import app.stickerdock.discover.DiscoverClient
+import app.stickerdock.host.ReplyShare
 import app.stickerdock.ui.StickerDockRoot
 
 class MainActivity : ComponentActivity() {
@@ -23,8 +25,7 @@ class MainActivity : ComponentActivity() {
         val graph = AppGraph.get(this)
         host = AndroidHost(this, graph)
         if (savedInstanceState == null) {
-            handleShare(intent)
-            DeepLinkInbox.post(intent?.dataString)
+            handleIncoming(intent)
             // Pick up stickers whose words haven't been read yet (older imports, or a pass that was cut short).
             app.stickerdock.android.tags.AutoTagWorker.enqueue(this)
         }
@@ -43,7 +44,26 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        DeepLinkInbox.post(intent.dataString)
+        handleIncoming(intent)
+    }
+
+    private fun handleIncoming(intent: Intent?) {
+        if (intent?.action == ReplyShareActivity.ACTION_REPLY_SHARE) {
+            // The activity's current intent should not retain the shared chat text or screenshot.
+            setIntent(Intent(this, MainActivity::class.java))
+            if (Dual.isCompanion(this)) return
+            val type = intent.type.orEmpty()
+            val input = when {
+                type == "text/plain" -> intent.getStringExtra(Intent.EXTRA_TEXT)?.take(ReplyShare.MESSAGE_LIMIT)
+                    ?.takeIf { it.isNotBlank() }?.let { ReplyShare.Text(it) }
+                type.startsWith("image/") -> intent.data?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT }
+                    ?.let { ReplyShare.Screenshot(it.toString()) }
+                else -> null
+            }
+            input?.let(host::openReply)
+            return
+        }
+        DeepLinkInbox.post(intent?.dataString)
         handleShare(intent)
     }
 

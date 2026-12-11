@@ -228,6 +228,9 @@ class Library(
                     q.removeStickerFromPacks(existing.id)
                     q.undeleteSticker(now(), existing.id)
                     if (existing.dhash == null && dhash != null) q.setStickerHash(dhash, existing.id)
+                    if (!existing.vault && discoverLikeMatches(existing.origin, existing.origin_ref, sha, existing.rating)) {
+                        q.setFavorite(true, now(), existing.id)
+                    }
                 }
                 return AddResult.Added(existing.id, restored = true)
             }
@@ -237,11 +240,14 @@ class Library(
         files.write(id, bytes)
         try {
             val t = now()
-            q.insertSticker(
-                id, sha, kind.name, rating.name, vault, bytes.size.toLong(), info.frames.toLong(), info.durationMs.toLong(),
-                Tags.cleanLabel(label), Tags.normalize(tags), Tags.emojis(emojis).joinToString(","),
-                origin.name, originRef?.take(200), t, t, dhash,
-            )
+            q.transaction {
+                val favorite = !vault && discoverLikeMatches(origin.name, originRef, sha, rating.name)
+                q.insertSticker(
+                    id, sha, kind.name, rating.name, vault, bytes.size.toLong(), info.frames.toLong(), info.durationMs.toLong(),
+                    Tags.cleanLabel(label), Tags.normalize(tags), Tags.emojis(emojis).joinToString(","),
+                    origin.name, originRef?.take(200), favorite, t, t, dhash,
+                )
+            }
         } catch (e: Throwable) {
             files.delete(id)
             throw e
@@ -327,7 +333,41 @@ class Library(
         notify(packsOf(id))
     }
 
-    fun setFavorite(id: String, favorite: Boolean) { q.setFavorite(favorite, now(), id) }
+    fun setFavorite(id: String, favorite: Boolean) = q.transaction {
+        q.setFavorite(favorite, now(), id)
+        if (!favorite) q.stickerById(id).executeAsOneOrNull()?.takeUnless { it.vault }?.let {
+            q.deleteDiscoverLikesMatchingLocal(it.rating, discoverId(it.origin, it.origin_ref), it.sha256)
+        }
+    }
+
+    private fun discoverId(origin: String, ref: String?) = ref.orEmpty().takeIf { origin == Origin.DISCOVER.name }.orEmpty()
+
+    private fun discoverLikeMatches(origin: String, ref: String?, sha: String, rating: String): Boolean =
+        q.discoverLikeMatchingLocal(rating, discoverId(origin, ref), sha).executeAsOneOrNull() != null
+
+    fun likedDiscoverIdsFlow(includeAdult: Boolean): Flow<List<String>> =
+        q.likedDiscoverOnly(if (includeAdult) 1L else 0L).asFlow().settled().mapToList(Dispatchers.Default)
+
+    fun discoverLikedFlow(remoteId: String, sha256: String?, rating: Rating): Flow<Boolean> =
+        q.isDiscoverLiked(remoteId, rating.name, sha256.orEmpty()).asFlow().mapToOneOrNull(Dispatchers.Default).map { it != null }
+
+    fun toggleDiscoverLike(remoteId: String, sha256: String?, rating: Rating) = q.transaction {
+        val linkedSha = q.discoverLike(remoteId).executeAsOneOrNull()
+        val sha = linkedSha ?: sha256.orEmpty()
+        val liked = q.isDiscoverLiked(remoteId, rating.name, sha).executeAsOneOrNull() != null
+        val time = now()
+        if (liked) q.deleteDiscoverLike(remoteId) else q.insertDiscoverLike(remoteId, sha, rating.name, time)
+        q.setLocalDiscoverFavorite(!liked, time, rating.name, sha, remoteId)
+    }
+
+    /** A download may have been repaired or deduplicated against an older local import with a different origin. */
+    fun connectDiscoverLike(remoteId: String, id: String, rating: Rating) = q.transaction {
+        val local = q.stickerById(id).executeAsOneOrNull()?.takeIf { !it.vault && it.rating == rating.name } ?: return@transaction
+        if (q.discoverLike(remoteId).executeAsOneOrNull() != null) {
+            q.linkDiscoverLike(local.sha256, remoteId)
+            q.setFavorite(true, now(), id)
+        }
+    }
 
     /**
      * Marks stickers 18+ or general. A pack's rating follows its stickers: 18+ as soon as one is, general once none is.

@@ -32,6 +32,15 @@ CREATE TABLE sticker (
 CREATE INDEX sticker_browse ON sticker(deleted_at, kind, created_at);
 CREATE INDEX sticker_recent ON sticker(last_used_at);
 
+-- Personal Discover bookmarks contain identifiers only. Sticker files stay on Discover until explicitly saved.
+CREATE TABLE discover_like (
+    remote_id TEXT NOT NULL PRIMARY KEY,
+    sha256 TEXT NOT NULL,
+    rating TEXT NOT NULL,
+    liked_at INTEGER NOT NULL
+);
+CREATE INDEX discover_like_sha ON discover_like(sha256);
+
 CREATE TABLE pack (
     id TEXT NOT NULL PRIMARY KEY,       -- also the WhatsApp sticker_pack_identifier
     name TEXT NOT NULL,
@@ -94,7 +103,7 @@ CREATE TABLE import_item (
 insertSticker:
 INSERT INTO sticker(id, sha256, kind, rating, vault, byte_size, frame_count, duration_ms, label, tags, emojis,
     origin, origin_ref, favorite, use_count, last_used_at, created_at, updated_at, deleted_at, dhash)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, NULL, ?, ?, NULL, ?);
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?, NULL, ?);
 
 stickerHashes:
 SELECT id, dhash, frame_count, duration_ms FROM sticker WHERE dhash IS NOT NULL AND deleted_at IS NULL AND kind = ?;
@@ -104,6 +113,47 @@ SELECT * FROM sticker WHERE id = ?;
 
 stickerBySha:
 SELECT * FROM sticker WHERE sha256 = ?;
+
+-- A saved copy may predate the like, or already be in the library from another import.
+discoverLike:
+SELECT sha256 FROM discover_like WHERE remote_id = :remoteId;
+
+discoverLikeMatchingLocal:
+SELECT remote_id FROM discover_like WHERE rating = :rating AND (remote_id = :remoteId OR sha256 = :sha256) LIMIT 1;
+
+likedDiscoverOnly:
+SELECT d.remote_id FROM discover_like d
+WHERE (:includeAdult = 1 OR d.rating = 'GENERAL')
+AND NOT EXISTS (
+    SELECT 1 FROM sticker s WHERE s.favorite = 1 AND s.deleted_at IS NULL AND s.vault = 0 AND s.rating = d.rating
+      AND (s.sha256 = d.sha256 OR (s.origin = 'DISCOVER' AND s.origin_ref = d.remote_id))
+)
+ORDER BY d.liked_at DESC, d.remote_id;
+
+isDiscoverLiked:
+SELECT remote_id AS id FROM discover_like WHERE remote_id = :remoteId
+UNION ALL
+SELECT id FROM sticker
+WHERE favorite = 1 AND deleted_at IS NULL AND vault = 0 AND rating = :rating
+  AND (sha256 = :sha256 OR (origin = 'DISCOVER' AND origin_ref = :remoteId))
+LIMIT 1;
+
+insertDiscoverLike:
+INSERT OR IGNORE INTO discover_like(remote_id, sha256, rating, liked_at) VALUES (?, ?, ?, ?);
+
+linkDiscoverLike:
+UPDATE discover_like SET sha256 = :sha256 WHERE remote_id = :remoteId;
+
+deleteDiscoverLike:
+DELETE FROM discover_like WHERE remote_id = ?;
+
+deleteDiscoverLikesMatchingLocal:
+DELETE FROM discover_like WHERE rating = :rating AND (remote_id = :remoteId OR sha256 = :sha256);
+
+setLocalDiscoverFavorite:
+UPDATE sticker SET favorite = :favorite, updated_at = :now
+WHERE deleted_at IS NULL AND vault = 0 AND rating = :rating
+  AND (sha256 = :sha256 OR (origin = 'DISCOVER' AND origin_ref = :remoteId));
 
 undeleteSticker:
 UPDATE sticker SET deleted_at = NULL, updated_at = :now WHERE id = :id;

@@ -215,8 +215,8 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
                 val picked = item.id in selection
                 val selecting = selectMode
                 StickerTile(app.model(item), item.spokenName(current.name), selected = picked, cover = item.id == current.trayStickerId,
-                    favorite = item.favorite, animated = item.kind == StickerKind.ANIMATED, saveActive = item.favorite,
-                    onSave = if (selecting) null else ({ SendFirst.toggleFavorite(app, item) }),
+                    favorite = item.favorite, animated = item.kind == StickerKind.ANIMATED,
+                    onLike = if (selecting) null else ({ SendFirst.toggleFavorite(app, item) }),
                     onClickLabel = if (selecting) StickerGestures.select(picked) else StickerGestures.OPEN,
                     onLongClickLabel = if (selecting) StickerGestures.select(picked) else StickerGestures.SHARE,
                     onClick = { if (selecting) selection = selection.toggle(item.id) else openId = item.id },
