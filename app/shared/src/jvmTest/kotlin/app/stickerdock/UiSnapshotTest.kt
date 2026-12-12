@@ -559,6 +559,11 @@ class UiSnapshotTest {
             tap(HomeText.REPLY_TITLE)
             awaitText("Find a reply")
             back()
+            // Profile has its own permanent door to the reply finder (TODO 28).
+            tab("Profile")
+            action(HomeText.REPLY_TITLE).performScrollTo().performClick()
+            awaitText("Find a reply")
+            back()
             tab("Profile")  // the Settings gear lives on Profile now
             press(hasContentDescription("Settings") and hasClickAction())
             action("WhatsApp status on Home").performScrollTo().performClick()

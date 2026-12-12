@@ -52,7 +52,7 @@ import kotlinx.coroutines.withContext
  * The Profile tab (owner, 12 Dec, TODO 26): a Sticker.ly-shaped identity page — a tinted cover band with a tappable
  * avatar (opens a photo picker), an editable display name, an Edit-profile button, counts of packs / stickers / likes
  * (tap through to that view in Mine), a row of icon tabs into Packs / Liked / the private Vault (Sticker.ly-style),
- * then rows into WhatsApp and Settings. We are anonymous and offline, so there is no
+ * then rows into WhatsApp, Find a reply and Settings. We are anonymous and offline, so there is no
  * username, followers or public content here; the library itself lives on the Mine tab. The 18+ switch and the
  * Settings gear sit on this tab's top bar (set in HomeScreen), not on the other tabs.
  */
@@ -64,6 +64,7 @@ internal fun ProfileScreen(
     onOpenSettings: () -> Unit,
     onOpenMineView: (MineView) -> Unit,
     onOpenVault: () -> Unit,
+    onFindReply: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val sd = MaterialTheme.sd
@@ -116,6 +117,7 @@ internal fun ProfileScreen(
         Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             ProfileRow("WhatsApp", whatsAppStatus(readyCount, whatsApp.targets.size), DockIcons.Chat, onOpenWhatsApp)
+            ProfileRow(HomeText.REPLY_TITLE, "Find a sticker from a message or screenshot", DockIcons.Sparkle, onFindReply)
             ProfileRow("Settings", "Theme, backup, 18+", DockIcons.Settings, onOpenSettings)
         }
     }

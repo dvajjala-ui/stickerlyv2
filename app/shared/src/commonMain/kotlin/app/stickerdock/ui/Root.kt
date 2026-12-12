@@ -474,7 +474,7 @@ private fun HomeScreen(
                     )
                     HomeTab.PROFILE -> ProfileScreen(
                         app, content, onOpenWhatsApp = onOpenWhatsApp, onOpenSettings = onOpenSettings,
-                        onOpenMineView = onOpenMineView, onOpenVault = onOpenVault,
+                        onOpenMineView = onOpenMineView, onOpenVault = onOpenVault, onFindReply = onFindReply,
                     )
                 }
             }

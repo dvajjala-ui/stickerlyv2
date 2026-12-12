@@ -774,3 +774,9 @@ _Original plan:_
   menu and on the profile page (point 26). Also let Android's share sheet send text or a screenshot to StickerDock
   and open the reply finder with it.
 - **Test:** a UI test that the reply finder opens from each door with the banner closed; then the S24.
+- **Done (12 Dec):** the finder already had permanent doors — a **"Reply to a chat"** button by Home's search and a
+  **Reply to a chat** row in the Create (+) menu, plus Android's share sheet (shared text / screenshot opens it) —
+  all covered by `replyIsAvailableFromHomeAndCreateEvenAfterClosingTheWhatsAppCard` and
+  `sharedChatTextOpensFromLaunchAndANewScreenshotReplacesIt`. Added the last one the owner listed: a **Find a reply**
+  row on the **Profile** page, now asserted in the same test. `:shared:jvmTest` passes. Not yet re-checked on the S24
+  (phone disconnected).
