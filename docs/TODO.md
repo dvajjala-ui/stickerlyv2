@@ -372,6 +372,19 @@ are preserved below. TODO 26 still tracks the Profile redesign.
   The StickerDock keyboard already works in the Dual Messenger WhatsApp with no setup.
 - **Do:** test Android's Wireless debugging with Shizuku on the S24 to run the setup from the phone itself (works on
   paper, not yet proven for this command). Until then: use the keyboard there, or the one-time laptop setup.
+- **Found (12 Dec, S24, Android 17 / SDK 37):** the qa build's companion was already installed in the Dual Messenger
+  user (95), but `INTERACT_ACROSS_USERS` was only *requested*, never granted, so Profile said "1 of 2 ready". With
+  the owner's OK it was granted from the laptop (`pm grant` for user 0 and `--user 95`). The WhatsApp page then
+  showed WhatsApp and "WhatsApp · Dual Messenger" both **Ready** and the second-WhatsApp card "Ready": the
+  cross-user path (WhatsApp's whitelist query in user 95, the companion probe) works on Android 17. Not done yet: a
+  real add into the Dual WhatsApp (it goes through WhatsApp's own confirm, the owner's step).
+- **Found (12 Dec, research): Shizuku may not work on the S24 today.** Official Shizuku 13.6.0 (latest, 25 May) names
+  no Android 17 support, and RikkaApps/Shizuku#2180 (open, no maintainer reply) reports that on Android 17 apps
+  authorised under 16 keep working but authorising a *new* one breaks (the authorised list comes up empty); forks
+  (Shevery, Nightzuku, Shizuku+, thedjchi) claim fixes. A route with no extra app: StickerDock pairs with the
+  phone's own Wireless debugging and runs the `pm` lines itself. libadb-android (dual GPL-3.0-or-later /
+  Apache-2.0; the Apache option pulls an LGPL dependency; "never gone through a security audit") supports pairing and
+  a TLS connect to the same device; dadb (Apache-2.0) has no wireless pairing, so it can't. **Decision: owner.**
 
 ## 15. Home screen: placement, closing, quickest way to stickers (doing)
 - **Do:** stickers in the first screen; the cards (Find a reply, WhatsApp status, Tidy) get a close X (48 dp, top

@@ -2,6 +2,17 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-12 (Dual Messenger, on-device) — the second WhatsApp is Ready on Android 17
+
+- **Cause of "1 of 2 ready":** on the S24 (Android 17, SDK 37) the qa companion was installed in the Dual Messenger
+  user (95) but `INTERACT_ACROSS_USERS` was requested and never granted (`dumpsys package`: absent from the granted
+  install permissions).
+- **Fix on this phone (owner's OK):** `pm grant app.stickerdock.qa android.permission.INTERACT_ACROSS_USERS` and the
+  same with `--user 95`; `dumpsys` then lists it `granted=true` (Secure Folder, user 150, stays ungranted; unused).
+- **Device check:** Profile → WhatsApp reads **"All 2 ready"**; the WhatsApp page shows WhatsApp and **WhatsApp · Dual
+  Messenger** both Ready and the second-WhatsApp card "Ready". So the cross-user path works on Android 17. **Not
+  checked:** adding a pack into the Dual WhatsApp (WhatsApp's own confirm dialog; left to the owner).
+
 ## 2026-12-12 (dock avatar, on-device) — the profile photo is the Profile tab icon
 
 - **Avatar as the dock's Profile icon (Sticker.ly):** `DockItem` carries an optional `avatarPath`; when set, the tab
