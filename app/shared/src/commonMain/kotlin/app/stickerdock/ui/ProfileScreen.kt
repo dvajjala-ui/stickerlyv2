@@ -10,123 +10,188 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.stickerdock.discover.RemoteSticker
-import kotlinx.coroutines.CoroutineScope
+import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * The last tab (owner, 11 Dec, TODO 26): the WhatsApp tab became a Profile that *is* the library. A compact header
- * with the anonymous identity, the counts of packs, stickers and likes, and a WhatsApp and a Settings pill sits over
- * the whole of [LibraryScreen] (My stickers, My packs and Liked all already live there). The header is deliberately
- * short so the library keeps its height. Mine folded in (owner decision): no separate Mine tab, so the nav is
- * Home · Discover · (+) · Profile, and the WhatsApp tab's jobs moved to the WhatsApp pill (a pushed WhatsAppRoute).
+ * The Profile tab (owner, 12 Dec, TODO 26): a Sticker.ly-shaped identity page — a tinted cover band with a tappable
+ * avatar (opens a photo picker), an editable display name, an Edit-profile button, counts of packs / stickers / likes
+ * (tap through to Mine), then rows into WhatsApp, Mine and Settings. We are anonymous and offline, so there is no
+ * username, followers or public content here; the library itself lives on the Mine tab. The 18+ switch and the
+ * Settings gear sit on this tab's top bar (set in HomeScreen), not on the other tabs.
  */
 @Composable
 internal fun ProfileScreen(
     app: AppModel,
     modifier: Modifier,
-    onOpenPack: (String) -> Unit,
-    scope: CoroutineScope,
-    packsRequest: Int,
-    onOpenRemoteSticker: (RemoteSticker) -> Unit,
     onOpenWhatsApp: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenMine: () -> Unit,
 ) {
-    Column(modifier.fillMaxSize()) {
-        ProfileHeader(app, onOpenWhatsApp, onOpenSettings)
-        LibraryScreen(
-            app, Modifier.weight(1f), onOpenPack, scope, packsRequest,
-            onOpenRemoteSticker = onOpenRemoteSticker,
-        )
-    }
-}
-
-@Composable
-private fun ProfileHeader(app: AppModel, onOpenWhatsApp: () -> Unit, onOpenSettings: () -> Unit) {
-    val sd = MaterialTheme.sd
     val colors = MaterialTheme.colorScheme
+    val sd = MaterialTheme.sd
     val includeAdult = app.adultEnabled
     val packs by remember(includeAdult) { app.library.packsFlow(includeAdult) }.collectAsState(emptyList())
     val likedIds by remember(includeAdult) { app.library.likedDiscoverIdsFlow(includeAdult) }.collectAsState(null)
-    // counts() is a cheap COUNT query, not a flow; recompute when packs or likes change so the number keeps up.
     val stickerCount by produceState(0L, packs.size, likedIds) {
         value = withContext(Dispatchers.Default) { runCatching { app.library.counts().values.sum() }.getOrDefault(0L) }
     }
     val whatsApp by app.host.whatsApp.collectAsState()
     val readyCount = whatsApp.targets.count { it.ready }
+    var editingName by remember { mutableStateOf(false) }
 
-    Column(
-        Modifier.fillMaxWidth().background(colors.surface)
-            .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(sd.volt), contentAlignment = Alignment.Center) {
-                Text("🙂", style = MaterialTheme.typography.titleLarge)
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        // Cover band with the avatar and name, Sticker.ly-style.
+        Column(
+            Modifier.fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(sd.volt.copy(alpha = 0.30f), colors.background)))
+                .padding(horizontal = Spacing.lg, vertical = Spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                Avatar(app, size = 72.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(app.displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Just you, on this phone", style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant)
+                }
             }
-            Column(Modifier.weight(1f)) {
-                Text("You", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    countsLine(packs.size, stickerCount, likedIds?.size ?: 0),
-                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                )
+            OutlinedButton(onClick = { editingName = true }) { Text("Edit profile") }
+        }
+
+        // Counts — tap any through to Mine.
+        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Stat(packs.size.toString(), "Packs", Modifier.weight(1f), onOpenMine)
+            Stat(stickerCount.toString(), "Stickers", Modifier.weight(1f), onOpenMine)
+            Stat((likedIds?.size ?: 0).toString(), "Likes", Modifier.weight(1f), onOpenMine)
+        }
+
+        Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            ProfileRow("WhatsApp", whatsAppStatus(readyCount, whatsApp.targets.size), DockIcons.Chat, onOpenWhatsApp)
+            ProfileRow("My stickers", "Packs, Liked and the private vault", DockIcons.Library, onOpenMine)
+            ProfileRow("Settings", "Theme, backup, 18+", DockIcons.Settings, onOpenSettings)
+        }
+    }
+
+    if (editingName) NameDialog(app.displayName, onDismiss = { editingName = false },
+        onSave = { app.setName(it); editingName = false })
+}
+
+/** Circular avatar: the chosen photo, or the name's first letter on volt. Tapping it (or the camera badge) picks one. */
+@Composable
+private fun Avatar(app: AppModel, size: Dp) {
+    val sd = MaterialTheme.sd
+    val colors = MaterialTheme.colorScheme
+    val avatar by app.host.avatar.collectAsState()
+    Box(Modifier.size(size).semantics(mergeDescendants = true) { contentDescription = "Change profile photo" }
+        .clickable(role = Role.Button) { app.host.pickAvatar() }) {
+        Box(Modifier.fillMaxSize().clip(CircleShape).background(sd.volt), contentAlignment = Alignment.Center) {
+            val path = avatar
+            if (path != null) {
+                AsyncImage(localModel(path), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Text(app.displayName.trim().take(1).uppercase().ifBlank { "Y" },
+                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = sd.onVolt)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            HeaderPill("WhatsApp", whatsAppStatus(readyCount, whatsApp.targets.size), DockIcons.Chat,
-                Modifier.weight(1f), onOpenWhatsApp)
-            HeaderPill("Settings", "Theme, backup, 18+", DockIcons.Settings, Modifier.weight(1f), onOpenSettings)
+        Box(Modifier.align(Alignment.BottomEnd).size(24.dp).clip(CircleShape).background(colors.surface)
+            .padding(4.dp), contentAlignment = Alignment.Center) {
+            Icon(DockIcons.Picture, null, Modifier.fillMaxSize(), tint = colors.onSurfaceVariant)
         }
     }
 }
 
-private fun countsLine(packs: Int, stickers: Long, likes: Int): String =
-    listOf(plural(packs.toLong(), "pack"), plural(stickers, "sticker"), plural(likes.toLong(), "like"))
-        .joinToString(" · ")
+@Composable
+private fun Stat(value: String, label: String, modifier: Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier.clip(RoundedCornerShape(Radius.md)).background(colors.surfaceContainer)
+            .clickable(role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics { contentDescription = "$value $label" }
+            .padding(vertical = Spacing.md),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+    }
+}
 
-private fun plural(n: Long, word: String): String = "$n $word" + if (n == 1L) "" else "s"
+@Composable
+private fun ProfileRow(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md)).background(colors.surfaceContainer)
+            .clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) {}
+            .padding(horizontal = Spacing.md, vertical = Spacing.md),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(Radius.sm)).background(colors.surfaceContainerLowest),
+            contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(22.dp), tint = colors.onSurface) }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(DockIcons.ChevronRight, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun NameDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var text by remember { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Your name") },
+        text = {
+            OutlinedTextField(text, { text = it.take(24) }, singleLine = true, label = { Text("Name") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done))
+        },
+        confirmButton = { TextButton({ onSave(text) }) { Text("Save") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
+}
 
 private fun whatsAppStatus(ready: Int, total: Int): String = when {
     total == 0 -> "No WhatsApp found"
     ready == 0 -> "Tap to set up"
     ready == total -> if (total == 1) "Ready" else "All $total ready"
     else -> "$ready of $total ready"
-}
-
-@Composable
-private fun HeaderPill(title: String, subtitle: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier.clip(RoundedCornerShape(Radius.md)).background(colors.surfaceContainer)
-            .clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) {}
-            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-    ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = colors.onSurface)
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
 }

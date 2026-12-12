@@ -2,6 +2,26 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-12 (later) — Mine and Profile split; Sticker.ly-shaped Profile; long-press select
+
+- **Nav:** four tabs again — **Home · Discover · (+) · Mine · Profile** — with the **(+) centred** (`DockBar` splits
+  the four evenly around it). Reverses the morning's fold. **Mine** is the library; **Profile** is a new identity page.
+- **Profile (mirrors Sticker.ly):** a tinted cover band with a tappable **avatar that opens the photo picker**, an
+  **editable display name**, an Edit-profile button, counts (Packs / Stickers / Likes) and rows into WhatsApp, My
+  stickers and Settings. The **18+ switch and the Settings gear moved off every other page's top bar onto Profile
+  only**. New plumbing: `AppModel.displayName` / `setName` (prefs), `HostActions.avatar` + `pickAvatar`, and
+  `AndroidHost`'s `PickVisualMedia` avatar picker (copies the photo into app storage, Coil renders it).
+- **Mine select:** a **long press starts multi-select** with that sticker picked (Sticker.ly style); the chip-row
+  "Select" button is gone. Single-share is now tap → the sticker's sheet. Pack pages still hold-to-share.
+- **Tests:** whole `:shared:jvmTest` passes (222 tests). `aTapOpensAStickerAHoldSelectsItInMineAndPackPagesShare`
+  rewrites the gesture coverage for the new behaviour; `UiSnapshotTest` tours reach the library through Mine and the
+  WhatsApp page and Settings through Profile.
+- **Device check (S24 Ultra, qa build):** dock centres the (+) with Home · Discover left and Mine · Profile right;
+  Home/Discover/Mine headers carry no 18+ or gear; Profile shows the cover, avatar (picker opened the system photo
+  picker and a chosen photo rendered in the circle), name edited to "Dwarkesh" and persisted, the three counts, and
+  the three rows; Mine's chip row has no Select button and a long press opened the selection bar with one sticker
+  picked.
+
 ## 2026-12-12 — Profile tab (Mine folded in, WhatsApp moved to a pushed page)
 
 - **Nav:** the WhatsApp tab became **Profile**, and Mine folded into it, so the dock is now Home · Discover · (+) ·

@@ -103,8 +103,17 @@ class AppModel(val host: HostActions, val library: Library, val discover: Discov
     /** True once a sticker was shared by holding it; from then on no screen explains the gesture (UX review, 9 Dec). */
     var heldToShare by mutableStateOf(host.prefs.getBoolean(KEY_HELD_TO_SHARE))
         private set
+    /** The name shown on Profile. Anonymous, local-only; defaults to "You" and the owner can change it (TODO 26). */
+    var displayName by mutableStateOf(host.prefs.getString(KEY_NAME)?.takeIf { it.isNotBlank() } ?: "You")
+        private set
 
     fun model(item: StickerItem): Any = localModel(library.files.path(item.id))
+
+    fun setName(name: String) {
+        val cleaned = name.trim().take(24).ifBlank { "You" }
+        host.prefs.putString(KEY_NAME, cleaned)
+        displayName = cleaned
+    }
 
     fun setAdult(enabled: Boolean) {
         host.prefs.putBoolean(KEY_ADULT, enabled)
@@ -134,6 +143,7 @@ class AppModel(val host: HostActions, val library: Library, val discover: Discov
         const val KEY_PACK_CELEBRATION = "first_pack_save_shown"
         const val KEY_REDUCE_MOTION = "reduce_motion"
         const val KEY_HELD_TO_SHARE = "held_to_share"
+        const val KEY_NAME = "profile_name"
     }
 }
 
@@ -250,7 +260,7 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
             DeepLinkInbox.pending.collect { link ->
                 val pack = link as? DeepLink.Pack ?: return@collect
                 DeepLinkInbox.consume(pack)
-                val fallback = if (discover.configured) HomeTab.DISCOVER else HomeTab.PROFILE
+                val fallback = if (discover.configured) HomeTab.DISCOVER else HomeTab.MINE
                 val local = library.packByRemote(pack.id)?.takeIf { it.rating != Rating.ADULT || app.adultEnabled }
                 if (local != null) { openPack(local.id); return@collect }
                 // A pack already on screen in a list (its sheet's "Open the full page") needs no second fetch.
@@ -276,14 +286,14 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
                     PaperWelcome(
                         // One short page of moods (and 18+, if wanted) on the way in; enter() pops it with the welcome.
                         onExplore = { if (Onboarding.needed(host.prefs)) nav.navigate(OnboardingRoute) else enter(HomeTab.HOME) },
-                        onImport = { enter(HomeTab.PROFILE); host.importPhoneFolder() },
+                        onImport = { enter(HomeTab.MINE); host.importPhoneFolder() },
                     )
                 }
                 composable<OnboardingRoute> { OnboardingScreen(app, onDone = { enter(HomeTab.HOME) }) }
                 composable<HomeRoute> {
                     HomeScreen(
                         app, tab, onSelectTab = {
-                            if (it != HomeTab.PROFILE) app.vaultOpen = false
+                            if (it != HomeTab.MINE) app.vaultOpen = false
                             tab = it
                         }, packsRequest = packsRequest,
                         onOpenPack = openPack, onOpenSettings = openSettings,
@@ -296,7 +306,7 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
                     if (saved != null) {
                         PaperPackSaved(saved.name, app.reduceMotion,
                             onOpenPack = { firstSavedPack = null; openPack(saved.id) },
-                            onBrowseLibrary = { firstSavedPack = null; packsRequest++; tab = HomeTab.PROFILE },
+                            onBrowseLibrary = { firstSavedPack = null; packsRequest++; tab = HomeTab.MINE },
                             onDismiss = { firstSavedPack = null })
                     }
                 }
@@ -305,7 +315,7 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
                     FindReplyScreen(
                         app,
                         onBack = goBack,
-                        onBrowse = { showHome(if (app.discover.configured) HomeTab.DISCOVER else HomeTab.PROFILE) },
+                        onBrowse = { showHome(if (app.discover.configured) HomeTab.DISCOVER else HomeTab.MINE) },
                         sharedInput = input,
                         onSharedInputHandled = { if (replyShare === input) replyShare = null },
                     )
@@ -320,7 +330,7 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
                 composable<SettingsRoute> {
                     SettingsScreen(app, onBack = goBack, onOpenDuplicates = { nav.navigate(DuplicatesRoute) },
                         onOpenWhatsApp = openWhatsApp, onOpenWhatsNew = { nav.navigate(WhatsNewRoute) }, onOpenVault = {
-                            tab = HomeTab.PROFILE
+                            tab = HomeTab.MINE
                             nav.popBackStack<HomeRoute>(inclusive = false)
                         })
                 }
@@ -330,7 +340,7 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
                     Scaffold(topBar = { PaperAppBar("WhatsApp", onBack = goBack) },
                         containerColor = MaterialTheme.colorScheme.background) { inner ->
                         WhatsAppScreen(app, Modifier.padding(inner).fillMaxSize(), onOpenPack = openPack,
-                            onOpenSettings = openSettings, onOpenLibrary = { showHome(HomeTab.PROFILE) })
+                            onOpenSettings = openSettings, onOpenLibrary = { showHome(HomeTab.MINE) })
                     }
                 }
                 composable<DuplicatesRoute> { DuplicatesScreen(app, onBack = goBack) }
@@ -360,17 +370,19 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
     }
 }
 
-// Owner, 11 Dec (TODO 26): the WhatsApp tab became Profile, and Mine folded into it, so the nav is
-// Home · Discover · (+) · Profile. PROFILE is the library's home (ProfileScreen wraps LibraryScreen); the WhatsApp
-// controls moved to a row on Profile (and a pushed WhatsAppRoute). PROFILE keeps the "my stuff" meaning the old
-// LIBRARY tab had, so the vault and every "show my stickers" jump point at it.
+// Owner, 12 Dec (TODO 26): four tabs — Home · Discover · (+) · Mine · Profile — with the Create (+) centred (DockBar
+// splits the four evenly around it). MINE is the library (its ProfileScreen wraps LibraryScreen, so every "show my
+// stickers" jump and the vault point at MINE). PROFILE is a Sticker.ly-shaped identity page (avatar, name, counts,
+// settings); the 18+ switch and Settings gear live only on its top bar. The WhatsApp controls stay on a row on
+// Profile and a pushed WhatsAppRoute.
 internal enum class HomeTab(val label: String, val title: String) {
-    HOME("Home", "Home"), DISCOVER("Discover", "Discover"), PROFILE("Profile", "Profile");
+    HOME("Home", "Home"), DISCOVER("Discover", "Discover"), MINE("Mine", "Mine"), PROFILE("Profile", "Profile");
 
     val icon: ImageVector get() = when (this) {
         HOME -> DockIcons.Home
         DISCOVER -> DockIcons.Discover
-        PROFILE -> DockIcons.Library
+        MINE -> DockIcons.Library
+        PROFILE -> DockIcons.Profile
     }
 }
 
@@ -396,13 +408,19 @@ private fun HomeScreen(
     val dockItems = remember { HomeTab.entries.map { DockItem(it.name, it.label, it.icon) } }
     Scaffold(
         topBar = {
-            DockTopBar(title = when {
-                tab == HomeTab.HOME -> null
-                tab == HomeTab.PROFILE && app.vaultOpen -> "Private vault"
-                else -> tab.title
-            }) {
-                AdultSwitch(app.adultEnabled, onTurnOn = { askAge = true }, onTurnOff = { app.setAdult(false) })
-                IconButton(onOpenSettings) { Icon(DockIcons.Settings, "Settings", tint = MaterialTheme.colorScheme.onSurface) }
+            // The 18+ switch and the Settings gear live only on Profile now (owner, 12 Dec): the other tabs get a clean
+            // title bar, Sticker.ly-style.
+            if (tab == HomeTab.PROFILE) {
+                DockTopBar(title = "Profile") {
+                    AdultSwitch(app.adultEnabled, onTurnOn = { askAge = true }, onTurnOff = { app.setAdult(false) })
+                    IconButton(onOpenSettings) { Icon(DockIcons.Settings, "Settings", tint = MaterialTheme.colorScheme.onSurface) }
+                }
+            } else {
+                DockTopBar(title = when {
+                    tab == HomeTab.HOME -> null
+                    tab == HomeTab.MINE && app.vaultOpen -> "Private vault"
+                    else -> tab.title
+                })
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -414,18 +432,21 @@ private fun HomeScreen(
     ) { padding ->
         Box(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             val content = Modifier.widthIn(max = ScreenWidth).fillMaxSize()
-            val inVault = tab == HomeTab.PROFILE && app.vaultOpen
+            val inVault = tab == HomeTab.MINE && app.vaultOpen
             tabs.SaveableStateProvider(if (inVault) "vault" else tab.name) {
                 when (tab) {
                     HomeTab.HOME -> ReactionHome(app, content, onFindReply,
-                        onLibrary = { onSelectTab(HomeTab.PROFILE) }, onDiscover = { onSelectTab(HomeTab.DISCOVER) },
+                        onLibrary = { onSelectTab(HomeTab.MINE) }, onDiscover = { onSelectTab(HomeTab.DISCOVER) },
                         onWhatsApp = onOpenWhatsApp, onOpenPack = onOpenPack, onPackSaved = onPackSaved,
                         onOpenRemotePack = onOpenRemotePack, onOpenRemoteSticker = onOpenRemoteSticker)
                     HomeTab.DISCOVER -> DiscoverScreen(app, content, scope, onOpenRemotePack, onOpenRemoteSticker)
-                    HomeTab.PROFILE -> ProfileScreen(
+                    HomeTab.MINE -> LibraryScreen(
                         app, content, onOpenPack, scope, if (inVault) 0 else packsRequest,
-                        onOpenRemoteSticker = onOpenRemoteSticker, onOpenWhatsApp = onOpenWhatsApp,
-                        onOpenSettings = onOpenSettings,
+                        onOpenRemoteSticker = onOpenRemoteSticker,
+                    )
+                    HomeTab.PROFILE -> ProfileScreen(
+                        app, content, onOpenWhatsApp = onOpenWhatsApp, onOpenSettings = onOpenSettings,
+                        onOpenMine = { onSelectTab(HomeTab.MINE) },
                     )
                 }
             }
@@ -438,7 +459,7 @@ private fun HomeScreen(
         onText = { createOpen = false; app.host.createTextSticker() },
         onFindReply = { createOpen = false; onFindReply() },
         onImport = { createOpen = false; app.host.importImages() },
-        onWhatsAppFolder = { createOpen = false; onSelectTab(HomeTab.PROFILE); app.host.importPhoneFolder() },
+        onWhatsAppFolder = { createOpen = false; onSelectTab(HomeTab.MINE); app.host.importPhoneFolder() },
     )
     if (askAge) AgeGateDialog(onConfirm = { app.setAdult(true); askAge = false }, onDismiss = { askAge = false })
 }

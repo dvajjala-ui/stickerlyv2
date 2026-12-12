@@ -395,7 +395,7 @@ class DiscoverFlowTest {
         assertEquals(0L, library.counts().values.sum())
 
         tapDescribed("Back")
-        tap("Profile", substring = false)
+        tap("Mine", substring = false)
         tap("Liked", substring = false)
         waitFor("From Discover", substring = false)
         tapTile("Sticker 1")

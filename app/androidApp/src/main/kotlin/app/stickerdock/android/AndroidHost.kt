@@ -177,6 +177,28 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
 
     override fun createFromPhoto() = launchPicker(photoLauncher, ActivityResultContracts.PickVisualMedia.ImageOnly)
 
+    // Profile avatar (TODO 26): the chosen photo is copied into app storage under a fresh name each time, so the file
+    // path changes and Coil reloads it. The path is remembered in prefs; a missing file falls back to no avatar.
+    private val _avatar = MutableStateFlow(prefs.getString("profile_avatar_path")?.takeIf { File(it).exists() })
+    override val avatar: StateFlow<String?> = _avatar
+    private val avatarLauncher = activity.registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        runCatching {
+            val dest = File(activity.filesDir, "profile_avatar_${System.currentTimeMillis()}.png")
+            activity.contentResolver.openInputStream(uri)!!.use { input -> dest.outputStream().use { input.copyTo(it) } }
+            dest
+        }.onSuccess { dest ->
+            _avatar.value?.let { old -> runCatching { File(old).delete() } }
+            prefs.putString("profile_avatar_path", dest.absolutePath)
+            _avatar.value = dest.absolutePath
+        }.onFailure { showMessage("Couldn't set that photo") }
+    }
+
+    override fun pickAvatar() {
+        runCatching { avatarLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            .onFailure { showMessage("This phone has no app to choose a photo with") }
+    }
+
     /** One photo or one video for a creator; a phone with no picker at all gets a sentence, not a crash. */
     private fun launchPicker(launcher: androidx.activity.result.ActivityResultLauncher<PickVisualMediaRequest>,
                              type: ActivityResultContracts.PickVisualMedia.VisualMediaType) {

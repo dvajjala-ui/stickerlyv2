@@ -129,11 +129,11 @@ class UiSnapshotTest {
         settle(); shot("00-welcome-dark")
         tap("Let's go"); settle(); shot("00-onboarding-dark")
         tap("Skip"); settle(); shot("00-home-dark")
-        tab("Profile"); settle(); shot("01-library")
+        tab("Mine"); settle(); shot("01-library")
         tap("Packs"); settle(); shot("02-packs")
         tap("Cricket"); settle(); shot("03-pack")
         step { onAllNodes(hasText("Back") or hasContentDescription("Back")).onFirst().performClick() }; settle(1)
-        tab("WhatsApp"); settle(); shot("04-whatsapp")  // the WhatsApp row on Profile opens the WhatsApp page
+        tab("Profile"); settle(1); tab("WhatsApp"); settle(); shot("04-whatsapp")  // the WhatsApp row on Profile opens the WhatsApp page
         step { scrollList().performScrollToIndex(5) }; settle(1); shot("05-whatsapp-shelf")
         step { back() }; settle(1)
         tab("Discover"); settle(seconds = 3); shot("06-discover")
@@ -148,14 +148,16 @@ class UiSnapshotTest {
         settle(1)
         tap("Let's go"); settle(1)
         tap("Skip"); settle(1)
-        tab("Profile"); settle(1)
+        tab("Mine"); settle(1)
         tap("Newest"); settle(1); shot("09-sort-menu")
         tap("Most used"); settle(1)
+        tab("Profile"); settle(1)   // the Settings gear lives on Profile now
         onAllNodes(hasContentDescription("Settings") and hasClickAction()).onFirst().performClick(); settle(1); shot("10-settings")
         action("Find duplicates").performScrollTo().performClick(); settle(); shot("11-duplicates")
         tap("Merge all"); settle(); shot("12-duplicates-merged")
         step { onAllNodes(hasText("Back") or hasContentDescription("Back")).onFirst().performClick() }; settle(1)
         step { onAllNodes(hasText("Back") or hasContentDescription("Back")).onFirst().performClick() }; settle(1)
+        tab("Mine"); settle(1)      // back to the library for the sticker sheet
         // A tap opens the sticker's sheet; "Select multiple" starts the bulk selection.
         step { onAllNodes(hasContentDescription("Monday", substring = true) and hasClickAction()).onFirst().performClick() }; settle(1)
         shot("13-sticker-sheet")
@@ -188,7 +190,8 @@ class UiSnapshotTest {
             assertTrue(host.prefs.getBoolean(AppModel.KEY_WELCOME))
             assertEquals(listOf("chai"), Onboarding.picks(host.prefs))
             assertFalse(Onboarding.needed(host.prefs))
-            // 18+ in the header: on needs the age confirmation, off is one tap.
+            // 18+ moved to the Profile header (owner, 12 Dec): on needs the age confirmation, off is one tap.
+            tab("Profile")
             val adultSwitch = { onAllNodes(hasContentDescription("18+ humour") and hasClickAction()).onFirst() }
             adultSwitch().assertIsDisplayed().performClick()
             assertFalse(host.prefs.getBoolean(AppModel.KEY_ADULT), "not on before the age check")
@@ -196,6 +199,7 @@ class UiSnapshotTest {
             assertTrue(host.prefs.getBoolean(AppModel.KEY_ADULT))
             adultSwitch().performClick()
             assertFalse(host.prefs.getBoolean(AppModel.KEY_ADULT))
+            tab("Home")
             if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-02-home-320dp")
             // The centre Create button opens the maker sheet; "as they are" imports pictures without editing.
             onAllNodes(hasContentDescription("Make a sticker") and hasClickAction()).onFirst().performClick()
@@ -239,7 +243,7 @@ class UiSnapshotTest {
             tap("Open vault")
             onAllNodes(hasText("Private vault")).onFirst().assertIsDisplayed()
             tap("Close vault")
-            onAllNodes(hasText("Profile") and !hasClickAction()).onFirst().assertIsDisplayed()
+            onAllNodes(hasText("Mine") and !hasClickAction()).onFirst().assertIsDisplayed()
         }
     }
 
@@ -310,11 +314,11 @@ class UiSnapshotTest {
     }
 
     /**
-     * Owner decision 9 Dec 2026: in My stickers and on a pack page a tap opens a sticker and a long press shares it.
-     * Selecting moved to Select multiple in the sticker's ⋮ menu; once selecting, a tap and a hold both pick, and the
-     * pack page's bar still reorders.
+     * Owner 12 Dec 2026: in Mine a tap opens a sticker and a long press starts multi-select (the chip-row Select
+     * button is gone, Sticker.ly-style). On a pack page a long press still shares. Once selecting, a tap and a hold
+     * both pick, and the pack page's bar still reorders. "Select multiple" in the sticker's ⋮ menu is a second way in.
      */
-    @Test fun aTapOpensAStickerAHoldSharesItAndSelectingStillWorks() {
+    @Test fun aTapOpensAStickerAHoldSelectsItInMineAndPackPagesShare() {
         val library = libraryWith(emptyList())
         val labels = listOf("Chai pe charcha", "Kya baat hai", "Monday mood", "Arre yaar")
         val ids = labels.mapIndexed { i, label ->
@@ -330,22 +334,18 @@ class UiSnapshotTest {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
             }
-            tab("Profile")
+            tab("Mine")
             waitUntil(timeoutMillis = 5_000) { onAllNodes(tile("Arre yaar")).fetchSemanticsNodes().isNotEmpty() }
             val arre = onAllNodes(tile("Arre yaar")).onFirst()
+            // Mine: a tap opens the sticker's sheet, a long press starts multi-select (owner, 12 Dec — the chip-row
+            // Select button is gone). Neither shares.
             assertEquals(StickerGestures.OPEN, arre.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
-            assertEquals(StickerGestures.SHARE, arre.fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
-            // My stickers: a hold shares at once, a tap opens the sheet and shares nothing.
+            assertEquals(StickerGestures.select(false), arre.fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
             arre.hold()
-            assertEquals(listOf(ids[3]), host.sharedStickers)
-            arre.tapTile()
-            awaitText("Edit name, search words and emojis")
-            assertEquals(1, host.sharedStickers.size)
-            // Select multiple starts a selection; then a tap picks, and nothing is shared. A hold belongs to the grid
-            // now (drag-select, DragSelectTest), so the tile itself offers no long press while selecting.
-            onAllNodes(hasContentDescription("More") and hasClickAction()).onLast().performClick()
-            tap("Select multiple")
             awaitPicked(1)
+            assertTrue(host.sharedStickers.isEmpty())
+            // Now selecting: the tile is a toggle, a tap picks another, and a hold belongs to the grid (drag-select,
+            // DragSelectTest), so the tile itself offers no long press.
             assertEquals(StickerGestures.select(true),
                 onAllNodes(tile("Arre yaar")).onFirst().fetchSemanticsNode().config[SemanticsActions.OnClick].label)
             onAllNodes(tile("Kya baat hai")).onFirst().tapTile()
@@ -353,20 +353,29 @@ class UiSnapshotTest {
             assertFalse(SemanticsActions.OnLongClick in onAllNodes(tile("Monday mood")).onFirst().fetchSemanticsNode().config)
             onAllNodes(tile("Monday mood")).onFirst().tapTile()
             awaitPicked(3)
-            assertEquals(1, host.sharedStickers.size)
+            assertTrue(host.sharedStickers.isEmpty())
+            onAllNodes(hasContentDescription("Stop selecting") and hasClickAction()).onFirst().performClick()
+            // A tap opens the sheet (and shares nothing); "Select multiple" there is the second way into selection.
+            onAllNodes(tile("Arre yaar")).onFirst().tapTile()
+            awaitText("Edit name, search words and emojis")
+            assertTrue(host.sharedStickers.isEmpty())
+            onAllNodes(hasContentDescription("More") and hasClickAction()).onLast().performClick()
+            tap("Select multiple")
+            awaitPicked(1)
             onAllNodes(hasContentDescription("Stop selecting") and hasClickAction()).onFirst().performClick()
 
-            // A pack page works the same way, and its selection bar still reorders.
+            // A pack page selects the same way, but there a long press still shares (owner kept hold-to-share on pack
+            // pages), and its selection bar still reorders.
             tap("Packs")
             tap("Office Ke Dukh")
-            // "Arre yaar" was shared by holding it above, so the pack page no longer explains the gesture.
+            // Nothing has been shared by holding yet, so the pack page still shows the hold-to-share hint.
             waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText(PackPageText.SELECT) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
-            assertTrue(onAllNodes(hasText(StickerGestures.HINT, substring = true)).fetchSemanticsNodes().isEmpty())
+            assertTrue(onAllNodes(hasText(StickerGestures.HINT, substring = true)).fetchSemanticsNodes().isNotEmpty())
             val before = library.packStickers(packId).map { it.id }
             val firstLabel = labels[ids.indexOf(before[0])]
             val secondLabel = labels[ids.indexOf(before[1])]
             onAllNodes(tile(secondLabel)).onFirst().hold()
-            assertEquals(listOf(ids[3], before[1]), host.sharedStickers)
+            assertEquals(listOf(before[1]), host.sharedStickers)
             onAllNodes(tile(firstLabel)).onFirst().tapTile()
             awaitText("Edit name, search words and emojis")
             onAllNodes(hasContentDescription("More") and hasClickAction()).onLast().performClick()
@@ -378,7 +387,7 @@ class UiSnapshotTest {
             awaitText("2 selected. Use the bar below.")
             onAllNodes(tile(labels[ids.indexOf(before[2])])).onFirst().hold()
             awaitText("3 selected. Use the bar below.")
-            assertEquals(2, host.sharedStickers.size)
+            assertEquals(1, host.sharedStickers.size)
 
             // Select on the page itself (screen review 9 Dec) starts picking with nothing picked: no actions yet, then
             // the first tap picks instead of opening.
@@ -411,7 +420,7 @@ class UiSnapshotTest {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
             }
-            tab("Profile")
+            tab("Mine")
             tap("Packs")
             waitUntil(timeoutMillis = 5_000) { onAllNodes(packCard("Office")).fetchSemanticsNodes().isNotEmpty() }
             assertEquals(PackGestures.OPEN, onAllNodes(packCard("Office")).onFirst().fetchSemanticsNode().config[SemanticsActions.OnClick].label)
@@ -550,6 +559,7 @@ class UiSnapshotTest {
             tap(HomeText.REPLY_TITLE)
             awaitText("Find a reply")
             back()
+            tab("Profile")  // the Settings gear lives on Profile now
             press(hasContentDescription("Settings") and hasClickAction())
             action("WhatsApp status on Home").performScrollTo().performClick()
             assertFalse(host.prefs.getBoolean(HomeCards.KEY_WHATSAPP_CLOSED))
@@ -673,7 +683,7 @@ class UiSnapshotTest {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
             }
-            tab("Profile")
+            tab("Mine")
             tap("Liked")
             awaitText("Goes to WhatsApp: 4 still stickers.")
             tap("Add to WhatsApp")
@@ -703,7 +713,7 @@ class UiSnapshotTest {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
             }
-            tab("Profile")
+            tab("Mine")
             waitUntil(timeoutMillis = 5_000) { onAllNodes(sticker).fetchSemanticsNodes().isNotEmpty() }
             // Nothing saved yet: how to save, and the way back to the stickers.
             tap("Liked")

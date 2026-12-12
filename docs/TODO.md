@@ -706,8 +706,31 @@ _Original plan:_
   the keyboard switch, the pack count and the remove help stay one or two taps away.
 - **Overlap with Mine:** Mine already lists packs and stickers. Sticker.ly has no separate "mine": the profile is the
   library. Decide whether Mine folds into Profile (tabs then: Home, Discover, Profile, with Create as the + button).
-- **Status:** not started; written down only.
-- **Owner:** fold Mine into Profile, or keep both tabs?
+- **11 Dec first cut (`93758b2`):** folded Mine into Profile — tabs became Home · Discover · (+) · Profile, Profile = a
+  header over the library.
+- **Owner decision 12 Dec (reverses the fold):** keep **both** tabs. Nav is **Home · Discover · (+) · Mine · Profile**
+  with the (+) centred (four tabs auto-centre it in `DockBar`). **Mine** = the library (My stickers / packs / Liked).
+  **Profile** = a real page that **majorly mirrors Sticker.ly**: editable avatar (a photo picker), editable display
+  name, counts, Settings and the rest. Also: the **18+ switch and the Settings gear move off every page's top bar onto
+  the Profile page only** (declutter Home/Discover/Mine, like Sticker.ly, where that lives on the profile).
+- **Sticker.ly profile, inspected on the S24 (12 Dec):** cover banner with bell / share / ⋮ top-right; a large circular
+  avatar overlapping it; an **Edit Profile** pill; username + display name; **Followers / Following**; a four-icon tab
+  row (packs ☰ · private 🔒 · liked ♡ · history 🕐) over the content; empty state "You don't have any stickers yet."
+  Its nav is Home · Search · **Create (+ centred, filled)** · Fonts · **Profile (the avatar photo is the tab icon)**.
+  We are anonymous/offline, so we mirror the top (cover + avatar + name + counts + edit) and put our own action rows
+  (WhatsApp, Settings, Backup, 18+, vault) where Sticker.ly shows public content tabs.
+- **New owner items (12 Dec):**
+  - **Mine selection:** long-press a sticker to enter multi-select (Sticker.ly style); drop the chip-row "Select"
+    button (it crowds the row). This moves single-share from hold → tap-then-share (changes the 9-Dec hold-to-share
+    decision for the Mine grid; pack pages still hold-to-share for now).
+  - **Discover is empty on the phone:** not a UI bug — the qa build ships with no feed URL (`discoverUrl` /
+    `discoverAnonKey` default empty → `BuildConfig.DISCOVER_URL/ANON_KEY` empty → "Discover is warming up"). To see live
+    stickers, build with the local Supabase URL + publishable key (stays in `.env`, never committed). Offered to wire.
+- **Status:** done (12 Dec) — nav (Home · Discover · (+) · Mine · Profile, centred +), the Sticker.ly-shaped Profile
+  (cover, avatar photo picker, editable name, counts, WhatsApp / My stickers / Settings rows), 18+ and Settings moved
+  to the Profile header only, and long-press-to-select in Mine (Select button dropped). 222 JVM tests pass; verified on
+  the S24 Ultra. See [STATUS.md](STATUS.md). Later / nice-to-have: show the avatar photo as the Profile dock icon;
+  overhang the avatar over the cover like Sticker.ly; a "remove photo" option.
 
 ## 27. Bug: a sticker opened from another sticker's page starts scrolled down (owner, 11 Dec; not fixed)
 - **Reported (the owner's words, 11 Dec):** "when i open a sticker and nest open a sticker i founf in taht tab the page

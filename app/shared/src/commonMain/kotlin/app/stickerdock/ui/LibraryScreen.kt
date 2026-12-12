@@ -272,9 +272,7 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
             if (mode == LibraryMode.STICKERS) Row(verticalAlignment = Alignment.CenterVertically) {
                 ChipRow(KindFilter.entries, selected = { kindFilter == it }, label = { it.label }, onClick = { kindFilter = it },
                     modifier = Modifier.weight(1f), contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.sm))
-                if (!selecting && stickers.isNotEmpty()) TextButton({ selectMode = true }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
-                    Text("Select", style = MaterialTheme.typography.labelLarge)
-                }
+                // No "Select" button: a long press on a sticker starts multi-select (owner, 12 Dec).
                 // Search results keep relevance order, so sorting only shows while browsing.
                 if (query.isBlank()) Box {
                     TextButton({ sortMenu = true }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
@@ -325,17 +323,18 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 ) {
                     items(stickers, key = { it.id }) { item ->
-                        // A tap opens the sticker's sheet, a long press shares it, and TalkBack can also reach Like.
-                        // While selecting, a tap picks or drops it, and a hold starts a drag that picks a run.
+                        // A tap opens the sticker's sheet; a long press starts multi-select with this one picked
+                        // (owner, 12 Dec — Sticker.ly style, replacing the chip-row Select button). While selecting, a
+                        // tap picks or drops it, and a hold-and-drag picks a run. TalkBack can also reach Like.
                         val picked = item.id in selection
                         StickerTile(
                             model = app.model(item), description = item.spokenName(packNames[item.id]), selected = picked,
                             favorite = item.favorite, animated = item.kind == StickerKind.ANIMATED,
                             onLike = if (selecting) null else ({ SendFirst.toggleFavorite(app, item) }),
                             onClickLabel = if (selecting) StickerGestures.select(picked) else StickerGestures.OPEN,
-                            onLongClickLabel = if (selecting) null else StickerGestures.SHARE,
+                            onLongClickLabel = if (selecting) null else StickerGestures.select(false),
                             onClick = { if (selecting) selection = selection.toggle(item.id) else detailId = item.id },
-                            onLongClick = if (selecting) null else ({ SendFirst.sendLocal(app, item.id) }),
+                            onLongClick = if (selecting) null else ({ selectMode = true; selection = setOf(item.id) }),
                         )
                     }
                     if (likedFromDiscover.isNotEmpty()) {

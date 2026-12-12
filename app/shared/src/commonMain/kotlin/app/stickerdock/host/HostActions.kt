@@ -2,8 +2,12 @@ package app.stickerdock.host
 
 import app.stickerdock.core.StickerRules
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
+
+/** A stable "no avatar" flow so the default [HostActions.avatar] does not allocate a new one each read. */
+private val NO_AVATAR = MutableStateFlow<String?>(null)
 
 enum class TargetKind { WHATSAPP, BUSINESS, CLONE }
 
@@ -98,6 +102,10 @@ interface HostActions {
     suspend fun readSharedReplyScreenshot(source: String): ReplyScreenshot = ReplyScreenshot.Unreadable
     val whatsApp: StateFlow<WhatsAppState>
     val importProgress: StateFlow<ImportProgress?>
+    /** The Profile avatar: a local file path, or null for none. Set through [pickAvatar] (TODO 26). */
+    val avatar: StateFlow<String?> get() = NO_AVATAR
+    /** Opens the photo picker to choose a Profile avatar. The default host has no picker. */
+    fun pickAvatar() = showMessage("Setting a photo isn't available here yet")
     val prefs: Prefs
     val appVersion: String
     /** Installed application id (debug builds add a suffix). */

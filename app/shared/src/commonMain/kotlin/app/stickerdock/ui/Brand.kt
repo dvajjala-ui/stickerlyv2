@@ -436,6 +436,15 @@ object DockIcons {
         }
     }
 
+    /** A head and shoulders — "you". The Profile tab, and a stand-in before a photo is set. */
+    val Profile: ImageVector by lazy {
+        stroked("Profile") {
+            moveTo(12f, 11.5f); arcToRelative(3.5f, 3.5f, 0f, true, true, 0f, -7f); arcToRelative(3.5f, 3.5f, 0f, true, true, 0f, 7f); close()
+            moveTo(5f, 20f); verticalLineTo(19f); arcToRelative(5f, 5f, 0f, false, true, 5f, -5f); horizontalLineTo(14f)
+            arcToRelative(5f, 5f, 0f, false, true, 5f, 5f); verticalLineTo(20f)
+        }
+    }
+
     /** A chat bubble — where the stickers go. */
     val Chat: ImageVector by lazy {
         stroked("Chat") {
@@ -453,6 +462,11 @@ object DockIcons {
                 moveTo(12f, 5f); verticalLineTo(19f); moveTo(5f, 12f); horizontalLineTo(19f)
             }
         }.build()
+    }
+
+    /** A right chevron — a row that opens another page. */
+    val ChevronRight: ImageVector by lazy {
+        stroked("ChevronRight") { moveTo(9f, 6f); lineTo(15f, 12f); lineTo(9f, 18f) }
     }
 
     /** Four-point sparkle — AI features (Find a reply). */
