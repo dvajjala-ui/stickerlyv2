@@ -384,6 +384,25 @@ class DiscoverFlowTest {
         await("the Discover feed directly") { shows(TypeChipText.TYPE, substring = false) && !shows("Back to Discover") }
     }
 
+    /**
+     * TODO 27: opening a related pack reused one page (launchSingleTop), which kept the old scroll and made Back skip
+     * the pack it came from. A different pack now stacks its own page (like stickers), so Back returns to the first
+     * pack, not to Discover — the same fix that makes the new page open at the top.
+     */
+    @Test fun aRelatedPackOpensItsOwnPageSoBackReturnsToTheFirstPack() = flow { _, _, _ ->
+        openDiscover()
+        tap("Big feelings")                 // Discover -> the first pack's page
+        waitFor("More like this")
+        tap("Office hours")                 // the first pack -> a different, related pack
+        waitFor("More like this")           // the related pack's own page has loaded
+        tapDescribed("Back")                // with the old reuse this skipped straight to Discover
+        await("back on the first pack's page, not Discover") {
+            shows("Add to WhatsApp") && !shows(TypeChipText.TYPE, substring = false)
+        }
+        tapDescribed("Back")                // and one more Back reaches Discover
+        await("Discover again") { shows(TypeChipText.TYPE, substring = false) }
+    }
+
     @Test fun likingADiscoverStickerShowsItInMineWithoutSavingIt() = flow { _, _, library ->
         openDiscover()
         tap("Stickers", substring = false)

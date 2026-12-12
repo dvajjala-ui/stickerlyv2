@@ -691,8 +691,12 @@ _Original plan:_
 - **Suggested shape:** one heart for both kinds. A Discover sticker is liked by its id without downloading it; a
   local sticker's like replaces the star. Likes live on the phone first; once anonymous accounts exist (point 16) they
   sync, and Discover can count likes to rank stickers and packs (point 18, "ranking of packs and stickers").
-- **Status:** not started; nothing built.
-- **Owner:** one heart that replaces the favourite star, or keep both? Show like counts on Discover?
+- **Status:** done (12 Dec). The sticker sheet (shared by Mine and the pack pages) now carries a **prominent like
+  heart** on the sticker itself, sharing one state with the Like action; Discover stickers keep `RemoteLikeButton`.
+  Liked stickers gather in Mine's **Liked** filter (local favourites + Discover likes), reached from the Profile's new
+  **Liked** tile and the Likes count. One heart stands for the favourite — the local favourite flag is what the heart
+  toggles (no separate star shown). `profileTabsOpenLikedAndTheVault` covers Profile → Liked. **Left (owner calls):**
+  whether to show like counts on Discover, and cross-device sync once accounts exist (point 16/18).
 
 ## 26. Replace the WhatsApp tab with a profile page (owner, 11 Dec; not started)
 - **Asked (the owner's words, 11 Dec):** "rmve the amobile app last tab of the whataspp and we willl add suers page
@@ -751,6 +755,13 @@ _Original plan:_
   pages (`DiscoverPackPage.kt`, `PackScreen.kt`) and Mine's sticker sheet for the same thing.
 - **Test:** a `DiscoverFlowTest` case: scroll down, open a related sticker, it starts at the top, Back returns to the
   first sticker. Then the S24.
+- **Fixed (12 Dec):** the sticker path was already correct and covered by
+  `relatedStickersStartAtTheTopAndBackRestoresThePreviousScroll`. The bug was on **pack** pages: `openRemotePack` used
+  `launchSingleTop`, so a related pack reused the one pack page — keeping the old scroll and making Back skip the pack
+  it came from. It now mirrors `openRemoteSticker` (stack a new page for a different pack, ignore a repeat tap on the
+  same one), so a related pack opens at the top and Back returns to the first pack. New test
+  `aRelatedPackOpensItsOwnPageSoBackReturnsToTheFirstPack`; whole `:shared:jvmTest` passes. **Not yet** re-checked on
+  the S24 (phone disconnected).
 
 ## 28. The reply finder (reply to a chat, screenshot, text message) cannot be found (owner, 11 Dec; not fixed)
 - **Reported (the owner's words, 11 Dec):** "the reoly to caht , scheeshot , etxt message cant be seen in any page"

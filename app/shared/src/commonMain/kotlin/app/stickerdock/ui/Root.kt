@@ -231,9 +231,14 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
             }
         }
         // Discover pages. The tapped item is kept so its page draws at once; a second tap on the same one is ignored.
+        // A different pack stacks its own page (like stickers), so it opens at the top and Back returns to this one —
+        // launchSingleTop reused one page for every pack, which kept the old scroll and made Back skip the last pack.
         val openRemotePack: (RemotePack) -> Unit = { pack ->
-            app.discoverUi.keep(pack)
-            nav.navigate(RemotePackRoute(pack.id)) { launchSingleTop = true }
+            val showingPack = nav.currentBackStackEntry?.takeIf { it.destination.hasRoute<RemotePackRoute>() }
+            if (showingPack?.toRoute<RemotePackRoute>()?.id != pack.id) {
+                app.discoverUi.keep(pack)
+                nav.navigate(RemotePackRoute(pack.id))
+            }
         }
         val openRemoteSticker: (RemoteSticker) -> Unit = { sticker ->
             val showingSticker = nav.currentBackStackEntry?.takeIf { it.destination.hasRoute<RemoteStickerRoute>() }
