@@ -133,7 +133,8 @@ class UiSnapshotTest {
         tap("Packs"); settle(); shot("02-packs")
         tap("Cricket"); settle(); shot("03-pack")
         step { onAllNodes(hasText("Back") or hasContentDescription("Back")).onFirst().performClick() }; settle(1)
-        tab("Profile"); settle(1); tab("WhatsApp"); settle(); shot("04-whatsapp")  // the WhatsApp row on Profile opens the WhatsApp page
+        tab("Profile"); settle(1); shot("04-profile")   // the Sticker.ly-shaped identity page
+        tab("WhatsApp"); settle(); shot("04-whatsapp")  // the WhatsApp row on Profile opens the WhatsApp page
         step { scrollList().performScrollToIndex(5) }; settle(1); shot("05-whatsapp-shelf")
         step { back() }; settle(1)
         tab("Discover"); settle(seconds = 3); shot("06-discover")
