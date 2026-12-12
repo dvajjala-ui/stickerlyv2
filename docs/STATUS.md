@@ -21,6 +21,10 @@ Only claims backed by a test run, build or device check appear here.
   picker and a chosen photo rendered in the circle), name edited to "Dwarkesh" and persisted, the three counts, and
   the three rows; Mine's chip row has no Select button and a long press opened the selection bar with one sticker
   picked.
+- **Discover wired to the live feed:** the qa build was rebuilt with `-PdiscoverUrl` / `-PdiscoverAnonKey` from local
+  `.env` (publishable key, never committed). On the S24 the Discover tab now streams real packs from Supabase — "Full
+  Pagalpan" (10), "Shocked Hai Dost" (15), "Office Ki Muskaan" (8) — with thumbnails, categories and + Add. A build
+  without the two props still shows "Discover is warming up"; nothing about the feed is baked into source.
 
 ## 2026-12-12 — Profile tab (Mine folded in, WhatsApp moved to a pushed page)
 
