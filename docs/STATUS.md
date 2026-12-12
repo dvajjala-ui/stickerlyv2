@@ -10,9 +10,13 @@ Only claims backed by a test run, build or device check appear here.
   the flow).
 - **Tests:** whole `:shared:jvmTest` passes; new `theProfilePhotoCanBeChosenAndRemoved` picks a photo from the avatar
   and removes it through Edit profile, asserting the host's avatar flow. `:androidApp:compileQaSources` is clean.
+- **Avatar overhang (Sticker.ly header):** the cover is now a banner with a large avatar (92dp) overhanging its bottom
+  edge and the name, subtitle and Edit-profile button centred below it — the signature Sticker.ly profile header,
+  replacing the earlier left-aligned row.
 - **Desktop render:** the gated snapshot tour now shots the Profile page (`04-profile`); rendered on this PC it shows
-  the redesign correctly — the **Packs · Liked · Vault** tiles (the new padlock icon included), the counts, and the
-  **Reply to a chat** row. This confirms the layout off-device; the S24 screenshot pass is still pending a reconnect.
+  the redesign correctly — the overhanging avatar and centred header, the **Packs · Liked · Vault** tiles (the new
+  padlock icon included), the counts, and the **Reply to a chat** row. This confirms the layout off-device; the S24
+  screenshot pass is still pending a reconnect.
 
 ## 2026-12-12 (likes + vault) — Profile tabs, a prominent like heart, vault surfaced
 

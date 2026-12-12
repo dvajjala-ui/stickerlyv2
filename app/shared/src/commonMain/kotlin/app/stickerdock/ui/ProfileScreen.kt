@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -79,23 +80,23 @@ internal fun ProfileScreen(
     var editingName by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        // Cover band with the avatar and name, Sticker.ly-style.
-        Column(
-            Modifier.fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(sd.volt.copy(alpha = 0.30f), colors.background)))
-                .padding(horizontal = Spacing.lg, vertical = Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                Avatar(app, size = 72.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(app.displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("Just you, on this phone", style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant)
-                }
+        // Cover banner with the avatar overhanging its bottom edge and the name centred below, Sticker.ly-style.
+        Box(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().height(104.dp)
+                .background(Brush.verticalGradient(listOf(sd.volt.copy(alpha = 0.30f), colors.background))))
+            Column(
+                Modifier.fillMaxWidth().padding(top = 60.dp)
+                    .padding(horizontal = Spacing.lg).padding(bottom = Spacing.md),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                Avatar(app, size = 92.dp)
+                Text(app.displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Just you, on this phone", style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant)
+                OutlinedButton(onClick = { editingName = true }) { Text("Edit profile") }
             }
-            OutlinedButton(onClick = { editingName = true }) { Text("Edit profile") }
         }
 
         // Counts — each taps through to the matching view in Mine.
