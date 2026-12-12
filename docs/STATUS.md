@@ -2,6 +2,23 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-12 (on-device) — the Profile redesign walked on the S24
+
+Installed the qa build (versionCode 20261213, live Discover keys) on the S24 Ultra (RZCY81TH85J) over USB and
+walked the Profile. Seen working with real data (screenshots in the session):
+
+- **Avatar overhang** with the owner's real photo straddling the banner's bottom edge; name "Dwarkesh", subtitle and
+  **Edit profile** centred below — the Sticker.ly header, confirmed on-device, not just in the desktop render.
+- **Counts** 52 Packs · 657 Stickers · 0 Likes, and the **Packs · Liked · Vault** tiles with the padlock icon.
+- **Vault** tile → the "Open private vault?" confirm ("Vault stickers can be explicit… stay on this phone…").
+- **Edit profile** → the dialog shows the name, **Change photo** and **Remove photo** (the owner's photo is set, so
+  Remove appears). Not tapped — it would delete the owner's real photo.
+- **Live Discover** showing the real published feed; **Find a reply** screen (TODO 28) reached and showing stickers;
+  liked stickers carry a green heart badge in Mine.
+- **Not re-checked on-device** (the phone kept auto-rotating, which made further blind taps unreliable, and I would not
+  wander outside our app): the prominent heart on an *open* sticker sheet, and the TODO 27 related-pack scroll. Both
+  stay covered by `:shared:jvmTest`; the heart's like state is also visible via the green badges above.
+
 ## 2026-12-12 (edit profile + desktop render) — change/remove the photo, Profile seen on desktop
 
 - **Edit profile = name + photo (Sticker.ly's Edit Profile):** the dialog now offers **Add / Change photo** (the
