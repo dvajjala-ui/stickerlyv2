@@ -50,7 +50,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * The Profile tab (owner, 12 Dec, TODO 26): a Sticker.ly-shaped identity page — a tinted cover band with a tappable
- * avatar (opens a photo picker), an editable display name, an Edit-profile button, counts of packs / stickers / likes
+ * avatar (opens a photo picker), an editable display name and photo (Edit profile: change or remove the photo), counts of packs / stickers / likes
  * (tap through to that view in Mine), a row of icon tabs into Packs / Liked / the private Vault (Sticker.ly-style),
  * then rows into WhatsApp, Find a reply and Settings. We are anonymous and offline, so there is no
  * username, followers or public content here; the library itself lives on the Mine tab. The 18+ switch and the
@@ -122,8 +122,7 @@ internal fun ProfileScreen(
         }
     }
 
-    if (editingName) NameDialog(app.displayName, onDismiss = { editingName = false },
-        onSave = { app.setName(it); editingName = false })
+    if (editingName) EditProfileDialog(app, onDismiss = { editingName = false })
 }
 
 /** Circular avatar: the chosen photo, or the name's first letter on volt. Tapping it (or the camera badge) picks one. */
@@ -201,17 +200,23 @@ private fun ProfileRow(title: String, subtitle: String, icon: ImageVector, onCli
     }
 }
 
+/** Edit profile (Sticker.ly's Edit Profile): the display name, and change or remove the photo. */
 @Composable
-private fun NameDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var text by remember { mutableStateOf(current) }
+private fun EditProfileDialog(app: AppModel, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(app.displayName) }
+    val avatar by app.host.avatar.collectAsState()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Your name") },
+        title = { Text("Edit profile") },
         text = {
-            OutlinedTextField(text, { text = it.take(24) }, singleLine = true, label = { Text("Name") },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done))
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                OutlinedTextField(text, { text = it.take(24) }, singleLine = true, label = { Text("Name") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done))
+                TextButton({ app.host.pickAvatar(); onDismiss() }) { Text(if (avatar == null) "Add photo" else "Change photo") }
+                if (avatar != null) TextButton({ app.host.removeAvatar() }) { Text("Remove photo") }
+            }
         },
-        confirmButton = { TextButton({ onSave(text) }) { Text("Save") } },
+        confirmButton = { TextButton({ app.setName(text); onDismiss() }) { Text("Save") } },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
     )
 }

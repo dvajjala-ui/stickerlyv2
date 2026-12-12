@@ -737,8 +737,11 @@ _Original plan:_
 - **Status:** done (12 Dec) — nav (Home · Discover · (+) · Mine · Profile, centred +), the Sticker.ly-shaped Profile
   (cover, avatar photo picker, editable name, counts, WhatsApp / My stickers / Settings rows), 18+ and Settings moved
   to the Profile header only, and long-press-to-select in Mine (Select button dropped). 222 JVM tests pass; verified on
-  the S24 Ultra. See [STATUS.md](STATUS.md). Later / nice-to-have: show the avatar photo as the Profile dock icon;
-  overhang the avatar over the cover like Sticker.ly; a "remove photo" option.
+  the S24 Ultra. See [STATUS.md](STATUS.md).
+- **Done (12 Dec):** "Edit profile" now mirrors Sticker.ly's Edit Profile — the display name plus **Add / Change photo**
+  and **Remove photo** (shown once one is set). New `HostActions.removeAvatar`, implemented in `AndroidHost`; test
+  `theProfilePhotoCanBeChosenAndRemoved`. **Later / nice-to-have:** show the avatar photo as the Profile dock icon;
+  overhang the avatar over the cover like Sticker.ly.
 
 ## 27. Bug: a sticker opened from another sticker's page starts scrolled down (owner, 11 Dec; not fixed)
 - **Reported (the owner's words, 11 Dec):** "when i open a sticker and nest open a sticker i founf in taht tab the page

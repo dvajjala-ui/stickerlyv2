@@ -733,6 +733,28 @@ class UiSnapshotTest {
         }
     }
 
+    /** Edit profile mirrors Sticker.ly's: a photo can be chosen from the avatar and removed again. */
+    @Test fun theProfilePhotoCanBeChosenAndRemoved() {
+        val library = libraryWith(emptyList())
+        val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
+        val discover = DiscoverClient.create("", "")
+        clearLinkInbox()
+        runDesktopComposeUiTest(720, 1400, testTimeout = 3.minutes) {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
+            }
+            tab("Profile")
+            // Tapping the avatar picks a photo (the fake host just sets a path).
+            press(hasContentDescription("Change profile photo") and hasClickAction())
+            waitUntil(timeoutMillis = 5_000) { host.avatarState.value != null }
+            // Edit profile offers Remove photo only once one is set, and it clears the avatar.
+            tap("Edit profile")
+            awaitText("Remove photo")
+            tap("Remove photo")
+            waitUntil(timeoutMillis = 5_000) { host.avatarState.value == null }
+        }
+    }
+
     /** Phone check 8 Dec: empty lists said nothing useful, and "drma" did not find "drama". */
     @Test fun emptyListsOfferTheWayOutAndSearchForgivesATypo() {
         val library = libraryWith(emptyList())
@@ -1041,6 +1063,11 @@ class UiSnapshotTest {
         override val whatsApp = MutableStateFlow(WhatsAppState(listOf(main, clone), keyboardEnabled = true,
             dual = DualState(cloneUserId = 95, companionInstalled = true, crossUserAccess = true, cloneWhatsApp = true)))
         override val importProgress = MutableStateFlow<ImportProgress?>(null)
+        // The real picker can't run in a test, so "picking" just sets a path; removing clears it.
+        val avatarState = MutableStateFlow<String?>(null)
+        override val avatar = avatarState
+        override fun pickAvatar() { avatarState.value = "profile_avatar_test.png" }
+        override fun removeAvatar() { avatarState.value = null }
         override val prefs = object : Prefs {
             val map = mutableMapOf<String, Any?>()
             override fun getBoolean(key: String, default: Boolean) = map[key] as? Boolean ?: default

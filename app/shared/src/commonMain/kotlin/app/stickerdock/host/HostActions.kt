@@ -106,6 +106,8 @@ interface HostActions {
     val avatar: StateFlow<String?> get() = NO_AVATAR
     /** Opens the photo picker to choose a Profile avatar. The default host has no picker. */
     fun pickAvatar() = showMessage("Setting a photo isn't available here yet")
+    /** Clears the Profile avatar back to the name's initial. The default host has none to clear. */
+    fun removeAvatar() {}
     val prefs: Prefs
     val appVersion: String
     /** Installed application id (debug builds add a suffix). */

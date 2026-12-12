@@ -199,6 +199,12 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
             .onFailure { showMessage("This phone has no app to choose a photo with") }
     }
 
+    override fun removeAvatar() {
+        _avatar.value?.let { old -> runCatching { File(old).delete() } }
+        prefs.putString("profile_avatar_path", null)
+        _avatar.value = null
+    }
+
     /** One photo or one video for a creator; a phone with no picker at all gets a sentence, not a crash. */
     private fun launchPicker(launcher: androidx.activity.result.ActivityResultLauncher<PickVisualMediaRequest>,
                              type: ActivityResultContracts.PickVisualMedia.VisualMediaType) {
