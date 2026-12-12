@@ -129,12 +129,13 @@ class UiSnapshotTest {
         settle(); shot("00-welcome-dark")
         tap("Let's go"); settle(); shot("00-onboarding-dark")
         tap("Skip"); settle(); shot("00-home-dark")
-        tab("Mine"); settle(); shot("01-library")
+        tab("Profile"); settle(); shot("01-library")
         tap("Packs"); settle(); shot("02-packs")
         tap("Cricket"); settle(); shot("03-pack")
         step { onAllNodes(hasText("Back") or hasContentDescription("Back")).onFirst().performClick() }; settle(1)
-        tab("WhatsApp"); settle(); shot("04-whatsapp")
+        tab("WhatsApp"); settle(); shot("04-whatsapp")  // the WhatsApp row on Profile opens the WhatsApp page
         step { scrollList().performScrollToIndex(5) }; settle(1); shot("05-whatsapp-shelf")
+        step { back() }; settle(1)
         tab("Discover"); settle(seconds = 3); shot("06-discover")
         // Scroll in steps so each page load can finish, then jump to the last item (footer).
         listOf(40, 61, 100).forEach { step { scrollList().performScrollToIndex(it) }; settle(seconds = 3) }
@@ -147,7 +148,7 @@ class UiSnapshotTest {
         settle(1)
         tap("Let's go"); settle(1)
         tap("Skip"); settle(1)
-        tab("Mine"); settle(1)
+        tab("Profile"); settle(1)
         tap("Newest"); settle(1); shot("09-sort-menu")
         tap("Most used"); settle(1)
         onAllNodes(hasContentDescription("Settings") and hasClickAction()).onFirst().performClick(); settle(1); shot("10-settings")
@@ -212,10 +213,12 @@ class UiSnapshotTest {
             action("Clear message").performScrollTo().performClick()
             onAllNodes(hasText("Copy reply") and hasClickAction()).assertCountEquals(0)
             back()
-            tab("WhatsApp")
+            tab("Profile")
+            tab("WhatsApp")  // the WhatsApp row on Profile opens the WhatsApp page
             // The keyboard is surfaced plainly, and no raw developer commands (adb) leak into the setup screen.
             onAllNodes(hasText("StickerDock keyboard")).onFirst().assertIsDisplayed()
             onAllNodes(hasText("adb", substring = true)).assertCountEquals(0)
+            back()  // back to Profile, where the top-bar Settings gear lives
             onAllNodes(hasContentDescription("Settings") and hasClickAction()).onFirst().performClick()
             if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-04-settings-320dp")
             action("Reduce motion").performScrollTo().performClick()
@@ -236,7 +239,7 @@ class UiSnapshotTest {
             tap("Open vault")
             onAllNodes(hasText("Private vault")).onFirst().assertIsDisplayed()
             tap("Close vault")
-            onAllNodes(hasText("My stickers") and !hasClickAction()).onFirst().assertIsDisplayed()
+            onAllNodes(hasText("Profile") and !hasClickAction()).onFirst().assertIsDisplayed()
         }
     }
 
@@ -327,7 +330,7 @@ class UiSnapshotTest {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
             }
-            tab("Mine")
+            tab("Profile")
             waitUntil(timeoutMillis = 5_000) { onAllNodes(tile("Arre yaar")).fetchSemanticsNodes().isNotEmpty() }
             val arre = onAllNodes(tile("Arre yaar")).onFirst()
             assertEquals(StickerGestures.OPEN, arre.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
@@ -408,7 +411,7 @@ class UiSnapshotTest {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
             }
-            tab("Mine")
+            tab("Profile")
             tap("Packs")
             waitUntil(timeoutMillis = 5_000) { onAllNodes(packCard("Office")).fetchSemanticsNodes().isNotEmpty() }
             assertEquals(PackGestures.OPEN, onAllNodes(packCard("Office")).onFirst().fetchSemanticsNode().config[SemanticsActions.OnClick].label)
@@ -556,8 +559,9 @@ class UiSnapshotTest {
             action(HomeText.REPLY_TITLE).performScrollTo().performClick()
             awaitText("Find a reply")
             back()
-            // TODO 6: WhatsApp lets no app remove a pack, so its tab says how to do it in WhatsApp.
-            tab("WhatsApp")
+            // TODO 6: WhatsApp lets no app remove a pack, so the WhatsApp page says how to do it in WhatsApp.
+            tab("Profile")
+            tab("WhatsApp")  // the WhatsApp row on Profile opens the WhatsApp page
             waitUntil(timeoutMillis = 5_000) { onAllNodes(hasScrollAction()).fetchSemanticsNodes().isNotEmpty() }
             scrollList().performScrollToKey("remove-help")
             press(hasText(RemoveInWhatsApp.TITLE) and hasClickAction())
@@ -669,7 +673,7 @@ class UiSnapshotTest {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
             }
-            tab("Mine")
+            tab("Profile")
             tap("Liked")
             awaitText("Goes to WhatsApp: 4 still stickers.")
             tap("Add to WhatsApp")
@@ -699,7 +703,7 @@ class UiSnapshotTest {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
             }
-            tab("Mine")
+            tab("Profile")
             waitUntil(timeoutMillis = 5_000) { onAllNodes(sticker).fetchSemanticsNodes().isNotEmpty() }
             // Nothing saved yet: how to save, and the way back to the stickers.
             tap("Liked")

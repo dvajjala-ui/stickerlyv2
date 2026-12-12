@@ -2,6 +2,20 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-12 — Profile tab (Mine folded in, WhatsApp moved to a pushed page)
+
+- **Nav:** the WhatsApp tab became **Profile**, and Mine folded into it, so the dock is now Home · Discover · (+) ·
+  Profile. `UiSnapshotTest` tours now reach the library and the WhatsApp page through Profile; the whole
+  `:shared:jvmTest` suite passes (`DiscoverFlowTest`, `UiSnapshotTest`, `StickerLikesTest` and the rest).
+- **Profile screen:** `ProfileScreen` puts a compact header (anonymous "You", counts of packs/stickers/likes, a
+  WhatsApp pill and a Settings pill) over the whole of `LibraryScreen`, so My stickers, My packs and the Liked filter
+  all stay where they were. The WhatsApp pill opens a pushed `WhatsAppRoute`, keeping every WhatsApp control one tap
+  away with a working Back.
+- **Device check (S24 Ultra, qa build):** dock shows Home · Discover · (+) · Profile; Profile header read
+  "52 packs · 985 stickers · 0 likes" with **WhatsApp 1 of 2 ready** and **Settings** pills; the WhatsApp pill opened
+  the WhatsApp page (keyboard card, Ready / Dual-Messenger Set up) and Back returned to Profile; Settings opened; the
+  Liked filter showed the liked stickers and the "Add to WhatsApp" tray.
+
 ## 2026-12-11 — sticker navigation, reply shortcuts and local Likes
 
 - **Navigation:** `DiscoverFlowTest.relatedStickersStartAtTheTopAndBackRestoresThePreviousScroll` covers the new
