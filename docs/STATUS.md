@@ -2,6 +2,16 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-12 (dock avatar, on-device) — the profile photo is the Profile tab icon
+
+- **Avatar as the dock's Profile icon (Sticker.ly):** `DockItem` carries an optional `avatarPath`; when set, the tab
+  renders the photo as a 22dp circle instead of the person glyph. `HomeScreen` feeds the Profile tab the host's avatar
+  flow, so the dock updates live when the photo changes or is removed; other tabs and the no-photo case keep their
+  drawn icons. `:shared:jvmTest` passes.
+- **On-device:** reinstalled the qa build (versionCode 20261214) on the S24 and confirmed by screenshot — the Profile
+  tab shows the owner's photo as a circle in the dock, the other tabs unchanged. This completes the owner-listed
+  Profile nice-to-haves (overhang, change/remove photo, dock avatar).
+
 ## 2026-12-12 (on-device) — the Profile redesign walked on the S24
 
 Installed the qa build (versionCode 20261213, live Discover keys) on the S24 Ultra (RZCY81TH85J) over USB and

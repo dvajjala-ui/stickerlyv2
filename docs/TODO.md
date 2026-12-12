@@ -740,8 +740,9 @@ _Original plan:_
   the S24 Ultra. See [STATUS.md](STATUS.md).
 - **Done (12 Dec):** "Edit profile" now mirrors Sticker.ly's Edit Profile — the display name plus **Add / Change photo**
   and **Remove photo** (shown once one is set). New `HostActions.removeAvatar`, implemented in `AndroidHost`; test
-  `theProfilePhotoCanBeChosenAndRemoved`. **Later / nice-to-have:** show the avatar photo as the Profile dock icon;
-  overhang the avatar over the cover like Sticker.ly.
+  `theProfilePhotoCanBeChosenAndRemoved`.
+- **Done (12 Dec, on-device):** the avatar now overhangs the cover and the profile photo is the Profile tab's dock
+  icon — both Sticker.ly touches, walked on the S24. The earlier nice-to-have list for the Profile is cleared.
 
 ## 27. Bug: a sticker opened from another sticker's page starts scrolled down (owner, 11 Dec; not fixed)
 - **Reported (the owner's words, 11 Dec):** "when i open a sticker and nest open a sticker i founf in taht tab the page
