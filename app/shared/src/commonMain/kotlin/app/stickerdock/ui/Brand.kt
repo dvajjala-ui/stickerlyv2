@@ -80,6 +80,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import coil3.compose.AsyncImage
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -335,7 +336,7 @@ fun DockTopBar(title: String? = null, actions: @Composable RowScope.() -> Unit =
 // The dock — bottom navigation with a raised Create button in the middle.
 // ---------------------------------------------------------------------------------------------------------------------
 
-data class DockItem(val key: String, val label: String, val icon: ImageVector)
+data class DockItem(val key: String, val label: String, val icon: ImageVector, val avatarPath: String? = null)
 
 /**
  * 60 dp bar (Material's is 80 dp) with a volt pill behind the selected icon, and a raised ink Create button at the
@@ -371,8 +372,14 @@ private fun RowScope.DockTab(item: DockItem, selected: Boolean, onClick: () -> U
                 .background(if (selected) MaterialTheme.sd.volt else Color.Transparent),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(item.icon, null, Modifier.size(22.dp),
-                tint = if (selected) MaterialTheme.sd.onVolt else MaterialTheme.colorScheme.onSurfaceVariant)
+            if (item.avatarPath != null) {
+                // Sticker.ly shows the profile photo as its own tab icon; the host only hands back a path that exists.
+                AsyncImage(localModel(item.avatarPath), null,
+                    Modifier.size(22.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+            } else {
+                Icon(item.icon, null, Modifier.size(22.dp),
+                    tint = if (selected) MaterialTheme.sd.onVolt else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         Text(item.label, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1,
             color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,

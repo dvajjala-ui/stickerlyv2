@@ -35,6 +35,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -432,7 +433,10 @@ private fun HomeScreen(
     val tabs = rememberSaveableStateHolder()
     var createOpen by rememberSaveable { mutableStateOf(false) }
     var askAge by remember { mutableStateOf(false) }
-    val dockItems = remember { HomeTab.entries.map { DockItem(it.name, it.label, it.icon) } }
+    val avatar by app.host.avatar.collectAsState()
+    val dockItems = remember(avatar) {
+        HomeTab.entries.map { DockItem(it.name, it.label, it.icon, avatarPath = if (it == HomeTab.PROFILE) avatar else null) }
+    }
     Scaffold(
         topBar = {
             // The 18+ switch and the Settings gear live only on Profile now (owner, 12 Dec): the other tabs get a clean
