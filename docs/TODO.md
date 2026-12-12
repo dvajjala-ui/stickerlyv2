@@ -322,6 +322,10 @@ are preserved below. TODO 26 still tracks the Profile redesign.
 - **Do:** look again on the phone at how it manages and adds stickers and packs and how many taps "Add to WhatsApp"
   takes; then give Mine the same shape: a short header (your counts, 18+ and vault state), tabs Packs, Stickers,
   Saved (liked), Sent (history), and "Add to WhatsApp" one tap from every pack row.
+- **Done (12 Dec):** three of the four tabs are on the Profile tab as icon tiles — **Packs, Liked, Vault (private)** —
+  each opening that view in Mine, and the counts tap through the same way; the Vault tile runs the same confirm
+  Settings uses. The sticker sheet (shared by Mine and pack pages) got a prominent like heart. **Left:** the fourth
+  tab, **History** (backed-up packs by month, each with Share), and Sticker.ly's follower-style counts.
 
 ## 12. Plain app text (done)
 - **Do:** no long dashes, no AI words (seamless, unlock, elevate and the like), sentence case, short labels that

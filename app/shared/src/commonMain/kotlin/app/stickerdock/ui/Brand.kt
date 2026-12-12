@@ -557,6 +557,17 @@ object DockIcons {
         }
     }
 
+    /** A padlock — the private vault. */
+    val Lock: ImageVector by lazy {
+        stroked("Lock") {
+            moveTo(8f, 10.5f); verticalLineTo(8f); arcTo(4f, 4f, 0f, false, true, 16f, 8f); verticalLineTo(10.5f)
+            moveTo(6.5f, 10.5f); horizontalLineTo(17.5f); arcToRelative(1.5f, 1.5f, 0f, false, true, 1.5f, 1.5f); verticalLineTo(18f)
+            arcToRelative(1.5f, 1.5f, 0f, false, true, -1.5f, 1.5f); horizontalLineTo(6.5f)
+            arcToRelative(1.5f, 1.5f, 0f, false, true, -1.5f, -1.5f); verticalLineTo(12f)
+            arcToRelative(1.5f, 1.5f, 0f, false, true, 1.5f, -1.5f); close()
+        }
+    }
+
     // The sticker sheet's action row (9 Dec: custom icons instead of text glyphs).
 
     val Heart: ImageVector by lazy { stroked("Heart") { addHeart() } }

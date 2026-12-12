@@ -108,10 +108,13 @@ private const val KEY_IMPORT_DISMISSED = "import_banner_dismissed"
 private const val KEY_TIDY_DISMISSED = "pack_tidy_dismissed"
 private enum class KindFilter(val label: String) { ALL("All"), FAVORITES("Liked"), STATIC("Still"), ANIMATED("Moving") }
 
+/** Which view Mine should open into when reached from Profile or another tab (its tiles and counts). */
+enum class MineView { STICKERS, PACKS, LIKED }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Unit, scope: CoroutineScope, packsRequest: Int = 0,
-                  onOpenRemoteSticker: (RemoteSticker) -> Unit) {
+                  mineRequestView: MineView = MineView.PACKS, onOpenRemoteSticker: (RemoteSticker) -> Unit) {
     val library = app.library
     val host = app.host
     val snackbar = LocalSnackbar.current
@@ -154,9 +157,14 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
 
     var sort by remember { mutableStateOf(StickerSort.entries.firstOrNull { it.name == host.prefs.getString(KEY_SORT) } ?: StickerSort.NEWEST) }
     var sortMenu by remember { mutableStateOf(false) }
+    // Opened from Profile (or Home): drop into the asked-for view — all stickers, packs, or the Liked filter.
     LaunchedEffect(packsRequest) {
         if (packsRequest != handledPacksRequest) {
-            mode = LibraryMode.PACKS
+            when (mineRequestView) {
+                MineView.STICKERS -> { mode = LibraryMode.STICKERS; kindFilter = KindFilter.ALL }
+                MineView.PACKS -> { mode = LibraryMode.PACKS; kindFilter = KindFilter.ALL }
+                MineView.LIKED -> { mode = LibraryMode.STICKERS; kindFilter = KindFilter.FAVORITES }
+            }
             query = ""
             app.vaultOpen = false
             handledPacksRequest = packsRequest
@@ -730,12 +738,28 @@ fun StickerSheet(app: AppModel, item: StickerItem, onDismiss: () -> Unit, onAddT
     ModalBottomSheet(onDismissRequest = close, sheetState = sheetState) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).padding(bottom = Spacing.xxl),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            // Hoisted above the preview so the big heart on the sticker and the Like action below share one state.
+            var fav by remember(item.id) { mutableStateOf(item.favorite) }
+            val toggleFav = {
+                fav = !fav
+                library.setFavorite(item.id, fav)
+            }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                // Already open, so a tap does nothing more; a long press shares it, as on every other screen.
-                StickerTile(app.model(item), item.spokenName(inPacks.firstOrNull()?.name), Modifier.size(200.dp),
-                    animated = item.kind == StickerKind.ANIMATED, onClick = {},
-                    onLongClickLabel = StickerGestures.SHARE,
-                    onLongClick = if (item.vault) null else ({ SendFirst.sendLocal(app, item.id); close() }))
+                Box(Modifier.size(200.dp)) {
+                    // Already open, so a tap does nothing more; a long press shares it, as on every other screen.
+                    StickerTile(app.model(item), item.spokenName(inPacks.firstOrNull()?.name), Modifier.fillMaxSize(),
+                        animated = item.kind == StickerKind.ANIMATED, onClick = {},
+                        onLongClickLabel = StickerGestures.SHARE,
+                        onLongClick = if (item.vault) null else ({ SendFirst.sendLocal(app, item.id); close() }))
+                    // A big, obvious like toggle on the sticker itself (Sticker.ly-style), mirrored by the Like action below.
+                    Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(40.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
+                        .clickable(onClickLabel = if (fav) "Unlike" else "Like", onClick = toggleFav),
+                        contentAlignment = Alignment.Center) {
+                        Icon(if (fav) DockIcons.HeartFilled else DockIcons.Heart, null, Modifier.size(22.dp),
+                            tint = if (fav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
             if (shownName.isNotBlank()) Text(shownName, Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -745,12 +769,8 @@ fun StickerSheet(app: AppModel, item: StickerItem, onDismiss: () -> Unit, onAddT
                 }
             }
             // The everyday actions as one row of labelled buttons (research: export and save were buried in menus).
-            var fav by remember(item.id) { mutableStateOf(item.favorite) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                SheetAction(if (fav) "Liked" else "Like", if (fav) DockIcons.HeartFilled else DockIcons.Heart) {
-                    fav = !fav
-                    library.setFavorite(item.id, fav)
-                }
+                SheetAction(if (fav) "Liked" else "Like", if (fav) DockIcons.HeartFilled else DockIcons.Heart, onClick = toggleFav)
                 if (!item.vault) SheetAction("Share", DockIcons.Share) { app.host.shareStickersAsImages(listOf(item.id)) }
                 if (!item.vault) SheetAction("Gallery", DockIcons.BringIn) { app.host.saveStickersToPhone(listOf(item.id)) }
                 SheetAction("Pack", DockIcons.Plus, onAddToPack)

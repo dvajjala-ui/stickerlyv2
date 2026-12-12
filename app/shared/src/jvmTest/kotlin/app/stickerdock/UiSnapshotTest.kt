@@ -701,6 +701,33 @@ class UiSnapshotTest {
         }
     }
 
+    /** Profile's quick tabs (owner, 12 Dec): Liked opens that filter in Mine; Vault asks first, then opens the vault. */
+    @Test fun profileTabsOpenLikedAndTheVault() {
+        val library = libraryWith(emptyList())
+        val liked = (library.addSticker(TestWebp.vp8(salt = 1), Origin.IMPORT, label = "Liked one") as AddResult.Added).id
+        library.setFavorite(liked, true)
+        library.addSticker(TestWebp.vp8(salt = 2), Origin.IMPORT, label = "Plain two")
+        val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
+        val discover = DiscoverClient.create("", "")
+        clearLinkInbox()
+        runDesktopComposeUiTest(720, 1400, testTimeout = 3.minutes) {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
+            }
+            // Liked tile -> Mine's Liked view: the favourited sticker shows, the plain one does not.
+            tab("Profile")
+            tap("Liked")
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasContentDescription("Liked one") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+            onAllNodes(hasContentDescription("Plain two")).assertCountEquals(0)
+            // Vault tile -> a confirm, then the private vault opens.
+            tab("Profile")
+            tap("Vault")
+            awaitText("Open private vault?")
+            tap("Open vault")
+            onAllNodes(hasText("Private vault")).onFirst().assertIsDisplayed()
+        }
+    }
+
     /** Phone check 8 Dec: empty lists said nothing useful, and "drma" did not find "drama". */
     @Test fun emptyListsOfferTheWayOutAndSearchForgivesATypo() {
         val library = libraryWith(emptyList())

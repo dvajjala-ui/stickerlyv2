@@ -28,7 +28,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -181,6 +183,9 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
         }
         var tab by rememberSaveable { mutableStateOf(HomeTab.HOME) }
         var packsRequest by rememberSaveable { mutableIntStateOf(0) }
+        // Which view Mine opens into when a Profile tile or count is tapped; read once each time packsRequest bumps.
+        var mineRequestView by rememberSaveable { mutableStateOf(MineView.PACKS) }
+        var askVault by remember { mutableStateOf(false) }
         var firstSavedPack by rememberSaveable { mutableStateOf<String?>(null) }
         var replyShare by remember(host) { mutableStateOf<ReplyShare?>(null) }
         val openPack: (String) -> Unit = { nav.navigate(PackRoute(it)) }
@@ -200,6 +205,12 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
         val showHome: (HomeTab) -> Unit = { target ->
             tab = target
             backToHome(target)
+        }
+        // A Profile tile or count opens Mine straight into one view (all stickers, packs, or Liked).
+        val openMineView: (MineView) -> Unit = { view ->
+            mineRequestView = view
+            packsRequest++
+            tab = HomeTab.MINE
         }
         // WhatsApp setup moved off the bottom bar (TODO 26) into a pushed page reached from the Profile WhatsApp row
         // and from Settings. Guard against stacking a second copy when one is already on top.
@@ -295,18 +306,26 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
                         app, tab, onSelectTab = {
                             if (it != HomeTab.MINE) app.vaultOpen = false
                             tab = it
-                        }, packsRequest = packsRequest,
+                        }, packsRequest = packsRequest, mineRequestView = mineRequestView,
                         onOpenPack = openPack, onOpenSettings = openSettings,
                         onOpenWhatsApp = openWhatsApp,
                         onFindReply = { replyShare = null; openFindReply() },
                         onPackSaved = packSaved,
                         onOpenRemotePack = openRemotePack, onOpenRemoteSticker = openRemoteSticker,
+                        onOpenMineView = openMineView, onOpenVault = { askVault = true },
+                    )
+                    if (askVault) AlertDialog(
+                        onDismissRequest = { askVault = false },
+                        title = { Text("Open private vault?") },
+                        text = { Text("Vault stickers can be explicit. They're yours, stay on this phone, and are never shared or synced.") },
+                        confirmButton = { TextButton({ app.vaultOpen = true; askVault = false; tab = HomeTab.MINE }) { Text("Open vault") } },
+                        dismissButton = { TextButton({ askVault = false }) { Text("Cancel") } },
                     )
                     val saved = firstSavedPack?.let(library::pack)
                     if (saved != null) {
                         PaperPackSaved(saved.name, app.reduceMotion,
                             onOpenPack = { firstSavedPack = null; openPack(saved.id) },
-                            onBrowseLibrary = { firstSavedPack = null; packsRequest++; tab = HomeTab.MINE },
+                            onBrowseLibrary = { firstSavedPack = null; openMineView(MineView.PACKS) },
                             onDismiss = { firstSavedPack = null })
                     }
                 }
@@ -392,6 +411,7 @@ private fun HomeScreen(
     tab: HomeTab,
     onSelectTab: (HomeTab) -> Unit,
     packsRequest: Int,
+    mineRequestView: MineView,
     onOpenPack: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenWhatsApp: () -> Unit,
@@ -399,6 +419,8 @@ private fun HomeScreen(
     onPackSaved: (String) -> Unit,
     onOpenRemotePack: (RemotePack) -> Unit,
     onOpenRemoteSticker: (RemoteSticker) -> Unit,
+    onOpenMineView: (MineView) -> Unit,
+    onOpenVault: () -> Unit,
 ) {
     val snackbar = LocalSnackbar.current
     val scope = rememberCoroutineScope()
@@ -442,11 +464,12 @@ private fun HomeScreen(
                     HomeTab.DISCOVER -> DiscoverScreen(app, content, scope, onOpenRemotePack, onOpenRemoteSticker)
                     HomeTab.MINE -> LibraryScreen(
                         app, content, onOpenPack, scope, if (inVault) 0 else packsRequest,
+                        mineRequestView = mineRequestView,
                         onOpenRemoteSticker = onOpenRemoteSticker,
                     )
                     HomeTab.PROFILE -> ProfileScreen(
                         app, content, onOpenWhatsApp = onOpenWhatsApp, onOpenSettings = onOpenSettings,
-                        onOpenMine = { onSelectTab(HomeTab.MINE) },
+                        onOpenMineView = onOpenMineView, onOpenVault = onOpenVault,
                     )
                 }
             }

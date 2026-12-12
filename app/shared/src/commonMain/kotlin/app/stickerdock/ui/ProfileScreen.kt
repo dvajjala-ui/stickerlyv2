@@ -51,7 +51,8 @@ import kotlinx.coroutines.withContext
 /**
  * The Profile tab (owner, 12 Dec, TODO 26): a Sticker.ly-shaped identity page — a tinted cover band with a tappable
  * avatar (opens a photo picker), an editable display name, an Edit-profile button, counts of packs / stickers / likes
- * (tap through to Mine), then rows into WhatsApp, Mine and Settings. We are anonymous and offline, so there is no
+ * (tap through to that view in Mine), a row of icon tabs into Packs / Liked / the private Vault (Sticker.ly-style),
+ * then rows into WhatsApp and Settings. We are anonymous and offline, so there is no
  * username, followers or public content here; the library itself lives on the Mine tab. The 18+ switch and the
  * Settings gear sit on this tab's top bar (set in HomeScreen), not on the other tabs.
  */
@@ -61,7 +62,8 @@ internal fun ProfileScreen(
     modifier: Modifier,
     onOpenWhatsApp: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenMine: () -> Unit,
+    onOpenMineView: (MineView) -> Unit,
+    onOpenVault: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val sd = MaterialTheme.sd
@@ -95,18 +97,25 @@ internal fun ProfileScreen(
             OutlinedButton(onClick = { editingName = true }) { Text("Edit profile") }
         }
 
-        // Counts — tap any through to Mine.
+        // Counts — each taps through to the matching view in Mine.
         Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            Stat(packs.size.toString(), "Packs", Modifier.weight(1f), onOpenMine)
-            Stat(stickerCount.toString(), "Stickers", Modifier.weight(1f), onOpenMine)
-            Stat((likedIds?.size ?: 0).toString(), "Likes", Modifier.weight(1f), onOpenMine)
+            Stat(packs.size.toString(), "Packs", Modifier.weight(1f)) { onOpenMineView(MineView.PACKS) }
+            Stat(stickerCount.toString(), "Stickers", Modifier.weight(1f)) { onOpenMineView(MineView.STICKERS) }
+            Stat((likedIds?.size ?: 0).toString(), "Likes", Modifier.weight(1f)) { onOpenMineView(MineView.LIKED) }
+        }
+
+        // Sticker.ly-style quick tabs into the library's three faces: packs, your likes, the private vault.
+        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            TabTile("Packs", DockIcons.Library, Modifier.weight(1f)) { onOpenMineView(MineView.PACKS) }
+            TabTile("Liked", DockIcons.Heart, Modifier.weight(1f)) { onOpenMineView(MineView.LIKED) }
+            TabTile("Vault", DockIcons.Lock, Modifier.weight(1f), onClick = onOpenVault)
         }
 
         Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             ProfileRow("WhatsApp", whatsAppStatus(readyCount, whatsApp.targets.size), DockIcons.Chat, onOpenWhatsApp)
-            ProfileRow("My stickers", "Packs, Liked and the private vault", DockIcons.Library, onOpenMine)
             ProfileRow("Settings", "Theme, backup, 18+", DockIcons.Settings, onOpenSettings)
         }
     }
@@ -150,6 +159,22 @@ private fun Stat(value: String, label: String, modifier: Modifier, onClick: () -
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+    }
+}
+
+/** A square icon tab (Sticker.ly's profile tabs): an icon over a label, opening one face of the library. */
+@Composable
+private fun TabTile(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier.clip(RoundedCornerShape(Radius.md)).background(colors.surfaceContainer)
+            .clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) {}
+            .padding(vertical = Spacing.md),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, null, Modifier.size(24.dp), tint = colors.onSurface)
         Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
     }
 }

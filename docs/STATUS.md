@@ -2,6 +2,23 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-12 (likes + vault) — Profile tabs, a prominent like heart, vault surfaced
+
+- **Profile icon tabs (Sticker.ly-style):** under the counts, a row of three tiles — **Packs · Liked · Vault** — each
+  opening that face of the library. The counts now tap through to the matching view too (Packs → packs, Stickers →
+  all stickers, Likes → Liked). New plumbing: a `MineView` the Profile passes to `LibraryScreen`, which drops Mine
+  straight into stickers / packs / the Liked filter on arrival; the **Vault** tile shows the same "Open private
+  vault?" confirm Settings uses, then opens the vault. The old single "My stickers" row is gone; WhatsApp and
+  Settings rows stay.
+- **A prominent like heart when a sticker is open:** the sticker sheet now carries a big heart toggle on the sticker
+  itself (plus the existing Like action, sharing one state) — so liking is obvious, not a small icon among six. This
+  sheet is shared by My stickers and the pack pages, so both gain it. `DockIcons.Lock` added for the Vault tile.
+- **Tests:** whole `:shared:jvmTest` passes. A new `profileTabsOpenLikedAndTheVault` drives Profile → Liked (the
+  favourited sticker shows, the plain one does not) and Profile → Vault (confirm → the vault opens).
+- **Build:** the qa APK (with the live Discover feed) built and installed on the S24. **Not yet** walked on-device
+  with screenshots — the phone disconnected from USB right after install; the behaviour is covered by the UI test
+  above, but the on-device screenshot pass is still pending a reconnect.
+
 ## 2026-12-12 (later) — Mine and Profile split; Sticker.ly-shaped Profile; long-press select
 
 - **Nav:** four tabs again — **Home · Discover · (+) · Mine · Profile** — with the **(+) centred** (`DockBar` splits
