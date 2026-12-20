@@ -427,10 +427,10 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                 supportingContent = { Text(otherAppsSummary(otherPacks) + ". Bring them in whole, names and all") },
                 modifier = Modifier.clickableRow { showImport = false; showOtherPacks = true })
             ListItem(headlineContent = { Text("Bring in your WhatsApp stickers") },
-                supportingContent = { Text("Pick your WhatsApp stickers folder. Packs keep their names") },
+                supportingContent = { Text("Pick your WhatsApp stickers folder to import stickers saved from chats") },
                 modifier = Modifier.clickableRow { showImport = false; host.importPhoneFolder() })
             ListItem(headlineContent = { Text("Open a sticker file") },
-                supportingContent = { Text("A pack someone shared, or stickers you backed up before") },
+                supportingContent = { Text("Pick a complete .wastickers pack or a ZIP you have on this phone") },
                 modifier = Modifier.clickableRow { showImport = false; host.importArchives() })
             ListItem(headlineContent = { Text("Use photos from this phone") },
                 supportingContent = { Text("Turn your pictures into stickers") },

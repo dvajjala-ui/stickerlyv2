@@ -135,25 +135,38 @@ class SupabaseStore:
         return {"select": "*", "status": f"eq.{status}", "attempts": "lt.5",
                 "or": f'(locked_until.is.null,locked_until.lt."{iso(utcnow())}")', "order": order}
 
+    def _queue_scope(self, topic: str, animated: bool | None) -> dict[str, str]:
+        filters = {"topic_hint": f"eq.{topic}"} if topic else {}
+        if animated is True:
+            filters["and"] = "(or(frames.gt.1,mime.like.video/*))"
+        elif animated is False:
+            filters.update(frames="lte.1", mime="not.like.video/*")
+        return filters
+
     def claim_sources(self, status: str, next_status: str, limit: int, lease_seconds: int,
-                      by_score: bool = False) -> list[Row]:
-        if not by_score:
+                      by_score: bool = False, *, topic: str = "", animated: bool | None = None) -> list[Row]:
+        if not by_score and not topic and animated is None:
             rows = self._call("POST", "/rest/v1/rpc/claim_sources", json_body={
                 "p_status": status, "p_next": next_status, "p_limit": limit,
                 "p_lease_seconds": lease_seconds}).json()
             return rows if isinstance(rows, list) else []
-        # claim_sources orders by collected_at; this optimistic claim honours prescreen_score.
+        # The RPC does not support score ordering or a topic filter.
         claimed: list[Row] = []
-        lease = iso(utcnow() + timedelta(seconds=lease_seconds))
-        for row in self.peek_sources(status, limit, by_score=True):
-            updated = self._update("source_images", {
-                "id": f"eq.{row['id']}", "status": f"eq.{status}", "attempts": f"eq.{row['attempts']}"},
+        now = utcnow()
+        lease = iso(now + timedelta(seconds=lease_seconds))
+        for row in self.peek_sources(status, limit, by_score, topic=topic, animated=animated):
+            filters = {"id": f"eq.{row['id']}", "status": f"eq.{status}", "attempts": f"eq.{row['attempts']}",
+                       "or": f'(locked_until.is.null,locked_until.lt."{iso(now)}")'}
+            filters.update(self._queue_scope(topic, animated))
+            updated = self._update("source_images", filters,
                 {"status": next_status, "locked_until": lease, "attempts": row["attempts"] + 1}, returning=True)
             claimed.extend(updated[:1])
         return claimed
 
-    def peek_sources(self, status: str, limit: int, by_score: bool = False) -> list[Row]:
-        return self._select("source_images", {**self._queue_filters(status, by_score), "limit": str(limit)})
+    def peek_sources(self, status: str, limit: int, by_score: bool = False, *, topic: str = "",
+                     animated: bool | None = None) -> list[Row]:
+        filters = {**self._queue_filters(status, by_score), **self._queue_scope(topic, animated), "limit": str(limit)}
+        return self._select("source_images", filters)
 
     def update_source(self, source_id: str, fields: Row) -> None:
         self._update("source_images", {"id": f"eq.{source_id}"}, fields)
@@ -285,7 +298,7 @@ class SupabaseStore:
         # built on a live project even though the column is populated. (store/local.py selects * so it was fine.)
         return self._select_all("stickers", {
             "select": "id,kind,rating,category,quality,caption,language,tags,description,topic,trend_id,file_path,"
-                      "published_at,created_at,status,source_id,sha256,phash,recipe",
+                      "published_at,created_at,status,source_id,sha256,phash,recipe,bytes",
             "status": "eq.published", "order": "published_at.desc,id.desc"}, cap=limit)
 
     def stickers_by_id(self, ids: Sequence[str]) -> list[Row]:
@@ -293,7 +306,7 @@ class SupabaseStore:
         for batch in _batches(list(ids), 50):
             rows += self._select("stickers", {"select": "id,status,quality,kind,rating,category,topic,file_path,"
                                                         "source_id,sha256,phash,caption,language,tags,description,"
-                                                        "recipe",
+                                                        "recipe,bytes",
                                               "id": _in(batch)})
         return rows
 

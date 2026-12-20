@@ -25,9 +25,26 @@ test('every migration applies in order to a fresh project', async () => {
   const { rows } = await db.query(`select count(*)::int as n from information_schema.tables where table_schema = 'public'`)
   assert.ok(rows[0].n >= 12, `public tables: ${rows[0].n}`)
   const buckets = await db.query('select id, public from storage.buckets order by id')
-  assert.deepEqual(buckets.rows, [{ id: 'sources', public: false }, { id: 'stickers', public: true }])
+  assert.deepEqual(buckets.rows, [{ id: 'sources', public: false }, { id: 'stickers', public: true }, { id: 'submissions', public: false }])
   const gate = await db.query(`select value from public.settings where key = 'quality_gate'`)
   assert.equal(gate.rows[0].value.min_score, 60)
+})
+
+test('source catalog migration indexes existing provenance and analysis without changing eligibility', async () => {
+  const hash = '1'.repeat(64)
+  const db = await project({ name: '20261220000002_source_catalog_search.sql', seed: async (db) => {
+    await db.query(`insert into public.source_images
+      (sha256, storage_path, mime, bytes, site, status, author, language, topic_hint, analysis)
+      values ($1, 'source.webp', 'image/webp', 100, 'upload', 'rejected', 'Sample Artist', 'hi', 'chai break', $2)`,
+    [hash, JSON.stringify({ reply_context: 'Monday deadline', metadata: { search_words: ['office surprise'] } })])
+  } })
+  const { rows: [row] } = await db.query('select status, search_text from public.source_images where sha256 = $1', [hash])
+  assert.equal(row.status, 'rejected')
+  for (const phrase of ['chai break', 'Sample Artist', 'Monday deadline', 'office surprise']) {
+    assert.ok(row.search_text.includes(phrase))
+  }
+  assert.deepEqual(await asAnon(db, 'select search_text from public.source_images where sha256 = $1', [hash]), [])
+  await db.close()
 })
 
 test('private clip drafts cannot publish directly and only admins can promote copies', async () => {

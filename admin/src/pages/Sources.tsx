@@ -1,7 +1,10 @@
 import { useCallback, useMemo, useState, type DragEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
-import { SOURCE_KINDS, SOURCE_STATUSES, type SourceFilter, type SourceSort, type SourceStatus, type SourceSummary } from '../api/types'
+import {
+  NSFW_LEVELS, SOURCE_FORMATS, SOURCE_KINDS, SOURCE_LANGUAGES, SOURCE_STATUSES,
+  type SourceFilter, type SourceSort, type SourceSummary,
+} from '../api/types'
 import { Drawer } from '../components/Drawer'
 import { Icon } from '../components/Icon'
 import { JsonView } from '../components/JsonView'
@@ -13,7 +16,9 @@ import { prepareUpload } from '../lib/media'
 import { usePageFix } from '../lib/paging'
 import { useSelection, useUrlState } from '../lib/params'
 import { reasonText } from '../lib/reasons'
+import { categoryOptions, useReference } from '../lib/reference'
 import { COLLECTORS, collectorBadge, fmtBonus, fmtSignal, parseSignals } from '../lib/signals'
+import { SOURCE_FORMAT_LABELS, sourceAnalysis, sourceFormat, sourceLanguageLabel } from '../lib/sourceCatalog'
 import { isPrivateClip } from '../lib/stickerRules'
 import { useToast } from '../lib/toast'
 import { toError, useAsync } from '../lib/useAsync'
@@ -178,6 +183,7 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
 
   const s = data?.src
   const sig = parseSignals(s?.prescreen)
+  const analysis = sourceAnalysis(s?.analysis ?? null)
   const link = (url: string | null) => {
     const href = safeHref(url)
     return href ? (
@@ -245,7 +251,9 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
               ['Page URL', link(s.page_url)],
               ['Author', s.author],
               ['License', s.license ? <>{s.license} <span className="faint">(as reported, unverified)</span></> : null],
-              ['Topic hint', s.topic_hint],
+              ['Collection topic', s.topic_hint
+                ? <Link key="topic" to={`/sources?${new URLSearchParams({ topic: s.topic_hint })}`}>{s.topic_hint}</Link>
+                : null],
               ['Collected', fmtDateTime(s.collected_at)],
             ]}
           />
@@ -282,12 +290,18 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
           <Kv
             rows={[
               ['Kind / category', [s.kind, s.category].filter(Boolean).join(' · ') || null],
+              ['Topic', analysis.topic],
+              ['Reply context', analysis.replyContext],
+              ['Meme template', analysis.template],
               ['Tags', s.tags.length ? s.tags.join(', ') : null],
+              ['Search words from metadata', analysis.searchWords],
               ['Mood', s.mood.length ? s.mood.join(', ') : null],
               ['Emojis', s.emojis.length ? s.emojis.join(' ') : null],
               ['Has text', flag(s.has_text, 'yes', 'info')],
               ['Text (OCR)', s.ocr_text],
-              ['Language', s.language],
+              ['Text (AI)', analysis.text],
+              ['Text script', analysis.script],
+              ['Language', sourceLanguageLabel(s.language ?? 'unknown')],
               ['NSFW', s.nsfw],
               ['Minors', flag(s.minors, 'yes', 'danger')],
               ['Real person', flag(s.real_person, 'yes')],
@@ -295,7 +309,7 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
               ['Analyzed', s.analyzed_at ? fmtDateTime(s.analyzed_at) : null],
             ]}
           />
-          <details className="json-block" open={!!s.analysis}>
+          <details className="json-block">
             <summary>analysis (raw JSON)</summary>
             <JsonView value={s.analysis} />
           </details>
@@ -341,16 +355,24 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
 
 export function Sources() {
   const { params, get, num, set } = useUrlState()
+  const ref = useReference()
   const toast = useToast()
   const [showUpload, setShowUpload] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const filter: SourceFilter = useMemo(
     () => ({
-      status: get('status') as SourceStatus | undefined,
+      status: get('status') as SourceFilter['status'],
       site: get('site'),
       collector: get('collector'),
       kind: get('kind'),
+      format: get('format') as SourceFilter['format'],
+      language: get('language') as SourceFilter['language'],
+      category: get('category'),
+      topicHint: get('topic'),
+      nsfw: get('nsfw') as SourceFilter['nsfw'],
+      minors: get('minors') as SourceFilter['minors'],
+      hasText: get('text') as SourceFilter['hasText'],
       q: get('q'),
       sort: (get('sort') as SourceSort | undefined) ?? 'collected',
     }),
@@ -402,13 +424,14 @@ export function Sources() {
     }
   }
 
-  const activeFilters = ['status', 'site', 'collector', 'kind', 'q'].filter((k) => params.get(k))
+  const activeFilters = ['status', 'site', 'collector', 'kind', 'format', 'language', 'category', 'topic', 'text', 'nsfw', 'minors', 'q']
+    .filter((k) => params.get(k))
 
   return (
     <div className="page" onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={onPageDrop}>
       <div className="page-head">
         <h1>Sources</h1>
-        <span className="muted">{list.data ? `${list.data.total} images` : ''}</span>
+        <span className="muted">{list.data ? plural(list.data.total, 'source') : ''}</span>
         <div className="spacer" />
         {list.loading && <Spinner />}
         <button className={`btn ${showUpload ? 'btn-ink' : 'btn-volt'}`} onClick={() => setShowUpload((v) => !v)}>
@@ -418,13 +441,18 @@ export function Sources() {
 
       {showUpload && <UploadPanel items={uploader.items} onFiles={(f) => void uploader.run(f)} onClear={uploader.clear} onOpen={(id) => set({ id })} />}
 
-      <p className="muted small">Every picture the collectors brought in. The worker analyzes each one and makes stickers from the good ones.</p>
-
       <div className="toolbar">
-        <SearchBox value={filter.q ?? ''} onSearch={(q) => set({ q })} placeholder="Search topic or description…" />
+        <SearchBox value={filter.q ?? ''} onSearch={(q) => set({ q })} placeholder="Search reactions, text, or provenance…" />
+        <SearchBox value={filter.topicHint ?? ''} onSearch={(topic) => set({ topic })} placeholder="Filter by exact collection topic" />
         <Select label="Status" value={filter.status ?? ''} options={[...SOURCE_STATUSES]} onChange={(v) => set({ status: v })} />
         <Select label="Site" value={filter.site ?? ''} options={sites.data ?? []} onChange={(v) => set({ site: v })} />
         <Select label="Kind" value={filter.kind ?? ''} options={[...SOURCE_KINDS]} onChange={(v) => set({ kind: v })} />
+        <Select label="Category" value={filter.category ?? ''} options={categoryOptions(ref.categories, filter.category)} onChange={(v) => set({ category: v })} />
+        <Select label="Format" value={filter.format ?? ''} options={SOURCE_FORMATS.map((value) => ({ value, label: SOURCE_FORMAT_LABELS[value] }))} onChange={(v) => set({ format: v })} />
+        <Select label="Language" value={filter.language ?? ''} options={[...SOURCE_LANGUAGES, 'unknown'].map((value) => ({ value, label: sourceLanguageLabel(value) }))} onChange={(v) => set({ language: v })} />
+        <Select label="Text on source" value={filter.hasText ?? ''} options={['yes', 'no', 'unknown']} onChange={(v) => set({ text: v })} />
+        <Select label="NSFW" value={filter.nsfw ?? ''} options={[...NSFW_LEVELS, 'unknown']} onChange={(v) => set({ nsfw: v })} />
+        <Select label="Possible minor" value={filter.minors ?? ''} options={['yes', 'no', 'unknown']} onChange={(v) => set({ minors: v })} />
         <Select label="Collector" value={filter.collector ?? ''} options={[...COLLECTORS]} onChange={(v) => set({ collector: v })} />
         <label className="filter">
           <span>Sort</span>
@@ -448,6 +476,8 @@ export function Sources() {
       <div className="tiles">
         {rows.map((r) => {
           const selected = sel.selected.has(r.id)
+          const format = sourceFormat(r)
+          const provenance = safeHref(r.page_url)
           return (
             <article key={r.id} className={`tile ${selected ? 'is-selected' : ''}`}>
               <div className="tile-media">
@@ -472,15 +502,20 @@ export function Sources() {
                   {r.description ?? <span className="faint">Not analyzed yet</span>}
                 </button>
                 <div className="tile-sub">
-                  <span>{r.site}</span>
+                  <span>{[r.site, r.author].filter(Boolean).join(' · ')}</span>
                   <span title={fmtDateTime(r.collected_at)}>{fmtDate(r.collected_at)}</span>
                 </div>
                 {r.topic_hint && <div className="tile-sub" title={r.topic_hint}>Topic: {r.topic_hint}</div>}
+                {r.mood.length > 0 && <div className="tile-sub" title={r.mood.join(', ')}>{r.mood.join(', ')}</div>}
                 <div className="tile-flags">
                   <span title={collectorBadge(r.collector).title}>{collectorBadge(r.collector).label}</span>
                   {r.kind && <span>{r.kind.replace(/_/g, ' ')}</span>}
-                  {safeHref(r.page_url) && (
-                    <a href={safeHref(r.page_url)} target="_blank" rel="noopener noreferrer" title={`Open the page it came from: ${r.page_url}`}>
+                  {format && <span>{SOURCE_FORMAT_LABELS[format]}</span>}
+                  {r.language && r.language !== 'none' && <span>{sourceLanguageLabel(r.language)}</span>}
+                  {r.nsfw && r.nsfw !== 'none' && <Pill tone={r.nsfw === 'explicit' ? 'danger' : 'warn'}>{r.nsfw}</Pill>}
+                  {r.minors && <Pill tone="warn">Possible minor</Pill>}
+                  {provenance && (
+                    <a href={provenance} target="_blank" rel="noopener noreferrer" title="Open the page this source came from">
                       Source page <Icon name="external" size={11} />
                     </a>
                   )}

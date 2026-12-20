@@ -1,0 +1,168 @@
+package app.stickerdock.creator
+
+import app.stickerdock.core.StickerKind
+import app.stickerdock.core.StickerRules
+import app.stickerdock.core.Webp
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.URLProtocol
+import io.ktor.http.Url
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlin.io.encoding.Base64
+
+private val json = Json { ignoreUnknownKeys = true }
+private val emailForm = Regex("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")
+private val codeForm = Regex("[0-9]{6,10}")
+private val creditUrl = Regex("https://(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,63}(?:[/?#][!-~]*)?")
+private val reservationId = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+/** Tokens only live in memory. Keep them out of UI state snapshots, diagnostics and navigation arguments. */
+class CreatorSession internal constructor(internal val accessToken: String, internal val email: String)
+class CreatorUpload internal constructor(internal val id: String, internal val bytes: ByteArray, internal val email: String)
+class CreatorFailure(message: String, val signInRequired: Boolean = false) : Exception(message)
+
+@Serializable
+private data class SendCode(val email: String, @SerialName("create_user") val createUser: Boolean)
+
+@Serializable
+private data class VerifyCode(val email: String, val token: String, val type: String)
+
+@Serializable
+private data class Token(@SerialName("access_token") val accessToken: String)
+
+@Serializable
+private data class ReserveSticker(
+    @SerialName("p_source_url") val sourceUrl: String?,
+    @SerialName("p_ai_generated") val aiGenerated: Boolean,
+)
+
+/** Supabase's OTP, write-only private Storage, and the two creator RPCs. */
+class CreatorClient internal constructor(private val base: String, private val apiKey: String, private val http: HttpClient) {
+    suspend fun sendCode(email: String) {
+        val response = post("/auth/v1/otp", json.encodeToString(SendCode(checkEmail(email), true)))
+        if (!response.status.isSuccess()) {
+            throw CreatorFailure(if (response.status.value == 429) "Wait a minute before requesting another code."
+            else "Could not send a sign-in code. Try again later.")
+        }
+    }
+
+    suspend fun verify(email: String, code: String): CreatorSession {
+        val token = code.trim()
+        if (!codeForm.matches(token)) throw CreatorFailure("Enter the code from your email.")
+        val address = checkEmail(email)
+        val response = post("/auth/v1/verify", json.encodeToString(VerifyCode(address, token, "email")))
+        if (!response.status.isSuccess()) throw CreatorFailure("Could not verify the code. Check it or request a new one.")
+        val accessToken = json.decodeFromString<Token>(response.bodyAsText()).accessToken
+        if (accessToken.isBlank()) throw CreatorFailure("Could not start a creator session.")
+        return CreatorSession(accessToken, address)
+    }
+
+    suspend fun join(session: CreatorSession): String {
+        val response = post("/rest/v1/rpc/join_creators", "{}", session)
+        requireSuccess(response, "Could not set up a creator profile. Use a creator account.")
+        return json.decodeFromString<String>(response.bodyAsText())
+    }
+
+    suspend fun reserve(session: CreatorSession, bytes: ByteArray, sourceUrl: String, aiGenerated: Boolean): CreatorUpload {
+        stickerProblem(bytes)?.let { throw CreatorFailure(it) }
+        val credit = sourceUrl.trim().ifEmpty { null }
+        if (credit != null && (credit.length > 2048 || '\\' in credit || !creditUrl.matches(credit))) {
+            throw CreatorFailure("Enter an HTTPS source link with a public domain, or leave it blank for original work.")
+        }
+        val request = ReserveSticker(credit, aiGenerated)
+        val response = post("/rest/v1/rpc/reserve_sticker", json.encodeToString(request), session)
+        if (!response.status.isSuccess() && errorField(response, "message") == "daily submission limit") {
+            throw CreatorFailure("You’ve reached the daily sticker submission limit. Try again tomorrow.")
+        }
+        requireSuccess(response, "Could not reserve a sticker submission. Try again later.")
+        val returnedId = json.decodeFromString<String>(response.bodyAsText())
+        if (!reservationId.matches(returnedId)) throw CreatorFailure("Could not reserve a sticker submission.")
+        return CreatorUpload(returnedId, bytes.copyOf(), session.email)
+    }
+
+    suspend fun upload(session: CreatorSession, upload: CreatorUpload) {
+        if (!session.email.equals(upload.email, ignoreCase = true)) {
+            throw CreatorFailure("Use the email that originally reserved this upload.")
+        }
+        val response = http.post("$base/storage/v1/object/submissions/${upload.id}.webp") {
+            header("apikey", apiKey)
+            bearerAuth(session.accessToken)
+            header("x-upsert", "false")
+            contentType(ContentType.parse("image/webp"))
+            setBody(upload.bytes)
+        }
+        // A dropped response can leave the immutable object stored. A retry uses the very same reservation.
+        if (response.status.value == 409 || (response.status.value == 400 && errorField(response, "statusCode") == "409")) return
+        requireSuccess(response, "Could not upload. Retry to use the same reservation.")
+    }
+
+    fun close() = http.close()
+
+    private suspend fun post(path: String, body: String, session: CreatorSession? = null): HttpResponse = http.post("$base$path") {
+        header("apikey", apiKey)
+        if (session != null) bearerAuth(session.accessToken)
+        contentType(ContentType.Application.Json)
+        setBody(body)
+    }
+
+    private fun requireSuccess(response: HttpResponse, fallback: String) {
+        if (response.status.value == 401) throw CreatorFailure("Sign in again to continue.", signInRequired = true)
+        if (!response.status.isSuccess()) throw CreatorFailure(fallback)
+    }
+
+    private suspend fun errorField(response: HttpResponse, name: String): String? {
+        val body = response.bodyAsText()
+        return runCatching { (json.decodeFromString<JsonObject>(body)[name] as? JsonPrimitive)?.content }.getOrNull()
+    }
+
+    companion object {
+        fun create(url: String, apiKey: String): CreatorClient? {
+            val base = url.trim().trimEnd('/')
+            val endpoint = runCatching { Url(base) }.getOrNull() ?: return null
+            if (endpoint.protocol != URLProtocol.HTTPS || endpoint.host.isBlank() ||
+                !base.startsWith("https://") || base.removePrefix("https://").any { it in "/?#@\\" } ||
+                !isPublicApiKey(apiKey)) return null
+            val http = HttpClient {
+                followRedirects = false
+                install(HttpTimeout) { requestTimeoutMillis = 30_000; connectTimeoutMillis = 10_000 }
+            }
+            return CreatorClient(base, apiKey, http)
+        }
+
+        fun stickerProblem(bytes: ByteArray): String? {
+            if (bytes.size > StickerRules.STATIC_MAX_BYTES) return "Choose a WebP sticker of 100 KB or less."
+            if (!Webp.isWebp(bytes)) return "Choose a static WebP sticker."
+            val riffSize = (0..3).sumOf { (bytes[4 + it].toLong() and 255) shl (8 * it) }
+            if (riffSize + 8 != bytes.size.toLong()) return "This WebP file is damaged."
+            return StickerRules.problem(StickerKind.STATIC, Webp.inspect(bytes), bytes.size)
+        }
+
+        private fun isPublicApiKey(key: String): Boolean {
+            if (key.startsWith("sb_publishable_")) return true
+            // Legacy projects use JWT-formatted anon API keys. Inspect the configuration only to avoid sending a
+            // service-role key. This does not authenticate anyone; Supabase verifies every request server-side.
+            val payload = key.split('.').takeIf { it.size == 3 }?.get(1) ?: return false
+            return runCatching {
+                val bytes = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).decode(payload)
+                (json.decodeFromString<JsonObject>(bytes.decodeToString())["role"] as? JsonPrimitive)?.content == "anon"
+            }.getOrDefault(false)
+        }
+
+        private fun checkEmail(email: String): String = email.trim().also {
+            if (it.length > 254 || !emailForm.matches(it)) throw CreatorFailure("Enter a valid email address.")
+        }
+    }
+}

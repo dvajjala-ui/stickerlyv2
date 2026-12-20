@@ -368,6 +368,30 @@ describe('trends, settings, auth (demo)', () => {
     expect((await api.settings.load()).pack_themes[0].sticker_ids).toEqual([...ids].reverse())
   })
 
+  it('keeps ordered reaction slots on theme edits, with or without preferred stickers', async () => {
+    const slots = [['Surprised', 'shocked'], ['Confused', 'kya']]
+    const theme = { id: 'playful', category: 'baby', title: 'Playful', description: '', reactions: slots }
+    const preferred = { ...theme, id: 'favorites', sticker_ids: [db.stickers[0].id] }
+    db.settings.pack_themes.value = [theme, preferred]
+    const loaded = await api.settings.load()
+    expect(loaded.pack_themes).toEqual([theme, preferred])
+    const edited = { ...loaded.pack_themes[0], title: 'Playful Reactions' }
+    await api.settings.save('pack_themes', [edited, loaded.pack_themes[1]], loaded.updated_at.pack_themes)
+    expect(db.settings.pack_themes.value).toEqual([{ ...theme, title: 'Playful Reactions' }, preferred])
+    expect(db.settings.pack_themes.value[0]).not.toHaveProperty('sticker_ids')
+  })
+
+  it('defaults to an unfocused create stage, and saves and clears an exact topic hint', async () => {
+    const defaults = mergeSettings([])
+    expect(defaults.create_focus).toEqual({ topic: '' })
+    const loaded = await api.settings.load()
+    const version = await api.settings.save('create_focus', { topic: 'Office reactions' }, loaded.updated_at.create_focus)
+    expect((await api.settings.load()).create_focus).toEqual({ topic: 'Office reactions' })
+    await expect(api.settings.save('create_focus', { topic: '' }, loaded.updated_at.create_focus)).rejects.toThrow('changed elsewhere')
+    await api.settings.save('create_focus', { topic: '' }, version)
+    expect((await api.settings.load()).create_focus).toEqual({ topic: '' })
+  })
+
   it('adds owner topics once per day', async () => {
     const day = istDate(NOW)
     const t = await api.trends.addOwnerTopic({ day, title: 'Chai pe charcha', summary: '', keywords: ['Chai', 'chai', ' '], category: 'hinglish', score: 100 })

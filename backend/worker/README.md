@@ -54,11 +54,19 @@ uploads are written as previews under `--out/dry-run/`, and FakeAI is used, so n
 |---|---|
 | `run --stage all\|trends\|plan\|harvest\|library\|prescreen\|analyze\|create\|compose [--limit N] [--dry-run] [--local DIR] [--out DIR]` | Run stages (`all` runs them in that order; trends are fetched at most every 3 h). Each stage is recorded in `worker_runs`. `--local` runs offline, so `harvest` skips. |
 | `intake DIR --site upload [--collector handnavigate] [--topic TEXT] [--dry-run]` | Push a folder into Supabase `source_images` (dedupe by sha256, takedown check). |
+| `creator-intake [--limit N]` | Service-only intake for private creator uploads. Verifies and re-encodes 512 × 512 static WebPs, checks duplicates and takedowns, then queues eligible submissions for normal source analysis. Requires creator migrations and a limit of 1–50 (default 10). |
 | `source-search TOPIC [--provider all\|wikimedia\|openverse] [--media image\|video] [--limit N]` | Find candidates on Commons and Openverse using public APIs. |
 | `stage-commons TITLE --out DIR [--topic TEXT]` | Stage one selected Commons original and its provenance in a local inbox. |
 | `pending [--github-output]` | Print queue counts; CI uses it to skip installing OCR/ffmpeg when idle. |
 
 Exit codes: `0` ok (also when budgets or rate limits stopped a stage early), `1` a stage crashed (see `worker_runs`), `2` configuration error.
+
+For a staging creator flow, apply the creator submission, intake and pack proposal migrations, then configure the
+Supabase **Confirm Sign Up** and **Magic Link** email templates to include `{{ .Token }}` for the Android code entry
+screen. The Android build uses the existing Supabase project URL and publishable key. Private, unreviewed uploads
+never appear in Discover through the reservation itself. Run `creator-intake` with the worker's service credentials
+to queue uploaded stickers for the normal screening and analysis stages. Pack proposals remain private until a
+separate review and promotion flow is available.
 
 ## Environment
 
@@ -94,6 +102,7 @@ Rows are JSON. `settings.py` defines the worker defaults when a setting is missi
 | `recipes` | `{"motion": false, "clip": true, "clip_review": "auto"}` | `clip` processes GIF, animated WebP, MP4, and WebM. `motion` creates the older effects from still images (off). `clip_review` is still read so a stored row stays valid, but it is ignored: since 2026-12-09 a source clip publishes like any sticker once the safety rules pass (`always` no longer keeps clips private). |
 | `packs` | `{"publish_at": 12, "max_size": 15, "weekly": false, "weekly_min": 6}` | Building packs (see *compose*). A pack is a draft until `publish_at` of its stickers are published, then takes similar stickers up to `max_size`; the next one opens the next volume. `weekly` also publishes, in the first compose run of each IST week (from Sunday 00:00), every building pack with at least `weekly_min` stickers. Counts stay within WhatsApp's 3 to 30 per pack: `max_size` is at least `publish_at`, and `weekly_min` is between 3 and `publish_at`. An older stored `series_min` is ignored. |
 | `pack_themes` | `[]` | Optional editorial lists of eligible stickers for themed series. |
+| `create_focus` | `{"topic": ""}` | Scheduled create runs can filter by exact source `topic_hint` and optional `format`: `static` processes stills without motion effects, `animated` processes GIFs and video with a 500 KB output cap, and `any` uses the usual recipes. Focused candidates are highest pre-screen score first. Clear the topic and use `any` for the full queue. |
 | `harvest` | `{"enabled": true, "daily_images": 30, "per_run": 6, "sources": ["imgflip", "openverse", "wikimedia"], "topics": [], "video": true, "risk_sources": ["imgur"], "learned": 4, "adult_share": 0.25, "backlog_pause": 20}` | The worker's own collector (see *Harvest*). `topics` are your searches; they and up to `learned` (0–8) searches from the taste profile are tried before the date-aware seasonal occasions (`pipeline/occasions.py`) and the built-in themes. `adult_share` (0–1) caps the share of a run's provider calls on 18+ humour searches. Harvest steps back while `backlog_pause` (0 = never) HandNavigate sources wait. Only these three permitted sources are accepted (`video`/`risk_sources`: *Harvest lanes*). No animal searches ship in the built-in themes (owner: no animal stickers). |
 | `collect` | `{"enabled": false, "daily_images": 100, "job_size": 25, "topics_per_job": 3, "sources": ["pinterest", "reddit", "imgflip", "flickr"], "owner_topics": [], "learned": 6, "adult_share": 0.33}` | The daily HandNavigate plan (`plan` stage, writes `collection_queue`). `learned` (0–20) learned topics a day; `adult_share` (0–1) of the day's topic slots are 18+ humour searches while the adult lane is on. |
 
@@ -401,8 +410,9 @@ adds `clip_review` and removes `animals`, both additively). `clip_review` is ign
    frame the same way onto the 512×512 canvas, and optionally drops a caption below (a two-part joke's setup goes
    above the clip). It rechecks the stricter
    preview-size motion (`has_visible_motion`) before and after encoding, so a sticker that does not actually move is
-   dropped (`clip_no_visible_motion`). The silent animated WebP targets < 500 KB and falls back to the 1 MB ceiling
-   the app now accepts (`imaging/encode.ANIMATED_MAX`; `imaging/validate.py` accepts ≤ 1 MB, `over_1mb` above it).
+   dropped (`clip_no_visible_motion`). New silent animated WebP renders must fit 500 KB. Dense clips that cannot fit
+   after compression and frame thinning fail rendering. Legacy files over the WhatsApp ceiling may still be
+   inspected, and the pack composer excludes them.
 5. Source clips are not AI-generated; `quality_signals.motion_origin = "source_clip"` records their origin. Since
    2026-12-09 every source clip that passes the safety rules publishes to `stickers/<id>.webp`, whatever
    `clip_review` says. `quality_signals.clip_fully_analyzed` is true when step 3 saw a filmstrip of at least

@@ -23,7 +23,7 @@ from ..analysis import Analysis, Caption, Crop, InvalidAnalysis, analysis_from_r
 from ..editor import mailbox
 from ..imaging import clip, compose, cutout, motion
 from ..imaging.decode import DecodeError, decode_image, open_image, sniff_mime
-from ..imaging.encode import ANIMATED_MAX, EncodeError, encode_animated, encode_static
+from ..imaging.encode import EncodeError, encode_animated, encode_static
 from ..imaging.validate import InvalidSticker, require_valid
 from ..policy import decide, private_child_photo, screen_source
 from ..store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
@@ -146,10 +146,7 @@ def _clip_variant(frames: list[Image.Image], caption: Caption | None) -> tuple[b
     if len(made.frames) < 2:
         raise clip.ClipError("clip_too_short")
     durations = [1000 // clip.FPS] * len(made.frames)
-    try:  # aim for < 500 KB; a dense real clip may fall back to the 1 MB ceiling the app now accepts
-        animated = encode_animated(made.frames, durations)
-    except EncodeError:
-        animated = encode_animated(made.frames, durations, limit=ANIMATED_MAX)
+    animated = encode_animated(made.frames, durations)
     with open_image(animated) as output:
         if not clip.has_visible_motion(ImageSequence.Iterator(output)):
             raise clip.ClipError("clip_motion_lost_in_render")
@@ -438,7 +435,8 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
         return {**done, "status": "rejected", "last_error": "policy:" + ",".join(verdict.reasons)}, \
             Counter(rejected=1)
     plan = plan_recipes(analysis, animated_source=is_animated_source(row), cutout_available=cutout.available(),
-                        motion_enabled=ctx.settings.recipes.motion, clip_enabled=ctx.settings.recipes.clip,
+                        motion_enabled=ctx.settings.recipes.motion and ctx.settings.create_format != "static",
+                        clip_enabled=ctx.settings.recipes.clip,
                         template=is_template(row))
     if not plan.recipes:
         return {**done, "status": "rejected", "last_error": plan.reason}, Counter(rejected=1)
@@ -502,13 +500,20 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
 
 
 def run(ctx: Context, limit: int) -> dict[str, Any]:
+    mode = ctx.settings.create_format
+    if mode == "animated" and not ctx.settings.recipes.clip:
+        return {"skipped": "animated_focus_requires_clips"}
     room = ctx.settings.budgets.max_new_stickers_per_day - ctx.store.count_stickers_since(ctx.day_start())
     if room <= 0:
         return {"skipped": "daily_sticker_cap"}
     # Recover rows a crashed create run left leased in 'analyzed' (create claims analyzed->analyzed). Without this
     # they stay unclaimable until the lease expires and attempts climb across crashes until the row is stuck (P2).
     reclaimed = ctx.store.reclaim_stale("analyzed", "analyzed") or 0
-    rows = ctx.store.claim_sources("analyzed", "analyzed", limit, LEASE_SECONDS)
+    topic = ctx.settings.create_topic
+    animated = None if mode == "any" else mode == "animated"
+    rows = (ctx.store.claim_sources("analyzed", "analyzed", limit, LEASE_SECONDS, by_score=True,
+                                   topic=topic, animated=animated)
+            if topic or animated is not None else ctx.store.claim_sources("analyzed", "analyzed", limit, LEASE_SECONDS))
     totals: Counter[str] = Counter(claimed=len(rows))
     if reclaimed:
         totals["reclaimed"] = reclaimed

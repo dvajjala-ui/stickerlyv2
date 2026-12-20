@@ -22,6 +22,10 @@ export type TriState = 'any' | 'yes' | 'no' | 'unknown'
 export const SOURCE_STATUSES = ['new', 'screened', 'analyzing', 'analyzed', 'used', 'rejected', 'failed', 'taken_down'] as const
 export type SourceStatus = (typeof SOURCE_STATUSES)[number]
 export const SOURCE_KINDS = ['meme', 'reaction', 'scene', 'cartoon', 'text_post', 'animal', 'baby', 'couple', 'other'] as const
+export const SOURCE_FORMATS = ['still', 'animated', 'video'] as const
+export type SourceFormat = (typeof SOURCE_FORMATS)[number]
+export const SOURCE_LANGUAGES = ['en', 'hi', 'hinglish', 'other', 'none'] as const
+export type SourceLanguage = (typeof SOURCE_LANGUAGES)[number]
 export const NSFW_LEVELS = ['none', 'suggestive', 'explicit'] as const
 export type Nsfw = (typeof NSFW_LEVELS)[number]
 
@@ -83,7 +87,7 @@ export const SOURCE_LIST_COLUMNS = [
   'id', 'sha256', 'storage_path', 'mime', 'width', 'height', 'bytes', 'frames', 'site', 'source_url', 'author',
   'license', 'collector', 'topic_hint', 'collected_at', 'status', 'kind', 'has_text', 'category', 'tags', 'nsfw',
   'minors', 'real_person', 'public_figure', 'sticker_score', 'prescreen_score', 'description', 'analyzed_at',
-  'last_error', 'page_url',
+  'last_error', 'page_url', 'language', 'mood',
 ] as const satisfies readonly (keyof SourceImage)[]
 export type SourceSummary = Pick<SourceImage, (typeof SOURCE_LIST_COLUMNS)[number]>
 
@@ -94,7 +98,10 @@ export interface SourceFilter {
   /** harvest | handnavigate | admin (the `collector` column). */
   collector?: string
   kind?: string
+  format?: SourceFormat
+  language?: SourceLanguage | 'unknown'
   category?: string
+  topicHint?: string
   nsfw?: Nsfw | 'unknown'
   minors?: TriState
   hasText?: TriState
@@ -383,7 +390,8 @@ export interface PackTheme {
   category: string
   title: string
   description: string
-  sticker_ids: Uuid[]
+  sticker_ids?: Uuid[]
+  reactions?: string[][]
 }
 
 /**
@@ -461,6 +469,7 @@ export interface SettingValues {
   categories: CategoriesSetting
   quality_gate: QualityGate
   pack_themes: PackTheme[]
+  create_focus: { topic: string; format?: 'any' | 'static' | 'animated' }
   recipes: RecipesSetting
   harvest: HarvestSetting
   collect: CollectSetting
@@ -490,6 +499,7 @@ export const DEFAULT_SETTINGS: SettingValues = {
   },
   quality_gate: { enabled: false, min_score: 60, vision_judge: false, judge_band: 20 },
   pack_themes: [],
+  create_focus: { topic: '' },
   recipes: { motion: false, clip: true },
   // Mirrors the migrations: harvest runs by default, the HandNavigate plan stays off until pointed at this project.
   harvest: { enabled: true, daily_images: 30, per_run: 6, sources: ['imgflip', 'openverse', 'wikimedia'], topics: [], video: true, risk_sources: ['imgur'] },

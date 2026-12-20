@@ -170,7 +170,13 @@ fun CoroutineScope.notifyAction(snackbar: SnackbarHostState, message: String, ac
  * follows the system.
  */
 @Composable
-fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClient, dark: Boolean? = null) {
+fun StickerDockRoot(
+    host: HostActions,
+    library: Library,
+    discover: DiscoverClient,
+    dark: Boolean? = null,
+    creatorPanel: (@Composable () -> Unit)? = null,
+) {
     val app = remember(host, library, discover) { AppModel(host, library, discover) }
     LaunchedEffect(app) { ThemeModeState.mode = app.themeMode }
     val isDark = dark ?: app.themeMode.isDark(isSystemInDarkTheme())
@@ -319,6 +325,7 @@ fun StickerDockRoot(host: HostActions, library: Library, discover: DiscoverClien
                         onPackSaved = packSaved,
                         onOpenRemotePack = openRemotePack, onOpenRemoteSticker = openRemoteSticker,
                         onOpenMineView = openMineView, onOpenVault = { askVault = true },
+                        creatorPanel = creatorPanel,
                     )
                     if (askVault) AlertDialog(
                         onDismissRequest = { askVault = false },
@@ -427,6 +434,7 @@ private fun HomeScreen(
     onOpenRemoteSticker: (RemoteSticker) -> Unit,
     onOpenMineView: (MineView) -> Unit,
     onOpenVault: () -> Unit,
+    creatorPanel: (@Composable () -> Unit)?,
 ) {
     val snackbar = LocalSnackbar.current
     val scope = rememberCoroutineScope()
@@ -479,6 +487,7 @@ private fun HomeScreen(
                     HomeTab.PROFILE -> ProfileScreen(
                         app, content, onOpenWhatsApp = onOpenWhatsApp, onOpenSettings = onOpenSettings,
                         onOpenMineView = onOpenMineView, onOpenVault = onOpenVault, onFindReply = onFindReply,
+                        creatorPanel = creatorPanel,
                     )
                 }
             }

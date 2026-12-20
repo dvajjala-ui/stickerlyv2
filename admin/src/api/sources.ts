@@ -2,6 +2,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { isStorageConflict, sourceObjectPath, type PreparedUpload } from '../lib/media'
+import { sourceFormat, sourceSearchText } from '../lib/sourceCatalog'
 import { clone, delay, demoError, demoUuid, type DemoDb } from './demo/db'
 import {
   SOURCE_COLUMNS,
@@ -80,7 +81,12 @@ export function supabaseSources(sb: SupabaseClient): SourcesApi {
       if (f.site) q = q.eq('site', f.site)
       if (f.collector) q = q.eq('collector', f.collector)
       if (f.kind) q = q.eq('kind', f.kind)
+      if (f.format === 'video') q = q.like('mime', 'video/%')
+      if (f.format === 'animated') q = q.like('mime', 'image/%').gt('frames', 1)
+      if (f.format === 'still') q = q.like('mime', 'image/%').lte('frames', 1)
+      if (f.language) q = f.language === 'unknown' ? q.is('language', null) : q.eq('language', f.language)
       if (f.category) q = q.eq('category', f.category)
+      if (f.topicHint) q = q.eq('topic_hint', f.topicHint)
       if (f.nsfw) q = f.nsfw === 'unknown' ? q.is('nsfw', null) : q.eq('nsfw', f.nsfw)
       if (f.minors && f.minors !== 'any') q = f.minors === 'unknown' ? q.is('minors', null) : q.eq('minors', f.minors === 'yes')
       if (f.hasText && f.hasText !== 'any') {
@@ -91,7 +97,7 @@ export function supabaseSources(sb: SupabaseClient): SourcesApi {
       for (const term of searchTerms(f.q)) q = q.ilike('search_text', `%${term}%`)
       if (f.sort === 'score') q = q.order('sticker_score', { ascending: false, nullsFirst: false })
       else if (f.sort === 'analyzed') q = q.order('analyzed_at', { ascending: false, nullsFirst: false })
-      q = q.order('collected_at', { ascending: false }).range(page.offset, page.offset + page.limit - 1)
+      q = q.order('collected_at', { ascending: false }).order('id').range(page.offset, page.offset + page.limit - 1)
       const res = await q
       return { rows: unwrap(res, 'Load sources') as unknown as SourceSummary[], total: res.count ?? 0 }
     },
@@ -198,12 +204,6 @@ function triMatch(value: boolean | null, f: TriState | undefined): boolean {
   return value === (f === 'yes')
 }
 
-export function sourceSearchText(s: SourceImage): string {
-  return [s.description, s.tags.join(' '), s.mood.join(' '), s.category, s.kind, s.ocr_text, s.topic_hint, s.site, s.public_figure]
-    .filter(Boolean)
-    .join(' ')
-}
-
 function summarize(s: SourceImage): SourceSummary {
   const out: Record<string, unknown> = {}
   for (const c of SOURCE_LIST_COLUMNS) out[c] = s[c]
@@ -221,7 +221,10 @@ export function demoSources(db: DemoDb): SourcesApi {
           (!f.site || s.site === f.site) &&
           (!f.collector || s.collector === f.collector) &&
           (!f.kind || s.kind === f.kind) &&
+          (!f.format || sourceFormat(s) === f.format) &&
+          (!f.language || (f.language === 'unknown' ? s.language === null : s.language === f.language)) &&
           (!f.category || s.category === f.category) &&
+          (!f.topicHint || s.topic_hint === f.topicHint) &&
           (!f.nsfw || (f.nsfw === 'unknown' ? s.nsfw === null : s.nsfw === f.nsfw)) &&
           triMatch(s.minors, f.minors) &&
           triMatch(s.has_text, f.hasText) &&
@@ -233,7 +236,7 @@ export function demoSources(db: DemoDb): SourcesApi {
       rows = [...rows].sort((a, b) => {
         const av = a[key] ?? null
         const bv = b[key] ?? null
-        if (av === bv) return b.collected_at.localeCompare(a.collected_at)
+        if (av === bv) return b.collected_at.localeCompare(a.collected_at) || a.id.localeCompare(b.id)
         if (av === null) return 1
         if (bv === null) return -1
         return av < bv ? 1 : -1

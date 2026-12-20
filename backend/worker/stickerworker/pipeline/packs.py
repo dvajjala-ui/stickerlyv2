@@ -37,7 +37,7 @@ from typing import Any
 from ..ai.base import AIError, PackName, PackNameRequest
 from ..grouping import BUCKET_TITLES, TOPIC_PREFIX, intent_signature, keyword_bucket
 from ..imaging.decode import decode_image
-from ..imaging.encode import EncodeError, encode_tray
+from ..imaging.encode import ANIMATED_LIMIT, STATIC_LIMIT, EncodeError, encode_tray
 from ..lexicon import lexical_flags
 from ..naming import fallback_pack_name, title_ok, topic_pack_name, volume_title
 from ..policy import mentions_protected
@@ -250,10 +250,15 @@ def diversify(members: list[Row]) -> list[Row]:
     return ordered
 
 
+def pack_eligible(sticker: Row) -> bool:
+    limit = ANIMATED_LIMIT if sticker.get("kind") == "animated" else STATIC_LIMIT
+    return sticker.get("status") == "published" and (sticker.get("bytes") or 0) <= limit
+
+
 def prune(ctx: Context, packs: list[PackState], info: dict[str, Row]) -> int:
     removed = 0
     for pack in packs:
-        stale = [sid for sid in pack.items if info.get(sid, {}).get("status") != "published"]
+        stale = [sid for sid in pack.items if not pack_eligible(info.get(sid, {}))]
         if stale and not pack.frozen:
             ctx.store.remove_pack_items(pack.id, stale)
             pack.items = [sid for sid in pack.items if sid not in stale]
@@ -360,7 +365,7 @@ def theme_members(theme: PackTheme, kind: str, info: dict[str, Row], limit: int)
     seen: set[tuple[str, str]] = set()
     for sid in theme.sticker_ids:
         sticker = info.get(sid, {})
-        if (sticker.get("status") != "published" or sticker.get("rating") != "general"
+        if (not pack_eligible(sticker) or sticker.get("rating") != "general"
                 or sticker.get("category") != theme.category or sticker.get("kind") != kind
                 or sticker.get("recipe") == "motion"):
             continue
@@ -374,7 +379,44 @@ def theme_members(theme: PackTheme, kind: str, info: dict[str, Row], limit: int)
     return members
 
 
-def compose_themes(ctx: Context, packs: list[PackState], info: dict[str, Row]) -> tuple[int, int, int]:
+def reaction_members(theme: PackTheme, kind: str, info: dict[str, Row], limit: int) -> tuple[list[str], list[str]]:
+    candidates = []
+    preferred = dict.fromkeys(theme.sticker_ids)
+    for sid, sticker in sorted(info.items(), key=lambda item: (
+        item[0] not in preferred, -(item[1].get("quality") or 0), item[0],
+    )):
+        if (not pack_eligible(sticker) or sticker.get("rating") != "general"
+                or sticker.get("category") != theme.category or sticker.get("kind") != kind
+                or sticker.get("recipe") == "motion"):
+            continue
+        fields = [sticker.get("caption"), sticker.get("description"), *(sticker.get("tags") or [])]
+        phrases = [" " + " ".join(tokens(field)) + " " for field in fields if field]
+        candidates.append((sid, sticker_keys(sticker), phrases))
+
+    selected: dict[int, str] = {}
+    seen: set[tuple[str, str]] = set()
+    used: set[str] = set()
+    slots = []
+    for index, aliases in enumerate(theme.reactions[:limit]):
+        terms = [" " + " ".join(tokens(alias)) + " " for alias in aliases]
+        matches = [(sid, keys) for sid, keys, phrases in candidates
+                   if any(term in phrase for phrase in phrases for term in terms)]
+        slots.append((index, matches))
+    # Give reactions with fewer candidates first pick, then return members in the editor's order.
+    for index, matches in sorted(slots, key=lambda slot: len(slot[1])):
+        for sid, keys in matches:
+            if sid not in used and not seen.intersection(keys):
+                selected[index] = sid
+                used.add(sid)
+                seen.update(keys)
+                break
+    members = [selected[index] for index, _ in slots if index in selected]
+    missing = [theme.reactions[index][0] for index, _ in slots if index not in selected]
+    return members, missing
+
+
+def compose_themes(ctx: Context, packs: list[PackState], info: dict[str, Row],
+                   gaps: dict[str, list[str]]) -> tuple[int, int, int]:
     added, removed, position_updates = 0, 0, 0
     by_key = {p.key: p for p in packs if p.row["pack_type"] == "series" and p.row["volume"] == 1}
     for theme in ctx.settings.pack_themes:
@@ -386,7 +428,12 @@ def compose_themes(ctx: Context, packs: list[PackState], info: dict[str, Row]) -
             pack = by_key.get((series, kind, "general"))
             if pack is not None and pack.frozen:
                 continue
-            desired = theme_members(theme, kind, info, ctx.settings.packs.max_size)
+            if theme.reactions:
+                desired, missing = reaction_members(theme, kind, info, ctx.settings.packs.max_size)
+                if missing:
+                    gaps[f"{theme.id}:{kind}"] = missing
+            else:
+                desired = theme_members(theme, kind, info, ctx.settings.packs.max_size)
             title = theme.title if kind == "static" else f"{theme.title} Animated"
             if pack is None:
                 if not desired:
@@ -491,10 +538,11 @@ def run(ctx: Context, limit: int = 0) -> dict[str, Any]:
     info = {s["id"]: s for s in stickers if s["id"] not in lookup_ids}
     if lookup_ids:
         info.update({s["id"]: s for s in ctx.store.stickers_by_id(sorted(lookup_ids))})
-    stickers = [{**s, **info[s["id"]]} for s in stickers if info.get(s["id"], {}).get("status") == "published"]
+    stickers = [{**s, **info[s["id"]]} for s in stickers if pack_eligible(info.get(s["id"], {}))]
     info.update({s["id"]: s for s in stickers})
     pruned = prune(ctx, packs, info)
-    themed_added, themed_removed, themed_reordered = compose_themes(ctx, packs, info)
+    theme_gaps: dict[str, list[str]] = {}
+    themed_added, themed_removed, themed_reordered = compose_themes(ctx, packs, info, theme_gaps)
     pruned += themed_removed
     # Moods are read for the stickers that can still move: not yet packed, or in a pack that never went public.
     settled = {sid for p in packs if p.row.get("pack_type") == "series"
@@ -516,6 +564,8 @@ def run(ctx: Context, limit: int = 0) -> dict[str, Any]:
         record_weekly(ctx, counts["packs_released_weekly"])
     summary: dict[str, Any] = {"pruned": pruned, "series_added": added, "themed_added": themed_added,
                                "packs_created": len(packs) - before, **counts}
+    if theme_gaps:
+        summary["theme_reaction_gaps"] = theme_gaps
     if retired or freed:
         summary["drafts_retired"] = retired
         summary["stickers_resorted"] = freed

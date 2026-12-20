@@ -6,12 +6,12 @@ import io
 
 import pytest
 from conftest import make_analysis
-from PIL import ImageDraw
+from PIL import Image, ImageDraw
 from samples import encode, gif, photo
 
 from stickerworker.ai.base import AIUnavailable, TrendBrief
 from stickerworker.analysis import Caption, analysis_from_row
-from stickerworker.imaging.encode import encode_static
+from stickerworker.imaging.encode import EncodeError, encode_static
 from stickerworker.imaging.validate import require_valid
 from stickerworker.pipeline import create
 from stickerworker.pipeline.gate import QualityGate
@@ -48,6 +48,43 @@ def test_a_fresh_analyzed_lease_is_not_reclaimed(ctx, store):
     summary = create.run(ctx, 10)
     assert summary.get("reclaimed", 0) == 0
     assert store.source(sid)["status"] == "analyzed"  # still leased by the "other" run, untouched
+
+
+def test_focused_create_only_claims_exact_topic(ctx, store):
+    other = add_analyzed(store, 51)
+    target = add_analyzed(store, 52)
+    store.update_source(other, {"topic_hint": "chai time extra", "prescreen_score": 10})
+    store.update_source(target, {"topic_hint": "chai time"})
+    ctx.settings = parse_settings({"create_focus": {"topic": "chai time"}})
+    assert create.run(ctx, 1)["claimed"] == 1
+    assert store.source(other)["attempts"] == 0
+    assert store.source(target)["status"] == "failed"  # fixture has no analysis
+    assert create.run(ctx, 1)["claimed"] == 0
+
+
+@pytest.mark.parametrize(("mode", "expected"), [("static", {"still"}), ("animated", {"gif", "video"})])
+def test_focused_create_claims_only_requested_format(ctx, store, mode, expected):
+    ids = {name: add_analyzed(store, seed) for seed, name in enumerate(("still", "gif", "video"), start=55)}
+    store.update_source(ids["gif"], {"mime": "image/gif", "frames": 4})
+    store.update_source(ids["video"], {"mime": "video/mp4"})
+    ctx.settings = parse_settings({"create_focus": {"format": mode}})
+    result = create.run(ctx, 10)
+    assert result["claimed"] == len(expected)
+    assert {name for name, sid in ids.items() if store.source(sid)["status"] == "failed"} == expected
+
+
+def test_clip_does_not_retry_above_pack_limit(monkeypatch):
+    calls = []
+
+    def too_large(*args, **kwargs):
+        calls.append(kwargs)
+        raise EncodeError("too large")
+
+    monkeypatch.setattr(create, "encode_animated", too_large)
+    frames = [Image.new("RGB", (512, 512), color) for color in ("black", "white")]
+    with pytest.raises(EncodeError, match="too large"):
+        create._clip_variant(frames, None)
+    assert calls == [{}]
 
 
 def test_source_clip_requires_visible_motion_and_records_its_origin(ctx, store, tmp_path):

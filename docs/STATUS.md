@@ -2,6 +2,43 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-20 — portable packs, source collections and creator intake
+
+- Android Gradle passed all four [archive layout tests](../app/androidApp/src/test/kotlin/app/stickerdock/android/imports/LooseArchiveLayoutTest.kt)
+  for share MIME routing, named membership, tray handling, and loose ZIP grouping.
+  Sticker.ly's original four-pack export remains unverified on a device.
+- The admin Sources filters for topic, category and text presence passed the [catalog tests](../admin/src/api/sources.test.ts).
+  The admin test suite passed 273 tests, with a successful production build and lint.
+- All 38 Supabase tests passed, including [trusted intake](../backend/supabase/test/creator-intake.test.mjs)
+  and [private pack proposal](../backend/supabase/test/creator-packs.test.mjs) coverage.
+- Android debug Kotlin compilation and four [creator client tests](../app/shared/src/jvmTest/kotlin/app/stickerdock/CreatorClientTest.kt)
+  passed for code sign-in, creator join, private upload requests and safe retries. Live email delivery, uploads
+  and device behavior have yet to be verified.
+- All 125 targeted worker tests passed across create, pack composition, Supabase store requests, caption
+  rendering and creator intake. [Create tests](../backend/worker/tests/test_create.py) cover the format focus
+  and 500 KB animation ceiling, and [pack tests](../backend/worker/tests/test_packs.py) cover size eligibility.
+
+## 2026-12-20 — source catalog, focused creation and creator submission foundation
+
+- The admin catalog filters format, language and moderation metadata. Settings saves an exact creation topic
+  and preserves pack reaction slots. [Admin tests](../admin/src/api/sources.test.ts),
+  [settings tests](../admin/src/api/demo.test.ts), build, lint and typecheck passed. 272 admin tests passed.
+- The focused worker claim leaves unrelated topics alone and uses the same case-sensitive match in local,
+  Supabase and dry runs. The targeted create, editor, store and pack suites passed, 120 tests in total.
+  [Create test](../backend/worker/tests/test_create.py) and [store test](../backend/worker/tests/test_supabase_store.py).
+- All 36 local Supabase tests passed. The catalog migration indexes existing analysis without exposing sources
+  to anonymous readers or changing eligibility. The creator migration verifies ownership, private upload reservations,
+  and the public pseudonym through publish, hide, restore and takedown.
+  [Catalog migration tests](../backend/supabase/test/migrations.test.mjs) and
+  [creator submission tests](../backend/supabase/test/creators.test.mjs).
+
+## 2026-12-20 — catalog-first reaction pack test
+
+- The [compose integration test](../backend/worker/tests/test_packs.py) builds a themed pack from distinct
+  published catalog matches, excludes an adult, held and wrong-category candidate, reports the uncovered reaction,
+  and checks that recomposing the same catalog leaves the pack version stable. All 43 pack tests passed.
+- The [pilot](REACTION_PACK_PILOT.md) still awaits a real-catalog preview and human ratings.
+
 ## 2026-12-12 (Dual Messenger, on-device) — the second WhatsApp is Ready on Android 17
 
 - **Cause of "1 of 2 ready":** on the S24 (Android 17, SDK 37) the qa companion was installed in the Dual Messenger

@@ -200,23 +200,41 @@ class LocalStore:
         return self._select("takedowns", "select sha256, phash, source_url from takedowns")
 
     # ------------------------------------------------------------ sources
-    def _queue_sql(self, by_score: bool) -> str:
+    def _queue_scope(self, topic: str, animated: bool | None) -> tuple[str, tuple[str, ...]]:
+        scope = " and topic_hint = ?" if topic else ""
+        if animated is not None:
+            moving = "(frames > 1 or mime like 'video/%')"
+            scope += f" and {moving}" if animated else f" and not {moving}"
+        return scope, (topic,) if topic else ()
+
+    def _queue_sql(self, by_score: bool, scope: str) -> str:
         order = "prescreen_score desc nulls last, collected_at asc" if by_score else "collected_at asc"
         return ("select * from source_images where status = ? and attempts < 5 and "
-                f"(locked_until is null or locked_until < ?) order by {order} limit ?")
+                f"(locked_until is null or locked_until < ?){scope} order by {order} limit ?")
 
-    def peek_sources(self, status: str, limit: int, by_score: bool = False) -> list[Row]:
-        return self._select("source_images", self._queue_sql(by_score), (status, self._stamp(), max(1, limit)))
+    def peek_sources(self, status: str, limit: int, by_score: bool = False, *, topic: str = "",
+                     animated: bool | None = None) -> list[Row]:
+        scope, values = self._queue_scope(topic, animated)
+        args = (status, self._stamp(), *values, max(1, limit))
+        return self._select("source_images", self._queue_sql(by_score, scope), args)
 
     def claim_sources(self, status: str, next_status: str, limit: int, lease_seconds: int,
-                      by_score: bool = False) -> list[Row]:
+                      by_score: bool = False, *, topic: str = "", animated: bool | None = None) -> list[Row]:
         lease = iso(self._now() + timedelta(seconds=lease_seconds))
+        scope, values = self._queue_scope(topic, animated)
+        args = (status, self._stamp(), *values, max(1, min(limit, 100)))
+        ids: list[str] = []
         with self.db:
-            ids = [r["id"] for r in self.db.execute(self._queue_sql(by_score),
-                                                     (status, self._stamp(), max(1, min(limit, 100))))]
-            for source_id in ids:
-                self.db.execute("update source_images set status = ?, locked_until = ?, attempts = attempts + 1, "
-                                "updated_at = ? where id = ?", (next_status, lease, self._stamp(), source_id))
+            candidates = self.db.execute(self._queue_sql(by_score, scope), args).fetchall()
+            for row in candidates:
+                updated = self.db.execute(
+                    "update source_images set status = ?, locked_until = ?, attempts = attempts + 1, "
+                    "updated_at = ? where id = ? and status = ? and attempts = ? "
+                    f"and (locked_until is null or locked_until < ?){scope}",
+                    (next_status, lease, self._stamp(), row["id"], status, row["attempts"], self._stamp(), *values),
+                )
+                if updated.rowcount:
+                    ids.append(row["id"])
         return [self.source(i) for i in ids]
 
     def reclaim_stale(self, status: str, back_to: str) -> int:

@@ -66,6 +66,21 @@ def test_claim_by_score_orders_and_claims_optimistically():
     assert json.loads(patch.content)["attempts"] == 1 and patch.headers["prefer"] == "return=representation"
 
 
+def test_topic_claim_matches_on_read_and_write(tmp_path):
+    store, seen = make(lambda request: httpx.Response(200, json=[{"id": "x", "attempts": 0}]))
+    store.claim_sources("analyzed", "analyzed", 5, 600, by_score=True, topic="chai time", animated=True)
+    assert [request.method for request in seen] == ["GET", "PATCH"]
+    assert all(request.url.params["topic_hint"] == "eq.chai time" for request in seen)
+    assert all(request.url.params["and"] == "(or(frames.gt.1,mime.like.video/*))" for request in seen)
+    assert "locked_until" in seen[1].url.params["or"]
+    seen.clear()
+    dry = DryRunStore(store, tmp_path)
+    dry.claim_sources("analyzed", "analyzed", 5, 600, by_score=True, topic="chai time", animated=False)
+    assert [request.method for request in seen] == ["GET"]
+    assert seen[0].url.params["topic_hint"] == "eq.chai time"
+    assert seen[0].url.params["frames"] == "lte.1" and seen[0].url.params["mime"] == "not.like.video/*"
+
+
 def test_reclaim_stale_resets_expired_rows_and_decrements_attempts():
     def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "GET":  # find rows stuck past their lease

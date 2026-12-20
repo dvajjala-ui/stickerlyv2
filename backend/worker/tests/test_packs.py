@@ -31,7 +31,7 @@ WEBP = encode_static(compose.direct(photo(seed=9), Crop()).image)
 
 def add_sticker(store, *, category="office", kind="static", rating="general", quality=7, status="published",
                 tags=("office", "boss"), caption=None, trend_id=None, source_id=None, recipe="caption", topic=None,
-                language=None, phash=None):
+                language=None, phash=None, size_bytes=None):
     n = next(_counter)
     sticker_id = f"00000000-0000-4000-8000-{n:012d}"
     store.upload("stickers", f"{sticker_id}.webp", WEBP, "image/webp")
@@ -40,7 +40,8 @@ def add_sticker(store, *, category="office", kind="static", rating="general", qu
         "category": category, "topic": topic, "language": language, "phash": phash,
         "caption": f"Reply {n}" if caption is None else caption, "tags": list(tags), "emojis": [],
         "file_path": f"{sticker_id}.webp",
-        "sha256": hashlib.sha256(sticker_id.encode()).hexdigest(), "bytes": len(WEBP), "quality": quality,
+        "sha256": hashlib.sha256(sticker_id.encode()).hexdigest(),
+        "bytes": len(WEBP) if size_bytes is None else size_bytes, "quality": quality,
         "status": status, "trend_id": trend_id})
 
 
@@ -611,6 +612,40 @@ def test_trend_packs_are_no_longer_made_and_old_daily_drafts_never_publish(ctx, 
 
 
 # ------------------------------------------------------------------ curated themes
+def test_oversize_sticker_stays_published_as_a_single_without_entering_packs(ctx, store):
+    oversized = add_sticker(store, caption="Big surprise", size_bytes=100_001)
+    eligible = add_sticker(store, caption="Surprise again", size_bytes=100_000)
+    ctx.settings = parse_settings({"pack_themes": [{
+        "id": "office-reactions", "category": "office", "title": "Office Reactions",
+        "reactions": [["Surprise"]],
+    }]})
+    packs.run(ctx)
+    (pack,) = store.packs()
+    assert member_ids(store, pack) == {eligible["id"]}
+    assert store.sticker(oversized["id"])["status"] == "published"
+
+
+def test_reaction_theme_fills_distinct_slots_from_catalog_and_reports_gaps(ctx, store):
+    laugh = add_sticker(store, category="baby", caption="Too funny")
+    surprise = add_sticker(store, category="baby", tags=("funny",), caption="Big surprise", quality=9)
+    cheer = add_sticker(store, category="baby", tags=("well done",), caption="Yay")
+    add_sticker(store, category="baby", rating="adult", caption="Sleepy")
+    add_sticker(store, category="baby", status="held", caption="Sleepy")
+    add_sticker(store, category="office", caption="Sleepy")
+    ctx.settings = parse_settings({"pack_themes": [{
+        "id": "playful-reactions", "category": "baby", "title": "Playful Reactions",
+        "reactions": [["Laugh", "funny"], ["Surprise"], ["Cheer", "well done"], ["Sleepy"]],
+    }]})
+
+    result = packs.run(ctx)
+    (pack,) = [row for row in store.packs() if row["series"] == "theme:playful-reactions"]
+    assert [item["sticker_id"] for item in store.pack_items([pack["id"]])] == [
+        laugh["id"], surprise["id"], cheer["id"],
+    ]
+    assert result["theme_reaction_gaps"]["playful-reactions:static"] == ["Sleepy"]
+    assert packs.run(ctx)["packs_updated"] == 0
+
+
 def test_theme_uses_only_published_distinct_members_and_separates_formats(ctx, store):
     source_id = "00000000-0000-4000-8000-000000010000"
     first = add_sticker(store, category="baby", source_id=source_id, caption="Wah bhai!")

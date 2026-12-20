@@ -206,11 +206,12 @@ class LibraryTest {
     @Test fun autoPackSplitsByKindAndSize() {
         val statics = (1..45).map { addStatic(it) }
         val anim = (lib.addSticker(TestWebp.animated(frames = 2), Origin.IMPORT) as AddResult.Added).id
-        val packs = lib.autoPack(statics + anim, "WhatsApp Stickers")
+        val packs = lib.autoPack(statics + anim + statics.first(), "WhatsApp Stickers", publisher = "Original Author")
         val infos = packs.map { lib.pack(it)!! }
         assertEquals(listOf(30, 15, 1), infos.map { it.count })
         assertEquals(StickerKind.ANIMATED, infos.last().kind)
         assertEquals("WhatsApp Stickers 2", infos[1].name)
+        assertTrue(infos.all { it.publisher == "Original Author" })
     }
 
     @Test fun lookalikesAreKeptForReviewNotDropped() {

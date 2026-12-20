@@ -140,11 +140,13 @@ class ArchiveImporter(private val context: Context) {
         // Pass 1 reads only the small text files, so a library backup of any size never has to fit in memory (review A3).
         var manifest: JSONObject? = null
         var title: String? = null
+        var author: String? = null
         eachEntry(uri, name) { path, zip ->
             when {
                 path.equals("manifest.json", true) ->
                     manifest = runCatching { JSONObject(requireNotNull(readBounded(zip, MAX_MANIFEST)).decodeToString()) }.getOrNull()
                 path.equals("title.txt", true) -> title = readBounded(zip, 4_096)?.decodeToString()?.trim()?.take(60)
+                path.equals("author.txt", true) -> author = readBounded(zip, 4_096)?.decodeToString()?.trim()?.take(60)
             }
         }
         val schema = manifest?.optString("schema").orEmpty()
@@ -163,9 +165,9 @@ class ArchiveImporter(private val context: Context) {
         }
         val packsMeta = manifest?.optJSONArray("packs")
         return when {
-            schema == "stickerdock.pack.v2" -> importPackV2(items, requireNotNull(manifest))
+            schema == "stickerdock.pack.v2" -> importPackV2(items, requireNotNull(manifest), author)
             packsMeta != null -> importV1(items, packsMeta)
-            else -> importLoose(items, title ?: name.substringBeforeLast('.'))
+            else -> importLoose(items, LooseArchiveLayout(name, title, author))
         }
     }
 
@@ -236,7 +238,7 @@ class ArchiveImporter(private val context: Context) {
         return ImportSummary(created, added, dup, rejected)
     }
 
-    private fun importPackV2(items: List<Item>, manifest: JSONObject): ImportSummary {
+    private fun importPackV2(items: List<Item>, manifest: JSONObject, author: String?): ImportSummary {
         val library = graph.library
         val byName = items.associateBy { it.path.substringAfterLast('/') }
         val packName = manifest.optString("name", "Imported").take(60)
@@ -258,21 +260,19 @@ class ArchiveImporter(private val context: Context) {
                 is AddResult.Rejected -> rejected++
             }
         }
-        val packs = if (ids.isNotEmpty()) library.autoPack(ids, packName, origin = "IMPORT").size else 0
+        val packs = library.autoPack(ids, packName, publisher = author.orEmpty().ifBlank { "StickerDock" }).size
         return ImportSummary(packs, ids.size - dup, dup, rejected)
     }
 
-    private fun importLoose(items: List<Item>, title: String): ImportSummary {
+    private fun importLoose(items: List<Item>, layout: LooseArchiveLayout): ImportSummary {
         val library = graph.library
         val groups = linkedMapOf<String, MutableList<String>>()
         var dup = 0; var rejected = 0
         for (item in items) {
+            if (layout.isTrayPath(item.path) && isTray(item.bytes)) continue
             val n = StickerNormalizer.normalize(item.bytes)
             if (n !is Normalized.Ok) { rejected++; continue }
-            // .wastickers trays are 96×96 PNGs, not stickers.
-            if (n.reencoded && isTray(item.bytes)) continue
-            val folder = item.path.substringBeforeLast('/', "").substringAfterLast('/')
-            val group = n.exif?.packName ?: folder.ifBlank { title }
+            val group = layout.group(item.path, n.exif?.packName)
             when (val r = library.addNormalized(n, Origin.IMPORT, originRef = group, label = app.stickerdock.library.FileLabels.fromFileName(item.path.substringAfterLast('/')),
                 emojis = n.exif?.emojis?.joinToString(",").orEmpty())) {
                 is AddResult.Added -> groups.getOrPut(group) { mutableListOf() } += r.id
@@ -282,7 +282,11 @@ class ArchiveImporter(private val context: Context) {
                 is AddResult.Rejected -> rejected++
             }
         }
-        val packs = library.packImported(groups, title, minGroup = 3).size
+        val packs = if (layout.singlePack) {
+            library.autoPack(groups.values.flatten(), layout.title, publisher = layout.publisher).size
+        } else {
+            library.packImported(groups, layout.title, minGroup = 3).size
+        }
         return ImportSummary(packs, groups.values.sumOf { it.size } - dup, dup, rejected)
     }
 
@@ -317,7 +321,7 @@ class ArchiveImporter(private val context: Context) {
     private fun isTray(bytes: ByteArray): Boolean {
         val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-        return options.outWidth == 96 && options.outHeight == 96
+        return options.outMimeType == "image/png" && options.outWidth == 96 && options.outHeight == 96
     }
 
     private fun displayName(uri: Uri): String? = runCatching {

@@ -658,7 +658,9 @@ class Library(
     }
 
     /** Splits stickers into as many packs as needed (same kind, rating and vault; ≤30 each). */
-    fun autoPack(stickerIds: List<String>, baseName: String, origin: String = "IMPORT"): List<String> {
+    fun autoPack(
+        stickerIds: List<String>, baseName: String, origin: String = "IMPORT", publisher: String = "StickerDock",
+    ): List<String> {
         val items = stickerIds.distinct().mapNotNull { q.stickerById(it).executeAsOneOrNull() }.filter { it.deleted_at == null }
         val groups = items.groupBy { Triple(it.kind, it.rating, it.vault) }
         val created = mutableListOf<String>()
@@ -670,7 +672,8 @@ class Library(
                     if (rating == Rating.ADULT.name) append(" · 18+")
                     if (index > 0) append(" ${index + 1}")
                 }
-                val packId = createPack(baseName + suffix, StickerKind.valueOf(kind), Rating.valueOf(rating), vault, origin)
+                val packId = createPack(baseName + suffix, StickerKind.valueOf(kind), Rating.valueOf(rating), vault, origin,
+                    publisher = publisher)
                 addToPack(packId, chunk.map { it.id })
                 created += packId
             }

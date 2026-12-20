@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
-from .textutil import clean_text
+from .textutil import clean_text, tokens
 
 DEFAULT_ROWS: dict[str, Any] = {
     # Owner decision 2026-12-09: no screening, approval or review rounds. Every sticker that passes the hard safety
@@ -237,6 +237,7 @@ class PackTheme:
     title: str
     description: str
     sticker_ids: tuple[str, ...]
+    reactions: tuple[tuple[str, ...], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -342,6 +343,8 @@ class Settings:
     recipes: Recipes = Recipes()
     packs: Packs = Packs()
     pack_themes: tuple[PackTheme, ...] = ()
+    create_topic: str = ""
+    create_format: str = "any"
     collect: Collect = Collect()
     harvest: Harvest = Harvest()
     editor: Editor = field(default_factory=lambda: Editor())
@@ -399,7 +402,7 @@ def _pack_themes(value: Any, categories: tuple[str, ...]) -> tuple[PackTheme, ..
         if not isinstance(item, Mapping):
             continue
         key, category = item.get("id"), item.get("category")
-        title, description, ids = item.get("title"), item.get("description", ""), item.get("sticker_ids")
+        title, description, ids = item.get("title"), item.get("description", ""), item.get("sticker_ids", [])
         if (not isinstance(key, str) or len(key) > 60 or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", key)
                 or category not in categories or not isinstance(title, str) or not isinstance(description, str)
                 or not isinstance(ids, list) or not all(isinstance(sid, str) for sid in ids)):
@@ -411,12 +414,23 @@ def _pack_themes(value: Any, categories: tuple[str, ...]) -> tuple[PackTheme, ..
             approved = tuple(dict.fromkeys(str(UUID(sid)) for sid in ids))
         except ValueError:
             continue
-        themes.setdefault(key, PackTheme(key, category, title, clean_text(description, 200), approved))
+        slots = item.get("reactions", [])
+        if not isinstance(slots, list) or any(
+            not isinstance(slot, list) or not slot or
+            any(not isinstance(alias, str) or not tokens(alias) for alias in slot)
+            for slot in slots
+        ):
+            continue
+        reactions = tuple(tuple(slot) for slot in slots[:PACK_SIZE_RANGE[1]])
+        themes.setdefault(key, PackTheme(key, category, title, clean_text(description, 200), approved, reactions))
     return tuple(themes.values())
 
 
 def parse_settings(rows: Mapping[str, Any]) -> Settings:
     """Build typed settings; invalid or missing values fall back to the defaults."""
+    raw_focus = rows.get("create_focus")
+    focus = raw_focus if isinstance(raw_focus, Mapping) else {}
+    focus_topic = focus.get("topic")
     raw_policy = rows.get("publish_policy")
     policy = raw_policy if isinstance(raw_policy, Mapping) else {}
     raw_budgets = rows.get("budgets")
@@ -485,6 +499,8 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
         ),
         packs=_packs(packs, defaults["packs"]),
         pack_themes=_pack_themes(rows.get("pack_themes"), enabled),
+        create_topic=focus_topic.strip() if isinstance(focus_topic, str) else "",
+        create_format=_choice(focus.get("format"), ("any", "static", "animated"), "any"),
         collect=Collect(
             enabled=_bool(collect.get("enabled"), False),
             daily_images=_int(collect.get("daily_images"), defaults["collect"]["daily_images"], 0, 500),

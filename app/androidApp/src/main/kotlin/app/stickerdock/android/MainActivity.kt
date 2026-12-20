@@ -7,17 +7,22 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
 import androidx.core.content.IntentCompat
+import app.stickerdock.android.creator.CreatorPanel
 import app.stickerdock.android.dual.CompanionScreen
 import app.stickerdock.android.dual.Dual
 import app.stickerdock.android.imports.ImportWorker
+import app.stickerdock.android.imports.isSharedArchive
 import app.stickerdock.core.DeepLinkInbox
+import app.stickerdock.creator.CreatorClient
 import app.stickerdock.discover.DiscoverClient
 import app.stickerdock.host.ReplyShare
 import app.stickerdock.ui.StickerDockRoot
 
 class MainActivity : ComponentActivity() {
     private lateinit var host: AndroidHost
+    private var creatorClient: CreatorClient? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,10 +35,19 @@ class MainActivity : ComponentActivity() {
             app.stickerdock.android.tags.AutoTagWorker.enqueue(this)
         }
         val discover = DiscoverClient.create(BuildConfig.DISCOVER_URL, BuildConfig.DISCOVER_ANON_KEY)
+        val companion = Dual.isCompanion(this)
+        val creator = if (companion) null else CreatorClient.create(BuildConfig.DISCOVER_URL, BuildConfig.DISCOVER_ANON_KEY)
+        creatorClient = creator
+        val creatorPanel: (@Composable () -> Unit)? = if (creator == null) null else { { CreatorPanel(creator) } }
         setContent {
-            if (Dual.isCompanion(this)) CompanionScreen(host)
-            else StickerDockRoot(host, graph.library, discover)
+            if (companion) CompanionScreen(host)
+            else StickerDockRoot(host, graph.library, discover, creatorPanel = creatorPanel)
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        creatorClient?.close()
     }
 
     override fun onResume() {
@@ -78,9 +92,7 @@ class MainActivity : ComponentActivity() {
         }
         if (uris.isEmpty()) return
         val (archives, images) = uris.partition { uri ->
-            val type = contentResolver.getType(uri).orEmpty()
-            type.contains("zip") || type.contains("wastickers") || uri.toString().endsWith(".wastickers") ||
-                uri.toString().endsWith(".zip") || type == "application/octet-stream"
+            isSharedArchive(uri.lastPathSegment, contentResolver.getType(uri), intent.type)
         }
         if (archives.isNotEmpty()) ImportWorker.archives(this, archives)
         if (images.isNotEmpty()) ImportWorker.shared(this, images)

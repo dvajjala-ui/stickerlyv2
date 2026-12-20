@@ -101,7 +101,9 @@ This time you write for {len(requests)} pictures at once. The attached image is 
 are known. requests[n] is picture n's input, the same fields the rules above describe. Look at each picture itself:
 its face, gesture and moment matter more than the description. Follow each request's want counts and
 allowed_adult_styles exactly: no adult line where want.adult is 0.
-Funny first: every line should be one people would forward in a chat today.
+For each line, imagine a specific incoming chat message and write the reaction someone would actually send back.
+Use the visible expression, gesture or motion to make the line specific to this picture. If several lines fit,
+give them different chat uses instead of paraphrasing the same joke. Follow the requested language and register.
 {_trending_rule(trending)}{DATA_RULE}
 Return {{"pictures":[{{"n":1,"captions":[...]}}, ...]}}, one entry per picture, each captions list as the rules say.
 

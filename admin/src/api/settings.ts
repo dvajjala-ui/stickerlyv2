@@ -22,8 +22,10 @@ function isPackTheme(value: unknown): value is PackTheme {
   if (!value || typeof value !== 'object') return false
   const theme = value as Partial<PackTheme>
   return typeof theme.id === 'string' && typeof theme.category === 'string' && typeof theme.title === 'string'
-    && (theme.description === undefined || typeof theme.description === 'string') && Array.isArray(theme.sticker_ids)
-    && theme.sticker_ids.every((id) => typeof id === 'string')
+    && (theme.description === undefined || typeof theme.description === 'string')
+    && (theme.sticker_ids === undefined || (Array.isArray(theme.sticker_ids) && theme.sticker_ids.every((id) => typeof id === 'string')))
+    && (theme.reactions === undefined || (Array.isArray(theme.reactions)
+      && theme.reactions.every((slot) => Array.isArray(slot) && slot.length > 0 && slot.every((alias) => typeof alias === 'string'))))
 }
 
 /**
@@ -47,6 +49,8 @@ export function mergeSettings(rows: { key: string; value: unknown; updated_at: I
   }
   out.publish_policy.celebrities = policyChoice(out.publish_policy.celebrities)
   out.publish_policy.politics = policyChoice(out.publish_policy.politics)
+  if (typeof out.create_focus.topic !== 'string') out.create_focus.topic = ''
+  if (out.create_focus.format !== 'static' && out.create_focus.format !== 'animated') delete out.create_focus.format
   return out
 }
 

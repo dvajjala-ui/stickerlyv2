@@ -20,12 +20,13 @@ function useSection<K extends SettingKey>(key: K, initial: SettingValues[K], upd
   const [at, setAt] = useState(updatedAt)
   const [busy, setBusy] = useState(false)
   const dirty = JSON.stringify(value) !== JSON.stringify(saved)
-  const save = async () => {
+  const save = async (next = value) => {
     setBusy(true)
     try {
-      const version = key === 'pack_themes' || key === 'recipes' ? at ?? null : undefined
-      const when = await api.settings.save(key, value, version)
-      setSaved(value)
+      const version = key === 'pack_themes' || key === 'recipes' || key === 'create_focus' ? at ?? null : undefined
+      const when = await api.settings.save(key, next, version)
+      if (next !== value) setValue(next)
+      setSaved(next)
       setAt(when)
       invalidateReference()
       // The database reads the moderation row itself; every other row is read by the worker.
@@ -263,10 +264,39 @@ function PackThemesCard({ s }: { s: SettingsBundle }) {
   const sec = useSection('pack_themes', s.pack_themes, s.updated_at.pack_themes)
   return (
     <Card title="Themed packs"
-      sub="Choose the published stickers that fit each theme. The worker builds separate static and animated packs from them, in the order shown."
+      sub="Build separate static and animated packs from selected stickers or from published stickers that match a theme’s reaction slots."
       at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset}
       invalid={sec.value.some((theme) => !theme.title.trim()) ? 'Give every theme a title' : null}>
       <PackThemesEditor themes={sec.value} categories={s.categories.enabled} onChange={sec.setValue} disabled={sec.busy} />
+    </Card>
+  )
+}
+
+function CreateFocusCard({ s }: { s: SettingsBundle }) {
+  const sec = useSection('create_focus', s.create_focus, s.updated_at.create_focus)
+  const topic = sec.value.topic.trim()
+  return (
+    <Card title="Focused sticker creation"
+      sub="Limit scheduled creation by format, exact topic hint, or both. Clear the topic and select Any to resume the full queue."
+      at={sec.at} dirty={sec.dirty} busy={sec.busy}
+      onSave={() => void sec.save({ ...sec.value, topic })} onReset={sec.reset}
+      invalid={[...topic].length > 120 ? 'Enter a topic hint of 120 characters or fewer' : null}>
+      <Field label="Topic hint">
+        <input className="input" value={sec.value.topic} disabled={sec.busy}
+          onChange={(e) => sec.setValue({ ...sec.value, topic: e.target.value })} />
+      </Field>
+      <Field label="Output format">
+        <Segmented
+          label="Output format"
+          value={sec.value.format ?? 'any'}
+          options={[
+            { value: 'any', label: 'Any' },
+            { value: 'static', label: 'Static' },
+            { value: 'animated', label: 'Animated clips' },
+          ]}
+          onChange={(format) => sec.setValue({ ...sec.value, format })}
+        />
+      </Field>
     </Card>
   )
 }
@@ -390,6 +420,7 @@ export function Settings() {
           <QualityCard s={loaded.data[0]} />
           <BudgetsCard s={loaded.data[0]} />
           <CategoriesCard s={loaded.data[0]} />
+          <CreateFocusCard s={loaded.data[0]} />
           <AnimatedRecipesCard s={loaded.data[0]} />
           <PackThemesCard s={loaded.data[0]} />
           <ProtectedCard initial={loaded.data[1]} />

@@ -70,6 +70,8 @@ def build_parser() -> argparse.ArgumentParser:
     intake.add_argument("--collector", default="handnavigate")
     intake.add_argument("--topic", help="topic hint for every file (else sidecar topic_hint or file name)")
     intake.add_argument("--dry-run", action="store_true")
+    creators = sub.add_parser("creator-intake", help="stage verified creator WebPs for the worker (service role)")
+    creators.add_argument("--limit", type=int, default=10, metavar="1..50")
     search = sub.add_parser("source-search", help="find public media candidates for editorial review")
     search.add_argument("topic")
     search.add_argument("--media", choices=("image", "video"), default="image")
@@ -372,6 +374,18 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_run(args, env)
         if args.command == "intake":
             return cmd_intake(args, env)
+        if args.command == "creator-intake":
+            from .creator_intake import ingest_submissions
+
+            if not 1 <= args.limit <= 50:
+                print("creator-intake: --limit must be between 1 and 50", file=sys.stderr)
+                return 2
+            store = _supabase(env)
+            if store is None:
+                return 2
+            result = ingest_submissions(store, limit=args.limit)
+            _print(result)
+            return 1 if result["errors"] else 0
         if args.command == "source-search":
             return cmd_source_search(args)
         if args.command == "stage-commons":

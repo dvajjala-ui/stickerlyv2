@@ -48,7 +48,7 @@ function ThemeMembers({ theme, categories, update }: {
   const [kind, setKind] = useState<StickerKind>('static')
   const [query, setQuery] = useState('')
   const [offset, setOffset] = useState(0)
-  const { category, sticker_ids: ids } = theme
+  const { category, sticker_ids: ids = [], reactions = [] } = theme
   const enabled = categories.includes(category) && category !== 'adult'
   const queryKey = JSON.stringify([category, kind, query, offset, enabled])
   const results = useAsync(async () => ({ key: queryKey, page: enabled
@@ -77,6 +77,15 @@ function ThemeMembers({ theme, categories, update }: {
         </Field>
       </div>
       <Field label="Description"><input className="input" value={theme.description} maxLength={200} onChange={(e) => update({ description: e.target.value })} /></Field>
+      {reactions.length > 0 && (
+        <div>
+          <h3>Reaction slots</h3>
+          <p className="small muted">The worker fills these slots in order from published stickers in this category. Selected stickers get priority when they match a slot.</p>
+          <ol className="small">
+            {reactions.map((slot, index) => <li key={index}>{slot.join(' / ')}</li>)}
+          </ol>
+        </div>
+      )}
       {!enabled && <p className="note note-warn">Enable this general category in Settings before adding stickers.</p>}
       {members.error && <ErrorNote error={members.error} onRetry={members.reload} />}
       {ids.length > 0 && <>
@@ -93,8 +102,10 @@ function ThemeMembers({ theme, categories, update }: {
             return <li key={id}>
               <span className="small">{name}{s && (!eligible(s) || s.category !== category ? ' · ineligible' : ` · ${s.kind}`)}</span>
               <span className="row">
-                <button type="button" className="btn btn-sm" aria-label={`Move ${name} earlier`} disabled={index === 0} onClick={() => move(index, -1)}>↑</button>
-                <button type="button" className="btn btn-sm" aria-label={`Move ${name} later`} disabled={index === ids.length - 1} onClick={() => move(index, 1)}>↓</button>
+                {reactions.length === 0 && <>
+                  <button type="button" className="btn btn-sm" aria-label={`Move ${name} earlier`} disabled={index === 0} onClick={() => move(index, -1)}>↑</button>
+                  <button type="button" className="btn btn-sm" aria-label={`Move ${name} later`} disabled={index === ids.length - 1} onClick={() => move(index, 1)}>↓</button>
+                </>}
                 <button type="button" className="btn btn-sm" aria-label={`Remove ${name}`} onClick={() => update({ sticker_ids: ids.filter((x) => x !== id) })}>Remove</button>
               </span>
             </li>

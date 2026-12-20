@@ -2,6 +2,35 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-20 — archive imports, source collections, format focus and creator intake
+
+- The Android archive importer preserves named packs across nested folders and keeps genuine 96 px stickers.
+  A Sticker.ly link or a few saved WhatsApp chat stickers still does not provide an entire pack archive.
+- The admin source list now supports exact collection topics, categories and text presence over the indexed catalog.
+- Scheduled creation can focus on stills or moving sources as well as a topic. New animated renders cap at 500 KB,
+  and composed packs exclude oversized members. Real-catalog benchmark and automated gap filling remain open.
+- Trusted creator intake re-encodes static WebPs and sends eligible submissions through the existing source
+  pipeline. Creators can submit private pack proposals from their published stickers. Promotion requires a later
+  review flow. No live data or release changed. iPhone and second-WhatsApp work remain paused.
+
+## 2026-12-20 — focused creation, source catalog and creator submissions
+
+- Focused create runs can use an exact intake topic and process the highest pre-screen matches first. GPT receives
+  a more specific caption brief centered on the visible reaction and when someone would use it in chat.
+- The admin Sources page exposes more filters and analysis detail. A migration extends the catalog index with
+  existing provenance, language, topic, and reply metadata.
+- Added the local schema for pseudonymous creator profiles, private sticker submissions and editorial attribution.
+  Still needed are client sign-up, verified submission intake and pack uploads.
+- Sticker.ly remains a pack reference. For assets the owner has rights to use, the current import path takes
+  user-selected archives or files. Full-pack import from Sticker.ly links remains open.
+
+## 2026-12-20 — catalog-first reaction pack pilot
+
+- Compose can fill an opt-in theme's ordered reaction slots from published stickers in its category and report gaps
+  by format. The pilot instructions and quality rubric are in [the reaction-pack pilot](REACTION_PACK_PILOT.md).
+- Next: preview the real catalog, generate only uncovered reactions, and score the outputs with consenting adult
+  reviewers. On the phone, record the owner's pack-add result for Dual Messenger separately.
+
 ## 2026-12-11 — sticker navigation, reply shortcuts and local Likes
 
 - TODO 27: separate sticker pages for related stickers, with Back through the pages and a direct Back to Discover action.

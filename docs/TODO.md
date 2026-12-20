@@ -8,6 +8,36 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
 Android sharing) landed in `02c5a29`. See [STATUS.md](STATUS.md) for verification. The requests and original plans
 are preserved below. TODO 26 still tracks the Profile redesign.
 
+## Current priorities (owner update, 20 Dec)
+
+- **Paused:** iPhone and second-WhatsApp functionality and testing, including Dual Messenger and WhatsApp's in-app
+  second account. Defer the pending pack-add verification and the older device/reference tasks from the prior plan.
+- **First priority — sourcing and the image catalog (#4, #11, #17, #18):** improve how we find and select useful
+  source material. Use Sticker.ly as a reference for pack structure and use authorized imports for actual assets.
+  Persist intake records and private storage references, then analyze and index each item. Index source, credit and
+  rights, media type and motion, OCR, language, region, topic, mood, reaction, subject, quality, and moderation
+  status. Give the admin searchable views such as wholesome baby photos, moving clips and film/SRK references,
+  with virtual collections over the same records. Keep provenance and takedown fingerprints attached.
+- **Moderation metadata:** keep content labels separate from publishing eligibility. Acceptable mature humor can have
+  tags such as innuendo, strong language or non-explicit romantic content, with language and region filters.
+  Nudity and explicit sexual content are rejection reasons. Keep them out of the publishable catalog and of
+  generation inputs. Keep child-themed assets wholesome and separate from all adult lanes.
+- **Focused maker runs (#20, #22, #24):** schedule one brief at a time, for example motion-only, reactions-only,
+  Gen Z, one current trend, or topical public-figure satire that meets the content policy. Use competitor patterns
+  as research and ask GPT for specific reply situations, desired reactions, visual treatment and fallback wording.
+  Query the eligible catalog first. Reuse matching stickers, then generate for missing reactions only. Review
+  results at chat size for relevance, specificity, variety and policy before assembling a pack.
+- **Accounts and uploads (#16, #18, #21):** support sign-up with public pseudonyms, sticker and pack submissions,
+  ownership checks, moderation, source credit and reports/takedowns. Seed the catalog through one clearly labeled
+  StickerDock account using the same submission path as users. Add labeled editorial accounts by category if
+  needed. Keep administrative privileges on a separate account.
+  The local Supabase foundation reserves private sticker uploads and exposes pseudonymous attribution for published
+  stickers. Android has a Profile sign-in and private sticker submission screen. Trusted intake validates static
+  WebPs and queues them for normal analysis. Private pack proposals
+  accept 3–30 matching, published stickers from the same creator. Remaining work includes pack review and
+  promotion, provisioning the editorial account, and testing the client and worker against an authorized staging
+  environment.
+
 ## 0. Deployments and security (from the 9 Dec review)
 - **Where things run:** GitHub `dvajjala-ui/stickerlyv2` (public repo): a push to main rebuilds the Android and
   iPhone builds on the rolling release, redeploys the Pages site and admin, and the worker runs every 30 minutes in
