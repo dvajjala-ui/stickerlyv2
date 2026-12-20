@@ -258,6 +258,7 @@ export function seedDemoDb(opts: SeedOptions = {}): DemoDb {
     // Animals unchecked, as on the owner's install: plain animal pictures are rejected at creation.
     categories: { value: { enabled: CATEGORY_CATALOG.filter((c) => c !== 'animals') }, updated_at: iso(when(72)) },
     quality_gate: { value: structuredClone(DEFAULT_SETTINGS.quality_gate), updated_at: iso(when(30)) },
+    screening: { value: structuredClone(DEFAULT_SETTINGS.screening), updated_at: iso(when(30)) },
     pack_themes: { value: [], updated_at: iso(when(30)) },
     create_focus: { value: structuredClone(DEFAULT_SETTINGS.create_focus), updated_at: iso(when(30)) },
     recipes: { value: structuredClone(DEFAULT_SETTINGS.recipes), updated_at: iso(when(30)) },

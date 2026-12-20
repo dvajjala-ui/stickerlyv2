@@ -257,6 +257,15 @@ describe('held stickers, older rows (demo)', () => {
     expect(merged.quality_gate).toEqual({ enabled: true, min_score: 60, vision_judge: false, judge_band: 20 })
     expect(merged.updated_at.quality_gate).toBe(NOW.toISOString())
   })
+
+  it('round-trips the screening (collection filters) setting and fills it from defaults', async () => {
+    const s = await api.settings.load()
+    expect(s.screening).toEqual({ scan: true, duplicates: true, quality: true, motion: true })
+    await api.settings.save('screening', { ...s.screening, quality: false })
+    expect((await api.settings.load()).screening).toEqual({ scan: true, duplicates: true, quality: false, motion: true })
+    const merged = mergeSettings([{ key: 'screening', value: { scan: false }, updated_at: NOW.toISOString() }])
+    expect(merged.screening).toEqual({ scan: false, duplicates: true, quality: true, motion: true })  // other gates keep defaults
+  })
 })
 
 describe('packs (demo)', () => {

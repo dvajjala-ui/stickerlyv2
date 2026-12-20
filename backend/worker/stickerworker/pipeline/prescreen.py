@@ -7,6 +7,10 @@ match, a duplicate of a picture we already have, or a technical problem: unreada
 long that it would be under MIN_SIDE once fitted to the 512 px sticker square), blank, or a "clip" with no motion
 at all. A dull or low-scoring picture is never rejected: its score only ranks it lower for the vision budget.
 
+The duplicate, quality and motion rejects each have an off switch (settings.screening, owner 2026-12-20); the
+master `scan` switch skips all three at once. Turning one off lets those pictures through to analysis instead. A
+takedown match is never switched off here, and the content hard rules run later in policy.py regardless.
+
 Ranking for the limited vision budget (never publish quality: create reads prescreen.raw_score):
 - text bonus: words on the image (captioned reactions and memes beat plain scenery);
 - signal bonus: the collector's pre-download score (popularity, relevance, licence risk, fit) plus how well this
@@ -115,6 +119,10 @@ def quality_problem(metrics: dict[str, float]) -> str | None:
 
 def screen(ctx: Context, row: Row, known: list[tuple[str, str]],
            stats: OutcomeStats | None = None) -> dict[str, Any]:
+    # Collection filters (settings.screening). `scan` off, or a gate off, lets a picture through to analysis instead
+    # of rejecting it. These only ever relax the non-safety rejects below; the takedown match and the content hard
+    # rules (policy.screen_source) are never affected by them.
+    cfg = ctx.settings.screening
     takedown = ctx.takedowns.match(sha256=row["sha256"], url=row.get("source_url"))
     if takedown:
         return {"status": "taken_down", "last_error": takedown}
@@ -147,18 +155,18 @@ def screen(ctx: Context, row: Row, known: list[tuple[str, str]],
         return {**fields, "status": "taken_down", "last_error": takedown}
     if animated:
         fields["prescreen"]["motion"] = moving
-        if not moving:  # a still exported as a GIF/video is not clip material; don't spend vision budget on it
+        if not moving and cfg.scan and cfg.motion:  # a still exported as a GIF/video is not clip material
             return {**fields, "status": "rejected", "last_error": "no_visible_motion"}
     text: str | None = None
     text_read = False
     duplicate = nearest(phash, known, exclude=f"source:{row['id']}")
     if duplicate:
         text, text_read = ocr.read_text(image), True
-        if not new_caption(ctx, near_matches(phash, known, f"source:{row['id']}"), text):
+        if not new_caption(ctx, near_matches(phash, known, f"source:{row['id']}"), text) and cfg.scan and cfg.duplicates:
             return {**fields, "status": "rejected", "last_error": f"duplicate_of:{duplicate[0]}:{duplicate[1]}"}
         fields["prescreen"]["template_of"] = duplicate[0]
     problem = quality_problem(metrics)
-    if problem:
+    if problem and cfg.scan and cfg.quality:
         return {**fields, "status": "rejected", "last_error": problem}
     if not text_read:
         text = ocr.read_text(image)

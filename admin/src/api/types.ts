@@ -404,6 +404,23 @@ export interface RecipesSetting {
 }
 
 /**
+ * settings.screening (worker prescreen, pipeline/prescreen.py). The non-safety reasons a collected picture is
+ * dropped, each with an off switch so it is let through to analysis instead. `scan` is the master — off skips every
+ * gate below. These never switch off a takedown or the content hard rules (explicit, minors, slurs, protected
+ * people); those always run. Mirrors the Screening dataclass in settings.py.
+ */
+export interface ScreeningSetting {
+  /** Master: off lets every collected picture through to analysis (takedowns and the safety rules still apply). */
+  scan: boolean
+  /** Drop a near-duplicate of a picture already in the catalog. */
+  duplicates: boolean
+  /** Drop a picture too small, too long/thin, or blank to become a 512px sticker. */
+  quality: boolean
+  /** Drop a GIF/video "clip" that does not actually move. */
+  motion: boolean
+}
+
+/**
  * settings.quality_gate (worker stage 3). Scores and the band are whole numbers 0–100. Owner decision 9 Dec 2026:
  * the score never holds a sticker back any more.
  */
@@ -468,6 +485,7 @@ export interface SettingValues {
   budgets: Budgets
   categories: CategoriesSetting
   quality_gate: QualityGate
+  screening: ScreeningSetting
   pack_themes: PackTheme[]
   create_focus: { topic: string; format?: 'any' | 'static' | 'animated' }
   recipes: RecipesSetting
@@ -498,6 +516,7 @@ export const DEFAULT_SETTINGS: SettingValues = {
     ],
   },
   quality_gate: { enabled: false, min_score: 60, vision_judge: false, judge_band: 20 },
+  screening: { scan: true, duplicates: true, quality: true, motion: true },
   pack_themes: [],
   create_focus: { topic: '' },
   recipes: { motion: false, clip: true },

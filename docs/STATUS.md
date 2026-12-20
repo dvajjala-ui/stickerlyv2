@@ -2,6 +2,23 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-20 — collection-filter switches (admin "Collection filters")
+
+- The admin Settings page has a **Collection filters** card (settings key `screening`): a master **Scan collected
+  images** switch plus toggles for **near-duplicate**, **low-quality** (too small / extreme aspect / blank) and
+  **no-motion clip** rejects. Each defaults on, so prescreen behaves exactly as before until a switch is flipped;
+  the master off skips all three gates at once. The card states that takedowns and the content hard rules (nudity,
+  minors, slurs, protected people) are never switched off here.
+- Prescreen reads these switches: a gate turned off lets those pictures through to `screened` instead of rejecting
+  them; a takedown match still blocks even with scanning off, and the content hard rules run later in `policy.py`
+  regardless. [Worker prescreen tests](../backend/worker/tests/test_prescreen.py) cover the defaults, the quality and
+  master switches letting a tiny picture through, takedowns still blocking with scanning off, and the duplicate
+  switch keeping a near-duplicate as the same template; the full worker suite passed.
+- The admin wiring (type, defaults, demo twin and the card) is covered by a
+  [round-trip test](../admin/src/api/demo.test.ts); admin typecheck, lint, 281 vitest tests and the production build
+  all passed. No migration is needed: the worker and the admin both fall back to the all-on defaults when the
+  `screening` row is absent.
+
 ## 2026-12-20 — catalog collections, descriptive facets and content labels
 
 - The admin Sources page has **virtual collections**: named preset views over the same records (wholesome baby

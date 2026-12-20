@@ -244,3 +244,77 @@ def test_old_rows_without_raw_score_take_every_ranking_bonus_back_out():
     assert raw_prescreen({"prescreen_score": 11.0, "prescreen": {"raw_score": 7.25, "collector_bonus": 2.0}}) == 7.25
     assert raw_prescreen({"prescreen_score": 12.0, "prescreen": None}) == 10.0  # clamped to the 0-10 scale
     assert raw_prescreen({"prescreen_score": 8.5, "prescreen": {"motion_bonus": 1.5}}) == 7.0
+
+
+# ------------------------------------------------------------------ collection-filter switches (owner, 20 Dec 2026)
+from stickerworker.pipeline.fingerprints import TakedownIndex  # noqa: E402
+from stickerworker.settings import parse_settings  # noqa: E402
+
+
+def _new_source(store, image, quality=90):
+    data = encode(image, "JPEG", quality=quality)
+    sha = hashlib.sha256(data).hexdigest()
+    path = f"upload/{sha[:2]}/{sha}.jpg"
+    store.upload("sources", path, data, "image/jpeg")
+    row = store.insert_source({"sha256": sha, "storage_path": path, "mime": "image/jpeg", "bytes": len(data),
+                               "site": "upload", "status": "new"})
+    return row, sha
+
+
+def test_screening_defaults_are_all_on():
+    s = parse_settings({}).screening
+    assert s.scan and s.duplicates and s.quality and s.motion
+    off = parse_settings({"screening": {"scan": False, "duplicates": False}}).screening
+    assert off.scan is False and off.duplicates is False and off.quality and off.motion  # the rest keep their default
+
+
+def test_quality_gate_rejects_a_tiny_picture_by_default(ctx, store, monkeypatch):
+    monkeypatch.setattr(prescreen.ocr, "read_text", lambda _img: None)
+    row, _ = _new_source(store, photo(width=120, height=120, seed=61))  # short side 120 < MIN_SIDE 150
+    prescreen.run(ctx, 10)
+    screened = store.source(row["id"])
+    assert screened["status"] == "rejected" and screened["last_error"] == "too_small"
+
+
+def test_quality_switch_off_lets_a_tiny_picture_through(ctx, store, monkeypatch):
+    monkeypatch.setattr(prescreen.ocr, "read_text", lambda _img: None)
+    row, _ = _new_source(store, photo(width=120, height=120, seed=62))
+    ctx.settings = parse_settings({"screening": {"quality": False}})
+    prescreen.run(ctx, 10)
+    assert store.source(row["id"])["status"] == "screened"
+
+
+def test_master_scan_switch_off_lets_a_tiny_picture_through(ctx, store, monkeypatch):
+    monkeypatch.setattr(prescreen.ocr, "read_text", lambda _img: None)
+    row, _ = _new_source(store, photo(width=120, height=120, seed=63))
+    ctx.settings = parse_settings({"screening": {"scan": False}})  # master off covers every non-safety gate
+    prescreen.run(ctx, 10)
+    assert store.source(row["id"])["status"] == "screened"
+
+
+def test_takedowns_block_even_with_scanning_off(ctx, store, monkeypatch):
+    """The master switch relaxes quality/dedup only; a takedown match is a hard rule and always blocks."""
+    monkeypatch.setattr(prescreen.ocr, "read_text", lambda _img: None)
+    row, sha = _new_source(store, photo(seed=64))
+    ctx.settings = parse_settings({"screening": {"scan": False}})
+    ctx._takedowns = TakedownIndex([{"sha256": sha}])
+    prescreen.run(ctx, 10)
+    assert store.source(row["id"])["status"] == "taken_down"
+
+
+def test_duplicate_switch_off_keeps_a_near_duplicate_as_the_same_template(ctx, store, monkeypatch):
+    monkeypatch.setattr(prescreen.ocr, "read_text", lambda _img: None)
+    image = photo(seed=71)
+    first, _ = _new_source(store, image, quality=92)
+    prescreen.run(ctx, 10)
+    assert store.source(first["id"])["status"] == "screened"  # becomes a known fingerprint
+    dup, _ = _new_source(store, image, quality=78)  # the same picture again -> near-identical pHash
+    prescreen.run(ctx, 10)
+    rejected = store.source(dup["id"])
+    assert rejected["status"] == "rejected" and rejected["last_error"].startswith("duplicate_of:")
+    store.update_source(dup["id"], {"status": "new", "last_error": None})
+    ctx.settings = parse_settings({"screening": {"duplicates": False}})
+    prescreen.run(ctx, 10)
+    kept = store.source(dup["id"])
+    assert kept["status"] == "screened"
+    assert kept["prescreen"]["template_of"].startswith("source:")  # still recorded as the same template

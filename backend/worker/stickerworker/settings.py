@@ -41,6 +41,13 @@ DEFAULT_ROWS: dict[str, Any] = {
     # picture needs; `max_words`: the most words already on a picture; `stock_min_score`: the score a stock-library
     # photo (Openverse, Wikimedia) needs. Read from these defaults when the live table has no `sticker_fit` row.
     "sticker_fit": {"enabled": True, "min_score": 5, "max_words": 12, "stock_min_score": 8},
+    # Collection filters (owner, 20 Dec 2026): the non-safety reasons prescreen (pipeline/prescreen.py) drops a
+    # collected picture, each with an off switch so it can be let through to analysis instead. `scan` is the master:
+    # off skips every gate below at once. These NEVER switch off a takedown match or the content hard rules
+    # (policy.py: explicit, minors, slurs, protected people, real-person sexualisation) — those always run.
+    # `duplicates`: drop a near-duplicate of a picture we already have. `quality`: drop too small / extreme aspect /
+    # blank. `motion`: drop a "clip" that does not move. Read from these defaults when the live row omits them.
+    "screening": {"scan": True, "duplicates": True, "quality": True, "motion": True},
     # Owner decision 2026-12-03: real video stickers. `clip` turns genuine GIF/MP4/WebM motion into animated
     # stickers (not the old `motion` zoom-on-a-still, which the owner dislikes and stays off). `clip_review` is
     # still parsed (migration 20261203000002 writes the row) but no longer used: since 2026-12-09 a clip publishes
@@ -196,6 +203,18 @@ class StickerFit:
 
 
 @dataclass(frozen=True)
+class Screening:
+    """Collection filters in prescreen (pipeline/prescreen.py): the non-safety reasons a collected picture is dropped,
+    each with an off switch. `scan` is the master — off skips every gate below. Turning a gate off lets those pictures
+    through to analysis; it never lets through a takedown or anything the content hard rules reject (policy.py),
+    which run regardless."""
+    scan: bool = True         # master: off = skip the duplicate, quality and motion rejects (takedowns still block)
+    duplicates: bool = True   # reject a near-duplicate of a picture we already have
+    quality: bool = True      # reject too small, extreme aspect, or blank
+    motion: bool = True       # reject a "clip" with no visible motion
+
+
+@dataclass(frozen=True)
 class Recipes:
     """Animated recipe switches.
 
@@ -340,6 +359,7 @@ class Settings:
     categories: tuple[str, ...]
     quality: QualityGate = QualityGate()
     sticker_fit: StickerFit = StickerFit()
+    screening: Screening = Screening()
     recipes: Recipes = Recipes()
     packs: Packs = Packs()
     pack_themes: tuple[PackTheme, ...] = ()
@@ -441,6 +461,8 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
     gate = raw_gate if isinstance(raw_gate, Mapping) else {}
     raw_fit = rows.get("sticker_fit")
     fit = raw_fit if isinstance(raw_fit, Mapping) else {}
+    raw_screening = rows.get("screening")
+    screening = raw_screening if isinstance(raw_screening, Mapping) else {}
     raw_recipes = rows.get("recipes")
     recipes = raw_recipes if isinstance(raw_recipes, Mapping) else {}
     raw_collect = rows.get("collect")
@@ -491,6 +513,12 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             min_score=_int(fit.get("min_score"), defaults["sticker_fit"]["min_score"], 0, 10),
             max_words=_int(fit.get("max_words"), defaults["sticker_fit"]["max_words"], 1, 200),
             stock_min_score=_int(fit.get("stock_min_score"), defaults["sticker_fit"]["stock_min_score"], 0, 10),
+        ),
+        screening=Screening(
+            scan=_bool(screening.get("scan"), defaults["screening"]["scan"]),
+            duplicates=_bool(screening.get("duplicates"), defaults["screening"]["duplicates"]),
+            quality=_bool(screening.get("quality"), defaults["screening"]["quality"]),
+            motion=_bool(screening.get("motion"), defaults["screening"]["motion"]),
         ),
         recipes=Recipes(
             motion=_bool(recipes.get("motion"), defaults["recipes"]["motion"]),

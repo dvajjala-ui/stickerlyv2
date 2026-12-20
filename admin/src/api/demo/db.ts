@@ -71,6 +71,7 @@ export function emptyDemoDb(latencyMs = 0): DemoDb {
       },
       categories: { value: { enabled: ['reactions', 'funny'] }, updated_at: at },
       quality_gate: { value: structuredClone(DEFAULT_SETTINGS.quality_gate), updated_at: at },
+      screening: { value: structuredClone(DEFAULT_SETTINGS.screening), updated_at: at },
       pack_themes: { value: [], updated_at: at },
       create_focus: { value: structuredClone(DEFAULT_SETTINGS.create_focus), updated_at: at },
       recipes: { value: structuredClone(DEFAULT_SETTINGS.recipes), updated_at: at },

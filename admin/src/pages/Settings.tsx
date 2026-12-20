@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '../api'
-import { type Budgets, type CategoriesSetting, type Iso, type PacksSetting, type PolicyChoice, type ProtectedPerson, type PublishPolicy, type QualityGate, type RecipesSetting, type SettingKey, type SettingValues, type SettingsBundle } from '../api/types'
+import { type Budgets, type CategoriesSetting, type Iso, type PacksSetting, type PolicyChoice, type ProtectedPerson, type PublishPolicy, type QualityGate, type RecipesSetting, type ScreeningSetting, type SettingKey, type SettingValues, type SettingsBundle } from '../api/types'
 import { Icon } from '../components/Icon'
 import { PackThemesEditor } from '../components/PackThemesEditor'
 import { ErrorNote, Field, Segmented, Spinner, Toggle } from '../components/ui'
@@ -301,6 +301,31 @@ function CreateFocusCard({ s }: { s: SettingsBundle }) {
   )
 }
 
+function ScreeningCard({ s }: { s: SettingsBundle }) {
+  const sec = useSection('screening', s.screening, s.updated_at.screening)
+  const v = sec.value
+  const set = (patch: Partial<ScreeningSetting>) => sec.setValue({ ...v, ...patch })
+  return (
+    <Card title="Collection filters"
+      sub="The non-safety checks that drop a collected picture before it is analysed. Turn one off to let those pictures through instead. Takedowns and the content rules (nudity, minors, slurs, protected people) always run — these switches never touch them."
+      at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset}>
+      <Toggle checked={v.scan} disabled={sec.busy} label="Scan collected images"
+        onChange={(scan) => set({ scan })} />
+      <p className={v.scan ? 'muted small' : 'note note-warn'}>
+        {v.scan
+          ? 'On: each collected picture is checked below before analysis.'
+          : 'Off: every collected picture goes straight to analysis. Takedowns and the content rules still apply.'}
+      </p>
+      <Toggle checked={v.duplicates} disabled={sec.busy || !v.scan} label="Drop a near-duplicate of a picture already collected"
+        onChange={(duplicates) => set({ duplicates })} />
+      <Toggle checked={v.quality} disabled={sec.busy || !v.scan} label="Drop a picture too small, too long or thin, or blank"
+        onChange={(quality) => set({ quality })} />
+      <Toggle checked={v.motion} disabled={sec.busy || !v.scan} label="Drop a GIF or video clip that does not move"
+        onChange={(motion) => set({ motion })} />
+    </Card>
+  )
+}
+
 function AnimatedRecipesCard({ s }: { s: SettingsBundle }) {
   const sec = useSection('recipes', s.recipes, s.updated_at.recipes)
   const v = sec.value
@@ -418,6 +443,7 @@ export function Settings() {
           <ModerationCard s={loaded.data[0]} />
           <PacksCard s={loaded.data[0]} />
           <QualityCard s={loaded.data[0]} />
+          <ScreeningCard s={loaded.data[0]} />
           <BudgetsCard s={loaded.data[0]} />
           <CategoriesCard s={loaded.data[0]} />
           <CreateFocusCard s={loaded.data[0]} />
