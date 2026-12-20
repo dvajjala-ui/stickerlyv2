@@ -18,7 +18,10 @@ import { useSelection, useUrlState } from '../lib/params'
 import { reasonText } from '../lib/reasons'
 import { categoryOptions, useReference } from '../lib/reference'
 import { COLLECTORS, collectorBadge, fmtBonus, fmtSignal, parseSignals } from '../lib/signals'
-import { SOURCE_FORMAT_LABELS, sourceAnalysis, sourceFormat, sourceLanguageLabel } from '../lib/sourceCatalog'
+import {
+  SOURCE_COLLECTIONS, SOURCE_FORMAT_LABELS, activeCollection, collectionUpdate, sourceAnalysis, sourceFormat,
+  sourceLanguageLabel,
+} from '../lib/sourceCatalog'
 import { isPrivateClip } from '../lib/stickerRules'
 import { useToast } from '../lib/toast'
 import { toError, useAsync } from '../lib/useAsync'
@@ -292,6 +295,10 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
               ['Kind / category', [s.kind, s.category].filter(Boolean).join(' · ') || null],
               ['Topic', analysis.topic],
               ['Reply context', analysis.replyContext],
+              ['Reaction', analysis.reaction],
+              ['Subject', analysis.subject],
+              ['Region', analysis.region ? analysis.region.replace(/_/g, ' ') : null],
+              ['Content labels', analysis.contentLabels],
               ['Meme template', analysis.template],
               ['Tags', s.tags.length ? s.tags.join(', ') : null],
               ['Search words from metadata', analysis.searchWords],
@@ -426,6 +433,7 @@ export function Sources() {
 
   const activeFilters = ['status', 'site', 'collector', 'kind', 'format', 'language', 'category', 'topic', 'text', 'nsfw', 'minors', 'q']
     .filter((k) => params.get(k))
+  const collection = useMemo(() => activeCollection(params), [params])
 
   return (
     <div className="page" onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={onPageDrop}>
@@ -440,6 +448,22 @@ export function Sources() {
       </div>
 
       {showUpload && <UploadPanel items={uploader.items} onFiles={(f) => void uploader.run(f)} onClear={uploader.clear} onOpen={(id) => set({ id })} />}
+
+      <div className="collections">
+        <span className="muted small">Collections</span>
+        {SOURCE_COLLECTIONS.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            title={c.hint}
+            aria-pressed={collection?.id === c.id}
+            className={`btn btn-sm ${collection?.id === c.id ? 'btn-volt' : 'btn-ghost'}`}
+            onClick={() => set(collection?.id === c.id ? collectionUpdate({ id: '', label: '', hint: '', params: {} }) : collectionUpdate(c))}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
 
       <div className="toolbar">
         <SearchBox value={filter.q ?? ''} onSearch={(q) => set({ q })} placeholder="Search reactions, text, or provenance…" />

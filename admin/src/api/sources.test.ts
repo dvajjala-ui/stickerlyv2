@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
-import { sourceAnalysis } from '../lib/sourceCatalog'
+import { sourceAnalysis, sourceSearchText } from '../lib/sourceCatalog'
 import { seedDemoDb } from './demo/fixtures'
 import { demoSources, supabaseSources } from './sources'
 
@@ -87,7 +87,28 @@ describe('source catalog', () => {
       text: 'अभी तक?',
       script: 'devanagari',
       searchWords: 'meeting, kaam',
+      reaction: null,
+      subject: null,
+      region: null,
+      contentLabels: null,
     })
+  })
+
+  it('surfaces the descriptive catalog facets and indexes them for search', () => {
+    const analysis = {
+      metadata: { reaction: 'facepalm', subject: ['man', 'office'], region: 'north_india', content_labels: ['savage', 'innuendo'] },
+    }
+    expect(sourceAnalysis(analysis)).toMatchObject({
+      reaction: 'facepalm',
+      subject: 'man, office',
+      region: 'north_india',
+      contentLabels: 'savage, innuendo',
+    })
+    const db = seedDemoDb({ now: new Date('2026-11-05T09:30:00Z') })
+    const text = sourceSearchText({ ...db.sources[0], analysis })
+    for (const word of ['facepalm', 'office', 'north_india', 'savage', 'innuendo']) {
+      expect(text).toContain(word)
+    }
   })
 
   it('finds migrated provenance and analysis words within an exact intake topic', async () => {

@@ -41,6 +41,12 @@ PURPOSE = "metadata"
 MAX_TOKENS = 500
 TIMEOUT_S = 40.0
 NSFW_VALUES = ("none", "suggestive", "explicit")
+# Descriptive catalog facets (owner, 20 Dec: index region, reaction and subject; keep content tags separate from
+# eligibility). These label the picture for the admin catalog and never decide whether it can be published: nsfw,
+# minors_likely and real_person (above) are the only safety flags the policy reads. content_labels are the mild-mature
+# tones acceptable humour can carry (innuendo, romantic, flirty, strong language, savage, dark); explicit stays in nsfw.
+REGIONS = ("north_india", "south_india", "east_india", "west_india", "pan_india", "global")
+CONTENT_LABELS = ("innuendo", "romantic", "flirty", "profanity", "savage", "dark")
 
 
 class MetadataError(Exception):
@@ -67,6 +73,10 @@ class Metadata:
     description: str = ""
     emojis: tuple[str, ...] = ()
     template: str = ""                        # meme-template name, or ""
+    reaction: str = ""                        # the one chat reaction it sends (facepalm, agree, laughing, ...)
+    subject: tuple[str, ...] = ()             # who or what is shown (baby, couple, dog, actor, group, ...)
+    region: str = ""                          # cultural region it reads as (one of REGIONS, or "")
+    content_labels: tuple[str, ...] = ()      # mild-mature tones, descriptive only (subset of CONTENT_LABELS)
     nsfw: str = "none"                        # none | suggestive | explicit (second opinion)
     minors_likely: bool = False               # second opinion
     real_person: bool = False                 # second opinion
@@ -75,6 +85,8 @@ class Metadata:
         return {"search_words": list(self.search_words), "mood": list(self.mood), "occasion": self.occasion,
                 "situation": self.situation, "text": self.text, "text_script": self.text_script,
                 "description": self.description, "emojis": list(self.emojis), "template": self.template,
+                "reaction": self.reaction, "subject": list(self.subject), "region": self.region,
+                "content_labels": list(self.content_labels),
                 "nsfw": self.nsfw, "minors_likely": self.minors_likely, "real_person": self.real_person}
 
 
@@ -107,6 +119,7 @@ def parse_metadata(text: Any) -> Metadata:
         raise MetadataWaiting("answer_not_json")
     nsfw = data.get("nsfw")
     script = data.get("text_script")
+    region = data.get("region")
     return Metadata(
         search_words=_words(data.get("search_words"), 24),
         mood=_words(data.get("mood"), 8),
@@ -117,6 +130,10 @@ def parse_metadata(text: Any) -> Metadata:
         description=clean_text(data.get("description"), 240),
         emojis=tuple(e for e in (data.get("emojis") or []) if isinstance(e, str) and e.strip())[:5],
         template=clean_text(data.get("template"), 60),
+        reaction=clean_text(data.get("reaction"), 40).lower(),
+        subject=_words(data.get("subject"), 4),
+        region=region if region in REGIONS else "",
+        content_labels=tuple(label for label in _words(data.get("content_labels"), 6) if label in CONTENT_LABELS),
         nsfw=nsfw if nsfw in NSFW_VALUES else "none",
         minors_likely=data.get("minors_likely") is True,
         real_person=data.get("real_person") is True,

@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest'
+import {
+  COLLECTION_KEYS,
+  SOURCE_COLLECTIONS,
+  activeCollection,
+  collectionUpdate,
+  type CollectionKey,
+} from './sourceCatalog'
+
+/** The URL a `collectionUpdate` patch leaves behind: owned keys the patch clears are absent. */
+function paramsAfter(patch: Record<string, string | null>): URLSearchParams {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(patch)) if (value !== null) params.set(key, value)
+  return params
+}
+
+describe('source collections', () => {
+  it('every collection has a unique id and label', () => {
+    expect(new Set(SOURCE_COLLECTIONS.map((c) => c.id)).size).toBe(SOURCE_COLLECTIONS.length)
+    expect(new Set(SOURCE_COLLECTIONS.map((c) => c.label)).size).toBe(SOURCE_COLLECTIONS.length)
+  })
+
+  it('keeps the three owner-named views', () => {
+    const ids = SOURCE_COLLECTIONS.map((c) => c.id)
+    expect(ids).toContain('baby') // wholesome baby photos
+    expect(ids).toContain('clips') // moving clips
+    expect(ids).toContain('srk') // film / SRK references
+    const baby = SOURCE_COLLECTIONS.find((c) => c.id === 'baby')
+    expect(baby?.params).toEqual({ kind: 'baby', nsfw: 'none' }) // clean, out of the adult lane
+  })
+
+  it('every collection filters only on keys the Sources list understands', () => {
+    const known = new Set<string>(COLLECTION_KEYS)
+    for (const c of SOURCE_COLLECTIONS) {
+      expect(Object.keys(c.params).length).toBeGreaterThan(0) // never an empty (all-matching) view
+      for (const key of Object.keys(c.params)) expect(known.has(key)).toBe(true)
+    }
+  })
+
+  it('applying a collection clears every owned facet and paging, then sets its own', () => {
+    const clips = SOURCE_COLLECTIONS.find((c) => c.id === 'clips')!
+    const patch = collectionUpdate(clips)
+    expect(patch.offset).toBeNull()
+    expect(patch.format).toBe('video')
+    for (const key of COLLECTION_KEYS as readonly CollectionKey[]) {
+      if (key === 'format') continue
+      expect(patch[key]).toBeNull() // kind, nsfw, q, … all reset so the view is clean
+    }
+  })
+
+  it('round-trips: the params a collection sets select that same collection', () => {
+    for (const c of SOURCE_COLLECTIONS) {
+      expect(activeCollection(paramsAfter(collectionUpdate(c)))?.id).toBe(c.id)
+    }
+  })
+
+  it('an empty filter and a superset of a collection read as a custom view', () => {
+    expect(activeCollection(new URLSearchParams())).toBeNull()
+    const baby = SOURCE_COLLECTIONS.find((c) => c.id === 'baby')!
+    const narrowed = paramsAfter(collectionUpdate(baby))
+    narrowed.set('site', 'reddit') // one extra facet → no longer exactly the collection
+    expect(activeCollection(narrowed)).toBeNull()
+  })
+})

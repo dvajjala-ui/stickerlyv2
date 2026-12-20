@@ -47,6 +47,25 @@ test('source catalog migration indexes existing provenance and analysis without 
   await db.close()
 })
 
+test('source facets migration indexes reaction, subject, region and content labels without changing eligibility', async () => {
+  const hash = '2'.repeat(64)
+  const db = await project({ name: '20261220000006_source_facets_search.sql', seed: async (db) => {
+    await db.query(`insert into public.source_images
+      (sha256, storage_path, mime, bytes, site, status, analysis)
+      values ($1, 'facets.webp', 'image/webp', 100, 'upload', 'analyzed', $2)`,
+    [hash, JSON.stringify({ metadata: {
+      reaction: 'facepalm', subject: ['man', 'office'], region: 'north_india', content_labels: ['savage', 'innuendo'],
+    } })])
+  } })
+  const { rows: [row] } = await db.query('select status, search_text from public.source_images where sha256 = $1', [hash])
+  assert.equal(row.status, 'analyzed') // a content label is descriptive; it never rejects or holds
+  for (const word of ['facepalm', 'office', 'north_india', 'savage', 'innuendo']) {
+    assert.ok(row.search_text.includes(word), `search_text should include ${word}`)
+  }
+  assert.deepEqual(await asAnon(db, 'select search_text from public.source_images where sha256 = $1', [hash]), [])
+  await db.close()
+})
+
 test('private clip drafts cannot publish directly and only admins can promote copies', async () => {
   const db = await project()
   const admin = '00000000-0000-4000-8000-000000000053'

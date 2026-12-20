@@ -18,10 +18,22 @@ are preserved below. TODO 26 still tracks the Profile redesign.
   rights, media type and motion, OCR, language, region, topic, mood, reaction, subject, quality, and moderation
   status. Give the admin searchable views such as wholesome baby photos, moving clips and film/SRK references,
   with virtual collections over the same records. Keep provenance and takedown fingerprints attached.
+  - **Done (20 Dec):** the admin Sources page has virtual collections (the three named views plus reactions, couples,
+    animated, Hinglish, 18+ candidates and content-label views) — each a named preset filter over the same records,
+    not a copy. The metadata stage now also indexes reaction, subject, region and content labels, searchable from the
+    same box and collections. See [STATUS.md](STATUS.md). Still open here: structured equality filters for
+    region/reaction/subject, and persisting every intake record with its private storage reference (the trusted-intake
+    path exists; full per-item intake records and virtual-collection persistence remain).
 - **Moderation metadata:** keep content labels separate from publishing eligibility. Acceptable mature humor can have
   tags such as innuendo, strong language or non-explicit romantic content, with language and region filters.
   Nudity and explicit sexual content are rejection reasons. Keep them out of the publishable catalog and of
   generation inputs. Keep child-themed assets wholesome and separate from all adult lanes.
+  - **Done (20 Dec):** the metadata stage reads `content_labels` (innuendo, romantic, flirty, profanity, savage, dark)
+    plus `reaction`, `subject` and `region` into `analysis.metadata`; these are tone/description only and never touch
+    eligibility (the policy still decides from nsfw/minors/real_person). They are indexed for search
+    (`20261220000006_source_facets_search.sql`) and shown in the admin, with content-label collections. Explicit and
+    minor rules are unchanged. See [STATUS.md](STATUS.md). Structured (equality) column filters for region/reaction
+    and gating these out of generation inputs are the next step; today they enrich the admin catalog.
 - **Focused maker runs (#20, #22, #24):** schedule one brief at a time, for example motion-only, reactions-only,
   Gen Z, one current trend, or topical public-figure satire that meets the content policy. Use competitor patterns
   as research and ask GPT for specific reply situations, desired reactions, visual treatment and fallback wording.
@@ -283,7 +295,8 @@ are preserved below. TODO 26 still tracks the Profile redesign.
 - **Do:** (1) text on top for setups, at the bottom for punchlines, top and bottom for two-part jokes; (2) the writer
   gets more of the picture: its own text (OCR), the face and mood, the meme template and how people use it, and 3 to
   5 real example lines for that template as references; (3) a cheap check that drops lines that would fit any
-  picture; (4) cut-out looks with backdrops and stamps, like the app's Looks.
+  picture.
+- **Dropped (owner, 20 Dec):** cut-out looks with backdrops and stamps (the app's "Looks"). Not doing this.
 - **Research:** MemeCap (EMNLP 2023, arxiv.org/abs/2305.13703): vision models read memes literally and miss the
   metaphor, so ask first "what situation would someone send this in", then write the line. HUMOR (2025,
   arxiv.org/abs/2512.24555): judge captions against others for the same template, not on one global "funny" score.
@@ -303,7 +316,6 @@ are preserved below. TODO 26 still tracks the Profile redesign.
   and the writer gets 3 to 5 lines of our own published stickers on it, best first, as examples never to copy
   (`tests/test_two_part.py`, `tests/test_references.py`). The template name also counts in the protected-person and
   politics checks. Examples start empty: only pictures analysed from now on carry a template name.
-  Still to do: (4) cut-out looks with backdrops and stamps.
 - **Done (9 Dec, 11:30 IST, owner approved):** the worker job installs rembg with isnet-general-use (`981f5a6`,
   `a2d2bf4`). Read-only runs 170 and 172 loaded the model ("cut-out model ready", 179 MB download), and the Actions
   cache `rembg-isnet-general-use-v1` (160 MB) now holds it. A failed install only means no cut-outs, as before. The
@@ -414,7 +426,15 @@ are preserved below. TODO 26 still tracks the Profile redesign.
   (Shevery, Nightzuku, Shizuku+, thedjchi) claim fixes. A route with no extra app: StickerDock pairs with the
   phone's own Wireless debugging and runs the `pm` lines itself. libadb-android (dual GPL-3.0-or-later /
   Apache-2.0; the Apache option pulls an LGPL dependency; "never gone through a security audit") supports pairing and
-  a TLS connect to the same device; dadb (Apache-2.0) has no wireless pairing, so it can't. **Decision: owner.**
+  a TLS connect to the same device; dadb (Apache-2.0) has no wireless pairing, so it can't. **Decision (owner, 13
+  Dec): self-pairing**, accepting the LGPL spake2-android dependency and the unaudited library.
+- **Built (13 Dec): "Set it up on this phone"** in the WhatsApp tab's second-WhatsApp card (Android 11+). Start opens
+  Developer options at Wireless debugging and starts a short foreground service (`DualSetupService`) that listens over
+  mDNS for the pairing screen; a notification then takes the 6-digit code (Settings closes its pairing dialog when you
+  leave it; split screen and the in-app field are the fallback). `DualSetupRunner` pairs and connects on 127.0.0.1 with
+  a key that exists only in memory, runs only `DualSetup.commands` (package name + numeric clone id, checked; nothing
+  typed reaches the shell; the code is never stored or logged), and checks each line's exit status. The computer setup
+  stays as a fallback. Tests: `DualSetupTest`, `UiSnapshotTest.theSecondWhatsAppCanBeSetUpOnThePhone`.
 
 ## 15. Home screen: placement, closing, quickest way to stickers (doing)
 - **Do:** stickers in the first screen; the cards (Find a reply, WhatsApp status, Tidy) get a close X (48 dp, top

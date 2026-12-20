@@ -28,6 +28,7 @@ GOOD = json.dumps({
     "search_words": ["gussa", "angry", "Naraz", "gussa"], "mood": ["gussa", "shocked"], "occasion": "monday",
     "situation": "when the boss emails on Sunday", "text": "kaam karo", "text_script": "latin",
     "description": "a man looking angry", "emojis": ["😠", "🔥"], "template": "Angry Man",
+    "reaction": "Facepalm", "subject": ["man", "office"], "region": "north_india", "content_labels": ["savage"],
     "nsfw": "none", "minors_likely": False, "real_person": False})
 
 
@@ -59,6 +60,22 @@ def test_unknown_values_fall_back_to_the_safe_default():
     meta = parse_metadata(json.dumps({"nsfw": "spicy", "text_script": "klingon", "minors_likely": "yes"}))
     assert meta.nsfw == "none" and meta.text_script == "none"
     assert meta.minors_likely is False  # only a real boolean true counts
+
+
+def test_catalog_facets_are_read_and_bounded():
+    meta = parse_metadata(GOOD)
+    assert meta.reaction == "facepalm"              # cleaned and lowercased
+    assert meta.subject == ("man", "office")
+    assert meta.region == "north_india"
+    assert meta.content_labels == ("savage",)
+    assert meta.to_json()["content_labels"] == ["savage"]
+
+
+def test_unknown_region_and_content_labels_are_dropped():
+    meta = parse_metadata(json.dumps({"region": "antarctica", "content_labels": ["savage", "explicit", "nonsense"]}))
+    assert meta.region == ""                          # not one of REGIONS
+    assert meta.content_labels == ("savage",)         # "explicit"/"nonsense" are not descriptive content labels
+    assert meta.reaction == "" and meta.subject == ()
 
 
 def test_a_code_fence_is_tolerated():
@@ -127,6 +144,18 @@ def test_merge_adds_search_words_and_records_metadata():
     assert merged["metadata"]["occasion"] == "monday"
     assert "gussa" in merged["tags"] and "shocked" in merged["tags"]
     assert len(merged["tags"]) <= 24
+
+
+def test_merge_records_facets_without_leaking_content_labels_into_tags():
+    base = make_analysis(tags=("shocked",)).to_json()
+    merged = merge_into_analysis(base, parse_metadata(GOOD))
+    assert merged["metadata"]["reaction"] == "facepalm"
+    assert merged["metadata"]["region"] == "north_india"
+    assert merged["metadata"]["subject"] == ["man", "office"]
+    assert merged["metadata"]["content_labels"] == ["savage"]
+    # Content labels stay in metadata (admin catalog), never in the tags copied onto a published sticker.
+    assert "savage" not in merged["tags"]
+    assert "savage" not in new_tags(["old"], parse_metadata(GOOD))
 
 
 def test_stricter_nsfw_and_new_tags():

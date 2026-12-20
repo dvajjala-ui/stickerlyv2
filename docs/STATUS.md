@@ -2,6 +2,27 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-20 — catalog collections, descriptive facets and content labels
+
+- The admin Sources page has **virtual collections**: named preset views over the same records (wholesome baby
+  photos, moving clips, SRK/film, reactions, couples, animated, Hinglish, 18+ candidates, and content-label views
+  innuendo/romantic/strong-language). Each is only a set of filter params, so a collection stays a live view and
+  round-trips with the filter bar. [Collection tests](../admin/src/lib/sourceCatalog.test.ts) (6) cover unique ids,
+  the three owner-named views, known-keys-only, a clean reset on apply, the param round-trip, and custom/empty views.
+- The metadata stage now reads four descriptive facets — **reaction, subject, region** and **content_labels**
+  (innuendo, romantic, flirty, profanity, savage, dark) — into `analysis.metadata`. Content labels are tone only and
+  never change eligibility; they stay out of the tags copied onto a published sticker.
+  [Worker metadata tests](../backend/worker/tests/test_metadata.py) cover parsing, bounding to the allowed sets, and
+  the no-leak merge; the full worker suite passed.
+- A [migration](../backend/supabase/migrations/20261220000006_source_facets_search.sql) indexes the four facets in
+  `source_search_text()` and reindexes existing rows, so the admin search and collections find them. The
+  [migration test](../backend/supabase/test/migrations.test.mjs) seeds a row with the facets, confirms search finds
+  reaction/subject/region/content labels, and that status (eligibility) is unchanged; anon still sees no sources.
+  All 39 Supabase tests passed.
+- The admin demo twin of the search text and the Sources detail view were updated to show the facets.
+  [Admin catalog tests](../admin/src/api/sources.test.ts) cover both; 280 admin tests passed, with typecheck, lint
+  and a production build.
+
 ## 2026-12-20 — portable packs, source collections and creator intake
 
 - Android Gradle passed all four [archive layout tests](../app/androidApp/src/test/kotlin/app/stickerdock/android/imports/LooseArchiveLayoutTest.kt)

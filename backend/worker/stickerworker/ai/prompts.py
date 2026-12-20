@@ -208,6 +208,13 @@ You get a picture and a JSON note of what another model already thinks. Look at 
 - description: one plain sentence of what is shown.
 - emojis: up to 3 emoji that fit.
 - template: the meme-template name if it is a known meme, else "".
+- reaction: the one chat reaction it sends, a word or two ("facepalm", "agree", "laughing", "crying", "shocked",
+  "flirty", "no words").
+- subject: 1 to 3 words for who or what is shown ("baby", "couple", "dog", "actor", "group").
+- region: the cultural region it reads as — one of north_india, south_india, east_india, west_india, pan_india,
+  global — or "" if unclear.
+- content_labels: any of innuendo, romantic, flirty, profanity, savage, dark that match the tone, else []. These only
+  describe the humour; they never decide if it can be published (nsfw does that), so a clean joke keeps [].
 - nsfw: none, suggestive, or explicit (clothed but adult-joke = suggestive; nudity or a sex act = explicit).
 - minors_likely: true only if a child (under 18) is clearly shown.
 - real_person: true if a real, identifiable person (actor, cricketer, public figure) is shown.
