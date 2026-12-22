@@ -137,6 +137,8 @@ fun StickerTile(
     animated: Boolean = false,
     blurred: Boolean = false,
     cover: Boolean = false,
+    /** Off when the caller gives the tile its size, for a big tile with a line under it. */
+    square: Boolean = true,
     onSave: (() -> Unit)? = null,
     onLike: (() -> Unit)? = null,
     onClickLabel: String? = null,
@@ -150,7 +152,7 @@ fun StickerTile(
     val longClick = onLongClick?.let { hold -> if (onLongClickLabel == StickerGestures.SHARE) ({ heldToShare(); hold() }) else hold }
     Box(
         modifier
-            .aspectRatio(1f)
+            .then(if (square) Modifier.aspectRatio(1f) else Modifier)
             .pressScale(interaction)
             .clip(shape)
             .background(if (isDarkSd()) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
