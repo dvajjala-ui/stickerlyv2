@@ -125,8 +125,9 @@ def test_a_sticker_records_its_captions_form(ctx, store, monkeypatch):
 def test_a_top_line_goes_above_a_moving_sticker_and_a_reply_below_it():
     # Moving stickers drew every one-line caption under the clip, whatever place the writer gave it.
     frames = clip.clip_frames(gif(frames=24, size=400), "image/gif")
-    _, drawn, (above,) = create._clip_variant(frames, SITUATION)
-    _, _, (below,) = create._clip_variant(frames, REPLY)
+    _, drawn, topped = create._clip_variant(frames, SITUATION)
+    _, _, replied = create._clip_variant(frames, REPLY)
+    (above,), (below,) = topped.caption_boxes, replied.caption_boxes
     assert drawn == SITUATION
     assert above[3] < CANVAS // 2 < below[1], "the situation line on top, the reply at the bottom"
     assert min(above[0], above[1]) >= MARGIN and max(below[2], below[3]) <= CANVAS - MARGIN
