@@ -110,6 +110,7 @@ class DiscoverSearchTest {
         fun credit(vararg pairs: Pair<String, String?>) = SourceCredit.from(buildJsonObject { pairs.forEach { (k, v) -> put(k, v) } })
         assertEquals(SourceCredit("Pinterest", "https://www.pinterest.com/pin/1"), credit("site" to "Pinterest", "url" to "https://www.pinterest.com/pin/1"))
         assertEquals(SourceCredit("Asha · Imgflip", null), credit("author" to "Asha", "site" to "Imgflip"))
+        assertEquals(SourceCredit("Pinterest", null), credit("site" to "pinterest"), "a bare site word reads as a name")
         assertEquals(SourceCredit("example.org", "https://example.org/a?b=1"), credit("url" to "https://example.org/a?b=1"), "no site: the link's host is the name")
         assertEquals(SourceCredit("Site", null), credit("site" to "Site", "url" to "javascript:alert(1)"), "only http(s) links are ever opened")
         assertEquals(SourceCredit("Site", null), credit("site" to "Site", "url" to "intent://evil#Intent;end"))

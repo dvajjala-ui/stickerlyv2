@@ -30,8 +30,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -71,6 +73,7 @@ private enum class DiscoverTab { BROWSE, PACKS }
  * long press.
  */
 @Composable
+@OptIn(ExperimentalComposeUiApi::class)
 fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onOpenPack: (RemotePack) -> Unit,
                    onOpenSticker: (RemoteSticker) -> Unit) {
     val client = app.discover
@@ -156,6 +159,11 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
     val packFeed by packPager.state.collectAsState()
     LaunchedEffect(packFeed.items, adult) { ui.loadPreviews(packFeed.items, adult) }
     val tab = tabChoice ?: DiscoverTab.BROWSE
+    // The phone's Back undoes the search, then leaves the full pack list, before it leaves Discover.
+    BackHandler(enabled = query.isNotBlank() || tab == DiscoverTab.PACKS) {
+        if (query.isNotBlank()) { query = ""; search = "" }
+        tabChoice = null
+    }
     // Each list keeps its own place: "All packs" opens at the top, and Browse is where it was on the way back.
     val browseList = rememberLazyListState()
     val packList = rememberLazyListState()
