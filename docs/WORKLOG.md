@@ -7,12 +7,12 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
 - Owner connected the phone and asked to keep going through the TODO and push. Done and verified in
   [STATUS.md](STATUS.md): owner grades in the admin (TODO 20 F), the cut-out switch (TODO 20 B, off), Profile's
   Sent tile (TODO 11), the Dual Messenger self-setup committed, and qa build `20261223` installed on the S24.
-- Live database: `migrate --dry-run` lists only `20261223000001`–`3` as pending. Applying them was held for the
-  owner's go; until then the admin's intake record, saved views, creator review and grades show as unavailable.
+- Live database: `migrate --dry-run` lists only `20261223000001`–`3` as pending. Applied after the owner's go
+  ("Apply them"): 1,556 intake records backfilled, and the anon key reads none of the new tables.
 - Read-only `theme-gaps` on live (a 12-reaction pilot theme): 401 published stickers; memes already cover 10 of 12
   still reactions, reactions 6, funny 7, baby 2; nothing is `analyzed` and waiting, so gap-first making has nothing
   to pick from until new sources are analysed.
-- Next: apply the three migrations; look at cut-out samples from a worker run, then turn the switch on; grade 20 good
+- Next: deploy the admin so the live admin uses the new tables; look at cut-out samples from a worker run, then turn the switch on; grade 20 good
   and 20 bad to give the judge examples.
 
 ## 2026-12-23 — catalog records, gap-first making, creator pack review

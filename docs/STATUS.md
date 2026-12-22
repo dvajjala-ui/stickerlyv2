@@ -8,7 +8,7 @@ Only claims backed by a test run, build or device check appear here.
   `sticker_grades` (one good or bad per sticker, admin-only, gone with the sticker). The admin sticker drawer has
   **Your grade** and today's good share against 60%. [Database test](../backend/supabase/test/grades.test.mjs),
   [admin test](../admin/src/api/grades.test.ts); clicked through in the demo admin (Good → "Today 1 of 1 good").
-  Not applied live yet.
+  Applied live (below).
 - **Cut-out by default, as a switch (TODO 20 B), off.** `recipes.cutout_default` makes a reaction, cartoon, animal or
   baby picture a cut-out when cut-out is available ([worker test](../backend/worker/tests/test_recipes.py)). The
   settings seed is unchanged, so the switch is read as off until the owner turns it on.
@@ -19,6 +19,9 @@ Only claims backed by a test run, build or device check appear here.
   library (52 packs, 758 stickers) opens, Discover loads the live packs, Profile shows Packs / Liked / Sent / Vault and
   Sent opens Mine's empty "Nothing sent yet". A local build without `-PdiscoverUrl`/`-PdiscoverAnonKey` shows an
   empty Discover; the installed one has them.
+- **Applied live (23 Dec, owner: "Apply them").** `stickerworker migrate` applied `20261223000001`–`3`; `--dry-run`
+  now lists none. On live, `source_intake_records` holds 1,556 rows, one per source (backfill), and the new tables are
+  empty. The anon key reads nothing from them (`creator_pack_reviews` and `sticker_grades` answer 401).
 - **Dual Messenger self-setup (13 Dec) committed** with its passing `DualSetupTest`; not run on the phone (paused).
 
 ## 2026-12-23 — exact facets, intake records, saved views, gap-first making, creator pack review
