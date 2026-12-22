@@ -2,6 +2,17 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-23 (early morning) — new Home and Discover, better stickers, creator remembered
+
+- Owner asleep, asked for unattended work through the night with the phone connected.
+- App: Home sends your own stickers, Discover finds new ones; the two no longer look alike. Back in "All packs" or a
+  search now stays in Discover (it left the app). The creator survives an app restart.
+- Worker: no caption goes out without the safety judge's verdict; pictures fill more of the sticker; the score measures
+  chat size; pictures whose words are too small to read are kept back (`sticker_fit.min_letters`, 0 turns it off).
+- Groq 429s now log which limit was hit: 110K of 200K free tokens a day are used, so the day limit alone does not
+  explain the waits. Read `ai_calls.error` after the next scheduled runs.
+- Not reachable from this PC: Railway (login expired) and the VPS (its SSH key is not here).
+
 ## 2026-12-23 (before dawn) — easier admin, a models plan, and a safety gap closed
 
 - Admin: Overview says what needs the owner, Sources shows user uploads and waiting pictures, and a new Grade page

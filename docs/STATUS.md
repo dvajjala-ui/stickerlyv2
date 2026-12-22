@@ -2,6 +2,18 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-23 (early morning) — new Home and Discover, better stickers
+
+- **App on the S24** (qa `20261225`, live feed): Home shows the reply button, reactions and nine own stickers on the first
+  screen; a reaction filters them; Back in "All packs" stays in Discover; Discover opens on a fresh pack, then a wall of stickers and packs. Both test
+  creators' stickers appear in it. `:shared:jvmTest` and `:androidApp:testDebugUnitTest` pass.
+- **Creator remembered.** `maker_1428b5707694` was offered again after a force-stop and Continue entered the same creator
+  ([test](../app/shared/src/jvmTest/kotlin/app/stickerdock/CreatorClientTest.kt)).
+- **Unreadable text rule**, tried on 146 published stickers with Windows' text reader standing in for tesseract: it holds
+  11 of 51 the GPT review scored 4 or less, and 1 of 41 it scored 7 or more. Those 11 are hidden
+  (`not_a_sticker:small_text`) and can be restored. Not yet seen in a live worker run.
+- Not checked on the phone: adding a pack from the new screens, the 18+ blur in the wall, offline, TalkBack.
+
 ## 2026-12-23 (before dawn) — published stickers rechecked; admin easier to use
 
 - **Recheck of all 403 published stickers with today's rules.** 13 failed "sexualises a real person"; 10 of them were
