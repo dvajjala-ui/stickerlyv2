@@ -452,15 +452,16 @@ class SupabaseStore:
     # ------------------------------------------------------------ the GPT editor (editor/, on the owner's VPS)
     def sources_missing_metadata(self, limit: int, *, backfill: bool = True) -> list[Row]:
         """Analyzed/used pictures that have an analysis but no `analysis.metadata` yet (ai/metadata.py).
-        backfill: the ones that already became stickers first (so live search improves first), else newest first."""
+        backfill: the ones that already became stickers first (so live search improves first), else newest first.
+        A user's own upload is left out: it never goes to a free tier that may train on it."""
         params = {"select": "id,storage_path,mime,analysis,status",
                   "status": "in.(analyzed,used)", "analysis": "not.is.null",
-                  "analysis->metadata": "is.null", "limit": str(limit),
+                  "analysis->metadata": "is.null", "collector": "neq.creator", "limit": str(limit),
                   "order": "collected_at.desc,id.asc" if not backfill else "status.asc,collected_at.desc,id.asc"}
         return self._select("source_images", params)
 
     def stickers_of_source(self, source_id: str) -> list[Row]:
-        return self._select("stickers", {"select": "id,tags,status", "source_id": f"eq.{source_id}",
+        return self._select("stickers", {"select": "id,tags,status,rating", "source_id": f"eq.{source_id}",
                                          "status": "in.(published,draft,held,hidden)"})
 
     def editor_requests(self, limit: int) -> list[Row]:
@@ -490,6 +491,11 @@ class SupabaseStore:
     def set_sticker_tags(self, sticker_id: str, tags: Sequence[str]) -> None:
         # The database rebuilds stickers.search_text from tags, so metadata search words become searchable.
         self._update("stickers", {"id": f"eq.{sticker_id}"}, {"tags": list(tags)})
+
+    def hide_sticker(self, sticker_id: str, reason: str, note: str) -> None:
+        self._update("stickers", {"id": f"eq.{sticker_id}", "status": "eq.published"},
+                     {"status": "hidden", "hidden_reason": reason[:64], "hidden_at": iso(utcnow()),
+                      "review_note": note})
 
     def stickers_missing_embedding(self, limit: int) -> list[Row]:
         """Published stickers with a caption and no embedding yet (an anti-join, filtered in Python: the embedded

@@ -2,17 +2,28 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-23 (before dawn) — easier admin, a models plan, and a safety gap closed
+
+- Admin: Overview says what needs the owner, Sources shows user uploads and waiting pictures, and a new Grade page
+  takes one sticker at a time. Built by an agent, reviewed and tried in the demo admin at desktop and phone width.
+- Which model does which job, and where pictures come from: [MODELS_AND_SOURCING.md](MODELS_AND_SOURCING.md). The limit
+  on reading pictures is Groq's rate limit, not how often the worker runs.
+- Safety: the metadata stage tightened a picture's reading after its sticker was public, and nothing acted on it. It
+  now hides such a sticker (`hidden_reason` `safety:<rule>`); an admin can restore it. User uploads are left out of
+  that stage. Live: 12 hidden by hand and 1 by the new check, 1 moved to 18+ (STATUS.md).
+- Gemini is often rate limited and Cloudflare answers 403 (its token needs the Workers AI permission), so the metadata
+  stage often stops early.
+
 ## 2026-12-23 (late night) — upload intake on a schedule, Gmail sender built
 
 - Every full worker run now takes in up to 10 user uploads before its stages (owner: "Yes, automate it"). A failed
   intake never stops the run.
 - Sign-in codes through the owner's Gmail, without a password: [GMAIL_SENDER.md](GMAIL_SENDER.md). Database hook, Google
-  script and setup tool are built and tested together on PGlite; Google and pg_net are stand-ins there. **Not live:**
-  migration `20261223000004` is not applied, the script is not deployed and the hook is off.
+  script and setup tool are built and tested together on PGlite; Google and pg_net are stand-ins there. **Live since
+  23 Dec, 03:19 IST:** migration `20261223000004` applied, script deployed in the owner's account, hook on.
 - The admin sign-in page takes codes of 6 to 10 digits.
 - User uploads now go before collected pictures (`collector_bonus.creator` 5.0) and are published as submitted: no
   caption, cut-out, motion variant or second outline. Two users' stickers went from the phone to Discover (STATUS.md).
-- Google: an empty Apps Script project exists in the owner's account; the owner pastes the code and allows it.
 
 ## 2026-12-23 (night) — anonymous creator uploads (proven live with two users)
 

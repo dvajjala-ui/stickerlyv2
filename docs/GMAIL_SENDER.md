@@ -22,6 +22,8 @@ day (a personal Gmail allows 100). The code is sent alone, with no link.
    says the check failed with `signature`, somebody else claimed the script first: delete it and start again.
 4. Supabase → Authentication → Hooks → **Send Email** → Postgres → `public.send_auth_email`. **Do this last:** from
    then on every sign-in email, the admin's too, goes through the script.
+5. Supabase → Authentication → Rate Limits → emails: **30** an hour. Its default of 2 also applies to our sender (seen
+   live: the third email was refused with 429 until this was raised).
 
 ## If codes stop arriving
 

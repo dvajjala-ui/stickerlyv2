@@ -15,6 +15,7 @@ const WORDS: Record<string, string> = {
   protected_person_caption: 'Names a court-protected person',
   real_person_sexualised: 'Sexualises a real person',
   minor_unsafe: 'Child in adult content',
+  adult_in_general: '18+ humour in the general lane',
   minor_adult_caption: 'Adult caption on a picture of a child',
   celebrity_blocked: 'Celebrity (set to Never)',
   politics_blocked: 'Politics (set to Never)',
@@ -56,7 +57,7 @@ const WORDS: Record<string, string> = {
 }
 
 /** Prefixes that only say where the reason came from. */
-const WRAPPERS = new Set(['policy', 'no_sticker', 'rejected', 'not_a_sticker'])
+const WRAPPERS = new Set(['policy', 'no_sticker', 'rejected', 'not_a_sticker', 'safety'])
 
 function words(token: string): string | null {
   let rest = token.trim()
@@ -87,6 +88,11 @@ export function reasonList(note: string | null | undefined): string[] {
 export function hiddenForQuality(hiddenReason: string | null | undefined): string {
   const reason = (hiddenReason ?? '').trim()
   return !reason || reason === 'reports' ? '' : reasonText(reason)
+}
+
+/** True when a safety rule hid it (worker metadata stage: 'safety:<rule>'), so restoring it needs a real look. */
+export function hiddenForSafety(hiddenReason: string | null | undefined): boolean {
+  return (hiddenReason ?? '').startsWith('safety:')
 }
 
 /** Who wrote a sticker's caption (quality_signals.caption_by, worker since 10 Dec 2026): 'gpt' is the GPT editor. */

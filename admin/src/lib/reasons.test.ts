@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { captionBy, hiddenForQuality, reasonList, reasonText } from './reasons'
+import { captionBy, hiddenForQuality, hiddenForSafety, reasonList, reasonText } from './reasons'
 
 describe('block reasons in plain words', () => {
   it('reads the fixed rules the worker blocks on', () => {
@@ -31,6 +31,9 @@ describe('block reasons in plain words', () => {
     expect(hiddenForQuality('not_a_sticker:model_skip'))
       .toBe('Not a sticker: the AI said to skip it (comic strip, screenshot, ad or text wall)')
     expect(hiddenForQuality('not_a_sticker:stock_photo')).toBe('Not a sticker: a stock photo')
+    expect(hiddenForQuality('safety:real_person_sexualised')).toBe('Sexualises a real person')
+    expect(hiddenForSafety('safety:real_person_sexualised')).toBe(true)
+    expect(hiddenForSafety('not_a_sticker:stock_photo')).toBe(false)
     expect(hiddenForQuality('reports')).toBe('')
     expect(hiddenForQuality(null)).toBe('')
     expect(hiddenForQuality(undefined)).toBe('')

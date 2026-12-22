@@ -25,6 +25,8 @@ export interface GradesApi {
   set(stickerId: Uuid, grade: Grade | null, note?: string | null): Promise<void>
   /** Grades given since `since` (the IST day start for "today"). */
   summary(since: Iso): Promise<GradeSummary>
+  /** Every grade given so far (the Grade page skips these and counts them toward 20 and 20). */
+  list(): Promise<StickerGrade[]>
 }
 
 const COLUMNS = 'sticker_id,grade,note,graded_at'
@@ -42,6 +44,10 @@ export function supabaseGrades(sb: SupabaseClient): GradesApi {
       }
       const row = { sticker_id: stickerId, grade, note: note?.trim() || null, graded_at: new Date().toISOString() }
       unwrap(await sb.from('sticker_grades').upsert(row, { onConflict: 'sticker_id' }), 'Save grade')
+    },
+    async list() {
+      const res = await sb.from('sticker_grades').select(COLUMNS).order('graded_at').limit(5000)
+      return unwrap(res, 'Load grades') as StickerGrade[]
     },
     async summary(since) {
       const res = await sb.from('sticker_grades').select('grade').gte('graded_at', since).limit(5000)
@@ -62,6 +68,10 @@ export function demoGrades(db: DemoDb): GradesApi {
       await delay(db)
       db.grades = db.grades.filter((g) => g.sticker_id !== stickerId)
       if (grade) db.grades.push({ sticker_id: stickerId, grade, note: note?.trim() || null, graded_at: new Date().toISOString() })
+    },
+    async list() {
+      await delay(db)
+      return db.grades.map((g) => ({ ...g }))
     },
     async summary(since) {
       await delay(db)

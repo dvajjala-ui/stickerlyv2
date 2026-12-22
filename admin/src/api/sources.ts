@@ -8,6 +8,7 @@ import {
   SOURCE_COLUMNS,
   SOURCE_LIST_COLUMNS,
   SOURCE_STATUSES,
+  WAITING_STATUSES,
   type Iso,
   type Page,
   type PageReq,
@@ -99,7 +100,8 @@ export function supabaseSources(sb: SupabaseClient): SourcesApi {
   return {
     async list(f, page) {
       let q = sb.from('source_images').select(SOURCE_LIST_COLUMNS.join(','), { count: 'exact' })
-      if (f.status) q = q.eq('status', f.status)
+      if (f.status === 'waiting') q = q.in('status', WAITING_STATUSES)
+      else if (f.status) q = q.eq('status', f.status)
       if (f.site) q = q.eq('site', f.site)
       if (f.collector) q = q.eq('collector', f.collector)
       if (f.kind) q = q.eq('kind', f.kind)
@@ -265,7 +267,7 @@ export function demoSources(db: DemoDb): SourcesApi {
       const terms = searchTerms(f.q)
       let rows = db.sources.filter(
         (s) =>
-          (!f.status || s.status === f.status) &&
+          (!f.status || (f.status === 'waiting' ? WAITING_STATUSES.includes(s.status) : s.status === f.status)) &&
           (!f.site || s.site === f.site) &&
           (!f.collector || s.collector === f.collector) &&
           (!f.kind || s.kind === f.kind) &&

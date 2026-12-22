@@ -15,11 +15,12 @@ import { fmtBytes, fmtDate, fmtDateTime, fmtDuration, plural, safeHref } from '.
 import { prepareUpload } from '../lib/media'
 import { usePageFix } from '../lib/paging'
 import { useSelection, useUrlState } from '../lib/params'
+import { nsfwLabel, statusLabel } from '../lib/labels'
 import { reasonText } from '../lib/reasons'
 import { categoryOptions, useReference } from '../lib/reference'
 import { COLLECTORS, collectorBadge, fmtBonus, fmtSignal, parseSignals } from '../lib/signals'
 import {
-  COLLECTION_KEYS, CONTENT_LABELS, SOURCE_COLLECTIONS, SOURCE_FORMAT_LABELS, SOURCE_REGIONS, activeCollection,
+  COLLECTION_KEYS, CONTENT_LABELS, creatorName, SOURCE_COLLECTIONS, SOURCE_FORMAT_LABELS, SOURCE_REGIONS, activeCollection,
   collectionParams, collectionUpdate, savedCollection, sourceAnalysis, sourceFormat, sourceLanguageLabel,
 } from '../lib/sourceCatalog'
 import { isPrivateClip } from '../lib/stickerRules'
@@ -247,6 +248,7 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
             {s.minors && <Pill tone="danger">minor</Pill>}
             {s.public_figure && <Pill tone="warn">{s.public_figure}</Pill>}
           </div>
+          {creatorName(s) && <p className="note note-ok">User upload from <strong>{creatorName(s)}</strong></p>}
           {s.description && <p className="lead">{s.description}</p>}
           {s.status === 'rejected' && <div className="note note-danger">Rejected: {reasonText(s.last_error) || 'no reason recorded'}</div>}
           {s.status !== 'rejected' && s.last_error && <div className="note note-danger">Last error: {s.last_error}</div>}
@@ -257,7 +259,7 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
               ['Site', s.site],
               ['Source URL', link(s.source_url)],
               ['Page URL', link(s.page_url)],
-              ['Author', s.author],
+              [s.collector === 'creator' ? 'Creator name' : 'Author', s.author],
               ['License', s.license ? <>{s.license} <span className="faint">(as reported, unverified)</span></> : null],
               ['Collection topic', s.topic_hint
                 ? <Link key="topic" to={`/sources?${new URLSearchParams({ topic: s.topic_hint })}`}>{s.topic_hint}</Link>
@@ -463,6 +465,11 @@ export function Sources() {
   }
 
   const activeFilters = COLLECTION_KEYS.filter((k) => params.get(k))
+  const uploadsView = get('collector') === 'creator'
+  // The filters behind "More filters": how many of them are set, so a closed panel never hides an active one.
+  const moreCount = ['site', 'topic', 'category', 'format', 'language', 'region', 'label', 'reaction', 'subject', 'text', 'minors', 'collector']
+    .filter((k) => params.get(k) && !(k === 'collector' && uploadsView)).length
+  const clearFilters = () => set(Object.fromEntries(activeFilters.map((k) => [k, null])))
   const saved = useAsync(() => api.sources.savedCollections(), [])
   const savedViews = useMemo(() => (saved.data ?? []).map(savedCollection), [saved.data])
   const collection = useMemo(() => activeCollection(params, savedViews), [params, savedViews])
@@ -504,9 +511,18 @@ export function Sources() {
 
       {showUpload && <UploadPanel items={uploader.items} onFiles={(f) => void uploader.run(f)} onClear={uploader.clear} onOpen={(id) => set({ id })} />}
 
+      <div className="tabs" role="group" aria-label="Which pictures">
+        <button type="button" aria-pressed={!uploadsView} className={uploadsView ? '' : 'is-on'} onClick={() => set({ collector: null })}>
+          All pictures
+        </button>
+        <button type="button" aria-pressed={uploadsView} className={uploadsView ? 'is-on' : ''} onClick={() => set(collectionUpdate(SOURCE_COLLECTIONS[0]))}>
+          User uploads
+        </button>
+      </div>
+
       <div className="collections">
-        <span className="muted small">Collections</span>
-        {SOURCE_COLLECTIONS.map((c) => (
+        <span className="muted small">Quick views</span>
+        {SOURCE_COLLECTIONS.filter((c) => c.id !== 'uploads').map((c) => (
           <button
             key={c.id}
             type="button"
@@ -545,40 +561,57 @@ export function Sources() {
       </div>
 
       <div className="toolbar">
-        <SearchBox value={filter.q ?? ''} onSearch={(q) => set({ q })} placeholder="Search reactions, text, or provenance…" />
-        <SearchBox value={filter.topicHint ?? ''} onSearch={(topic) => set({ topic })} placeholder="Filter by exact collection topic" />
-        <Select label="Status" value={filter.status ?? ''} options={[...SOURCE_STATUSES]} onChange={(v) => set({ status: v })} />
-        <Select label="Site" value={filter.site ?? ''} options={sites.data ?? []} onChange={(v) => set({ site: v })} />
+        <SearchBox value={filter.q ?? ''} onSearch={(q) => set({ q })} placeholder="Search reactions, text, creator name…" />
+        <Select label="Status" value={filter.status ?? ''} options={['waiting', ...SOURCE_STATUSES].map((value) => ({ value, label: statusLabel(value) }))} onChange={(v) => set({ status: v })} />
         <Select label="Kind" value={filter.kind ?? ''} options={[...SOURCE_KINDS]} onChange={(v) => set({ kind: v })} />
-        <Select label="Category" value={filter.category ?? ''} options={categoryOptions(ref.categories, filter.category)} onChange={(v) => set({ category: v })} />
-        <Select label="Format" value={filter.format ?? ''} options={SOURCE_FORMATS.map((value) => ({ value, label: SOURCE_FORMAT_LABELS[value] }))} onChange={(v) => set({ format: v })} />
-        <Select label="Language" value={filter.language ?? ''} options={[...SOURCE_LANGUAGES, 'unknown'].map((value) => ({ value, label: sourceLanguageLabel(value) }))} onChange={(v) => set({ language: v })} />
-        <Select label="Region" value={filter.region ?? ''} options={SOURCE_REGIONS.map((value) => ({ value, label: value.replace('_', ' ') }))} onChange={(v) => set({ region: v })} />
-        <Select label="Content label" value={filter.label ?? ''} options={[...CONTENT_LABELS]} onChange={(v) => set({ label: v })} />
-        <SearchBox value={filter.reaction ?? ''} onSearch={(reaction) => set({ reaction })} placeholder="Exact reaction (facepalm)" />
-        <SearchBox value={filter.subject ?? ''} onSearch={(subject) => set({ subject })} placeholder="Exact subject (baby, dog)" />
-        <Select label="Text on source" value={filter.hasText ?? ''} options={['yes', 'no', 'unknown']} onChange={(v) => set({ text: v })} />
-        <Select label="NSFW" value={filter.nsfw ?? ''} options={[...NSFW_LEVELS, 'unknown']} onChange={(v) => set({ nsfw: v })} />
-        <Select label="Possible minor" value={filter.minors ?? ''} options={['yes', 'no', 'unknown']} onChange={(v) => set({ minors: v })} />
-        <Select label="Collector" value={filter.collector ?? ''} options={[...COLLECTORS]} onChange={(v) => set({ collector: v })} />
+        <Select label="Safety rating" value={filter.nsfw ?? ''} options={[...NSFW_LEVELS, 'unknown'].map((value) => ({ value, label: nsfwLabel(value) }))} onChange={(v) => set({ nsfw: v })} />
         <label className="filter">
           <span>Sort</span>
           <select className="select" value={filter.sort} onChange={(e) => set({ sort: e.target.value === 'collected' ? null : e.target.value })}>
             <option value="collected">Newest</option>
             <option value="score">Sticker score</option>
-            <option value="analyzed">Recently analyzed</option>
+            <option value="analyzed">Recently read</option>
           </select>
         </label>
         {activeFilters.length > 0 && (
-          <button className="btn btn-sm btn-ghost" onClick={() => set(Object.fromEntries(activeFilters.map((k) => [k, null])))}>
+          <button className="btn btn-sm btn-ghost" onClick={clearFilters}>
             Clear filters
           </button>
         )}
       </div>
 
+      <details className="filters">
+        <summary>
+          <Icon name="filter" size={14} /> More filters{moreCount > 0 && <Pill tone="volt">{moreCount} on</Pill>}
+        </summary>
+        <div className="filters-grid">
+          <SearchBox value={filter.topicHint ?? ''} onSearch={(topic) => set({ topic })} placeholder="Exact collection topic" />
+          <SearchBox value={filter.reaction ?? ''} onSearch={(reaction) => set({ reaction })} placeholder="Exact reaction (facepalm)" />
+          <SearchBox value={filter.subject ?? ''} onSearch={(subject) => set({ subject })} placeholder="Exact subject (baby, dog)" />
+          <Select label="Site" value={filter.site ?? ''} options={sites.data ?? []} onChange={(v) => set({ site: v })} />
+          <Select label="Category" value={filter.category ?? ''} options={categoryOptions(ref.categories, filter.category)} onChange={(v) => set({ category: v })} />
+          <Select label="Format" value={filter.format ?? ''} options={SOURCE_FORMATS.map((value) => ({ value, label: SOURCE_FORMAT_LABELS[value] }))} onChange={(v) => set({ format: v })} />
+          <Select label="Language" value={filter.language ?? ''} options={[...SOURCE_LANGUAGES, 'unknown'].map((value) => ({ value, label: sourceLanguageLabel(value) }))} onChange={(v) => set({ language: v })} />
+          <Select label="Region" value={filter.region ?? ''} options={SOURCE_REGIONS.map((value) => ({ value, label: value.replace('_', ' ') }))} onChange={(v) => set({ region: v })} />
+          <Select label="Content label" value={filter.label ?? ''} options={[...CONTENT_LABELS]} onChange={(v) => set({ label: v })} />
+          <Select label="Text on picture" value={filter.hasText ?? ''} options={['yes', 'no', 'unknown']} onChange={(v) => set({ text: v })} />
+          <Select label="Possible child" value={filter.minors ?? ''} options={['yes', 'no', 'unknown']} onChange={(v) => set({ minors: v })} />
+          <Select label="Collected by" value={filter.collector ?? ''} options={COLLECTORS.map((value) => ({ value, label: collectorBadge(value).label }))} onChange={(v) => set({ collector: v })} />
+        </div>
+      </details>
+
       {list.error && <ErrorNote error={list.error} onRetry={list.reload} />}
       {urls.error && <ErrorNote error={urls.error} onRetry={urls.reload} />}
-      {list.data && rows.length === 0 && offset === 0 && <Empty title="No sources match">Try fewer filters, or upload pictures.</Empty>}
+      {list.loading && !list.data && <Spinner label="Loading pictures…" />}
+      {list.data && rows.length === 0 && offset === 0 && (
+        uploadsView && activeFilters.length === 1 ? (
+          <Empty title="No user uploads yet">Pictures app users send in appear here after the next worker run takes them in.</Empty>
+        ) : (
+          <Empty title="No sources match">
+            {activeFilters.length > 0 ? <button className="btn btn-sm" onClick={clearFilters}>Clear filters</button> : 'Upload pictures to get started.'}
+          </Empty>
+        )
+      )}
 
       <div className="tiles">
         {rows.map((r) => {
@@ -606,10 +639,10 @@ export function Sources() {
               </div>
               <div className="tile-meta">
                 <button type="button" className="tile-title tile-open" title={r.description ?? ''} onClick={() => set({ id: r.id })}>
-                  {r.description ?? <span className="faint">Not analyzed yet</span>}
+                  {r.description ?? <span className="faint">Not read yet</span>}
                 </button>
                 <div className="tile-sub">
-                  <span>{[r.site, r.author].filter(Boolean).join(' · ')}</span>
+                  {creatorName(r) ? <strong title="User upload">by {creatorName(r)}</strong> : <span>{[r.site, r.author].filter(Boolean).join(' · ')}</span>}
                   <span title={fmtDateTime(r.collected_at)}>{fmtDate(r.collected_at)}</span>
                 </div>
                 {r.topic_hint && <div className="tile-sub" title={r.topic_hint}>Topic: {r.topic_hint}</div>}
@@ -619,7 +652,7 @@ export function Sources() {
                   {r.kind && <span>{r.kind.replace(/_/g, ' ')}</span>}
                   {format && <span>{SOURCE_FORMAT_LABELS[format]}</span>}
                   {r.language && r.language !== 'none' && <span>{sourceLanguageLabel(r.language)}</span>}
-                  {r.nsfw && r.nsfw !== 'none' && <Pill tone={r.nsfw === 'explicit' ? 'danger' : 'warn'}>{r.nsfw}</Pill>}
+                  {r.nsfw && r.nsfw !== 'none' && <Pill tone={r.nsfw === 'explicit' ? 'danger' : 'warn'}>{nsfwLabel(r.nsfw)}</Pill>}
                   {r.minors && <Pill tone="warn">Possible minor</Pill>}
                   {provenance && (
                     <a href={provenance} target="_blank" rel="noopener noreferrer" title="Open the page this source came from">

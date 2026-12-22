@@ -2,6 +2,18 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-23 (before dawn) — published stickers rechecked; admin easier to use
+
+- **Recheck of all 403 published stickers with today's rules.** 13 failed "sexualises a real person"; 10 of them were
+  judged real breaches by eye and hidden, as were a slur (`429a1486`) and a double-meaning caption on a child
+  (`042f9edb`). `8a4bad53` (masked strong gaali) left its general pack and is now 18+. The three left public
+  (`6628fee1`, `e6dfa9c8`, `8b05fffa`) are not sexual. Everything hidden can be restored in the admin.
+- **The gap is closed.** The metadata stage hides a public sticker when its stricter reading breaks a safety rule
+  ([test](../backend/worker/tests/test_metadata.py)). On its first live runs it hid `0ae96d61`, a racial slur in
+  Devanagari that the word list missed; the list now has it ([test](../backend/worker/tests/test_policy.py)).
+- **Admin.** Overview, Sources, Stickers and the new Grade page: 304 admin tests; looked at in the demo admin at 1280
+  and 375 px. Not checked signed in to the live project.
+
 ## 2026-12-23 (night) — anonymous creators upload from the phone, live
 
 - **Two users, one phone (S24, qa build `20261223`, live project).** Submit a sticker → Continue made an anonymous
@@ -17,7 +29,9 @@ Only claims backed by a test run, build or device check appear here.
   The public search returns each one. The stages were run by hand from the PC, not by the schedule; not looked at in
   the app's own Discover screen.
 - [Client tests](../app/shared/src/jvmTest/kotlin/app/stickerdock/CreatorClientTest.kt) cover sign-up, setting off, and
-  throttling. Email sign-in in the app does not work: the standard email has a link and no code.
+  throttling. Email sign-in codes now go out
+  through the owner's Gmail script ([GMAIL_SENDER.md](GMAIL_SENDER.md)): Supabase accepted the request and the script
+  answered `{"ok":true}` for each live send. Not checked: reading the email and signing in with its code.
 - **Scheduled:** `worker.yml` runs `creator-intake --limit 10` before the stages of every full run.
 
 ## 2026-12-23 (later) — sticker grades, cut-out switch, Sent tile, new build on the phone

@@ -262,3 +262,25 @@ def test_a_new_sticker_inherits_metadata_search_words(ctx):
     row = {"id": "src1", "analysis": enriched}
     assert "gussa" in metadata_words(row) and "naraz" in metadata_words(row)
     assert metadata_words({"id": "x", "analysis": None}) == []
+
+
+@pytest.mark.parametrize("person, rating, status, why", [
+    (True, "adult", "hidden", "real_person_sexualised"), (False, "adult", "published", ""),
+    (False, "general", "hidden", "adult_in_general")])
+def test_a_stricter_second_reading_hides_a_public_sticker_only_when_it_breaks_a_safety_rule(
+        ctx, person, rating, status, why):
+    sid = add_analyzed_with_analysis(ctx.store, 4)
+    ctx.store.insert_sticker({"source_id": sid, "recipe": "direct", "kind": "static", "rating": rating,
+                              "category": "reactions", "caption": "hi", "file_path": "t.webp", "sha256": "b" * 64,
+                              "bytes": 100, "status": "published", "tags": []})
+    summary = stage.run(_ctx(ctx, client_with(lambda request: answer(
+        json.dumps({**json.loads(GOOD), "nsfw": "suggestive", "real_person": person})))))
+    (made,) = ctx.store.rows("stickers")
+    assert made["status"] == status and summary.get("stickers_hidden", 0) == int(bool(why))
+    assert why in (made["review_note"] or "")
+
+
+def test_a_users_own_upload_is_never_sent_to_the_metadata_provider(ctx):
+    sid = add_analyzed_with_analysis(ctx.store, 5)
+    ctx.store.update_source(sid, {"collector": "creator"})
+    assert ctx.store.sources_missing_metadata(10) == []

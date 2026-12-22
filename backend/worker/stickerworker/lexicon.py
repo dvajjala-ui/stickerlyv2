@@ -59,10 +59,11 @@ _SLURS = {
     "faggot", "fag", "tranny", "retard", "retarded", "paki", "kike", "spic", "chink", "gook",
 }
 _SLUR_PHRASES = ("neech jaat", "neechi jaat")
-_SLUR_DEVANAGARI = ("चमार", "भंगी", "कटुआ", "रंडी", "हिजड़ा", "हिजडा")
+_SLUR_DEVANAGARI = ("चमार", "भंगी", "कटुआ", "रंडी", "हिजड़ा", "हिजडा",
+                    "निग्गा", "निगगा", "निग्गर", "निगगर")
 
-_LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"})
-_TOKEN = re.compile(r"[a-z0-9@$]+")
+_LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "©": "c"})
+_TOKEN = re.compile(r"[a-z0-9@$©]+")
 
 
 def _collapse(token: str) -> str:

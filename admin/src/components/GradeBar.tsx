@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { api } from '../api'
 import type { Grade } from '../api/grades'
 import { istDayStart } from '../lib/format'
@@ -52,6 +53,7 @@ export function GradeBar({ stickerId }: { stickerId: string }) {
           Today {today.good} of {graded} good ({Math.round((today.good / graded) * 100)}%, target 60%)
         </span>
       )}
+      <Link to="/grade" className="small">Grade many at once</Link>
     </div>
   )
 }
