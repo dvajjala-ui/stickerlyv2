@@ -29,8 +29,17 @@ private val codeForm = Regex("[0-9]{6,10}")
 private val creditUrl = Regex("https://(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,63}(?:[/?#][!-~]*)?")
 private val reservationId = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
-/** Tokens only live in memory. Keep them out of UI state snapshots, diagnostics and navigation arguments. */
-class CreatorSession internal constructor(internal val accessToken: String, internal val email: String)
+/**
+ * The access token only lives in memory. Keep both tokens out of UI state snapshots, diagnostics and navigation
+ * arguments. [keepsake] is what the app may store privately to continue as the same creator after a restart.
+ */
+class CreatorSession internal constructor(
+    internal val accessToken: String,
+    internal val email: String,
+    private val refreshToken: String = "",
+) {
+    fun keepsake(): String? = if (refreshToken.isBlank()) null else json.encodeToString(Keepsake(refreshToken, email))
+}
 class CreatorUpload internal constructor(internal val id: String, internal val bytes: ByteArray, internal val email: String)
 class CreatorFailure(message: String, val signInRequired: Boolean = false) : Exception(message)
 
@@ -41,10 +50,23 @@ private data class SendCode(val email: String, @SerialName("create_user") val cr
 private data class VerifyCode(val email: String, val token: String, val type: String)
 
 @Serializable
-private data class Token(@SerialName("access_token") val accessToken: String)
+private data class Token(
+    @SerialName("access_token") val accessToken: String,
+    @SerialName("refresh_token") val refreshToken: String = "",
+)
 
 @Serializable
-private data class AnonymousToken(@SerialName("access_token") val accessToken: String, val user: AnonymousUser)
+private data class Keepsake(val token: String, val identity: String)
+
+@Serializable
+private data class Refresh(@SerialName("refresh_token") val refreshToken: String)
+
+@Serializable
+private data class AnonymousToken(
+    @SerialName("access_token") val accessToken: String,
+    @SerialName("refresh_token") val refreshToken: String = "",
+    val user: AnonymousUser,
+)
 
 @Serializable
 private data class AnonymousUser(val id: String)
@@ -77,9 +99,9 @@ class CreatorClient internal constructor(private val base: String, private val a
         val address = checkEmail(email)
         val response = post("/auth/v1/verify", json.encodeToString(VerifyCode(address, token, "email")))
         if (!response.status.isSuccess()) throw CreatorFailure("Could not verify the code. Check it or request a new one.")
-        val accessToken = json.decodeFromString<Token>(response.bodyAsText()).accessToken
-        if (accessToken.isBlank()) throw CreatorFailure("Could not start a creator session.")
-        return CreatorSession(accessToken, address)
+        val fresh = json.decodeFromString<Token>(response.bodyAsText())
+        if (fresh.accessToken.isBlank()) throw CreatorFailure("Could not start a creator session.")
+        return CreatorSession(fresh.accessToken, address, fresh.refreshToken)
     }
 
     /**
@@ -102,7 +124,24 @@ class CreatorClient internal constructor(private val base: String, private val a
             throw CreatorFailure("Could not start a creator session.")
         }
         // Uploads are tied to the identity that reserved them; for an anonymous creator that is its account id.
-        return CreatorSession(token.accessToken, "anonymous:${token.user.id}")
+        return CreatorSession(token.accessToken, "anonymous:${token.user.id}", token.refreshToken)
+    }
+
+    /**
+     * Continues as the creator a [CreatorSession.keepsake] belongs to. Null when Supabase no longer knows it, so the
+     * caller may forget it; a network or server problem throws instead, because the creator is still good. Each use
+     * replaces the refresh token: store the new session's keepsake straight away.
+     */
+    suspend fun resume(keepsake: String): CreatorSession? {
+        val kept = runCatching { json.decodeFromString<Keepsake>(keepsake) }.getOrNull() ?: return null
+        val response = post("/auth/v1/token?grant_type=refresh_token", json.encodeToString(Refresh(kept.token)))
+        if (response.status.value in listOf(400, 401, 403, 404)) return null
+        if (!response.status.isSuccess()) throw CreatorFailure("Could not reach your creator account. Try again later.")
+        val fresh = runCatching { json.decodeFromString<Token>(response.bodyAsText()) }.getOrNull()
+        if (fresh == null || fresh.accessToken.isBlank() || fresh.refreshToken.isBlank()) {
+            throw CreatorFailure("Could not reach your creator account. Try again later.")
+        }
+        return CreatorSession(fresh.accessToken, kept.identity, fresh.refreshToken)
     }
 
     suspend fun join(session: CreatorSession): String {

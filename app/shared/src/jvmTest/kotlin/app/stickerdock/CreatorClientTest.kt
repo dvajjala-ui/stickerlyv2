@@ -72,6 +72,44 @@ class CreatorClientTest {
         }
     }
 
+    @Test fun theSameCreatorContinuesAfterARestart() = runBlocking {
+        var refreshes = 0
+        val client = CreatorClient("https://example.test", "test", HttpClient(MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/auth/v1/signup" -> respond("""{"access_token":"a1","refresh_token":"r1","user":{"id":"u1"}}""", headers = responseHeaders)
+                "/auth/v1/token" -> {
+                    assertEquals("refresh_token", request.url.parameters["grant_type"])
+                    val body = (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+                    when (++refreshes) {
+                        1 -> {
+                            assertEquals("""{"refresh_token":"r1"}""", body)
+                            respond("""{"access_token":"a2","refresh_token":"r2"}""", headers = responseHeaders)
+                        }
+                        2 -> respond("{}", HttpStatusCode.ServiceUnavailable, responseHeaders)
+                        else -> respond("""{"error_code":"refresh_token_not_found"}""", HttpStatusCode.BadRequest, responseHeaders)
+                    }
+                }
+                "/rest/v1/rpc/join_creators" -> {
+                    assertEquals("Bearer a2", request.headers["Authorization"])
+                    respond("\"maker_0123456789ab\"", headers = responseHeaders)
+                }
+                else -> error("Unexpected request")
+            }
+        }))
+        try {
+            val kept = assertNotNull(client.signInAnonymously().keepsake())
+            val again = assertNotNull(client.resume(kept))
+            assertEquals("maker_0123456789ab", client.join(again))
+            assertTrue("r2" in assertNotNull(again.keepsake()), "the replaced token is the one to store")
+            // A server problem must not look like a lost creator; an unknown token must.
+            assertFailsWith<CreatorFailure> { client.resume(kept) }
+            assertNull(client.resume(kept))
+            assertNull(client.resume("not a keepsake"))
+        } finally {
+            client.close()
+        }
+    }
+
     @Test fun retryKeepsReservationAndToleratesAlreadyStoredObject() = runBlocking {
         var reserves = 0
         var uploads = 0
