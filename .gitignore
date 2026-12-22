@@ -53,5 +53,5 @@ dist/
 .coverage
 htmlcov/
 
-# The Gmail sender with its signing secret filled in (tools/gmail-sender/setup.py prepare)
+# The Gmail sender's signing key (tools/gmail-sender/setup.py)
 tools/gmail-sender/ready/

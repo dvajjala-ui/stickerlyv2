@@ -10,18 +10,17 @@ replaces it with a Google Apps Script in the owner's Google account.
 No Gmail password is stored. The script can only send email; it cannot read the mailbox. Limits: 30 an hour and 90 a
 day (a personal Gmail allows 100). The code is sent alone, with no link.
 
-## Set up (owner: steps 2 to 4, about 3 minutes)
+## Set up
 
-1. `backend/worker/.venv/Scripts/python tools/gmail-sender/setup.py prepare` writes `tools/gmail-sender/ready/Code.gs`.
-   It holds the signing secret: never commit or share it.
-2. Signed in to the Gmail that should send the codes, open https://script.google.com, make a **New project**, and
-   replace everything in it with that file. Save.
-3. Choose **authorise** in the function list, press **Run**, and allow "Send email as you". Google warns that the app
-   is unverified because it is your own: **Advanced**, then **Go to (project name)**.
-4. **Deploy → New deployment → Web app**, Execute as **Me**, Who has access **Anyone**, **Deploy**. Copy the address
-   ending in `/exec`. "Anyone" is needed because Supabase has no Google account; the signature keeps others out.
-5. Apply the migration (`python -m stickerworker migrate`), then `setup.py connect <address>`.
-6. Supabase → Authentication → Hooks → **Send Email** → Postgres → `public.send_auth_email`. **Do this last:** from
+1. Signed in to the Gmail that should send the codes, open https://script.google.com, make a **New project**, and
+   replace everything in it with `tools/gmail-sender/Code.gs`. Save. The code holds no secret.
+2. **Deploy → New deployment → Web app**, Execute as **Me**, Who has access **Anyone**, **Deploy**, and allow "Send
+   email as you". Google warns that the app is unverified because it is your own: **Advanced**, then **Go to (project
+   name)**. "Anyone" is needed because Supabase has no Google account; the signature keeps others out.
+3. Apply the migration (`python -m stickerworker migrate`), then straight away `setup.py connect <address>` with the
+   address ending in `/exec`. It makes the signing key, gives it to the script once and saves both in Vault. If it
+   says the check failed with `signature`, somebody else claimed the script first: delete it and start again.
+4. Supabase → Authentication → Hooks → **Send Email** → Postgres → `public.send_auth_email`. **Do this last:** from
    then on every sign-in email, the admin's too, goes through the script.
 
 ## If codes stop arriving

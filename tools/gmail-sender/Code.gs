@@ -1,13 +1,13 @@
 /**
  * StickerDock sign-in codes, sent from this Google account's own Gmail.
  *
- * Supabase's database (public.send_auth_email) posts { payload, sig } here. Only a payload signed with SECRET is
+ * Supabase's database (public.send_auth_email) posts { payload, sig } here. Only a payload signed with our key is
  * sent, once, and only within five minutes, so knowing this web address is not enough to send email. The one Google
  * permission this needs is "Send email as you": it cannot read the mailbox.
  *
- * SECRET is filled in by `python tools/gmail-sender/setup.py prepare`. Never commit the filled-in copy.
+ * The key is not in this code. `tools/gmail-sender/setup.py connect` sends it once, right after deploying, and it is
+ * kept in this project's script properties. Once a key is set, no request can read or replace it.
  */
-var SECRET = '__SECRET__';
 
 function doPost(e) {
   try {
@@ -19,6 +19,7 @@ function doPost(e) {
 
 function handle(body, now) {
   var request = JSON.parse(body);
+  if (typeof request.claim === 'string') return claim(request.claim);
   if (typeof request.payload !== 'string' || !same(sign(request.payload), String(request.sig))) {
     return { ok: false, error: 'signature' };
   }
@@ -50,13 +51,29 @@ function handle(body, now) {
   return { ok: true };
 }
 
+function claim(key) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var kept = PropertiesService.getScriptProperties();
+    if (kept.getProperty('KEY')) return { ok: false, error: 'claimed' };
+    if (!/^[0-9a-f]{64}$/.test(key)) return { ok: false, error: 'key' };
+    kept.setProperty('KEY', key);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /** Run this once in the editor: Google asks for the "Send email as you" permission. It sends nothing. */
 function authorise() {
   Logger.log('Emails left today: ' + MailApp.getRemainingDailyQuota());
 }
 
 function sign(text) {
-  return Utilities.computeHmacSha256Signature(text, SECRET, Utilities.Charset.UTF_8)
+  var key = PropertiesService.getScriptProperties().getProperty('KEY');
+  if (!key) throw new Error('no key yet');
+  return Utilities.computeHmacSha256Signature(text, key, Utilities.Charset.UTF_8)
     .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
 }
 

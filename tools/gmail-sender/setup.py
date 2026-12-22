@@ -1,11 +1,10 @@
-"""Sets up tools/gmail-sender/Code.gs. Run with the worker's Python from the repository root:
+"""Connects a deployed tools/gmail-sender/Code.gs. Run with the worker's Python from the repository root:
 
-  backend/worker/.venv/Scripts/python tools/gmail-sender/setup.py prepare
-      Writes ready/Code.gs with a fresh signing secret, to paste into script.google.com. Touches nothing online.
+  backend/worker/.venv/Scripts/python tools/gmail-sender/setup.py connect URL
+      Gives the new script its signing key (once), checks it, then saves the address and key in the live Vault.
   ... setup.py check URL     Asks the deployed script how many emails are left today. Sends no email.
-  ... setup.py connect URL   Runs check, then saves the address and secret in the live project's Vault.
 
-ready/ holds the secret and is ignored by Git. See docs/GMAIL_SENDER.md.
+The key is made here and kept in ready/, which Git ignores. See docs/GMAIL_SENDER.md.
 """
 from __future__ import annotations
 
@@ -24,15 +23,12 @@ READY = HERE / "ready"
 URL = re.compile(r"https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec")
 
 
-def prepare(ready: Path = READY) -> Path:
+def signing_key(ready: Path = READY) -> str:
     ready.mkdir(exist_ok=True)
-    key = ready / "secret.txt"
-    if not key.exists():  # keep one secret, so preparing twice does not break a deployed script
-        key.write_text(secrets.token_hex(32), encoding="utf-8")
-    out = ready / "Code.gs"
-    source = (HERE / "Code.gs").read_text(encoding="utf-8")
-    out.write_text(source.replace("'__SECRET__'", f"'{key.read_text(encoding='utf-8').strip()}'"), encoding="utf-8")
-    return out
+    file = ready / "secret.txt"
+    if not file.exists():
+        file.write_text(secrets.token_hex(32), encoding="utf-8")
+    return file.read_text(encoding="utf-8").strip()
 
 
 def envelope(secret: str, message: dict) -> bytes:
@@ -41,17 +37,27 @@ def envelope(secret: str, message: dict) -> bytes:
     return json.dumps({"payload": payload, "sig": sig}).encode()
 
 
-def check(url: str, secret: str) -> dict:
+def post(url: str, body: bytes) -> dict:
     if not URL.fullmatch(url):
         raise SystemExit("That is not a deployed web app address (https://script.google.com/macros/s/.../exec).")
-    body = envelope(secret, {"ping": True, "at": int(time.time())})
     request = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=40) as response:  # Google answers through one redirect
         text = response.read().decode("utf-8", "replace")
     try:
         return json.loads(text)
     except ValueError:
-        raise SystemExit("Google showed a web page instead of an answer. Deploy it with access set to Anyone.") from None
+        raise SystemExit("Google showed a web page, not an answer: is Code.gs deployed, with access set to Anyone?") from None
+
+
+def check(url: str, secret: str) -> dict:
+    return post(url, envelope(secret, {"ping": True, "at": int(time.time())}))
+
+
+def claim(url: str, secret: str) -> None:
+    """Give a new script its key. "claimed" is fine when it is ours: the check that follows proves it."""
+    answer = post(url, json.dumps({"claim": secret}).encode())
+    if answer.get("ok") is not True and answer.get("error") != "claimed":
+        raise SystemExit(f"The script did not take the key: {answer}")
 
 
 def connect(url: str, secret: str) -> None:
@@ -71,11 +77,10 @@ def connect(url: str, secret: str) -> None:
 
 
 def main(args: list[str]) -> int:
-    if args == ["prepare"]:
-        print(f"Ready to paste: {prepare()}")
-        return 0
     if len(args) == 2 and args[0] in ("check", "connect"):
-        secret = (READY / "secret.txt").read_text(encoding="utf-8").strip()
+        secret = signing_key()
+        if args[0] == "connect":
+            claim(args[1], secret)
         answer = check(args[1], secret)
         print(json.dumps(answer))
         if answer.get("ok") is not True:

@@ -13,16 +13,17 @@ const event = (over = {}) => ({ user: { email: 'maker@example.test' },
   email_data: { token: '123456', email_action_type: 'magiclink', ...over } })
 
 function script() {
-  const sent = [], seen = new Map()
+  const sent = [], seen = new Map(), kept = new Map()
   const context = {
     Utilities: { Charset: { UTF_8: 'utf8' }, computeHmacSha256Signature: (text, key) =>
       [...createHmac('sha256', key).update(text, 'utf8').digest()].map((b) => (b > 127 ? b - 256 : b)) },
     MailApp: { sendEmail: (m) => sent.push(m), getRemainingDailyQuota: () => 100 },
     CacheService: { getScriptCache: () => ({ get: (k) => seen.get(k) ?? null, put: (k, v) => seen.set(k, v) }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => kept.get(k) ?? null, setProperty: (k, v) => kept.set(k, v) }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   }
   const source = readFileSync(new globalThis.URL('../../../tools/gmail-sender/Code.gs', import.meta.url), 'utf8')
-  vm.runInNewContext(source.replace('__SECRET__', SECRET), context)
+  vm.runInNewContext(source, context)
   const now = () => Date.now() / 1000
   return { sent, handle: (body, at = now()) => ({ ...context.handle(JSON.stringify(body), at) }) }
 }
@@ -46,6 +47,10 @@ test('a sign-in code reaches Gmail once, signed, and nothing personal is kept', 
   const { rows: [post] } = await db.query('select url, body from net.posted')
   assert.equal(post.url, URL)
   const google = script()
+  assert.throws(() => google.handle(post.body), /no key yet/)
+  assert.equal(google.handle({ claim: 'short' }).error, 'key')
+  assert.deepEqual(google.handle({ claim: SECRET }), { ok: true })
+  assert.equal(google.handle({ claim: 'b2'.repeat(32) }).error, 'claimed', 'a key is never replaced')
   assert.deepEqual(google.handle(post.body), { ok: true })
   assert.equal(google.sent[0].to, 'maker@example.test')
   assert.match(google.sent[0].body, /123456/)
