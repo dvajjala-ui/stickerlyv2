@@ -16,6 +16,7 @@ from stickerworker.ai.groq import (
     InvalidResponse,
     RateLimited,
     RequestTooLarge,
+    limit_hit,
     parse_duration,
 )
 from stickerworker.ai.groq_ai import JUDGE_MAX_TOKENS, JUDGE_RETRY_TOKENS, GroqAI
@@ -102,7 +103,7 @@ def test_ledger_and_errors_never_contain_keys():
     chat(client)
     dumped = json.dumps(ledger) + repr(client.slots)
     assert all(key not in dumped for key in KEYS)
-    assert ledger[0]["error"] == "http_429:rate_limit_exceeded"
+    assert ledger[0]["error"].startswith("http_429:rate_limit_exceeded:wait=")
 
 
 def schema_objects(node: Any):
@@ -404,3 +405,11 @@ def test_judge_json_validate_failed_refunds_before_plain_retry():
     assert ai.judge_captions(make_analysis(), [Caption("one")]) == [True]
     assert len(requests) == 2
     assert client.budget.used["text"] == 1
+
+
+def test_a_rate_limit_is_logged_with_the_limit_it_hit_and_nothing_else_from_the_message():
+    message = ("Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_secret` on "
+               "tokens per day (TPD): Limit 200000, Used 199000, Requested 4800. Please try again in 27m21s.")
+    body = {"error": {"message": message, "code": "rate_limit_exceeded"}}
+    assert limit_hit(httpx.Response(429, json=body), 1641.0) == ":TPD:used=199000/200000:asked=4800:wait=1641"
+    assert limit_hit(httpx.Response(429, text="busy"), 60.0) == ":wait=60"

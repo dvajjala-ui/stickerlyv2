@@ -125,6 +125,22 @@ def safe_error_code(response: httpx.Response) -> str:
     return ""
 
 
+_LIMIT = re.compile(r"\((TPM|TPD|RPM|RPD)\): Limit (\d+), Used (\d+), Requested (\d+)")
+
+
+def limit_hit(response: httpx.Response, wait: float) -> str:
+    """Which limit a 429 was about, its numbers and the wait asked for: ":TPD:used=199000/200000:asked=4800:wait=130".
+    Only these fields are read from Groq's message; the message itself names the organisation and is never kept."""
+    try:
+        found = _LIMIT.search(str(response.json()["error"]["message"]))
+    except (ValueError, KeyError, TypeError):
+        found = None
+    if found is None:
+        return f":wait={wait:.0f}"
+    kind, limit, used, asked = found.groups()
+    return f":{kind}:used={used}/{limit}:asked={asked}:wait={wait:.0f}"
+
+
 def parse_json_content(text: Any) -> dict[str, Any]:
     if not isinstance(text, str):
         raise ValueError("no content")
@@ -269,12 +285,13 @@ class GroqClient:
             if status == 200:
                 return self._parse(slot, payload, purpose, units, started, response, validate)
             code = safe_error_code(response)
+            wait = (retry_after(response.headers, time.time())
+                    or parse_duration(response.headers.get("x-ratelimit-reset-tokens"))
+                    or parse_duration(response.headers.get("x-ratelimit-reset-requests")) or 60.0)
             self._log(slot, payload, purpose, started, ok=False, status=status, units=units,
-                      error=f"http_{status}" + (f":{code}" if code else ""))
+                      error=f"http_{status}" + (f":{code}" if code else "")
+                      + (limit_hit(response, wait) if status == 429 else ""))
             if status == 429:
-                wait = (retry_after(response.headers, time.time())
-                        or parse_duration(response.headers.get("x-ratelimit-reset-tokens"))
-                        or parse_duration(response.headers.get("x-ratelimit-reset-requests")) or 60.0)
                 slot.cooldown_until = max(slot.cooldown_until, self._clock() + wait)
                 rate_hits += 1
                 if rate_hits >= MAX_RATE_RETRIES:
