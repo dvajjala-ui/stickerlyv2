@@ -44,6 +44,12 @@ private data class VerifyCode(val email: String, val token: String, val type: St
 private data class Token(@SerialName("access_token") val accessToken: String)
 
 @Serializable
+private data class AnonymousToken(@SerialName("access_token") val accessToken: String, val user: AnonymousUser)
+
+@Serializable
+private data class AnonymousUser(val id: String)
+
+@Serializable
 private data class ReserveSticker(
     @SerialName("p_source_url") val sourceUrl: String?,
     @SerialName("p_ai_generated") val aiGenerated: Boolean,
@@ -74,6 +80,29 @@ class CreatorClient internal constructor(private val base: String, private val a
         val accessToken = json.decodeFromString<Token>(response.bodyAsText()).accessToken
         if (accessToken.isBlank()) throw CreatorFailure("Could not start a creator session.")
         return CreatorSession(accessToken, address)
+    }
+
+    /**
+     * An anonymous creator account (owner, 9 Dec: "everyone will be anonymous"): no email, no code, nothing that
+     * traces back to a person. Each call makes a new account, so a new creator is one tap away. Needs Supabase's
+     * "Allow anonymous sign-ins"; while that is off Supabase refuses and this says so.
+     */
+    suspend fun signInAnonymously(): CreatorSession {
+        val response = post("/auth/v1/signup", "{}")
+        if (!response.status.isSuccess()) {
+            throw CreatorFailure(when {
+                response.status.value == 429 -> "Too many new creators from this network. Try again in an hour."
+                errorField(response, "error_code") == "anonymous_provider_disabled" ->
+                    "Creator sign-up is switched off for now. Try again later."
+                else -> "Could not start a creator account. Try again later."
+            })
+        }
+        val token = runCatching { json.decodeFromString<AnonymousToken>(response.bodyAsText()) }.getOrNull()
+        if (token == null || token.accessToken.isBlank() || token.user.id.isBlank()) {
+            throw CreatorFailure("Could not start a creator session.")
+        }
+        // Uploads are tied to the identity that reserved them; for an anonymous creator that is its account id.
+        return CreatorSession(token.accessToken, "anonymous:${token.user.id}")
     }
 
     suspend fun join(session: CreatorSession): String {

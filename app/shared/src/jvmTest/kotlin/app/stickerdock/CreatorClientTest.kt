@@ -123,6 +123,50 @@ class CreatorClientTest {
         }
     }
 
+    /** TODO 16: an anonymous creator signs up with no email and uploads under its own account id. */
+    @Test fun anonymousCreatorSignsUpJoinsAndUploadsWithoutEmail() = runBlocking {
+        val paths = mutableListOf<String>()
+        val client = CreatorClient("https://example.test", "sb_publishable_test", HttpClient(MockEngine { request ->
+            paths += request.url.encodedPath
+            when (request.url.encodedPath) {
+                "/auth/v1/signup" -> {
+                    assertEquals("{}", (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString())
+                    respond("""{"access_token":"anon-token","user":{"id":"7d1c","is_anonymous":true}}""", headers = responseHeaders)
+                }
+                "/rest/v1/rpc/join_creators" -> {
+                    assertEquals("Bearer anon-token", request.headers[HttpHeaders.Authorization])
+                    respond("\"maker_0123456789ab\"", headers = responseHeaders)
+                }
+                "/rest/v1/rpc/reserve_sticker" -> respond("\"$reservationId\"", headers = responseHeaders)
+                else -> respond("""{"Key":"submissions/$reservationId.webp"}""", headers = responseHeaders)
+            }
+        }))
+        try {
+            val session = client.signInAnonymously()
+            assertEquals("maker_0123456789ab", client.join(session))
+            client.upload(session, client.reserve(session, sticker, "", aiGenerated = false))
+            assertEquals(listOf("/auth/v1/signup", "/rest/v1/rpc/join_creators", "/rest/v1/rpc/reserve_sticker",
+                "/storage/v1/object/submissions/$reservationId.webp"), paths)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test fun anonymousSignUpSwitchedOffOrThrottledSaysSo() = runBlocking {
+        var status = HttpStatusCode.UnprocessableEntity
+        var body = """{"code":422,"error_code":"anonymous_provider_disabled","msg":"Anonymous sign-ins are disabled"}"""
+        val client = CreatorClient("https://example.test", "test", HttpClient(MockEngine { respond(body, status, responseHeaders) }))
+        try {
+            assertEquals("Creator sign-up is switched off for now. Try again later.",
+                assertFailsWith<CreatorFailure> { client.signInAnonymously() }.message)
+            status = HttpStatusCode.TooManyRequests; body = """{"code":429,"error_code":"over_request_rate_limit"}"""
+            assertEquals("Too many new creators from this network. Try again in an hour.",
+                assertFailsWith<CreatorFailure> { client.signInAnonymously() }.message)
+        } finally {
+            client.close()
+        }
+    }
+
     /** Supabase's project-wide cap on sign-in emails also answers 429; "wait a minute" would mislead (23 Dec). */
     @Test fun emailCapSaysAnHourAndAQuickRepeatSaysAMinute() = runBlocking {
         var body = """{"code":429,"error_code":"over_email_send_rate_limit","msg":"email rate limit exceeded"}"""
