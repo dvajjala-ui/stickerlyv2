@@ -593,6 +593,21 @@ export function seedDemoDb(opts: SeedOptions = {}): DemoDb {
     { id: uuid(rand), sha256: downedSource.sha256, phash: null, source_url: downedSource.source_url, reason: downed.review_note ?? 'copyright', report_id: actioned.id, created_at: actioned.resolved_at! },
   ]
 
+  // ---------------------------------------------------------------- user uploads
+  // Three pictures sent in by app users (collector `creator`, author = their generated name, no links).
+  db.sources
+    .filter((s) => s.site !== 'upload' && (s.status === 'new' || s.status === 'used'))
+    .slice(0, 3)
+    .forEach((s, i) => {
+      Object.assign(s, {
+        collector: 'creator',
+        site: 'community',
+        author: i < 2 ? 'maker_97bfa82ac3cb' : 'maker_a6c9ab60b8d5',
+        source_url: null,
+        page_url: null,
+      })
+    })
+
   // ---------------------------------------------------------------- trends
   const today = istDate(now)
   const yesterday = addDays(today, -1)

@@ -29,6 +29,7 @@ export interface SourceCollection {
  * admin refines in the search box.
  */
 export const SOURCE_COLLECTIONS: readonly SourceCollection[] = [
+  { id: 'uploads', label: 'User uploads', hint: 'Pictures app users sent in, under their creator names', params: { collector: 'creator' } },
   { id: 'baby', label: 'Wholesome baby photos', hint: 'Baby and kid pictures rated clean — kept out of every adult lane', params: { kind: 'baby', nsfw: 'none' } },
   { id: 'clips', label: 'Moving clips', hint: 'Video sources for motion stickers', params: { format: 'video' } },
   { id: 'srk', label: 'SRK & film', hint: "Searches 'srk' — edit the search for other actors or films", params: { q: 'srk' } },
@@ -114,6 +115,11 @@ export function facetsMatch(
     (!f.subject || stringList(metadata.subject).includes(facetWord(f.subject))) &&
     (!f.label || stringList(metadata.content_labels).includes(f.label))
   )
+}
+
+/** The creator's generated name on a user upload; null for everything else (an upload with its own link has none). */
+export function creatorName(s: Pick<SourceImage, 'collector' | 'author'>): string | null {
+  return s.collector === 'creator' ? s.author?.trim() || null : null
 }
 
 export function sourceFormat({ mime, frames }: { mime: string; frames: number }): SourceFormat | null {
