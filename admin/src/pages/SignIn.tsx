@@ -83,7 +83,7 @@ export function SignIn() {
         <Brand />
         <h1>Sign in</h1>
         <p className="muted">
-          No password. We email you a one-time link; open it on this device and it stays signed in here until you sign out.
+          No password. We email you a one-time code. This device stays signed in until you sign out.
         </p>
         {api.auth.demoHint && <div className="note note-volt">{api.auth.demoHint}</div>}
 
@@ -104,29 +104,29 @@ export function SignIn() {
               />
             </label>
             <button className="btn btn-primary btn-block" disabled={busy}>
-              {busy ? 'Sending…' : 'Email me a sign-in link'}
+              {busy ? 'Sending…' : 'Email me a sign-in code'}
             </button>
           </form>
         ) : (
           <div className="stack">
             <div className="note note-ok">
-              Link sent to <strong>{email}</strong>. Open it on this device to finish signing in.
+              Email sent to <strong>{email}</strong>. Enter its code below, or open its link on this device if it has one.
             </div>
             <form onSubmit={verify} className="stack">
               <label className="field">
-                <span className="field-label">Or enter the 6-digit code from the email</span>
+                <span className="field-label">Code from the email</span>
                 <input
                   className="input input-code"
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  pattern="\d{6}"
-                  maxLength={6}
+                  pattern="\d{6,10}"
+                  maxLength={10}
                   value={code}
                   onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
                   placeholder="123456"
                 />
               </label>
-              <button className="btn btn-block" disabled={busy || code.length !== 6}>
+              <button className="btn btn-block" disabled={busy || code.length < 6}>
                 Verify code
               </button>
             </form>
@@ -141,7 +141,7 @@ export function SignIn() {
                 Use another email
               </button>
               <button className="btn-link" disabled={cooldown > 0 || busy} onClick={() => void send()}>
-                {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend link'}
+                {cooldown > 0 ? `Resend in ${cooldown}s` : 'Send again'}
               </button>
             </div>
           </div>

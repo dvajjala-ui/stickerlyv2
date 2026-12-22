@@ -52,3 +52,6 @@ dist/
 # Coverage artifacts
 .coverage
 htmlcov/
+
+# The Gmail sender with its signing secret filled in (tools/gmail-sender/setup.py prepare)
+tools/gmail-sender/ready/

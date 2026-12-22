@@ -2,6 +2,15 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-23 (late night) — upload intake on a schedule, Gmail sender built
+
+- Every full worker run now takes in up to 10 user uploads before its stages (owner: "Yes, automate it"). A failed
+  intake never stops the run.
+- Sign-in codes through the owner's Gmail, without a password: [GMAIL_SENDER.md](GMAIL_SENDER.md). Database hook, Google
+  script and setup tool are built and tested together on PGlite; Google and pg_net are stand-ins there. **Not live:**
+  migration `20261223000004` is not applied, the script is not deployed and the hook is off.
+- The admin sign-in page takes codes of 6 to 10 digits.
+
 ## 2026-12-23 (night) — anonymous creator uploads (proven live with two users)
 
 - The email sign-in for "Submit a sticker" cannot work as set up: Supabase's built-in sender allows 2 emails an hour
@@ -13,8 +22,7 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
   `CreatorClientTest` (7), full `:shared:jvmTest` and `:androidApp:testDebugUnitTest` pass; on the S24.
 - "Allow anonymous sign-ins" is on (owner's yes). Two creators uploaded from the S24; see STATUS.md.
 - The two test cards were set to `rejected` after intake so no run can publish them. Test files removed from the phone.
-- **Gap:** no workflow runs `creator-intake`, so real uploads wait in the private queue until someone runs it.
-- Next: owner decides on scheduled intake; consider a CAPTCHA first (5 uploads a day is per account, and accounts
+- Next: consider a CAPTCHA (5 uploads a day is per account, and accounts
   are free to make).
 
 ## 2026-12-23 (later) — grades, cut-out switch, Sent tile, phone install

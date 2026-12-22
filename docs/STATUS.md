@@ -13,7 +13,7 @@ Only claims backed by a test run, build or device check appear here.
   `rejected` (test cards). Not checked: a creator's sticker going all the way to Discover.
 - [Client tests](../app/shared/src/jvmTest/kotlin/app/stickerdock/CreatorClientTest.kt) cover sign-up, setting off, and
   throttling. Email sign-in in the app does not work: the standard email has a link and no code.
-- **Not running by itself:** no workflow calls `creator-intake` yet.
+- **Scheduled:** `worker.yml` runs `creator-intake --limit 10` before the stages of every full run.
 
 ## 2026-12-23 (later) — sticker grades, cut-out switch, Sent tile, new build on the phone
 
