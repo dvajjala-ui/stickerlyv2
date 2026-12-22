@@ -105,6 +105,8 @@ dependencies {
     implementation(libs.mlkit.text.recognition)
     implementation(libs.mlkit.text.recognition.devanagari)
     implementation(libs.mlkit.image.labeling)
+    implementation(libs.libadb)
+    implementation(libs.bouncycastle.prov)
     debugImplementation(libs.compose.uiTooling)
     testImplementation(libs.junit)
 }

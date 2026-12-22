@@ -37,6 +37,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
@@ -67,6 +68,8 @@ import app.stickerdock.core.Rating
 import app.stickerdock.core.StickerKind
 import app.stickerdock.db.StickerDatabase
 import app.stickerdock.discover.DiscoverClient
+import app.stickerdock.host.DualSetupState
+import app.stickerdock.host.DualSetupStep
 import app.stickerdock.host.DualState
 import app.stickerdock.host.HostActions
 import app.stickerdock.host.ImportProgress
@@ -756,6 +759,40 @@ class UiSnapshotTest {
         }
     }
 
+    /**
+     * TODO 14: without a computer, the second WhatsApp is set up from the WhatsApp tab. Start opens the setup, the
+     * code field takes only digits, and Pair hands the 6 digits to the host.
+     */
+    @Test fun theSecondWhatsAppCanBeSetUpOnThePhone() {
+        val library = libraryWith(emptyList())
+        val host = FakeHost().apply {
+            prefs.putBoolean(AppModel.KEY_WELCOME, true)
+            phoneSetup = true
+            whatsApp.value = whatsApp.value.copy(dual = DualState(cloneUserId = 95, cloneWhatsApp = true))
+        }
+        val discover = DiscoverClient.create("", "")
+        clearLinkInbox()
+        runDesktopComposeUiTest(720, 1400, testTimeout = 3.minutes) {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
+            }
+            tab("Profile")
+            tab("WhatsApp")  // the WhatsApp row on Profile opens the WhatsApp page
+            val start = hasText("Start setup") and hasClickAction()
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Your second WhatsApp")).fetchSemanticsNodes().isNotEmpty() }
+            onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(start)
+            press(start)
+            waitUntil(timeoutMillis = 5_000) { host.setupStarts == 1 }
+            awaitFragment("Waiting for")
+            host.setupState.value = DualSetupState(DualSetupStep.READY_FOR_CODE)
+            awaitFragment("Pairing screen found")
+            onAllNodes(hasSetTextAction()).onFirst().performTextInput("12a3456")
+            press(hasText("Pair") and hasClickAction())
+            waitUntil(timeoutMillis = 5_000) { host.pairingCodes == listOf("123456") }
+            awaitFragment("Pairing with Wireless debugging")
+        }
+    }
+
     /** Phone check 8 Dec: empty lists said nothing useful, and "drma" did not find "drama". */
     @Test fun emptyListsOfferTheWayOutAndSearchForgivesATypo() {
         val library = libraryWith(emptyList())
@@ -892,6 +929,10 @@ class UiSnapshotTest {
     /** Waits until [text] is on screen. */
     private fun ComposeUiTest.awaitText(text: String) =
         waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+
+    /** Waits until some text on screen contains [part] (for sentences too long to spell out in a test). */
+    private fun ComposeUiTest.awaitFragment(part: String) =
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText(part, substring = true)).fetchSemanticsNodes().isNotEmpty() }
 
     /** The selection bar's count: a check and the number on screen, read out as "N selected". */
     private fun ComposeUiTest.awaitPicked(count: Int) =
@@ -1069,6 +1110,16 @@ class UiSnapshotTest {
         override val avatar = avatarState
         override fun pickAvatar() { avatarState.value = "profile_avatar_test.png" }
         override fun removeAvatar() { avatarState.value = null }
+        // The on-phone Dual Messenger setup: the fake records what the screen asked for and moves the steps along.
+        var phoneSetup = false
+        override val canSetUpDualOnPhone get() = phoneSetup
+        val setupState = MutableStateFlow(DualSetupState())
+        override val dualSetup = setupState
+        var setupStarts = 0
+        val pairingCodes = mutableListOf<String>()
+        override fun startDualSetup() { setupStarts++; setupState.value = DualSetupState(DualSetupStep.WAITING_FOR_CODE_SCREEN) }
+        override fun submitDualPairingCode(code: String) { pairingCodes += code; setupState.value = DualSetupState(DualSetupStep.PAIRING) }
+        override fun cancelDualSetup() { setupState.value = DualSetupState() }
         override val prefs = object : Prefs {
             val map = mutableMapOf<String, Any?>()
             override fun getBoolean(key: String, default: Boolean) = map[key] as? Boolean ?: default

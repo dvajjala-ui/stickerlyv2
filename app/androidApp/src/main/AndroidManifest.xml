@@ -170,6 +170,13 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- On-phone Dual Messenger setup: holds the app while the person is in Wireless debugging and carries the
+             pairing-code notification. A short service (Android 14+) needs no extra permission and ends by itself. -->
+        <service
+            android:name=".dual.DualSetupService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
+
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"

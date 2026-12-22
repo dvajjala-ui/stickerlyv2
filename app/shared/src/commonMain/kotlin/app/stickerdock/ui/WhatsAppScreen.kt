@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.stickerdock.core.DualSetup
 import app.stickerdock.core.Rating
 import app.stickerdock.core.StickerKind
 import app.stickerdock.core.StickerRules
@@ -128,12 +129,15 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
                     Text("Your second WhatsApp sits in a separate space on your phone that other apps can't open on their own. " +
                         "The easiest way to send stickers there is the StickerDock keyboard. Turn it on above and it works in " +
                         "your second WhatsApp straight away, with nothing to set up.")
-                    Text("To add whole packs there as well, someone can run a quick one-time setup from a computer.",
+                    if (host.canSetUpDualOnPhone) DualPhoneSetup(host)
+                    else Text("To add whole packs there as well, someone can run a quick one-time setup from a computer.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     var showSteps by remember { mutableStateOf(false) }
                     TextButton({ showSteps = !showSteps }) { Text(if (showSteps) "Hide computer setup" else "Show computer setup") }
                     if (showSteps) {
-                        val commands = remember(dual.cloneUserId) { setupCommands(host.appId, dual.cloneUserId) }
+                        val commands = remember(dual.cloneUserId) {
+                            runCatching { DualSetup.computerLines(host.appId, dual.cloneUserId) }.getOrDefault("")
+                        }
                         Text("On a computer with this phone connected by cable, run these three lines once:",
                             style = MaterialTheme.typography.bodySmall)
                         Text(commands, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
@@ -269,9 +273,3 @@ private fun PackTargetsRow(app: AppModel, pack: PackInfo, state: WhatsAppState, 
         }
     }
 }
-
-private fun setupCommands(appId: String, user: Int) = listOf(
-    "adb shell pm install-existing --user $user $appId",
-    "adb shell pm grant $appId android.permission.INTERACT_ACROSS_USERS",
-    "adb shell pm grant --user $user $appId android.permission.INTERACT_ACROSS_USERS",
-).joinToString("\n")

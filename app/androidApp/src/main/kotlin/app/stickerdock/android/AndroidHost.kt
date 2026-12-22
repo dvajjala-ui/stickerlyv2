@@ -20,6 +20,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import app.stickerdock.android.dual.Dual
+import app.stickerdock.android.dual.DualSetupRunner
+import app.stickerdock.android.dual.DualSetupService
 import app.stickerdock.android.export.Exporters
 import app.stickerdock.android.imports.FolderImporter
 import app.stickerdock.android.imports.ImportWorker
@@ -31,6 +33,8 @@ import app.stickerdock.android.whatsapp.WhatsAppValidator
 import app.stickerdock.core.StickerRules
 import app.stickerdock.host.AddErrors
 import app.stickerdock.host.AddOutcome
+import app.stickerdock.host.DualSetupState
+import app.stickerdock.host.DualSetupStep
 import app.stickerdock.host.DualState
 import app.stickerdock.host.HostActions
 import app.stickerdock.host.ImportProgress
@@ -418,6 +422,62 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
             _whatsApp.value = withContext(Dispatchers.IO) { computeState() }
         }
     }
+
+    // ---- On-phone Dual Messenger setup (TODO 14): see DualSetupRunner ----
+
+    override val canSetUpDualOnPhone: Boolean get() = Build.VERSION.SDK_INT >= 30
+    override val dualSetup: StateFlow<DualSetupState> = DualSetupRunner.state
+
+    init {
+        // Once the setup lines ran, the second WhatsApp turns ready without the person having to tap Refresh.
+        activity.lifecycleScope.launch {
+            DualSetupRunner.state.collect { if (it.step == DualSetupStep.DONE) refreshWhatsApp() }
+        }
+    }
+
+    // The code is typed into a notification, so ask for notifications first and go on whatever the answer.
+    private val setupNotificationLauncher =
+        activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { beginDualSetup() }
+
+    override fun startDualSetup() {
+        val step = DualSetupRunner.state.value.step
+        if (step == DualSetupStep.WAITING_FOR_CODE_SCREEN || step == DualSetupStep.READY_FOR_CODE) return openWirelessDebugging()
+        if (_whatsApp.value.dual.cloneUserId == null) return showMessage("No second WhatsApp found on this phone")
+        if (Build.VERSION.SDK_INT >= 33 &&
+            activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            runCatching { setupNotificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }.onFailure { beginDualSetup() }
+        } else beginDualSetup()
+    }
+
+    private fun beginDualSetup() {
+        val clone = _whatsApp.value.dual.cloneUserId ?: return
+        runCatching { DualSetupService.start(activity, clone) }.onFailure {
+            graph.events.record("dual-setup", "could not start: ${it.javaClass.simpleName}")
+            return showMessage("Couldn't start the setup. Try again.")
+        }
+        if (!androidx.core.app.NotificationManagerCompat.from(activity).areNotificationsEnabled()) {
+            showMessage("Notifications are off for StickerDock, so put Settings and StickerDock in split screen and type the code here.")
+        }
+        openWirelessDebugging()
+    }
+
+    /** Developer options, scrolled to Wireless debugging; About phone first when Developer options are still hidden. */
+    private fun openWirelessDebugging() {
+        val developerOptions = Settings.Global.getInt(activity.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+        val intent = if (developerOptions) {
+            val key = "toggle_adb_wireless"
+            Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                .putExtra(":settings:fragment_args_key", key)
+                .putExtra(":settings:show_fragment_args", android.os.Bundle().apply { putString(":settings:fragment_args_key", key) })
+        } else Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)
+        runCatching { activity.startActivity(intent) }.onFailure { runCatching { activity.startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+        if (!developerOptions) {
+            showMessage("Turn on Developer options first: tap Build number 7 times (on Samsung it's under Software information).")
+        }
+    }
+
+    override fun submitDualPairingCode(code: String) = DualSetupRunner.submit(activity, code)
+    override fun cancelDualSetup() = DualSetupRunner.cancel()
 
     private fun computeState(): WhatsAppState {
         val targets = directory.targets()

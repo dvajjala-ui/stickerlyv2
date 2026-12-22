@@ -31,6 +31,34 @@ data class DualState(
     val cloneWhatsApp: Boolean = false,
 )
 
+/**
+ * Where the on-phone Dual Messenger setup is (TODO 14). StickerDock pairs with the phone's own Wireless debugging and
+ * runs the one-time setup lines itself, so no computer is needed.
+ */
+enum class DualSetupStep {
+    /** Not started. */
+    IDLE,
+    /** Listening for the "Pair device with pairing code" screen in Wireless debugging. */
+    WAITING_FOR_CODE_SCREEN,
+    /** That screen is open; the 6-digit code can be typed. */
+    READY_FOR_CODE,
+    PAIRING,
+    CONNECTING,
+    RUNNING,
+    DONE,
+    FAILED,
+}
+
+data class DualSetupState(
+    val step: DualSetupStep = DualSetupStep.IDLE,
+    /** Plain-language detail for the current step, or why it failed. */
+    val message: String? = null,
+) {
+    val busy: Boolean get() = step == DualSetupStep.PAIRING || step == DualSetupStep.CONNECTING || step == DualSetupStep.RUNNING
+}
+
+private val NO_DUAL_SETUP = MutableStateFlow(DualSetupState())
+
 data class WhatsAppState(
     val targets: List<WhatsAppTarget> = emptyList(),
     /** packId -> target ids where WhatsApp reports the pack as added. */
@@ -119,6 +147,16 @@ interface HostActions {
     val shelfGuideline: Int? get() = StickerRules.SHELF_GUIDELINE
 
     fun refreshWhatsApp()
+
+    /** True where this phone has Wireless debugging (Android 11+) for the on-phone Dual Messenger setup. */
+    val canSetUpDualOnPhone: Boolean get() = false
+    val dualSetup: StateFlow<DualSetupState> get() = NO_DUAL_SETUP
+    /** Starts listening for the pairing screen and opens Developer options at Wireless debugging. */
+    fun startDualSetup() {}
+    /** Pairs with the code from the pairing screen, then runs the setup lines. */
+    fun submitDualPairingCode(code: String) {}
+    fun cancelDualSetup() {}
+
     fun addToWhatsApp(packId: String, targetId: String)
     /** Adds the pack to every ready WhatsApp that doesn't have it yet, one confirmation after another. */
     fun addToAllWhatsApps(packId: String)

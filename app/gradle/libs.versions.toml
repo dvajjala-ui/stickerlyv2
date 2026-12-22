@@ -67,6 +67,13 @@ mlkit-subject-segmentation = { module = "com.google.android.gms:play-services-ml
 mlkit-text-recognition = { module = "com.google.android.gms:play-services-mlkit-text-recognition", version = "19.0.2" }
 mlkit-text-recognition-devanagari = { module = "com.google.android.gms:play-services-mlkit-text-recognition-devanagari", version = "16.0.2" }
 mlkit-image-labeling = { module = "com.google.android.gms:play-services-mlkit-image-labeling", version = "16.0.8" }
+# On-phone Dual Messenger setup (TODO 14): pairs with the phone's own Wireless debugging and runs the three `pm`
+# lines. JitPack only (see settings.gradle.kts). Taken under its Apache-2.0 option; it pulls spake2-android (LGPL-3.0)
+# and Bouncy Castle. The owner accepted the LGPL dependency and that the library was never security-audited (13 Dec).
+libadb = { module = "com.github.MuntashirAkon:libadb-android", version = "3.1.1" }
+# Bouncy Castle (MIT-style licence): libadb needs it at run time; StickerDock uses its ASN.1 types to build the
+# throwaway pairing certificate. Kept at the version libadb asks for.
+bouncycastle-prov = { module = "org.bouncycastle:bcprov-jdk15to18", version = "1.81" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }

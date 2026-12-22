@@ -9,6 +9,7 @@ import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
 import app.stickerdock.android.AppGraph
+import app.stickerdock.core.DualSetup
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -24,7 +25,7 @@ import java.util.UUID
  */
 object Dual {
     const val HUB_USER = 0
-    const val CROSS_USER = "android.permission.INTERACT_ACROSS_USERS"
+    const val CROSS_USER = DualSetup.CROSS_USER
 
     /** UserHandle.hashCode() is the user id (stable AOSP behaviour, no hidden API needed). */
     fun userId(handle: UserHandle): Int = handle.hashCode()
@@ -130,13 +131,8 @@ object Dual {
     private fun pendingJson(context: Context) =
         runCatching { JSONArray(prefs(context).getString("pending", "[]")) }.getOrDefault(JSONArray())
 
-    /** One-time setup commands for the owner's PC (shown in the app and docs). */
-    fun setupCommands(packageName: String, cloneUser: Int?): String {
-        val u = cloneUser?.toString() ?: "<clone user id from: adb shell pm list users>"
-        return listOf(
-            "adb shell pm install-existing --user $u $packageName",
-            "adb shell pm grant $packageName $CROSS_USER",
-            "adb shell pm grant --user $u $packageName $CROSS_USER",
-        ).joinToString("\n")
-    }
+    /** One-time setup commands for a computer (the companion shows them); the lines live in [DualSetup]. */
+    fun setupCommands(packageName: String, cloneUser: Int?): String =
+        if (cloneUser != null && cloneUser > 0) DualSetup.computerLines(packageName, cloneUser)
+        else "Find the clone's user id with: adb shell pm list users\nthen run the setup in StickerDock's WhatsApp tab."
 }
