@@ -54,8 +54,14 @@ class CreatorClient internal constructor(private val base: String, private val a
     suspend fun sendCode(email: String) {
         val response = post("/auth/v1/otp", json.encodeToString(SendCode(checkEmail(email), true)))
         if (!response.status.isSuccess()) {
-            throw CreatorFailure(if (response.status.value == 429) "Wait a minute before requesting another code."
-            else "Could not send a sign-in code. Try again later.")
+            // Supabase answers 429 both for one address asking again too soon and for the project's hourly cap on
+            // sign-in emails (over_email_send_rate_limit); the second does not clear in a minute.
+            throw CreatorFailure(when {
+                response.status.value != 429 -> "Could not send a sign-in code. Try again later."
+                errorField(response, "error_code") == "over_email_send_rate_limit" ->
+                    "Sign-in emails are paused for now because too many were sent this hour. Try again in an hour."
+                else -> "Wait a minute before requesting another code."
+            })
         }
     }
 

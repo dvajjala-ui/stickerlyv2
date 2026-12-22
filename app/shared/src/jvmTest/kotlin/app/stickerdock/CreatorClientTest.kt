@@ -123,6 +123,23 @@ class CreatorClientTest {
         }
     }
 
+    /** Supabase's project-wide cap on sign-in emails also answers 429; "wait a minute" would mislead (23 Dec). */
+    @Test fun emailCapSaysAnHourAndAQuickRepeatSaysAMinute() = runBlocking {
+        var body = """{"code":429,"error_code":"over_email_send_rate_limit","msg":"email rate limit exceeded"}"""
+        val client = CreatorClient("https://example.test", "test", HttpClient(MockEngine {
+            respond(body, HttpStatusCode.TooManyRequests, responseHeaders)
+        }))
+        try {
+            val capped = assertFailsWith<CreatorFailure> { client.sendCode("creator@example.test") }
+            assertTrue(capped.message!!.contains("Try again in an hour"))
+            body = """{"code":429,"error_code":"over_request_rate_limit"}"""
+            val quick = assertFailsWith<CreatorFailure> { client.sendCode("creator@example.test") }
+            assertEquals("Wait a minute before requesting another code.", quick.message)
+        } finally {
+            client.close()
+        }
+    }
+
     @Test fun expiredSessionRequiresSignInWithoutEchoingServerBody() = runBlocking {
         val client = CreatorClient("https://example.test", "test", HttpClient(MockEngine {
             respond("sensitive body", HttpStatusCode.Unauthorized)
