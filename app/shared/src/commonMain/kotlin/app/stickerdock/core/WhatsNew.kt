@@ -12,6 +12,9 @@ object WhatsNew {
     const val KEY_SEEN = "whats_new_seen"
 
     val entries: List<UpdateEntry> = listOf(
+        UpdateEntry("2026-12-23-home-discover", "23 Dec 2026", "Home to send, Discover to find",
+            "Home is now just your stickers: tap a reaction, or switch between Recent, Liked and New. " +
+                "Discover has a new look for finding new ones, with a fresh pack on top. Packs from others moved there."),
         UpdateEntry("2026-12-09-discover-order", "9 Dec 2026", "The best of Discover first",
             "Discover now shows stickers with words, and the ones people save and share most, ahead of the newest. " +
                 "It counts saves, WhatsApp adds and shares without knowing who made them, and keeps the counts 30 days."),

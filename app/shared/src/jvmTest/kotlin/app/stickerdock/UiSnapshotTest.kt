@@ -5,6 +5,8 @@ import app.stickerdock.ui.RemoveInWhatsApp
 import app.stickerdock.ui.HomeCards
 import app.stickerdock.ui.HomeText
 import app.stickerdock.ui.ForYouText
+import app.stickerdock.ui.HOME_STICKERS
+import app.stickerdock.ui.HomeShelf
 import app.stickerdock.ui.PackPageText
 import app.stickerdock.ui.WeeklyRecap
 import app.stickerdock.ui.pickedWords
@@ -459,8 +461,8 @@ class UiSnapshotTest {
         }
     }
 
-    /** Owner, 9 Dec (TODO 15): stickers first. Home's first screen shows eight of them, two rows of four. */
-    @Test fun homeShowsEightStickersInItsFirstScreen() {
+    /** Stickers first (owner, 9 Dec, TODO 15), and big: Home's first screen shows nine of them, three rows of three. */
+    @Test fun homeShowsNineBigStickersInItsFirstScreen() {
         val library = libraryWith(emptyList())
         (1..10).forEach { i -> library.addSticker(TestWebp.vp8(salt = i), Origin.IMPORT, label = "Reaction $i") }
         val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
@@ -472,12 +474,49 @@ class UiSnapshotTest {
             }
             awaitText("Just added")
             val tiles = onAllNodes(hasContentDescription("Reaction ", substring = true) and hasClickAction())
-            waitUntil(timeoutMillis = 5_000) { tiles.fetchSemanticsNodes().size == 8 }
-            repeat(8) { i -> tiles[i].assertIsDisplayed() }
+            waitUntil(timeoutMillis = 5_000) { tiles.fetchSemanticsNodes().size == HOME_STICKERS }
+            repeat(HOME_STICKERS) { i -> tiles[i].assertIsDisplayed() }
         }
     }
 
-    /** Owner, 9 Dec (TODO 13): Home's "For you" row searches Discover with the moods picked on the first-run page. */
+    /** Home sends: a reaction fills the grid with your own matches, a tab goes back, and it never lists public packs. */
+    @Test fun homeReactionsAndTabsFillTheGridWithYourOwnStickers() {
+        val library = libraryWith(emptyList())
+        val ids = (1..3).map { i -> (library.addSticker(TestWebp.vp8(salt = i), Origin.IMPORT, label = "Sent $i") as AddResult.Added).id }
+        ids.forEach(library::markUsed)
+        val liked = (library.addSticker(TestWebp.vp8(salt = 4), Origin.IMPORT, label = "Pyaar wala") as AddResult.Added).id
+        library.setFavorite(liked, true)
+        val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
+        val discover = DiscoverClient.create("", "")
+        fun ComposeUiTest.has(label: String) = onAllNodes(hasContentDescription(label) and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+        clearLinkInbox()
+        runDesktopComposeUiTest(720, 1400, testTimeout = 3.minutes) {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
+            }
+            awaitText(HomeShelf.RECENT.label)
+            waitUntil(timeoutMillis = 5_000) { has("Sent 1") }
+            assertFalse(has("Pyaar wala"), "Recent holds only what was sent")
+            tap(HomeShelf.LIKED.label)
+            waitUntil(timeoutMillis = 5_000) { has("Pyaar wala") && !has("Sent 1") }
+            tap(HomeShelf.RECENT.label)
+            waitUntil(timeoutMillis = 5_000) { has("Sent 1") }
+            tap("pyaar")
+            waitUntil(timeoutMillis = 5_000) { has("Pyaar wala") && !has("Sent 1") }
+            // Nothing for a reaction: one tap shows everything again.
+            tap("gussa")
+            awaitText("Nothing for “gussa” yet")
+            tap("Show all")
+            waitUntil(timeoutMillis = 5_000) { has("Sent 1") }
+            onAllNodes(hasText("Fresh packs")).assertCountEquals(0)
+            // The line under the grid opens the same list, whole, in Mine.
+            action(HomeShelf.RECENT.all).performScrollTo().performClick()
+            waitUntil(timeoutMillis = 5_000) { has("Sent 1") && !has("Pyaar wala") }
+            onAllNodes(hasText("Mine") and !hasClickAction()).onFirst().assertIsDisplayed()
+        }
+    }
+
+    /** Owner, 9 Dec (TODO 13): the "For you" row searches Discover with the moods picked on the first-run page. */
     @Test fun forYouShowsDiscoverStickersForThePickedMoodsAndSaysWhichWords() {
         val library = libraryWith(emptyList())
         library.addSticker(TestWebp.vp8(salt = 1), Origin.IMPORT, label = "Arre yaar")
@@ -501,6 +540,7 @@ class UiSnapshotTest {
                 setContent {
                     CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
                 }
+                tab("Discover")   // on Discover since 23 Dec: Home holds only your own stickers
                 waitUntil(timeoutMillis = 30_000) { onAllNodes(hasText(ForYouText.TITLE)).fetchSemanticsNodes().isNotEmpty() }
                 awaitText(ForYouText.from(listOf("chai")))
                 listOf("Chai time", "Ek cutting chai").forEach { caption ->
@@ -655,12 +695,13 @@ class UiSnapshotTest {
                         StickerDockRoot(host, library, discover, dark = false)
                     }
                 }
+                // An empty library's Home points to Discover, which leads with a fresh pack.
+                action("Browse Discover").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 30_000) {
                     onAllNodes(hasText("Big feelings") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
                 }
-                // Content-first Home: fresh Discover packs surface as cards under a "Fresh packs" header.
-                assertTrue(onAllNodes(hasText("Fresh packs")).fetchSemanticsNodes().isNotEmpty())
-                action("Big feelings").performScrollTo().performClick()
+                assertTrue(onAllNodes(hasText("Fresh pack")).fetchSemanticsNodes().isNotEmpty())
+                action("Big feelings").performClick()
                 tap("Save only")
                 waitUntil(timeoutMillis = 30_000) {
                     onAllNodes(hasText("Pack saved")).fetchSemanticsNodes().isNotEmpty()
@@ -884,6 +925,20 @@ class UiSnapshotTest {
                     labels.forEach { label -> assertNotCutOff(label, "font scale $fontScale") }
                 }
             }
+        }
+    }
+
+    /** The tab names must survive the phone's largest font sizes: "Discover" lost its last letter at 1.6. */
+    @Test fun tabNamesAreNotCutOffAtTheLargestFontSizes() {
+        val library = libraryWith(emptyList())
+        val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
+        val discover = DiscoverClient.create("", "")
+        clearLinkInbox()
+        runDesktopComposeUiTest(720, 1400, testTimeout = 3.minutes) {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f, 2f)) { StickerDockRoot(host, library, discover, dark = false) }
+            }
+            listOf("Home", "Discover", "Mine", "Profile").forEach { assertNotCutOff(it, "font scale 2") }
         }
     }
 
