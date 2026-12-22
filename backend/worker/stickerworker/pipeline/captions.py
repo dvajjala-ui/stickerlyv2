@@ -39,7 +39,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 
 from .. import vocab
-from ..ai.base import AIError, CaptionRequest, Ranking, TrendBrief
+from ..ai.base import AIError, AIUnavailable, CaptionRequest, Ranking, TrendBrief
 from ..ai.prompts import MAX_EXAMPLES, PROMPT_LINES
 from ..analysis import Analysis, Caption, normalize_caption
 from ..imaging.text import complex_shaping_available
@@ -120,7 +120,6 @@ def craft_problem(caption: Caption) -> str | None:
 @dataclass(frozen=True)
 class CaptionSet:
     captions: tuple[Caption, ...]
-    judged: bool
     origin: str  # ai | gpt (the GPT editor) | ideas | none
     ranked: bool = False  # the lines were ordered against each other (rank_lines), not by the writer's own fit
 
@@ -374,6 +373,31 @@ def caption_request(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrie
         avoid_words=tuple(crutch))
 
 
+class CaptionSafetyWaiting(RuntimeError):
+    """The safety judge could not read a picture's new lines, so none of them may publish yet. `outage`: it is down for
+    everyone (no provider, no budget, rate limited), not only confused by this picture's lines."""
+
+    def __init__(self, reason: str, *, outage: bool) -> None:
+        super().__init__(reason)
+        self.outage = outage
+
+
+def judged_safe(ctx: Context, analysis: Analysis, captions: list[Caption]) -> list[Caption]:
+    """The lines the safety judge allows, whoever wrote them (the GPT editor, the worker's writer, stored ideas).
+    Raises CaptionSafetyWaiting when it gives no verdict: until 23 Dec 2026 such lines went out on the hard rules
+    alone, 10 of the 148 captioned stickers live that day."""
+    if ctx.ai is None:
+        raise CaptionSafetyWaiting("no_ai_provider", outage=True)
+    try:
+        verdicts = ctx.ai.judge_captions(analysis, captions)
+    except AIError as error:
+        raise CaptionSafetyWaiting(str(error) or type(error).__name__,
+                                   outage=isinstance(error, AIUnavailable)) from error
+    if len(verdicts) != len(captions):
+        raise CaptionSafetyWaiting("verdict_count_mismatch", outage=False)
+    return [caption for caption, ok in zip(captions, verdicts, strict=True) if ok]
+
+
 def get_captions(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
                  avoid: Sequence[str] = (), *, adult_floor: bool = False, source_key: str = "",
                  worn: Sequence[str] = (), references: Sequence[Caption] = (),
@@ -381,7 +405,8 @@ def get_captions(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
     """`references`: published lines on this picture's meme template (TemplateReferences.lookup), best first.
     `crutch`: words recent captions lean on (CaptionHistory.crutch_words), passed to the writer as overused.
     `written`: lines the GPT editor already wrote for this picture (editor/mailbox.lines); the writer is not asked
-    then, and the lines go through every check below like the writer's own."""
+    then, and the lines go through every check below like the writer's own.
+    Raises CaptionSafetyWaiting when there are lines and the safety judge cannot check them."""
     allow_adult = adult_wanted(ctx, analysis, source_key=source_key, adult_floor=adult_floor)
     captions: list[Caption] | None = None
     origin = "none"
@@ -420,17 +445,7 @@ def get_captions(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
     worn_set = set(worn)
     captions = sorted(eligible, key=lambda c: (c.rating != "general", ending(c.text) in worn_set,
                                                -(NEUTRAL_FIT if c.fit is None else c.fit)))
-    judged = True
     ranked = False
     if captions:
-        try:
-            verdicts = ctx.ai.judge_captions(analysis, captions) if ctx.ai is not None else None
-        except AIError as error:
-            ctx.log(f"captions: judge unavailable ({error}); captions publish on the hard rules alone")
-            verdicts = None
-        if verdicts is None or len(verdicts) != len(captions):
-            judged = False
-        else:
-            captions = [c for c, ok in zip(captions, verdicts, strict=True) if ok]
-        captions, ranked = rank_lines(ctx, analysis, captions, worn_set)
-    return CaptionSet(choose(captions, layout_pick(source_key), worn_set, ranked), judged, origin, ranked)
+        captions, ranked = rank_lines(ctx, analysis, judged_safe(ctx, analysis, captions), worn_set)
+    return CaptionSet(choose(captions, layout_pick(source_key), worn_set, ranked), origin, ranked)

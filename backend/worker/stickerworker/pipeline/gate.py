@@ -52,6 +52,7 @@ class QualityGate:
         self.counts: Counter[str] = Counter()
         self.judge_stopped = ""
         self.sticker_judge_waiting = ""  # why the sticker judge cannot answer in this run ("" while it can)
+        self.caption_judge_down = ""  # why the caption safety judge is out for this run (create.py sets it)
         self.sticker_judge_broken = ""  # why it is switched off for this run (wrong key, model or address)
 
     # ------------------------------------------------------------ scoring
@@ -176,6 +177,8 @@ class QualityGate:
             out["quality_judge_stopped"] = self.judge_stopped
         if self.sticker_judge_waiting:
             out["sticker_judge_waiting"] = self.sticker_judge_waiting
+        if self.caption_judge_down:
+            out["caption_judge_down"] = self.caption_judge_down
         if self.sticker_judge_broken:
             out["sticker_judge_broken"] = self.sticker_judge_broken
         return out

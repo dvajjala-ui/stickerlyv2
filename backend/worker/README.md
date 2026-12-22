@@ -253,8 +253,10 @@ them too.
    sticker that passes is published to `stickers/<id>.webp`; nothing is made as a draft or held. The quality gate
    (below) only scores. Source clips publish the same way: `quality_signals.clip_fully_analyzed` records whether
    analyze saw a filmstrip of ≥ `MIN_CLIP_FRAMES_ANALYZED` frames or only the poster frame (checking every frame of
-   every clip before it publishes is planned). When the caption judge is unavailable, a caption publishes on the local
-   rules alone and `quality_signals.caption_judged` is false. Drafts under `sources/clip-review/` come only from runs
+   every clip before it publishes is planned). A caption never publishes without the
+   caption safety judge's verdict (23 Dec 2026), whoever wrote it: while the judge cannot answer, the picture stays
+   `analyzed` with `last_error = caption_safety_waiting`, its attempt handed back, and the run summary counts it
+   (`caption_safety_waiting`, `caption_judge_down`). Pictures that need no caption are made meanwhile. Drafts under `sources/clip-review/` come only from runs
    before 2026-12-09. Each row carries sha256, the source pHash (so
    takedowns block re-ingest of the picture), the visible-area `render_phash`, tags, emojis, credit
    `{site,url,author,license}` when available, quality, `quality_score`/`quality_reasons`/`quality_signals` and `ai_generated`.
@@ -338,8 +340,7 @@ published. The owner's switches can only block: `celebrities: "block"` rejects a
 (`politics_blocked`, `politics_caption_blocked`), `adult_lane: false` rejects 18+ stickers (`adult_lane_off`), and
 leaving `animals` out of `categories` rejects plain animal sources (`animal_content_off`). A stored `review` mode reads
 as `publish`; `auto_publish`, `min_quality`, `require_review_sites` and `recipes.clip_review` are ignored. Quality, the
-source site, a famous face, politics, a clip seen only as its poster frame and a caption the judge could not see never
-park a sticker. The quality gate records how a sticker looks; it holds nothing.
+source site, a famous face, politics, and a clip seen only as its poster frame never park a sticker. The quality gate records how a sticker looks; it holds nothing.
 
 ## Find and stage source material
 
