@@ -1,10 +1,14 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
-import { SOURCE_STATUSES, type Json } from '../api/types'
+import { SOURCE_STATUSES, WAITING_STATUSES, type Json } from '../api/types'
 import { Icon } from '../components/Icon'
 import { ErrorNote, Pill, Spinner, StatusPill } from '../components/ui'
-import { fmtDateTime, fmtDay, fmtDuration, istDate, istDayStart, timeAgo } from '../lib/format'
+import { fmtDateTime, fmtDay, fmtDuration, istDate, istDayStart, plural, timeAgo } from '../lib/format'
+import { tally } from '../lib/grading'
+import { needsYou, workerHealth } from '../lib/health'
+import { stageLabel } from '../lib/labels'
+import { autoPublishes } from '../lib/packTabs'
 import { useAsync } from '../lib/useAsync'
 
 function compact(v: Json | null): string {
@@ -35,15 +39,16 @@ function Meter({ label, used, limit, hint }: { label: string; used: number; limi
   )
 }
 
+/** A read the page can do without (for example a table whose migration is not applied yet). */
+const optional = <T,>(read: Promise<T>): Promise<T | null> => read.catch(() => null)
+
 export function Overview() {
   // Re-read on Refresh/Retry so a page left open past midnight (IST) counts the new day, not yesterday.
   const [now, setNow] = useState(() => new Date())
   const since = istDayStart(now).toISOString()
   const { data, error, loading, reload } = useAsync(async () => {
-    const [newSources, analyzed, created, published, packsToday, packsLive, openReports, pipeline, usage, settings, runs] =
+    const [created, published, packsToday, packsLive, openReports, pipeline, usage, settings, runs, uploads, proposals, drafts, grades] =
       await Promise.all([
-        api.sources.countSince('collected_at', since),
-        api.sources.countSince('analyzed_at', since),
         api.stickers.countSince('created_at', since),
         api.stickers.countSince('published_at', since),
         api.packs.countSince('published_at', since),
@@ -52,19 +57,31 @@ export function Overview() {
         api.sources.countByStatus(),
         api.aiCalls.usageSince(since),
         api.settings.load(),
-        api.workerRuns.recent(12),
+        api.workerRuns.recent(30),
+        optional(api.sources.list({ collector: 'creator' }, { offset: 0, limit: 200 })),
+        optional(api.creatorPacks.proposals()),
+        optional(api.packs.list({ status: 'draft' }, { offset: 0, limit: 200 })),
+        optional(api.grades.list()),
       ])
-    return { newSources, analyzed, created, published, packsToday, packsLive, openReports, pipeline, usage, settings, runs }
+    return { created, published, packsToday, packsLive, openReports, pipeline, usage, settings, runs, uploads, proposals, drafts, grades }
   }, [since])
 
-  const tiles = data
+  const waiting = data ? WAITING_STATUSES.reduce((n, s) => n + data.pipeline[s], 0) : 0
+  const uploadsToday = data?.uploads ? data.uploads.rows.filter((r) => Date.parse(r.collected_at) >= Date.parse(since)).length : null
+  const proposals = data?.proposals ? data.proposals.filter((p) => !p.review).length : null
+  const ownDrafts = data?.drafts ? data.drafts.rows.filter((p) => !autoPublishes(p.pack_type)).length : null
+  const health = data ? workerHealth(data.runs) : null
+  const todo = data
+    ? needsYou({ openReports: data.openReports, proposals, ownDrafts, failedSources: data.pipeline.failed, grades: data.grades && tally(data.grades) })
+    : []
+  const tiles: { label: string; value: number | string; to: string; sub?: string; alert?: boolean }[] = data
     ? [
-        { label: 'New sources', value: data.newSources, to: '/sources?status=new' },
-        { label: 'Analyzed', value: data.analyzed, to: '/sources?status=analyzed&sort=analyzed' },
-        { label: 'Stickers made', value: data.created, to: '/stickers' },
-        { label: 'Published', value: data.published, to: '/stickers?status=published&sort=published' },
-        { label: 'Packs published', value: data.packsToday, sub: `${data.packsLive} live`, to: '/packs' },
+        { label: 'Pictures waiting', value: waiting, sub: `${data.pipeline.analyzed} ready to make`, to: '/sources?status=waiting' },
+        { label: 'New user uploads', value: uploadsToday ?? '—', sub: data.uploads ? `${data.uploads.total} in total` : undefined, to: '/sources?collector=creator' },
+        { label: 'Published today', value: data.published, sub: `${plural(data.created, 'sticker')} made`, to: '/stickers?status=published&sort=published' },
         { label: 'Open reports', value: data.openReports, to: '/reports', alert: data.openReports > 0 },
+        { label: 'Packs to review', value: proposals === null && ownDrafts === null ? '—' : (proposals ?? 0) + (ownDrafts ?? 0), to: '/packs?tab=building' },
+        { label: 'Packs live', value: data.packsLive, sub: `${data.packsToday} published today`, to: '/packs' },
       ]
     : []
   const budgets = data?.settings.budgets
@@ -86,6 +103,35 @@ export function Overview() {
       </div>
       {error && <ErrorNote error={error} onRetry={refresh} />}
 
+      {health && (
+        <div className={`note health ${health.tone === 'ok' ? 'note-ok' : health.tone === 'warn' ? 'note-warn' : 'note-danger'}`} role="status">
+          <Icon name={health.tone === 'ok' ? 'check' : 'alert'} size={18} />
+          <span>
+            <strong>{health.title}</strong> <span className="small">{health.detail}</span>
+          </span>
+        </div>
+      )}
+
+      {data && (
+        <section className="card">
+          <h2>Needs you now</h2>
+          {todo.length === 0 ? (
+            <p className="muted">Nothing needs you right now.</p>
+          ) : (
+            <ul className="todo-list">
+              {todo.map((t) => (
+                <li key={t.key}>
+                  <Link to={t.to} className={t.urgent ? 'is-urgent' : ''}>
+                    <span>{t.text}</span>
+                    <Icon name="right" size={16} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
       <div className="stats">
         {tiles.map((t) => (
           <Link key={t.label} to={t.to} className={`stat ${t.alert ? 'stat-alert' : ''}`}>
@@ -100,18 +146,18 @@ export function Overview() {
       {data && budgets && (
         <div className="grid-2">
           <section className="card">
-            <h2>AI calls today vs budget</h2>
-            <Meter label="Vision (analyze)" used={data.usage.vision} limit={budgets.vision_per_day} />
-            <Meter label="Text (captions, judging, titles, trends)" used={data.usage.text} limit={budgets.text_per_day} />
-            <Meter label="Image generation" used={data.usage.image} limit={budgets.image_gen_per_day} />
+            <h2>AI use today against the daily limit</h2>
+            <Meter label="Reading pictures" used={data.usage.vision} limit={budgets.vision_per_day} />
+            <Meter label="Writing (captions, checks, titles, trends)" used={data.usage.text} limit={budgets.text_per_day} />
+            <Meter label="Drawing pictures" used={data.usage.image} limit={budgets.image_gen_per_day} />
             <Meter label="New stickers" used={data.created} limit={budgets.max_new_stickers_per_day} />
             <p className="muted small">
-              {data.usage.total} calls today, {data.usage.failed} failed. Budgets live in{' '}
+              {data.usage.total} calls today, {data.usage.failed} failed. Change the limits in{' '}
               <Link to="/settings">Settings</Link>.
             </p>
           </section>
           <section className="card">
-            <h2>Source pipeline</h2>
+            <h2>Where collected pictures are</h2>
             <div className="pipeline">
               {SOURCE_STATUSES.map((s) => (
                 <Link key={s} to={`/sources?status=${s}`} className="pipeline-step">
@@ -120,14 +166,15 @@ export function Overview() {
                 </Link>
               ))}
             </div>
-            <p className="muted small">new → screened → analyzing → analyzed → used. Failed rows stop after 5 attempts.</p>
+            <p className="muted small">A picture moves from New to Made into stickers. A failed one stops after 5 tries.</p>
           </section>
         </div>
       )}
 
       {data && (
         <section className="card">
-          <h2>Last worker runs</h2>
+          <details>
+          <summary className="summary-head">Worker runs (technical detail)</summary>
           {data.runs.length === 0 ? (
             <p className="muted">No runs recorded yet.</p>
           ) : (
@@ -135,7 +182,7 @@ export function Overview() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Stage</th>
+                    <th>Step</th>
                     <th>Started</th>
                     <th>Took</th>
                     <th>Result</th>
@@ -143,15 +190,15 @@ export function Overview() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.runs.map((r) => (
+                  {data.runs.slice(0, 12).map((r) => (
                     <tr key={r.id}>
                       <td>
-                        <strong>{r.stage}</strong>
+                        <strong>{stageLabel(r.stage)}</strong>
                       </td>
                       <td title={fmtDateTime(r.started_at)}>{timeAgo(r.started_at)}</td>
                       <td>{r.finished_at ? fmtDuration(new Date(r.finished_at).getTime() - new Date(r.started_at).getTime()) : '—'}</td>
                       <td>
-                        {r.ok === null ? <Pill tone="warn">running</Pill> : r.ok ? <Pill tone="ok">ok</Pill> : <Pill tone="danger">failed</Pill>}
+                        {r.ok === null ? <Pill tone="warn">Running</Pill> : r.ok ? <Pill tone="ok">Done</Pill> : <Pill tone="danger">Failed</Pill>}
                       </td>
                       <td className="cell-summary">{compact(r.summary)}</td>
                     </tr>
@@ -160,6 +207,7 @@ export function Overview() {
               </table>
             </div>
           )}
+          </details>
         </section>
       )}
     </div>
