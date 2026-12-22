@@ -34,7 +34,7 @@ from ..ai.budget import BudgetExhausted
 from ..ai.sticker_judge import JudgeBroken, JudgeWaiting
 from ..imaging.chatsize import chat_sheet
 from ..imaging.decode import vision_jpeg
-from ..imaging.quality import Box4, QualityReport, decode_frames, render_phash, score_image, with_judge
+from ..imaging.quality import Box4, ChatFacts, QualityReport, decode_frames, render_phash, score_image, with_judge
 from .context import Context
 from .fingerprints import RENDER_NEAR_DUPLICATE, nearest
 
@@ -57,7 +57,8 @@ class QualityGate:
 
     # ------------------------------------------------------------ scoring
     def check(self, data: bytes, *, kind: str, source_id: str | None, caption_box: Box4 | None = None,
-              caption: str = "", hints: Sequence[str] = (), caption_boxes: Sequence[Box4] = ()) -> QualityReport:
+              caption: str = "", hints: Sequence[str] = (), caption_boxes: Sequence[Box4] = (),
+              facts: ChatFacts | None = None) -> QualityReport:
         """Score one validated sticker that is about to publish (rejected variants never reach the gate).
         `caption_boxes`: every caption box, top first (a two-part joke has two); `caption_box` is one of them."""
         try:
@@ -66,7 +67,7 @@ class QualityGate:
             others = [(sid, ph) for sid, ph, src in self.known if source_id is None or src != source_id]
             duplicate = nearest(phash, others, limit=RENDER_NEAR_DUPLICATE)
             report = score_image(image, caption_box=caption_box, durations=durations, duplicate=duplicate,
-                                 phash=phash, caption_boxes=caption_boxes)
+                                 phash=phash, caption_boxes=caption_boxes, facts=facts)
         except (OSError, ValueError, ArithmeticError) as error:
             self.ctx.log(f"quality: check failed ({type(error).__name__}); score 0 is recorded")
             report = QualityReport(0, ("quality_check_failed",), {"error": type(error).__name__}, 0, 0)

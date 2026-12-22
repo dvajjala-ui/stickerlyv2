@@ -162,6 +162,13 @@ def layout_caption(text: str, max_width: int, max_height: int, *, max_lines: int
     return None
 
 
+def letter_height(layout: CaptionLayout) -> float:
+    """Canvas height of a capital (or of a Devanagari letter with its headline) in this caption, stroke excluded."""
+    font = load_font(layout.font_path, layout.size)
+    _, top, _, bottom = font.getbbox("H" if layout.font_path == str(LATIN_FONT) else "\u0915", anchor="ls")
+    return float(bottom - top)
+
+
 def _units(line: str) -> list[str]:
     """Approximate grapheme clusters so a typewriter never splits a Devanagari conjunct."""
     units: list[str] = []

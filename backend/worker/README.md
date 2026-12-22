@@ -198,7 +198,12 @@ them too.
    template is always captioned, and while no caption fits it goes back to `analyzed` for another try (it fails after
    3 attempts); an animated source becomes a *clip* while `recipes.clip` is on and is parked as `animated_paused`
    while it is off.
-   * *direct*: a meme with text, cropped to subject + text (crops that would cut text are ignored, flat borders trimmed). No overlay.
+   * *direct*: a meme with text, cropped to subject + text (crops that would cut text are ignored; flat bars are trimmed
+     whatever their size, by the lines every frame shares for a clip, and words on a flat margin keep a little of it). No
+     overlay. When tesseract read its words well and nearly all of them would be under `settings.sticker_fit.min_letters`
+     (5 px of capital height in a 140 px chat sticker; 5.75 px from seven words) it is kept with its analysis as
+     `not_a_sticker:small_text`; never a sticker someone submitted, never fewer than four words. With
+     `recipes.cutout_default` on, a drawing on plain white is also taken off its paper and gets the white outline.
    * *caption*: the text model writes short replies that fit the visible reaction and proposed chat line. For each line
      it also returns `place` (`top` for a setup line, the picture being the reaction to it like a meme's top text;
      `bottom` for the reaction or punchline) and `fit` (0-10, how much the line needs this exact picture). It only
@@ -242,6 +247,8 @@ them too.
      and does not end worn where the best line ends fresh. A picture is ranked when one rating has two lines or more;
      when the ranker fails the `fit` order stands (without a ranking the leaning form may score 1 below the best). A
      sticker whose caption won a ranking carries `quality_signals.caption_ranked`.
+     **Framing** (23 Dec 2026): a picture beside its caption loses background, never any of the analysis crop, so that it
+     fills the space it gets; a line below may sit on the lowest 10% of the picture.
    * *cutout* (extra): rembg subject + 8 px white outline + caption below it, or above it for a `top` line; a two-part
      joke gets its setup above and punchline below.
    * *motion*: pop / shake / zoom-punch / typewriter variants of a strong static sticker (the typewriter types a
@@ -269,13 +276,23 @@ them too.
    |---|---|---|
    | Nothing visible, or an empty flat card | `blank` (capped at 5) | < 2% visible, or flat colour filling ≥ 85% of its box |
    | Visible pixels | `mostly_transparent` (hard, −50) | < 8% of the canvas |
-   | Alpha bounding box | `tiny_subject` (hard, −50) / `small_subject` (−0…20) | < 12% / 12–30% of the canvas |
+   | Alpha bounding box | `tiny_subject` (hard, −50) | < 12% of the canvas |
+   | In a chat (140 px wide): capital height of the words | `small_text` (−0…45) | 9 px down to 4.5 px |
+   | In a chat: words on it | `many_words` (−0…25) | 4 up to 14 |
+   | The picture without its caption | `small_subject` (−0…30) | 55% down to 12% of the canvas |
+   | The analysis crop's share of a picture with words (it is not cropped) | `distant_subject` (−0…20) | 40% down to 8% |
+   | A flat gap right across with picture on both sides | `several_panels` (−20) | panels that touch are not seen |
+   | A rectangle without our caption, not a cut-out shape | `photo_card` (−8) | fills ≥ 85% of its box |
    | Laplacian variance inside the subject (caption, card border, outline masked; both absolute and ÷ spread² must be low) | `blurry` (−45) / `soft` (−0…20) | < 12 and < 0.008 / < 60 and < 0.04 |
    | Caption box (each one we drew; a two-part joke has two): inside the canvas | `caption_clipped` (hard, −45) | > 1 px outside |
    | Caption light vs dark pixels over WhatsApp's light and dark chat backgrounds | `caption_low_contrast` (hard, −45) | WCAG ratio < 3 |
    | Visible-area pHash vs published/draft stickers from other sources | `near_duplicate` (hard, −50) | ≤ 6 bits |
    | Animation timing | `animation_too_short` (hard, −45) / `animation_few_frames` (−15) / `animation_choppy` (−15) | < 300 ms / 2 frames / middle frames > 250 ms |
 
+   The chat-size rows are new (23 Dec 2026): before them nearly every sticker scored 98 to 100. Their measurements are in
+   `quality_signals.chat` (`letters_px`, `words`, `picture`, `subject`, `panels`, and `edges`, which is recorded only),
+   what each reason took off in `quality_signals.penalties`. Scores stored earlier have no `chat` and do not compare.
+   `letters_px` of a picture used as found comes from tesseract's word boxes; null when it was not read well enough.
    Hard reasons cap the score at 35, so no judge can lift them over `min_score`. Flat-colour subjects get no blur
    verdict. The score, reasons and signals are stored on every sticker, which is published either way. With
    `quality_gate.enabled`, a sticker below `min_score` (60) is counted as `quality_below_min` in the run summary and

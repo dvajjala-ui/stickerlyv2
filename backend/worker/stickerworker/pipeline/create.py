@@ -21,9 +21,11 @@ from .. import vocab
 from ..ai.base import TrendBrief
 from ..analysis import Analysis, Caption, Crop, InvalidAnalysis, analysis_from_row
 from ..editor import mailbox
-from ..imaging import clip, compose, cutout, motion
+from ..imaging import clip, compose, cutout, motion, ocr
 from ..imaging.decode import DecodeError, decode_image, open_image, sniff_mime
 from ..imaging.encode import EncodeError, encode_animated, encode_static
+from ..imaging.quality import ChatFacts
+from ..imaging.text import letter_height
 from ..imaging.validate import InvalidSticker, require_valid
 from ..policy import decide, private_child_photo, screen_source
 from ..store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
@@ -76,6 +78,7 @@ class Draft:
     # where our caption was drawn on the first frame, top first: one box, or a two-part joke's setup and punchline
     caption_boxes: tuple[compose.Box4, ...] = ()
     ranked: bool = False  # the caption won a ranking of the picture's lines (captions.rank_lines)
+    facts: ChatFacts = ChatFacts()  # its words and subject, for the chat-size part of the quality score
     caption_by: str = ""  # who wrote the caption: "gpt" (the GPT editor), "ai" (the worker's writer) or "ideas"
 
 
@@ -135,6 +138,21 @@ def source_trends(analysis: Analysis, trends: Sequence[TrendBrief]) -> list[Tren
     return [t for t in trends if matches_trend(evidence, t.id, trend_phrases(t.title, t.keywords))]
 
 
+def _picture_facts(analysis: Analysis, made: compose.Composed | compose.ComposedClip) -> ChatFacts:
+    """The words and subject of a picture used as found. Its own words are measured from tesseract's boxes. A picture
+    with words is not cropped, so its subject may stay small in it."""
+    words = stickerfit.words_on_picture(analysis)
+    if not words or made.picture is None:
+        return ChatFacts(words)
+    subject = analysis.crop.w * analysis.crop.h
+    return ChatFacts(words, stickerfit.letters_on_canvas(ocr.read_lines(made.picture), words, made.scale), subject)
+
+
+def _caption_facts(caption: Caption, made: compose.Composed | compose.ComposedClip) -> ChatFacts:
+    sizes = [letter_height(layout) for layout in (made.setup_layout, made.layout) if layout is not None]
+    return ChatFacts(sum(len(part.split()) for part in caption.parts), min(sizes) if sizes else None)
+
+
 def _motion(base: Draft, composed: compose.Composed, seed: str) -> Draft:
     effect = motion.choose_effect(seed, composed.layout is not None and composed.plain is not None)
     if effect == "typewriter" and composed.layout and composed.plain and composed.caption_top is not None:
@@ -146,12 +164,13 @@ def _motion(base: Draft, composed: compose.Composed, seed: str) -> Draft:
         frames, durations = motion.SIMPLE_EFFECTS.get(effect, motion.pop)(composed.image)
     # Every effect starts on the complete static sticker, so the caption boxes are the static ones.
     return Draft("motion", "animated", encode_animated(frames, durations), base.caption, base.ai_generated,
-                 base.text, composed.caption_boxes, caption_by=base.caption_by)
+                 base.text, composed.caption_boxes, facts=base.facts, caption_by=base.caption_by)
 
 
-def _clip_variant(frames: list[Image.Image], caption: Caption | None) -> tuple[bytes, Caption | None, Any]:
+def _clip_variant(frames: list[Image.Image],
+                  caption: Caption | None) -> tuple[bytes, Caption | None, compose.ComposedClip]:
     """One animated WebP of the clip with this caption (or none when it cannot fit). Returns bytes, the caption that
-    was actually drawn and its boxes."""
+    was actually drawn and the composition."""
     setup, line = caption.parts if caption else ("", None)
     made = compose.clip_composed(frames, line, setup, caption.place if caption else "")
     if made is None:  # caption could not fit: keep the clip without it
@@ -164,7 +183,7 @@ def _clip_variant(frames: list[Image.Image], caption: Caption | None) -> tuple[b
     with open_image(animated) as output:
         if not clip.has_visible_motion(ImageSequence.Iterator(output)):
             raise clip.ClipError("clip_motion_lost_in_render")
-    return animated, caption, made.caption_boxes
+    return animated, caption, made
 
 
 def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequence[TrendBrief],
@@ -186,14 +205,15 @@ def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequ
     drafts: list[Draft] = []
     uncaptioned = False
     for wanted in found.captions if child else found.captions or (None,):
-        animated, caption, boxes = _clip_variant(frames, wanted)
+        animated, caption, made = _clip_variant(frames, wanted)
         if caption is None:
             if uncaptioned or child:  # a second caption that does not fit would only repeat the plain clip
                 continue
             uncaptioned = True
         drafts.append(Draft("caption" if caption else "direct", "animated", animated, caption,
                             ai_generated=caption is not None,
-                            text="" if caption else analysis.text, caption_boxes=boxes,
+                            text="" if caption else analysis.text, caption_boxes=made.caption_boxes,
+                            facts=_caption_facts(caption, made) if caption else _picture_facts(analysis, made),
                             ranked=found.ranked and caption is not None,
                             caption_by=found.origin if caption is not None else ""))
     return drafts
@@ -218,9 +238,9 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
              written: Sequence[Caption] | None = None) -> list[tuple[Draft, compose.Composed]]:
     base = plan.recipes[0]
     if base == "direct":
-        composed = compose.direct(image, analysis.crop, analysis.has_text)
-        return [(Draft("direct", "static", encode_static(composed.image), ai_generated=False, text=analysis.text),
-                 composed)]
+        composed = compose.direct(image, analysis.crop, analysis.has_text, lift=ctx.settings.recipes.cutout_default)
+        return [(Draft("direct", "static", encode_static(composed.image), ai_generated=False, text=analysis.text,
+                       facts=_picture_facts(analysis, composed)), composed)]
     found = get_captions(ctx, analysis, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row),
                          worn=worn, references=references, crutch=crutch, written=written)
     subject = None
@@ -235,7 +255,8 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
         if made is not None:
             recipe = "cutout" if subject is not None else "caption"
             out.append((Draft(recipe, "static", encode_static(made.image), caption, True,
-                              caption_boxes=made.caption_boxes, ranked=found.ranked, caption_by=found.origin), made))
+                              caption_boxes=made.caption_boxes, ranked=found.ranked,
+                              facts=_caption_facts(caption, made), caption_by=found.origin), made))
     if not out and is_template(row) and not analysis.has_text:
         ctx.log(f"create: template {row['id']} got no usable caption; not published bare")
         return []
@@ -246,7 +267,7 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
         return []
     if not out:  # no usable caption: the reaction still works without text
         made = (compose.cutout(subject, None) if subject is not None else None) or \
-            compose.direct(image, analysis.crop, analysis.has_text)
+            compose.direct(image, analysis.crop, analysis.has_text, lift=ctx.settings.recipes.cutout_default)
         recipe = "cutout" if subject is not None else "direct"
         out.append((Draft(recipe, "static", encode_static(made.image), ai_generated=subject is not None), made))
     return out
@@ -279,7 +300,8 @@ def render(ctx: Context, row: Row, analysis: Analysis, plan: Plan, data: bytes,
         return _clip(ctx, analysis, data, mime, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row),
                      worn=worn, references=references, crutch=crutch, written=written)
     if is_submitted(row):  # intake already re-encoded it as a WhatsApp sticker: rendering again would add an outline
-        return [Draft("direct", "static", data, ai_generated=False, text=analysis.text)]
+        return [Draft("direct", "static", data, ai_generated=False, text=analysis.text,
+                      facts=ChatFacts(stickerfit.words_on_picture(analysis)))]
     statics = _statics(ctx, row, analysis, plan, decode_image(data).image, trends, avoid, worn, references,
                        crutch=crutch, written=written)
     drafts = [draft for draft, _ in statics]
@@ -361,7 +383,7 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
     caption_text = draft.caption.text if draft.caption else (draft.text[:200] or None)
     drawn = " ".join(draft.caption.parts).strip() if draft.caption else (caption_text or "")
     report = gate.check(draft.data, kind=draft.kind, source_id=row["id"], caption_boxes=draft.caption_boxes,
-                        caption=drawn, hints=hints(row))
+                        caption=drawn, hints=hints(row), facts=draft.facts)
     # The sticker judge saw the finished sticker at chat size (gate.py). In "enforce" a sticker it would not send is
     # not published, and one it could not see yet waits for the next run: nothing is uploaded in either case.
     held = gate.held_by_judge(report)
@@ -528,6 +550,14 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
         if child:
             return {**done, "status": "rejected", "last_error": "private_child_photo"}, Counter({why: 1})
         return {**done, "status": "failed", "last_error": why}, Counter({why: 1})
+    # The picture's own words, measured on the finished sticker (stickerfit.unreadable). Never a submitted sticker: its
+    # maker chose the size, and it was not measured. A picture with words has one draft, without a caption of ours.
+    first = drafts[0]
+    if first.caption is None and not is_submitted(row) and stickerfit.unreadable(first.facts.words, first.facts.letters,
+                                                                                ctx.settings.sticker_fit):
+        ctx.log(f"create: the words on {row['id']} are too small to read in a chat; kept, not published")
+        return {**done, "status": "rejected", "last_error": stickerfit.PREFIX + "small_text"}, \
+            Counter(rejected=1, not_a_sticker=1)
     outcomes: Counter[str] = Counter()
     for draft in drafts[:room]:
         result = publish_draft(ctx, row, analysis, draft, compatible_trends, gate, history)

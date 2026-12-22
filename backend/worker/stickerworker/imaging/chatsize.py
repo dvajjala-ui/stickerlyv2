@@ -10,11 +10,17 @@ import io
 
 from PIL import Image
 
+CHAT_SIDE = 140  # WhatsApp draws a sticker about this many dp wide
 TILE = 176  # the sticker's side on the sheet: a little over chat size, so JPEG blocks do not eat the detail
 GAP = 8
 LIGHT = (239, 234, 226)  # WhatsApp's default light chat background
 DARK = (11, 20, 26)  # and the dark one
 MOMENTS = 3
+
+
+def in_chat(canvas_px: float) -> float:
+    """A length on the 512 px canvas as it appears in a chat."""
+    return canvas_px * CHAT_SIDE / 512
 
 
 def moments(data: bytes) -> list[Image.Image]:
