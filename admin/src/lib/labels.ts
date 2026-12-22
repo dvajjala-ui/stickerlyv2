@@ -8,7 +8,7 @@ const pick = (table: Record<string, string>, value: string): string =>
 const STATUS: Record<string, string> = {
   // collected pictures
   new: 'New',
-  screened: 'Passed first check',
+  screened: 'Next to read',
   analyzing: 'Being read',
   analyzed: 'Ready to make',
   used: 'Used',

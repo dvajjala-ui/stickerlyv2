@@ -7,8 +7,11 @@ Section 0 was added after checking the live database (read only); where it diffe
 ## 0. Checked on the live project (23 Dec 2026)
 
 - **Arrivals are about 40 pictures a day**, not the 160 the budgets allow (9 days, 14-22 Dec), and 5 to 20 of each day's
-  40 were used. The queue of 226 is not caused by too much intake, so leave the daily targets as they are. The likely
-  limit is how often the worker runs; check that first.
+  40 were used. The queue of 226 is not caused by too much intake, so leave the daily targets as they are. The
+  limit is reading: the worker runs 11 to 16 times a day and asks for 64 to 96 pictures, but Groq answers "rate limited"
+  and 34 to 52 get read (17-22 Dec). A second free picture reader is the way to shorten the queue.
+- **What makes stickers weak:** the nightly GPT review marked 66 published stickers as weak; 64 are pictures published
+  as found, mostly with tiny or long text, several panels, or a distant subject.
 - **Where pictures come from:** Pinterest 1,391 (512 used), Openverse 68 (40), Imgflip 50 (38), Wikimedia stills 41 (25),
   Wikimedia clips 6 (0 used). Flickr and Reddit have brought nothing, so stopping them changes nothing today.
   Imgflip and Openverse have the best share used; Wikimedia clips do not justify "more" yet.
@@ -102,7 +105,7 @@ Add only these (recommendation, additive migration):
 
 | # | Step | Who | Cost | Worked when |
 | --- | --- | --- | --- | --- |
-| 1 | Make the worker run more often than 2 to 4 times a day, so 60 reads a day are really used | Agent, then owner | Free | Waiting count falls below 60 within a week |
+| 1 | Add a second free picture reader for when Groq is rate limited (compare first, step 7; the Gemini terms above are the owner's decision) | Agent, then owner | Free | 60 or more pictures read a day; waiting falls below 60 |
 | 2 | Read Groq's limits page; make the safety check wait instead of failing open | Owner, then agent | Free | No new sticker published without a safety verdict |
 | 3 | Done for reasons (section 0). Next: switch off generic topics | Agent | Free | "Topic too generic" stops growing |
 | 4 | Grade 20 good and 20 bad; add the judge key, `sticker_judge: record`; enforce at 80% agreement | Owner, then automatic | Free tier | Share graded good rises toward 3 in 5 |
