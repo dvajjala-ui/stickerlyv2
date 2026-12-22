@@ -10,7 +10,12 @@ Only claims backed by a test run, build or device check appear here.
 - **Kept apart.** Read as each user in a read-only transaction: each sees only its own upload and profile, no private
   files, and no rows in sources, settings, grades, admins, proposals or reports; `is_admin()` is false.
 - **Intake.** `creator-intake` queued 2 of 2, credited to each creator name, with intake records. Both were then set to
-  `rejected` (test cards). Not checked: a creator's sticker going all the way to Discover.
+  `rejected` (test cards).
+- **All the way to Discover.** Two more anonymous users uploaded real stickers from the S24 ("Chai first, problems
+  later", `maker_b50366fd54d7`; "Bas 5 minute aur sone do", `maker_347bfe05fca0`). Both went ahead of 226 waiting
+  pictures, scored 9 and were published with the bytes the intake stored, the right creator credit and the AI mark.
+  The public search returns each one. The stages were run by hand from the PC, not by the schedule; not looked at in
+  the app's own Discover screen.
 - [Client tests](../app/shared/src/jvmTest/kotlin/app/stickerdock/CreatorClientTest.kt) cover sign-up, setting off, and
   throttling. Email sign-in in the app does not work: the standard email has a link and no code.
 - **Scheduled:** `worker.yml` runs `creator-intake --limit 10` before the stages of every full run.

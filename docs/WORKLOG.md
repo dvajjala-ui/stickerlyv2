@@ -10,6 +10,9 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
   script and setup tool are built and tested together on PGlite; Google and pg_net are stand-ins there. **Not live:**
   migration `20261223000004` is not applied, the script is not deployed and the hook is off.
 - The admin sign-in page takes codes of 6 to 10 digits.
+- User uploads now go before collected pictures (`collector_bonus.creator` 5.0) and are published as submitted: no
+  caption, cut-out, motion variant or second outline. Two users' stickers went from the phone to Discover (STATUS.md).
+- Google: an empty Apps Script project exists in the owner's account; the owner pastes the code and allows it.
 
 ## 2026-12-23 (night) — anonymous creator uploads (proven live with two users)
 
