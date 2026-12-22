@@ -2,6 +2,19 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-23 (night) — anonymous creators upload from the phone, live
+
+- **Two users, one phone (S24, qa build `20261223`, live project).** Submit a sticker → Continue made an anonymous
+  creator with no email (`maker_97bfa82ac3cb`); New creator made a second (`maker_a6c9ab60b8d5`). Each uploaded one
+  512 px test card; both files are in the private `submissions` bucket at their exact sizes.
+- **Kept apart.** Read as each user in a read-only transaction: each sees only its own upload and profile, no private
+  files, and no rows in sources, settings, grades, admins, proposals or reports; `is_admin()` is false.
+- **Intake.** `creator-intake` queued 2 of 2, credited to each creator name, with intake records. Both were then set to
+  `rejected` (test cards). Not checked: a creator's sticker going all the way to Discover.
+- [Client tests](../app/shared/src/jvmTest/kotlin/app/stickerdock/CreatorClientTest.kt) cover sign-up, setting off, and
+  throttling. Email sign-in in the app does not work: the standard email has a link and no code.
+- **Not running by itself:** no workflow calls `creator-intake` yet.
+
 ## 2026-12-23 (later) — sticker grades, cut-out switch, Sent tile, new build on the phone
 
 - **Owner grades (TODO 20 F).** [Migration](../backend/supabase/migrations/20261223000003_sticker_grades.sql) adds

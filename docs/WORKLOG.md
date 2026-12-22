@@ -2,7 +2,7 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
-## 2026-12-23 (night) — anonymous creator uploads (built, not proven live)
+## 2026-12-23 (night) — anonymous creator uploads (proven live with two users)
 
 - The email sign-in for "Submit a sticker" cannot work as set up: Supabase's built-in sender allows 2 emails an hour
   and its standard email holds a link, while the app asks for a code. The link opens the admin site.
@@ -11,10 +11,11 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
 - The app now submits as an anonymous creator by default (TODO 16): Continue, no email. Email stays as an option.
   "New creator" switches account; "Submit another" keeps it. Tokens stay in memory, so a restart is a new creator.
   `CreatorClientTest` (7), full `:shared:jvmTest` and `:androidApp:testDebugUnitTest` pass; on the S24.
-- **Blocked:** Supabase → Authentication → Sign In / Providers → "Allow anonymous sign-ins" is still off. Until it is
-  on, Continue cannot sign in. No upload has been made and no creator exists on live.
-- Next: turn it on, upload `stickerdock-test-A.webp` and `-B.webp` (phone, Download) as two creators, check rows,
-  names and storage, run `creator-intake`, then push. Consider a CAPTCHA: 5 uploads a day is per account.
+- "Allow anonymous sign-ins" is on (owner's yes). Two creators uploaded from the S24; see STATUS.md.
+- The two test cards were set to `rejected` after intake so no run can publish them. Test files removed from the phone.
+- **Gap:** no workflow runs `creator-intake`, so real uploads wait in the private queue until someone runs it.
+- Next: owner decides on scheduled intake; consider a CAPTCHA first (5 uploads a day is per account, and accounts
+  are free to make).
 
 ## 2026-12-23 (later) — grades, cut-out switch, Sent tile, phone install
 

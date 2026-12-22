@@ -481,12 +481,14 @@ are preserved below. TODO 26 still tracks the Profile redesign.
   hidden until digests are sent. **Hold hint (done, 01:00, 10 Dec, `a40b2b7`):** "Tap a sticker to open it, hold to
   share it." shows only until the first hold-to-share, as the screen review proposed; installed on the S24.
 
-## 16. Accounts and uploads: everyone anonymous (owner, 9 Dec; not started)
+## 16. Accounts and uploads: everyone anonymous (owner, 9 Dec; uploads work live, 23 Dec)
 - **Asked (the owner's words, 9 Dec):** "i ma pllanig to allow users to make accoutnt and like upload stickers
   andevryone will be anonyms rather than real accoutns so no one sis tracable"
 - **Reading:** users can make an account and upload stickers; every account is anonymous, not a real identity, so
   nobody can be traced back to a person.
-- **Status:** not started; nothing is decided beyond the lines above.
+- **Done (23 Dec):** the app submits as an anonymous creator, no email; checked live with two users (STATUS.md).
+- **Left:** run `creator-intake` on a schedule (owner's go), a CAPTCHA against junk accounts, keeping the same creator
+  after the app restarts (tokens are in memory only), and the app's email option (needs a mail server to send codes).
 
 ## 17. Sticker.ly reference pull: phone + pack pages (owner, 9 Dec; waits for the phone)
 - **Asked (the owner's words, 9 Dec, entire message):** "so if i connect my phone and like give u fulla access for
