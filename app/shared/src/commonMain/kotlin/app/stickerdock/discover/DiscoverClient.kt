@@ -284,21 +284,28 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
         return updated
     }
 
-    /** Downloads the pack and follows it so new stickers arrive with later versions. */
-    suspend fun savePack(pack: RemotePack): String {
+    /** A saved pack; [missing] stickers did not download and are tried again with the next update check. */
+    data class SavedPack(val id: String, val missing: Int)
+
+    /**
+     * Downloads the pack and follows it so new stickers arrive with later versions. Everything is downloaded before
+     * anything is saved, so a download that is stopped halfway leaves no loose stickers behind.
+     */
+    suspend fun savePack(pack: RemotePack): SavedPack {
         val kind = if (pack.animated) StickerKind.ANIMATED else StickerKind.STATIC
         val rating = if (pack.adult) Rating.ADULT else Rating.GENERAL
         val remoteStickers = client.packStickers(pack.id).filter { it.adult == pack.adult && it.animated == pack.animated }
-        val fetched = mutableListOf<String>()
-        val ids = remoteStickers.mapNotNull { s ->
-            val bytes = try {
-                repairAnimated(client.download(s.filePath))
+        val downloads = remoteStickers.mapNotNull { s ->
+            try {
+                s to repairAnimated(client.download(s.filePath))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                return@mapNotNull null
+                null
             }
-            fetched += s.id
+        }
+        val fetched = downloads.map { it.first.id }
+        val ids = downloads.mapNotNull { (s, bytes) ->
             val id = when (val r = library.addSticker(bytes, Origin.DISCOVER, originRef = s.id, label = s.caption.orEmpty(),
                 tags = s.tags.joinToString(" "), emojis = s.emojis.joinToString(","), rating = rating)) {
                 is AddResult.Added -> r.id
@@ -319,7 +326,7 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
         if (ids.size == remoteStickers.size && ids.all { it in saved } && pack.version > (library.remoteVersion(packId) ?: 0L)) {
             library.setRemoteVersion(packId, pack.version)
         }
-        return packId
+        return SavedPack(packId, remoteStickers.size - fetched.size)
     }
 }
 

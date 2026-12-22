@@ -152,6 +152,9 @@ class AppModel(val host: HostActions, val library: Library, val discover: Discov
 
 val LocalSnackbar = staticCompositionLocalOf { SnackbarHostState() }
 
+/** The whole app's scope, for work that must outlive the page that started it; null where a screen is drawn alone. */
+val LocalAppScope = staticCompositionLocalOf<CoroutineScope?> { null }
+
 /** Shows [message]; when [undo] is given, offers an Undo action. */
 fun CoroutineScope.notify(snackbar: SnackbarHostState, message: String, undo: (() -> Unit)? = null) =
     notifyAction(snackbar, message, if (undo != null) "Undo" else null, undo)
@@ -302,7 +305,7 @@ fun StickerDockRoot(
         }
         val heldToShare = remember(app) { { app.noteHeldToShare() } }
         CompositionLocalProvider(LocalSnackbar provides snackbar, LocalReduceMotion provides app.reduceMotion,
-            LocalHeldToShare provides heldToShare) {
+            LocalHeldToShare provides heldToShare, LocalAppScope provides scope) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             NavHost(nav, startDestination = startDestination) {
                 composable<WelcomeRoute> {

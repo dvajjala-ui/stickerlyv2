@@ -17,6 +17,10 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import java.util.Properties
@@ -39,6 +43,8 @@ class DiscoverSaverTest {
     private var clock = 1_000L
     private var seq = 0
     private var version = 1L
+    private var broken: String? = null           // this file answers with an error
+    private var gate: CompletableDeferred<Unit>? = null   // when set, s3 waits for it
     private val published = mutableListOf("s1", "s2", "s3")
     private val bytes = (1..9).associate { "s$it" to TestWebp.vp8(salt = it) }
 
@@ -57,8 +63,12 @@ class DiscoverSaverTest {
                     respond("""[{"id":"P","title":"Office","version":$version,"sticker_count":${published.size}}]""", HttpStatusCode.OK, json)
                 path.endsWith("/rest/v1/rpc/discover_pack_stickers") ->
                     respond(published.joinToString(",", "[", "]") { """{"id":"$it","file_path":"$it.webp"}""" }, HttpStatusCode.OK, json)
-                "/storage/v1/object/public/stickers/" in path ->
+                "/storage/v1/object/public/stickers/" in path && broken != null && path.endsWith(broken!!) ->
+                    respondError(HttpStatusCode.NotFound)
+                "/storage/v1/object/public/stickers/" in path -> {
+                    if (path.endsWith("s3.webp")) gate?.await()
                     respond(bytes.getValue(path.substringAfterLast('/').removeSuffix(".webp")), HttpStatusCode.OK)
+                }
                 else -> respondError(HttpStatusCode.NotFound)
             }
         }
@@ -66,9 +76,29 @@ class DiscoverSaverTest {
         return DiscoverSaver(lib, DiscoverClient.withHttp("https://feed.test", http))
     }
 
+    @Test fun aStickerThatDidNotDownloadIsCountedAndArrivesLater() = runBlocking {
+        val saver = saver()
+        broken = "s2.webp"
+        val saved = saver.savePack(RemotePack("P", "Office", version = 1, stickerCount = 3))
+        assertEquals(1, saved.missing)
+        assertEquals(2, lib.packStickers(saved.id).size)
+        broken = null
+        saver.refreshFollowed()
+        assertEquals(3, lib.packStickers(saved.id).size)
+    }
+
+    @Test fun aStoppedDownloadLeavesNothingBehind() = runBlocking {
+        gate = CompletableDeferred()
+        val job = async { saver().savePack(RemotePack("P", "Office", version = 1, stickerCount = 3)) }
+        delay(500)   // s1 and s2 are here, s3 is still coming
+        job.cancelAndJoin()
+        assertTrue(lib.stickers(StickerFilter()).isEmpty())
+        assertEquals(null, lib.packByRemote("P"))
+    }
+
     @Test fun updatesBringOnlyNewStickersAndKeepTheUsersEdits() = runBlocking {
         val saver = saver()
-        val packId = saver.savePack(RemotePack("P", "Office", version = 1, stickerCount = 3))
+        val packId = saver.savePack(RemotePack("P", "Office", version = 1, stickerCount = 3)).id
         val (s1, s2, s3) = lib.packStickers(packId).map { it.id }
         assertEquals(setOf("s1", "s2", "s3"), lib.remoteOffered(packId))
 

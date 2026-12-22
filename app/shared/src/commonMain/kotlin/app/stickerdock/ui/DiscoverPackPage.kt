@@ -57,6 +57,7 @@ import app.stickerdock.discover.RemoteSticker
 import app.stickerdock.discover.SourceCredit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -157,29 +158,33 @@ internal fun DiscoverPackPage(app: AppModel, packId: String, onBack: () -> Unit,
 
     val whatsApp by app.host.whatsApp.collectAsState()
     val ready = whatsApp.targets.filter { it.ready }
-    var localId by remember(packId) { mutableStateOf(app.library.packByRemote(packId)?.id) }
-    var saving by remember { mutableStateOf(false) }
+    // The download outlives this page: leaving, or opening another pack, must not stop it halfway.
+    val work = LocalAppScope.current ?: scope
+    val adding = ui.adding
+    val saving = packId in adding
+    val localId = remember(packId, saving) { app.library.packByRemote(packId)?.id }
     // A long-pressed sticker is downloading for the share sheet; a second press waits for it.
     var sharing by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var report by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     fun save(addToWhatsApp: Boolean) {
-        if (saving) return
-        saving = true
-        scope.launch {
-            val id = try {
+        if (packId in adding) return
+        adding[packId] = true
+        work.launch {
+            val saved = try {
                 withContext(Dispatchers.Default) { app.saver.savePack(current) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                scope.notify(snackbar, "Couldn't save this pack. Check your connection and try again.")
+                work.notify(snackbar, "Couldn't save this pack. Check your connection and try again.")
                 return@launch
             } finally {
-                saving = false
+                adding.remove(packId)
             }
-            localId = id
-            if (addToWhatsApp) app.host.addToAllWhatsApps(id) else onSaved(id)
+            val here = scope.isActive   // false once the page is left: then nothing may navigate
+            if (addToWhatsApp) app.host.addToAllWhatsApps(saved.id) else if (here) onSaved(saved.id)
+            if (saved.missing > 0 || (!addToWhatsApp && !here)) work.notify(snackbar, savedMessage(saved.missing))
         }
     }
 

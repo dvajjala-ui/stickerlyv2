@@ -362,18 +362,26 @@ internal fun ForYouRow(pick: ForYouPick, stickers: List<RemoteSticker>, onSeeAll
     }
 }
 
+/** What to say once a pack is saved; [missing] stickers did not download. */
+internal fun savedMessage(missing: Int): String = when (missing) {
+    0 -> "Saved to My stickers"
+    1 -> "Saved, but 1 sticker didn't download. It will be tried again."
+    else -> "Saved, but $missing stickers didn't download. They will be tried again."
+}
+
 /** Where adding one pack stands: [state] is 0 = ready, 1 = working, 2 = in the library already. */
 internal class PackAdd(val state: Int, val label: String, val run: () -> Unit)
 
 /**
  * The one add action every pack in Discover has: save it and hand it to every WhatsApp in one go. The work runs in
- * [scope], the screen's, and its state lives in [DiscoverUi], so scrolling the pack off the screen neither stops the
- * download nor forgets it. [onOpen] is where an 18+ pack goes instead, for its page's age gate.
+ * the app's scope ([LocalAppScope]; [scope] only where a screen is drawn alone) and its state lives in [DiscoverUi], so
+ * neither scrolling the pack away nor opening another page stops the download or forgets it. [onOpen] is where an 18+ pack goes instead, for its page's age gate.
  */
 @Composable
 internal fun rememberPackAdd(app: AppModel, pack: RemotePack, scope: CoroutineScope, onOpen: () -> Unit): PackAdd {
     val snackbar = LocalSnackbar.current
     val adding = app.discoverUi.adding
+    val work = LocalAppScope.current ?: scope
     val working = pack.id in adding
     val owned = remember(pack.id, working) { app.library.packByRemote(pack.id) != null }
     val whatsApp by app.host.whatsApp.collectAsState()
@@ -384,18 +392,19 @@ internal fun rememberPackAdd(app: AppModel, pack: RemotePack, scope: CoroutineSc
             pack.adult && !app.adultEnabled -> onOpen()                 // the pack page runs the age gate first
             else -> {
                 adding[pack.id] = true
-                scope.launch {
-                    val id = try {
+                work.launch {
+                    val saved = try {
                         withContext(Dispatchers.Default) { app.saver.savePack(pack) }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
-                        scope.notify(snackbar, "Couldn't get this pack. Check your connection and try again.")
+                        work.notify(snackbar, "Couldn't get this pack. Check your connection and try again.")
                         return@launch
                     } finally {
                         adding.remove(pack.id)
                     }
-                    if (canAdd) app.host.addToAllWhatsApps(id) else scope.notify(snackbar, "Saved to My stickers")
+                    if (canAdd) app.host.addToAllWhatsApps(saved.id)
+                    if (!canAdd || saved.missing > 0) work.notify(snackbar, savedMessage(saved.missing))
                 }
             }
         }
