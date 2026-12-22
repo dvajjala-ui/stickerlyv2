@@ -4,7 +4,7 @@ import { emptyDemoDb } from '../api/demo/db'
 import { seedDemoDb } from '../api/demo/fixtures'
 import { mergeSettings } from '../api/settings'
 import { DEFAULT_SETTINGS, type PacksSetting } from '../api/types'
-import { AUTO_HIDE_MAX, WEEKLY_MIN_FLOOR, moderationError, packsError, policyChoice, publishAt } from './settingsRules'
+import { AUTO_HIDE_MAX, WEEKLY_MIN_FLOOR, moderationError, packsError, policyChoice, publishAt, stickerFitError } from './settingsRules'
 
 const at = '2026-12-09T06:00:00.000Z'
 
@@ -123,5 +123,16 @@ describe('packs row', () => {
     for (const bad of [0, 2, 31, 7.5, Number.NaN]) expect(publishAt({ publish_at: bad })).toBe(12)
     expect(publishAt(undefined)).toBe(12)
     expect(publishAt({})).toBe(12)
+  })
+})
+
+describe('stickerFitError', () => {
+  const ok = { min_score: 5, stock_min_score: 8, max_words: 12, min_letters: 5 }
+  it('accepts the defaults and the off value, and refuses what the worker would change', () => {
+    expect(stickerFitError(ok)).toBeNull()
+    expect(stickerFitError({ ...ok, min_letters: 0 })).toBeNull()
+    for (const bad of [{ min_score: 11 }, { stock_min_score: -1 }, { max_words: 0 }, { min_letters: 21 }, { min_letters: Number.NaN }]) {
+      expect(stickerFitError({ ...ok, ...bad })).not.toBeNull()
+    }
   })
 })

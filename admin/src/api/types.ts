@@ -518,6 +518,19 @@ export interface PacksSetting {
   weekly_min: number
 }
 
+/** settings.sticker_fit ("is it a sticker?", worker pipeline/stickerfit.py). A picture that fails is kept, not published. */
+export interface StickerFitSetting {
+  enabled: boolean
+  /** The vision model's sticker score a picture needs, 0–10. */
+  min_score: number
+  /** Most words already on the picture, 1–200. */
+  max_words: number
+  /** The score a stock-library photo needs, 0–10. */
+  stock_min_score: number
+  /** Letter height in pixels at chat size (140 px wide) below which the words are too small to read, 0–20. 0 = off. */
+  min_letters: number
+}
+
 export interface SettingValues {
   publish_policy: PublishPolicy
   budgets: Budgets
@@ -532,6 +545,7 @@ export interface SettingValues {
   collect: CollectSetting
   moderation: ModerationSetting
   packs: PacksSetting
+  sticker_fit: StickerFitSetting
 }
 export type SettingKey = keyof SettingValues
 
@@ -564,6 +578,7 @@ export const DEFAULT_SETTINGS: SettingValues = {
   collect: { enabled: false, daily_images: 100, job_size: 25, topics_per_job: 3, sources: ['pinterest', 'reddit', 'imgflip', 'flickr'], owner_topics: [] },
   moderation: { auto_hide_reports: 3 },
   packs: { publish_at: 12, max_size: 15, weekly: false, weekly_min: 6 },
+  sticker_fit: { enabled: true, min_score: 5, max_words: 12, stock_min_score: 8, min_letters: 5 },
 }
 
 export interface ProtectedPerson {

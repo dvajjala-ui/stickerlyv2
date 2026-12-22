@@ -85,6 +85,7 @@ export function emptyDemoDb(latencyMs = 0): DemoDb {
       collect: { value: structuredClone(DEFAULT_SETTINGS.collect), updated_at: at },
       moderation: { value: structuredClone(DEFAULT_SETTINGS.moderation), updated_at: at },
       packs: { value: structuredClone(DEFAULT_SETTINGS.packs), updated_at: at },
+      sticker_fit: { value: structuredClone(DEFAULT_SETTINGS.sticker_fit), updated_at: at },
     },
     protectedPeople: [],
     aiCalls: [],

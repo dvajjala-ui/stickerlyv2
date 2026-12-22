@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '../api'
-import { type Budgets, type CategoriesSetting, type Iso, type PacksSetting, type PolicyChoice, type ProtectedPerson, type PublishPolicy, type QualityGate, type RecipesSetting, type ScreeningSetting, type SettingKey, type SettingValues, type SettingsBundle } from '../api/types'
+import { type Budgets, type CategoriesSetting, type Iso, type PacksSetting, type PolicyChoice, type ProtectedPerson, type PublishPolicy, type QualityGate, type RecipesSetting, type ScreeningSetting, type SettingKey, type SettingValues, type SettingsBundle, type StickerFitSetting } from '../api/types'
 import { Icon } from '../components/Icon'
 import { PackThemesEditor } from '../components/PackThemesEditor'
 import { ErrorNote, Field, Segmented, Spinner, Toggle } from '../components/ui'
@@ -9,7 +9,7 @@ import { categoriesError, categoriesPayload, categoryRows } from '../lib/generat
 import { PACK_MAX, PACK_MIN } from '../lib/packRules'
 import { judgeRange, qualityGateError } from '../lib/quality'
 import { invalidateReference } from '../lib/reference'
-import { AUTO_HIDE_MAX, WEEKLY_MIN_FLOOR, moderationError, packsError } from '../lib/settingsRules'
+import { AUTO_HIDE_MAX, WEEKLY_MIN_FLOOR, moderationError, packsError, stickerFitError } from '../lib/settingsRules'
 import { useToast } from '../lib/toast'
 import { toError, useAsync } from '../lib/useAsync'
 
@@ -23,7 +23,7 @@ function useSection<K extends SettingKey>(key: K, initial: SettingValues[K], upd
   const save = async (next = value) => {
     setBusy(true)
     try {
-      const version = key === 'pack_themes' || key === 'recipes' || key === 'create_focus' ? at ?? null : undefined
+      const version = key === 'pack_themes' || key === 'recipes' || key === 'create_focus' || key === 'sticker_fit' ? at ?? null : undefined
       const when = await api.settings.save(key, next, version)
       if (next !== value) setValue(next)
       setSaved(next)
@@ -334,6 +334,36 @@ function ScreeningCard({ s }: { s: SettingsBundle }) {
   )
 }
 
+function StickerFitCard({ s }: { s: SettingsBundle }) {
+  const sec = useSection('sticker_fit', s.sticker_fit, s.updated_at.sticker_fit)
+  const v = sec.value
+  const set = (patch: Partial<StickerFitSetting>) => sec.setValue({ ...v, ...patch })
+  return (
+    <Card title="What makes a good sticker"
+      sub="Checked before a picture becomes a sticker. One that fails is kept with its analysis and not published."
+      at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset}
+      invalid={stickerFitError(v)}>
+      <Toggle checked={v.enabled} disabled={sec.busy} label="Only make stickers from pictures that pass"
+        onChange={(enabled) => set({ enabled })} />
+      {!v.enabled && <p className="note note-warn">Off: every safe picture becomes a sticker, weak ones too.</p>}
+      <div className="form-grid">
+        <Field label="Lowest sticker score" hint="0 to 10, from the AI that looks at the picture. Default 5.">
+          <WholeInput value={v.min_score} min={0} max={10} onChange={(min_score) => set({ min_score })} />
+        </Field>
+        <Field label="Lowest score for stock photos" hint="Openverse and Wikimedia photos. Default 8.">
+          <WholeInput value={v.stock_min_score} min={0} max={10} onChange={(stock_min_score) => set({ stock_min_score })} />
+        </Field>
+        <Field label="Most words on the picture" hint="Default 12.">
+          <WholeInput value={v.max_words} min={1} max={200} onChange={(max_words) => set({ max_words })} />
+        </Field>
+        <Field label="Smallest readable letters" hint="Height in pixels at chat size. Default 5. 0 lets tiny text through.">
+          <WholeInput value={v.min_letters} min={0} max={20} onChange={(min_letters) => set({ min_letters })} />
+        </Field>
+      </div>
+    </Card>
+  )
+}
+
 function AnimatedRecipesCard({ s }: { s: SettingsBundle }) {
   const sec = useSection('recipes', s.recipes, s.updated_at.recipes)
   const v = sec.value
@@ -455,6 +485,7 @@ export function Settings() {
           <PacksCard s={loaded.data[0]} />
           <QualityCard s={loaded.data[0]} />
           <ScreeningCard s={loaded.data[0]} />
+          <StickerFitCard s={loaded.data[0]} />
           <BudgetsCard s={loaded.data[0]} />
           <CategoriesCard s={loaded.data[0]} />
           <CreateFocusCard s={loaded.data[0]} />

@@ -40,3 +40,11 @@ export function publishAt(v: Partial<PacksSetting> | null | undefined): number {
   const n = v?.publish_at
   return whole(n, PACK_MIN, PACK_MAX) ? n : DEFAULT_SETTINGS.packs.publish_at
 }
+
+/** The ranges the worker itself accepts (settings.py); outside them it would quietly use other numbers. */
+export function stickerFitError(v: { min_score: number; stock_min_score: number; max_words: number; min_letters: number }): string | null {
+  if (!whole(v.min_score, 0, 10) || !whole(v.stock_min_score, 0, 10)) return 'Scores must be whole numbers from 0 to 10'
+  if (!whole(v.max_words, 1, 200)) return 'Most words must be a whole number from 1 to 200'
+  if (!whole(v.min_letters, 0, 20)) return 'Smallest letters must be a whole number from 0 to 20'
+  return null
+}
