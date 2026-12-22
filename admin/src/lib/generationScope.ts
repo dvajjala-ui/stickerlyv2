@@ -35,9 +35,12 @@ export function categoriesError(checked: readonly string[]): string | null {
  */
 export function readRecipes(stored: unknown, defaults: RecipesSetting): RecipesSetting {
   const row = stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {}
-  return {
+  const out: RecipesSetting = {
     ...row,
     motion: typeof row.motion === 'boolean' ? row.motion : defaults.motion,
     clip: typeof row.clip === 'boolean' ? row.clip : defaults.clip,
   }
+  if (row.cutout_default === true) out.cutout_default = true
+  else delete out.cutout_default
+  return out
 }

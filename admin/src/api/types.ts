@@ -435,6 +435,8 @@ export interface PackTheme {
 export interface RecipesSetting {
   motion: boolean
   clip: boolean
+  /** TODO 20 (B): cut out a single face or character with a white outline (worker pipeline/recipes.py). */
+  cutout_default?: boolean
 }
 
 /**

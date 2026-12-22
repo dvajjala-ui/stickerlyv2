@@ -17,6 +17,7 @@ import { checkEmojis } from '../lib/emoji'
 import { fmtBytes, fmtDate, fmtDateTime, safeHref, timeAgo } from '../lib/format'
 import { usePageFix } from '../lib/paging'
 import { useSelection, useUrlState } from '../lib/params'
+import { GradeBar } from '../components/GradeBar'
 import { captionBy, hiddenForQuality, reasonText } from '../lib/reasons'
 import { announceReportsChanged, categoryOptions, useReference } from '../lib/reference'
 import { errorsOf, isPrivateClip, ratingBreaksPacks, stickerIssues, waBadge, type StickerLike } from '../lib/stickerRules'
@@ -331,6 +332,9 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
               <input className="input" value={form.review_note ?? ''} onChange={(e) => edit({ review_note: e.target.value || null })} />
             </Field>
           </fieldset>
+
+          <h3>Your grade</h3>
+          <GradeBar stickerId={s.id} />
 
           <h3>Quality score</h3>
           <QualitySection s={s} minScore={ref.minScore} onOpenSticker={onOpenSticker} />

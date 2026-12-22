@@ -340,14 +340,17 @@ function AnimatedRecipesCard({ s }: { s: SettingsBundle }) {
   // Other stored keys (the retired clip_review) ride along unchanged.
   const set = (patch: Partial<RecipesSetting>) => sec.setValue({ ...v, ...patch })
   return (
-    <Card title="Animated recipes"
-      sub="Which animated stickers the worker makes. The fixed content rules apply either way."
+    <Card title="Sticker recipes"
+      sub="Which kinds of sticker the worker makes. The fixed content rules apply either way."
       at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset}>
       <Toggle checked={v.clip} disabled={sec.busy} label="Video stickers (GIF, MP4 and WebM sources)"
         onChange={(clip) => set({ clip })} />
       <Toggle checked={v.motion} disabled={sec.busy} label="Still-image effects (pop, shake, zoom)"
         onChange={(motion) => set({ motion })} />
       <p className="muted small">Off by default: these effects were paused for looking cheap.</p>
+      <Toggle checked={v.cutout_default === true} disabled={sec.busy} label="Cut out single faces and characters with a white outline"
+        onChange={(cutout_default) => set({ cutout_default })} />
+      <p className="muted small">Off by default. When on, a reaction face, cartoon, animal or baby picture is cut out like a Sticker.ly sticker instead of sitting on a card; if no clean cut-out comes out, the card is used.</p>
     </Card>
   )
 }

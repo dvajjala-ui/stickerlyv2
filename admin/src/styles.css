@@ -2506,3 +2506,10 @@ fieldset.form {
   display: flex;
   gap: 6px;
 }
+
+.grade-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}

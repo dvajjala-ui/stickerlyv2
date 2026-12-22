@@ -337,3 +337,19 @@ def test_worn_endings_go_last_and_are_passed_to_the_writer(ctx, monkeypatch):
     assert json.loads(caption_messages(spy.requests[-1])[1]["content"])["avoid_endings"] == ["rulayega kya"]
     alone = get_captions(ctx, make_analysis(), [], worn=("rulayega kya", "raha hoon"))
     assert [c.text for c in alone.captions][:1] == ["Bas kar pagle rulayega kya"]  # all worn: writer order holds
+
+
+def test_cutout_by_default_only_for_single_subjects_when_switched_on():
+    face = make_analysis(kind="reaction", best_recipe="caption")
+    assert plan_recipes(face, animated_source=False, cutout_available=True).recipes[0] == "caption"  # off by default
+    on = {"animated_source": False, "cutout_available": True, "cutout_default": True}
+    for kind in ("reaction", "cartoon", "animal", "baby"):
+        assert plan_recipes(make_analysis(kind=kind, best_recipe="caption"), **on).recipes[0] == "cutout"
+    for kind in ("couple", "scene", "meme", "text_post"):
+        assert plan_recipes(make_analysis(kind=kind, best_recipe="caption"), **on).recipes[0] == "caption"
+    assert plan_recipes(make_analysis(has_text=True), **on).recipes[0] == "direct"  # never cut words away
+    plan = plan_recipes(face, animated_source=False, cutout_available=False, cutout_default=True)
+    assert plan.recipes[0] == "caption"
+    from stickerworker.settings import parse_settings
+    assert parse_settings({}).recipes.cutout_default is False
+    assert parse_settings({"recipes": {"cutout_default": True}}).recipes.cutout_default is True

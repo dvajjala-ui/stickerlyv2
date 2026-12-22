@@ -228,6 +228,9 @@ class Recipes:
     motion: bool = False
     clip: bool = True
     clip_review: str = "auto"
+    # TODO 20 (B): cut out a single face or character with a white outline instead of putting it on a card. Off until
+    # the owner has looked at cut-outs from the real catalog (stickerworker run --local on a sample folder).
+    cutout_default: bool = False
 
 
 PACK_SIZE_RANGE = (3, 30)  # WhatsApp: 3-30 stickers per pack
@@ -527,6 +530,7 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             motion=_bool(recipes.get("motion"), defaults["recipes"]["motion"]),
             clip=_bool(recipes.get("clip"), defaults["recipes"]["clip"]),
             clip_review=_choice(recipes.get("clip_review"), CLIP_REVIEW_MODES, defaults["recipes"]["clip_review"]),
+            cutout_default=_bool(recipes.get("cutout_default"), False),
         ),
         packs=_packs(packs, defaults["packs"]),
         pack_themes=_pack_themes(rows.get("pack_themes"), enabled),

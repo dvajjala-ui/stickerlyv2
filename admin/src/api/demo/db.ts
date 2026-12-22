@@ -16,6 +16,7 @@ import {
   type WorkerRun,
 } from '../types'
 import type { CreatorProposal } from '../creatorPacks'
+import type { StickerGrade } from '../grades'
 import { ApiError } from '../util'
 
 export interface DemoPackItem {
@@ -48,6 +49,7 @@ export interface DemoDb {
   workerRuns: WorkerRun[]
   sourceCollections: SavedSourceCollection[]
   creatorProposals: CreatorProposal[]
+  grades: StickerGrade[]
   /** Storage objects: `<bucket>/<path>` → displayable URL (data: or blob:). */
   objects: Map<string, string>
 }
@@ -89,6 +91,7 @@ export function emptyDemoDb(latencyMs = 0): DemoDb {
     workerRuns: [],
     sourceCollections: [],
     creatorProposals: [],
+    grades: [],
     objects: new Map(),
   }
 }

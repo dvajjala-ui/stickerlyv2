@@ -451,7 +451,7 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
     plan = plan_recipes(analysis, animated_source=is_animated_source(row), cutout_available=cutout.available(),
                         motion_enabled=ctx.settings.recipes.motion and ctx.settings.create_format != "static",
                         clip_enabled=ctx.settings.recipes.clip,
-                        template=is_template(row))
+                        template=is_template(row), cutout_default=ctx.settings.recipes.cutout_default)
     if not plan.recipes:
         return {**done, "status": "rejected", "last_error": plan.reason}, Counter(rejected=1)
     # "Is it a sticker?" (owner, 10 Dec 2026): a comic strip, a text post, a stock photo or a picture the model scores

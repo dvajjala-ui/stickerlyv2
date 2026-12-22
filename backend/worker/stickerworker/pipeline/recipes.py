@@ -8,6 +8,9 @@ from ..policy import private_child_photo
 
 MIN_SCORE = 3  # below this the model says the picture is not a sticker: kept, not published (TODO 3, 9 Dec)
 MOTION_MIN_SCORE = 6
+# TODO 20 (B): kinds that show one face or character, which read as a sticker when cut out with a white outline
+# (Sticker.ly's default look). A couple or a scene has more than one subject, and a text post is its text.
+CUTOUT_KINDS = frozenset({"reaction", "cartoon", "animal", "baby"})
 
 
 @dataclass(frozen=True)
@@ -17,7 +20,8 @@ class Plan:
 
 
 def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available: bool,
-                 motion_enabled: bool = False, clip_enabled: bool = False, template: bool = False) -> Plan:
+                 motion_enabled: bool = False, clip_enabled: bool = False, template: bool = False,
+                 cutout_default: bool = False) -> Plan:
     """direct for pictures that already carry text (never caption over text); caption for reactions;
     cutout when asked for and installed; clip for GIF/video; motion variants for strong stickers.
 
@@ -63,6 +67,10 @@ def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available:
     elif doubt or analysis.has_text or analysis.best_recipe == "direct":
         base = "direct"
     elif analysis.best_recipe == "cutout" and cutout_available:
+        base = "cutout"
+    elif cutout_default and cutout_available and analysis.kind in CUTOUT_KINDS:
+        # recipes.cutout_default: a single face or character the model would caption on its card is cut out with a
+        # white outline instead; create falls back to the captioned card when no clean subject comes out.
         base = "cutout"
     else:
         base = "caption"
