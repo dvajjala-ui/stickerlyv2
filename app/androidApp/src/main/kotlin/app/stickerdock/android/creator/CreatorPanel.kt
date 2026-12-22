@@ -35,6 +35,7 @@ import app.stickerdock.core.StickerRules
 import app.stickerdock.creator.CreatorClient
 import app.stickerdock.creator.CreatorFailure
 import app.stickerdock.creator.CreatorSession
+import app.stickerdock.creator.CreatorSubmission
 import app.stickerdock.creator.CreatorUpload
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
@@ -78,6 +79,7 @@ private fun CreatorDialog(
     var consent by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<CreatorUpload?>(null) }
     var submitted by remember { mutableStateOf(false) }
+    var mine by remember { mutableStateOf<List<CreatorSubmission>?>(null) }  // the "Your stickers" list while it is open
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -128,10 +130,12 @@ private fun CreatorDialog(
 
     AlertDialog(
         onDismissRequest = { if (!busy) close() },
-        title = { Text(if (submitted) "Sticker submitted" else "Submit a sticker") },
+        title = { Text(if (mine != null) "Your stickers" else if (submitted) "Sticker submitted" else "Submit a sticker") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val uploads = mine
                 when {
+                    uploads != null -> if (uploads.isEmpty()) Text("Nothing submitted yet.") else uploads.forEach { CreatorRow(it) }
                     submitted -> Text("Your sticker is in the private queue for checks. If published, it will show your creator name.")
                     startNew -> {
                         Text("Start as a new creator? You can’t switch back to $keptName unless you made it with email. Its stickers keep that name.")
@@ -176,6 +180,9 @@ private fun CreatorDialog(
                             }) { Text("New creator") }
                         }
                         if (pending == null) {
+                            TextButton(enabled = !busy, onClick = {
+                                runAction { mine = client.submissions(requireNotNull(session)) }
+                            }) { Text("Your stickers") }
                             Text("Choose a static WebP sticker, exactly 512 × 512 and at most 100 KB.")
                             OutlinedButton(onClick = { picker.launch("image/webp") }, enabled = !busy) {
                                 Text(if (bytes == null) "Choose WebP" else "Choose another WebP")
@@ -201,6 +208,7 @@ private fun CreatorDialog(
         },
         confirmButton = {
             when {
+                mine != null -> TextButton(onClick = { mine = null }) { Text("Back") }
                 submitted -> Row {
                     TextButton(onClick = { submitted = false; consent = false; sourceUrl = ""; aiGenerated = false }) { Text("Submit another") }
                     TextButton(onClick = close) { Text("Done") }
@@ -248,7 +256,7 @@ private fun CreatorDialog(
         },
         dismissButton = {
             if (startNew) TextButton(onClick = { startNew = false }, enabled = !busy) { Text("Keep this one") }
-            else if (!submitted) TextButton(onClick = close, enabled = !busy) { Text("Cancel") }
+            else if (!submitted && mine == null) TextButton(onClick = close, enabled = !busy) { Text("Cancel") }
         },
     )
 }
@@ -266,6 +274,17 @@ private class CreatorMemory(context: Context) {
     }
 
     fun clear() { prefs.edit().clear().commit() }
+}
+
+@Composable
+private fun CreatorRow(upload: CreatorSubmission) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(upload.caption?.takeIf { it.isNotBlank() } ?: "Sticker")
+            Text(upload.day, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(upload.status, style = MaterialTheme.typography.labelLarge)
+    }
 }
 
 @Composable

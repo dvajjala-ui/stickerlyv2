@@ -110,6 +110,23 @@ class CreatorClientTest {
         }
     }
 
+    @Test fun aCreatorReadsWhatBecameOfTheirUploads() = runBlocking {
+        val client = CreatorClient("https://example.test", "test", HttpClient(MockEngine { request ->
+            assertEquals("/rest/v1/rpc/my_submissions", request.url.encodedPath)
+            assertEquals("Bearer t", request.headers["Authorization"])
+            respond("""[{"id":"1","submitted_at":"2026-12-23T04:40:00+00:00","state":"published","sticker_id":"9","caption":"Chai first"},
+                {"id":"2","submitted_at":"2026-12-22T04:40:00+00:00","state":"something_new","sticker_id":null,"caption":null}]""",
+                headers = responseHeaders)
+        }))
+        try {
+            val (first, second) = client.submissions(CreatorSession("t", "anonymous:u"))
+            assertEquals(listOf("Chai first", "2026-12-23", "Published"), listOf(first.caption, first.day, first.status))
+            assertEquals("Being checked", second.status)
+        } finally {
+            client.close()
+        }
+    }
+
     @Test fun retryKeepsReservationAndToleratesAlreadyStoredObject() = runBlocking {
         var reserves = 0
         var uploads = 0

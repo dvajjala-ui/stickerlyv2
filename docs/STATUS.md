@@ -9,6 +9,10 @@ Only claims backed by a test run, build or device check appear here.
   creators' stickers appear in it. `:shared:jvmTest` and `:androidApp:testDebugUnitTest` pass.
 - **Creator remembered.** `maker_1428b5707694` was offered again after a force-stop and Continue entered the same creator
   ([test](../app/shared/src/jvmTest/kotlin/app/stickerdock/CreatorClientTest.kt)).
+- **Creators see what became of their uploads.** `my_submissions()` is live and, read as each of the five live creators,
+  gave the right state (two published, two not accepted, one with none); only the caller's own rows
+  ([test](../backend/supabase/test/my-submissions.test.mjs)). The app's list builds and its reader is tested; not yet
+  seen open on the phone.
 - **Unreadable text rule**, tried on 146 published stickers with Windows' text reader standing in for tesseract: it holds
   11 of 51 the GPT review scored 4 or less, and 1 of 41 it scored 7 or more. Those 11 are hidden
   (`not_a_sticker:small_text`) and can be restored. Not yet seen in a live worker run.

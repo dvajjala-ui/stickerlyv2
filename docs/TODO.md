@@ -489,6 +489,8 @@ are preserved below. TODO 26 still tracks the Profile redesign.
 - **Done (23 Dec):** the app submits as an anonymous creator, no email; checked live with two users (STATUS.md).
 - **Done (23 Dec):** worker runs take in uploads by themselves.
 - **Done (23 Dec):** the same creator continues after the app restarts; checked on the S24.
+- **Done (23 Dec):** "Your stickers" in the submit dialog lists a creator's uploads with one plain state each
+  (`my_submissions()`, live). The reason is never shown, so nobody can probe the filters with it.
 - **Left:** a CAPTCHA against junk accounts, and the app's email option (codes are sent since 23 Dec; signing in with one is not checked yet).
 
 ## 17. Sticker.ly reference pull: phone + pack pages (owner, 9 Dec; waits for the phone)

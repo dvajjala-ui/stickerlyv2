@@ -41,6 +41,26 @@ class CreatorSession internal constructor(
     fun keepsake(): String? = if (refreshToken.isBlank()) null else json.encodeToString(Keepsake(refreshToken, email))
 }
 class CreatorUpload internal constructor(internal val id: String, internal val bytes: ByteArray, internal val email: String)
+/** One of this creator's own uploads and what became of it. [caption] only once it is public. */
+@Serializable
+data class CreatorSubmission(
+    val id: String,
+    @SerialName("submitted_at") val submittedAt: String,
+    val state: String,
+    val caption: String? = null,
+) {
+    val day: String get() = submittedAt.take(10)
+
+    /** Plain words; a state this version does not know reads as still being checked. */
+    val status: String get() = when (state) {
+        "published" -> "Published"
+        "not_accepted" -> "Not accepted"
+        "removed" -> "Removed"
+        "waiting" -> "Waiting"
+        else -> "Being checked"
+    }
+}
+
 class CreatorFailure(message: String, val signInRequired: Boolean = false) : Exception(message)
 
 @Serializable
@@ -148,6 +168,13 @@ class CreatorClient internal constructor(private val base: String, private val a
         val response = post("/rest/v1/rpc/join_creators", "{}", session)
         requireSuccess(response, "Could not set up a creator profile. Use a creator account.")
         return json.decodeFromString<String>(response.bodyAsText())
+    }
+
+    /** This creator's uploads, newest first (at most 50). */
+    suspend fun submissions(session: CreatorSession): List<CreatorSubmission> {
+        val response = post("/rest/v1/rpc/my_submissions", "{}", session)
+        requireSuccess(response, "Could not load your stickers. Try again later.")
+        return json.decodeFromString(response.bodyAsText())
     }
 
     suspend fun reserve(session: CreatorSession, bytes: ByteArray, sourceUrl: String, aiGenerated: Boolean): CreatorUpload {
