@@ -1,11 +1,6 @@
 package app.stickerdock.ui
 
-import app.stickerdock.core.DeepLink
-import app.stickerdock.core.DeepLinkInbox
-import app.stickerdock.core.DeepLinks
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,29 +10,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -45,7 +28,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,16 +35,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.stickerdock.core.DeepLinkInbox
+import app.stickerdock.core.DeepLinks
 import app.stickerdock.discover.DiscoverRules
 import app.stickerdock.discover.FeedPager
+import app.stickerdock.discover.ForYou
 import app.stickerdock.discover.MotionFilter
 import app.stickerdock.discover.RemotePack
 import app.stickerdock.discover.RemoteSticker
 import app.stickerdock.discover.SearchText
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -72,15 +56,19 @@ private const val DISCOVER_PAGE = 60
 private const val PACK_PAGE = 20
 /** Pack search answers in one go (the search function takes no offset). */
 private const val PACK_SEARCH_ROWS = 40
-private const val PLACEHOLDER_TILES = 12
+private const val PLACEHOLDER_BANDS = 4
+/** Rows left below the screen when the next page is asked for. */
+private const val LOAD_AHEAD = 6
 private const val LIST_MAX_AGE_MS = 10 * 60_000L
 private const val SUGGESTED_STICKERS = 12
 
-private enum class DiscoverTab(val label: String) { PACKS("Packs"), STICKERS("Stickers") }
+private enum class DiscoverTab { BROWSE, PACKS }
 
 /**
- * Discover: search, category chips, Packs / Stickers, and the Still / Moving filter. The chips and the filter apply
- * to both tabs and to search. A pack opens its page; a sticker opens its page on a tap and is shared on a long press.
+ * Discover: find something new to add. It opens on Browse ([discoverItems]): one featured pack, then a wall of big and
+ * small stickers with a row of packs in it. Topics and the Still / Moving filter narrow all of it, and search too. The
+ * full pack list is behind "All packs". A pack opens its page; a sticker opens its page on a tap and is shared on a
+ * long press.
  */
 @Composable
 fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onOpenPack: (RemotePack) -> Unit,
@@ -137,7 +125,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
         motion = MotionFilter.ALL
         query = request.query.take(SearchText.MAX)
         search = SearchText.clean(request.query)
-        if (search.isNotEmpty()) { ui.noteSearch(search); tabChoice = DiscoverTab.STICKERS } else tabChoice = null
+        if (search.isNotEmpty()) { ui.noteSearch(search); tabChoice = DiscoverTab.BROWSE } else tabChoice = null
     }
 
     // One pager per list and filter set, kept in DiscoverUi so a pack page or another tab doesn't lose your place.
@@ -167,10 +155,21 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
     }
     val packFeed by packPager.state.collectAsState()
     LaunchedEffect(packFeed.items, adult) { ui.loadPreviews(packFeed.items, adult) }
-    // Packs first (the leading app's home is a pack feed); a catalogue or a search with no packs opens on stickers.
-    val tab = tabChoice ?: if (packFeed.loaded && packFeed.items.isEmpty() && packFeed.error == null) DiscoverTab.STICKERS
-        else DiscoverTab.PACKS
-    val grid = rememberLazyGridState()
+    val tab = tabChoice ?: DiscoverTab.BROWSE
+    // Each list keeps its own place: "All packs" opens at the top, and Browse is where it was on the way back.
+    val browseList = rememberLazyListState()
+    val packList = rememberLazyListState()
+    val list = if (tab == DiscoverTab.PACKS) packList else browseList
+
+    // "For you" (TODO 13): stickers for the moods picked on the first-run page and the words that keep coming back on
+    // what this person sends. Only on the unfiltered page.
+    LaunchedEffect(adult, refreshKey) {
+        val fresh = pulling
+        val (terms, have) = withContext(Dispatchers.Default) {
+            ForYou.terms(Onboarding.picks(app.host.prefs), app.library.recent(30, adult)) to app.library.discoverRefs()
+        }
+        ui.loadForYou(terms, have, adult, fresh)
+    }
 
     LaunchedEffect(pager, packPager, refreshKey) {
         // A list that is already there stays (coming back from a page); a pull, a first visit, a failed load or a
@@ -185,9 +184,9 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
         if (stickersStale) pager.refresh()
         pulling = false
     }
-    val nearEnd by remember { derivedStateOf {
-        val info = grid.layoutInfo
-        (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 12
+    val nearEnd by remember(list) { derivedStateOf {
+        val info = list.layoutInfo
+        (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - LOAD_AHEAD
     } }
     LaunchedEffect(pager, packPager, tab, nearEnd, feed.items.size, packFeed.items.size) {
         if (nearEnd) { if (tab == DiscoverTab.PACKS) packPager.loadMore() else pager.loadMore() }
@@ -196,7 +195,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
     val packsEmpty = packFeed.loaded && !packFeed.loading && packFeed.error == null && packFeed.items.isEmpty()
     val stickersEmpty = feed.loaded && !feed.loading && feed.error == null && feed.items.isEmpty()
     val narrowed = searching || category != null || motion != MotionFilter.ALL
-    val deadEnd = narrowed && (if (tab == DiscoverTab.PACKS) packsEmpty else stickersEmpty)
+    val deadEnd = narrowed && packsEmpty && (tab == DiscoverTab.PACKS || stickersEmpty)
     // Never a dead end: under "nothing for …" come the moods and the newest stickers.
     var newest by remember { mutableStateOf(emptyList<RemoteSticker>()) }
     LaunchedEffect(deadEnd, adult) {
@@ -214,27 +213,43 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
     fun gated(sticker: RemoteSticker, action: () -> Unit) {
         if (sticker.adult && !adult) { afterAge = action; askAge = true } else action()
     }
-    val tile: @Composable (RemoteSticker) -> Unit = { sticker ->
-        // Tap = the sticker's page, long press = share it now, ★ = save (a TalkBack action). 18+ asks for age first.
-        StickerTile(client.imageUrl(sticker.filePath), sticker.caption ?: "Sticker", animated = sticker.animated,
-            blurred = sticker.adult && !adult,
+    fun save(sticker: RemoteSticker) = gated(sticker) { noteUse(); SendFirst.saveRemote(app, sticker, scope, snackbar) }
+    fun openPack(pack: RemotePack) { noteUse(); ui.keep(pack); onOpenPack(pack) }
+    val tile: @Composable (RemoteSticker, Modifier, Boolean) -> Unit = { sticker, size, square ->
+        // Tap = the sticker's page, long press = share it now, Save (a TalkBack action too). 18+ asks for age first.
+        StickerTile(client.imageUrl(sticker.filePath), sticker.caption ?: "Sticker", size, animated = sticker.animated,
+            blurred = sticker.adult && !adult, square = square,
             onClickLabel = StickerGestures.OPEN, onLongClickLabel = StickerGestures.SHARE,
-            onSave = { gated(sticker) { noteUse(); SendFirst.saveRemote(app, sticker, scope, snackbar) } },
+            onSave = { save(sticker) },
             onClick = { gated(sticker) { noteUse(); ui.keep(sticker); onOpenSticker(sticker) } },
             onLongClick = { gated(sticker) { if (!sending) { noteUse(); SendFirst.sendRemote(app, sticker, scope, snackbar) { sending = it } } } })
     }
     fun tabLabel(t: DiscoverTab): String {
-        if (!searching) return t.label
+        val label = if (t == DiscoverTab.PACKS) "Packs" else if (searching) "Stickers" else "Browse"
+        if (!searching) return label
         val state: FeedPager.State<*> = if (t == DiscoverTab.PACKS) packFeed else feed
-        if (!state.loaded || state.error != null) return t.label
-        return "${t.label} · ${state.items.size}${if (state.end) "" else "+"}"
+        if (!state.loaded || state.error != null) return label
+        return "$label · ${state.items.size}${if (state.end) "" else "+"}"
     }
 
+    // Chosen once per list, so a pack does not leave its place at the top while it is being added.
+    val featured = remember(packPager, packFeed.items.firstOrNull()?.id, category) {
+        featuredPack(packFeed.items, category) { app.library.packByRemote(it.id) != null }
+    }
+    val forYou = ui.forYou
+    // Filtered again when drawn: turning 18+ off must clear the row before the new one arrives.
+    val mine = if (category == null && motion == MotionFilter.ALL) DiscoverRules.stickers(forYou?.stickers.orEmpty(), adult) else emptyList()
+    val browse = remember(packFeed.items, feed.items, searching, featured, mine.isEmpty()) {
+        discoverItems(packFeed.items, feed.items, searching, featured, forYou = mine.isNotEmpty())
+    }
+    val packsWaiting = packFeed.items.isEmpty() && packFeed.error == null && (packFeed.loading || !packFeed.loaded)
+    val stickersWaiting = feed.items.isEmpty() && feed.error == null && (feed.loading || !feed.loaded)
+
     PullToRefreshBox(pulling, onRefresh = { pulling = true; refreshKey++ }, modifier = modifier.fillMaxSize()) {
-    LazyVerticalGrid(GridCells.Adaptive(80.dp), Modifier.fillMaxSize(), state = grid,
+    LazyColumn(Modifier.fillMaxSize(), state = list,
         contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        item(span = { GridItemSpan(maxLineSpan) }, key = "header") {
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        item(key = "header") {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 // The field and what it offers are one focus area. With a mouse or a keyboard a press moves the focus
                 // to what was pressed; watching the field alone closed the recent searches under the pointer, before
@@ -252,81 +267,82 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
                         else MoodChips(::runSearch, Modifier.bleed(Spacing.lg))
                     }
                 }
-                // Chips bleed to the screen edge, under the grid's side padding.
+                // One row of filters: still or moving, then the topics. It bleeds to the screen edge, under the side
+                // padding. Both apply to packs, stickers and search alike.
                 ChipRow(DISCOVER_CATEGORIES, selected = { category == it.first }, label = { it.second },
                     onClick = { (key, _) -> if (key == "adult" && !adult) askAge = true else category = key },
-                    modifier = Modifier.bleed(Spacing.lg))
-                // Still or moving is one chip beside the tabs, so the first stickers sit a row higher (screen review 9 Dec).
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    PillTabs(DiscoverTab.entries, tab, ::tabLabel, { tabChoice = it }, Modifier.weight(1f))
-                    TypeChip(motion, { motion = it })
+                    modifier = Modifier.bleed(Spacing.lg), lead = { TypeChip(motion, { motion = it }) })
+                // Browse already mixes packs and stickers, so it needs no tabs; a search and the full pack list do.
+                if (searching || tab == DiscoverTab.PACKS) PillTabs(DiscoverTab.entries, tab, ::tabLabel, { tabChoice = it })
+                val packsFailed = packFeed.error != null && packFeed.items.isEmpty()
+                val stickersFailed = feed.error != null && feed.items.isEmpty()
+                // One tap retries whatever failed, so the other half is not still broken afterwards.
+                val retry = {
+                    if (packFeed.error != null) scope.launch { packPager.retry() }
+                    if (feed.error != null) scope.launch { pager.retry() }
+                    Unit
                 }
-                val failed = if (tab == DiscoverTab.PACKS) packFeed.error != null && packFeed.items.isEmpty()
-                    else feed.error != null && feed.items.isEmpty()
                 when {
-                    // One tap retries whatever failed, so the other tab is not still broken afterwards.
-                    failed -> LoadFailed({
-                        if (packFeed.error != null) scope.launch { packPager.retry() }
-                        if (feed.error != null) scope.launch { pager.retry() }
-                    })
+                    packsFailed && (stickersFailed || tab == DiscoverTab.PACKS) -> LoadFailed(retry)
+                    tab == DiscoverTab.BROWSE && stickersFailed -> LoadFailed(retry, text = "Couldn't load stickers. Check your connection.")
+                    tab == DiscoverTab.BROWSE && packsFailed -> LoadFailed(retry, text = "Couldn't load packs. Check your connection.")
                     deadEnd -> NothingFound(
                         what = if (tab == DiscoverTab.PACKS) "packs" else "stickers", search = search,
                         filtered = category != null || motion != MotionFilter.ALL,
                         onClearFilters = { category = null; motion = MotionFilter.ALL },
                         // The other tab may have what this one lacks.
-                        other = when {
-                            tab == DiscoverTab.PACKS && feed.items.isNotEmpty() -> "See stickers" to { tabChoice = DiscoverTab.STICKERS }
-                            tab == DiscoverTab.STICKERS && packFeed.items.isNotEmpty() -> "See packs" to { tabChoice = DiscoverTab.PACKS }
-                            else -> null
-                        },
+                        other = if (tab == DiscoverTab.PACKS && feed.items.isNotEmpty())
+                            "See stickers" to { tabChoice = DiscoverTab.BROWSE } else null,
                         onMood = ::runSearch, hasNewest = suggested.isNotEmpty())
                     tab == DiscoverTab.PACKS && packsEmpty -> Text("No packs here yet. New ones are built from fresh stickers every day.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    tab == DiscoverTab.STICKERS && stickersEmpty -> Text("Nothing here yet. New stickers arrive every day.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    tab == DiscoverTab.STICKERS && feed.items.isNotEmpty() && !app.heldToShare -> Text(StickerGestures.HINT,
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    tab == DiscoverTab.BROWSE && stickersEmpty && !packsWaiting -> Text(when {
+                        searching -> "No stickers for “$search” yet, only packs."
+                        packsEmpty -> "Nothing here yet. New stickers arrive every day."
+                        else -> "Only packs here so far. New stickers arrive every day."
+                    }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
         if (tab == DiscoverTab.PACKS) {
             // Placeholder rows while the first page is on its way.
-            if (packFeed.items.isEmpty() && packFeed.error == null && (packFeed.loading || !packFeed.loaded)) {
-                items(3, key = { "pack-wait-$it" }, span = { GridItemSpan(maxLineSpan) }) { PackRowPlaceholder(Modifier.bleed(Spacing.lg)) }
+            if (packsWaiting) items(3, key = { "pack-wait-$it" }) { PackRowPlaceholder(Modifier.bleed(Spacing.lg)) }
+            items(packFeed.items, key = { "pack-${it.id}" }) { pack ->
+                DiscoverPackRow(app, pack, scope, Modifier.bleed(Spacing.lg), blurred = pack.adult && !adult, divider = true) { openPack(pack) }
             }
-            items(packFeed.items, key = { "pack-${it.id}" }, span = { GridItemSpan(maxLineSpan) }) { pack ->
-                DiscoverPackRow(app, pack, Modifier.bleed(Spacing.lg), blurred = pack.adult && !adult, divider = true) {
-                    noteUse(); ui.keep(pack); onOpenPack(pack)
-                }
-            }
-            if (packFeed.items.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "pack-footer") {
-                Box(Modifier.fillMaxWidth().padding(vertical = Spacing.md), contentAlignment = Alignment.Center) {
-                    when {
-                        packFeed.error != null -> TextButton({ scope.launch { packPager.retry() } }) { Text("Couldn't load more · Try again") }
-                        packFeed.loading -> CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
-                        packFeed.end -> Text(if (searching) "That's every pack for “$search”." else "That's every pack for now. Pull down for new ones.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+            if (packFeed.items.isNotEmpty()) item(key = "pack-footer") {
+                ListFooter(packFeed, onRetry = { scope.launch { packPager.retry() } },
+                    end = if (searching) "That's every pack for “$search”." else "That's every pack for now. Pull down for new ones.")
             }
         } else {
-            if (feed.items.isEmpty() && feed.error == null && (feed.loading || !feed.loaded)) {
-                items(PLACEHOLDER_TILES, key = { "wait-$it" }) { StickerTilePlaceholder() }
-            }
-            items(feed.items, key = { it.id }) { sticker -> tile(sticker) }
-            if (feed.items.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "feed-footer") {
-                Box(Modifier.fillMaxWidth().padding(vertical = Spacing.md), contentAlignment = Alignment.Center) {
-                    when {
-                        feed.error != null -> TextButton({ scope.launch { pager.retry() } }) { Text("Couldn't load more · Try again") }
-                        feed.loading -> CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
-                        feed.end -> Text(if (searching) "That's everything for “$search”." else "You've seen everything here. Pull down for new ones.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (packsWaiting && !searching) item(key = "featured-wait") { FeaturedPlaceholder() }
+            items(browse, key = { it.key }, contentType = { it::class }) { item ->
+                when (item) {
+                    is DiscoverItem.Featured -> Column {
+                        SectionRow("Fresh pack", action = "All packs", onAction = { tabChoice = DiscoverTab.PACKS })
+                        FeaturedPackCard(app, item.pack, scope) { openPack(item.pack) }
                     }
+                    DiscoverItem.ForYou -> forYou?.let { pick ->
+                        ForYouRow(pick, mine, onSeeAll = { runSearch(pick.terms.first()) }) { sticker, size -> tile(sticker, size, true) }
+                    }
+                    DiscoverItem.StickersTitle -> Column(Modifier.padding(top = Spacing.xs)) {
+                        SectionRow(if (searching) "Stickers" else "Top stickers")
+                        if (!app.heldToShare) Text(StickerGestures.HINT, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    is DiscoverItem.Wall -> StickerBand(item.block, onSave = ::save, tile = tile)
+                    is DiscoverItem.Packs -> PackShelf(app, if (searching) "Packs" else "More packs", item.packs, scope,
+                        onSeeAll = { tabChoice = DiscoverTab.PACKS }, onOpen = ::openPack)
                 }
+            }
+            if (stickersWaiting) items(PLACEHOLDER_BANDS, key = { "wait-$it" }) { BandPlaceholder() }
+            if (feed.items.isNotEmpty()) item(key = "feed-footer") {
+                ListFooter(feed, onRetry = { scope.launch { pager.retry() } },
+                    end = if (searching) "That's everything for “$search”." else "You've seen everything here. Pull down for new ones.")
             }
         }
         // Shown under "nothing found" on either tab; these are stickers, so they open and share like the rest.
-        items(suggested, key = { "new-${it.id}" }) { sticker -> tile(sticker) }
+        items(stickerBlocks(suggested, mixed = false), key = { "new-${it.key}" }) { block -> StickerBand(block, onSave = ::save, tile = tile) }
     }
     }
 
@@ -357,109 +373,14 @@ private fun NothingFound(what: String, search: String, filtered: Boolean, onClea
     }
 }
 
-/**
- * The quick look at a Discover pack that Home's pack rows open: save it, add it to WhatsApp, share single stickers.
- * The full page (credit, report, more like this) is one tap away. A sticker opens its page through [onOpenSticker];
- * without one, a tap shares it like a long press does.
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** The end of a loaded list: loading more, a retry, or that this was all. */
 @Composable
-internal fun PackPreviewSheet(app: AppModel, pack: RemotePack, onDismiss: () -> Unit, onSaved: (String) -> Unit, scope: CoroutineScope,
-                              onOpenSticker: ((RemoteSticker) -> Unit)? = null) {
-    val client = app.discover
-    val snackbar = LocalSnackbar.current
-    var items by remember { mutableStateOf(emptyList<RemoteSticker>()) }
-    var saving by remember { mutableStateOf(false) }
-    var sending by remember { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
-    var reportOpen by remember { mutableStateOf(false) }
-    val saveScope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
-    LaunchedEffect(pack.id) { items = runCatching { client.packStickers(pack.id) }.getOrDefault(emptyList()) }
-    // An 18+ pack never opens (its stickers would show unblurred) until the viewer has confirmed their age.
-    if (pack.adult && !app.adultEnabled) {
-        AgeGateDialog(onConfirm = { app.setAdult(true) }, onDismiss = onDismiss)
-        return
-    }
-    fun save(addToWhatsApp: Boolean) {
-        if (saving) return
-        saving = true
-        saveScope.launch {
-            val id = try {
-                withContext(Dispatchers.Default) { app.saver.savePack(pack) }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                scope.notify(snackbar, "Couldn't save this pack. Try again.")
-                return@launch
-            } finally {
-                saving = false
-            }
-            if (addToWhatsApp) {
-                onDismiss()
-                app.host.addToAllWhatsApps(id)
-            } else onSaved(id)
-        }
-    }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.padding(horizontal = Spacing.xl).padding(bottom = Spacing.xxl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(pack.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Box {
-                    IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
-                    DropdownMenu(menu, { menu = false }) {
-                        // Root opens the pack's page for a pack link, so the sheet needs no navigation of its own.
-                        DropdownMenuItem({ Text("Open the full page") }, {
-                            menu = false; onDismiss()
-                            app.discoverUi.keep(pack); DeepLinkInbox.open(DeepLink.Pack(pack.id))
-                        })
-                        DropdownMenuItem({ Text("Copy pack code") }, {
-                            menu = false
-                            clipboard.setText(AnnotatedString(pack.id))
-                            scope.notify(snackbar, "Pack code copied. Anyone can paste it into Discover search.")
-                        })
-                        DropdownMenuItem({ Text("Report") }, { menu = false; reportOpen = true })
-                    }
-                }
-            }
-            Text(buildString {
-                append("${pack.stickerCount} ${stickerWord(pack.stickerCount)}")
-                if (pack.animated) append(" · moving")
-                pack.category?.let { append(" · ").append(it.replaceFirstChar(Char::uppercase)) }
-            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            pack.description?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-            // One obvious action (research: "Add to WhatsApp" is what people came for); saving alone is secondary.
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Button(enabled = !saving, onClick = { save(true) }, modifier = Modifier.weight(1.4f).height(48.dp),
-                    colors = whatsAppButtonColors()) {
-                    Text(if (saving) "Saving…" else "Add to WhatsApp", maxLines = 1)
-                }
-                OutlinedButton(enabled = !saving, onClick = { save(false) }, modifier = Modifier.weight(1f).height(48.dp)) {
-                    Text("Save only", maxLines = 1)
-                }
-            }
-            Text("Saved packs get new stickers as they're added." + when {
-                    app.heldToShare -> ""
-                    onOpenSticker != null -> " " + StickerGestures.HINT
-                    else -> " Tap or hold a sticker to share it."
-                },
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (reportOpen) ReportDialog(app, "pack", pack.id, scope, onDone = {}, onDismiss = { reportOpen = false })
-            fun share(s: RemoteSticker) { if (!sending) SendFirst.sendRemote(app, s, scope, snackbar) { sending = it } }
-            LazyVerticalGrid(GridCells.Adaptive(76.dp), Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                items(items, key = { it.id }) { s ->
-                    StickerTile(client.imageUrl(s.filePath), s.caption ?: "Sticker", animated = s.animated,
-                        onClickLabel = if (onOpenSticker != null) StickerGestures.OPEN else StickerGestures.SHARE,
-                        onLongClickLabel = StickerGestures.SHARE,
-                        onSave = { SendFirst.saveRemote(app, s, scope, snackbar) },
-                        onClick = {
-                            if (onOpenSticker == null) share(s)
-                            else { onDismiss(); app.discoverUi.keep(s); onOpenSticker(s) }
-                        },
-                        onLongClick = { share(s) })
-                }
-            }
+private fun ListFooter(state: FeedPager.State<*>, onRetry: () -> Unit, end: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = Spacing.md), contentAlignment = Alignment.Center) {
+        when {
+            state.error != null -> TextButton(onRetry, Modifier.heightIn(min = 48.dp)) { Text("Couldn't load more · Try again") }
+            state.loading -> CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+            state.end -> Text(end, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

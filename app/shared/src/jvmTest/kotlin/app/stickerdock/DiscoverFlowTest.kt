@@ -22,6 +22,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -254,6 +255,13 @@ class DiscoverFlowTest {
         waitFor("Big feelings")
     }
 
+    /** Opens a pack's page and waits for its action bar, which only the page has. */
+    private fun ComposeUiTest.openPack(title: String) {
+        tap(title)
+        waitFor("Save only", substring = false)
+        waitFor("Tap a sticker to open it")
+    }
+
     private fun ComposeUiTest.searchField() = onAllNodes(hasContentDescription("Search, or paste a pack code")).onFirst()
 
     /**
@@ -274,7 +282,13 @@ class DiscoverFlowTest {
         // The first category chip is All: nothing is counted to rank a Trending by.
         assertTrue(shows("All", substring = false))
         assertFalse(shows("Trending", substring = false))
-        // Still or moving is one Type chip on the Packs and Stickers row; its menu holds the three choices.
+        // Browse mixes packs and stickers: a featured pack, the wall with a credit on its big sticker, and more packs.
+        waitFor("Fresh pack", substring = false)
+        waitFor("From Imgflip", substring = false)
+        waitFor("More packs", substring = false)
+        assertTrue(shows("Office hours"))
+        assertFalse(shows("Browse", substring = false), "no tabs until a search or the full pack list needs them")
+        // Still or moving is one Type chip at the head of the topics; its menu holds the three choices.
         tap(TypeChipText.TYPE, substring = false)
         listOf("All", "Still", "Moving").forEach { item ->
             await("“$item” in the type menu") { inMenu(item).fetchSemanticsNodes().isNotEmpty() }
@@ -282,8 +296,7 @@ class DiscoverFlowTest {
         inMenu("All").onFirst().performClick()
         await("the type menu to close") { !shows("Still", substring = false) }
         // The pack's page: title, count and motion, credit, the one action, and more like it.
-        tap("Big feelings")
-        waitFor("Tap a sticker to open it")
+        openPack("Big feelings")
         assertTrue(shows("3 stickers · Still · Office"))
         assertTrue(shows("Source: Imgflip"))
         assertTrue(shows("Add to WhatsApp") && shows("Save only"))
@@ -297,8 +310,7 @@ class DiscoverFlowTest {
         assertEquals(1, feed.seen.count { it.startsWith("/rest/v1/discover_packs?") && "offset" !in it && "category" !in it && "limit=20" in it },
             "the pack list is fetched once, not again on the way back")
 
-        tap("Big feelings")
-        waitFor("Tap a sticker to open it")
+        openPack("Big feelings")
         tapDescribed("Sticker 1")
         waitFor("Sticker", substring = false)   // the page's own bar title
         assertTrue(shows("Sticker 1") && shows("Send", substring = false) && shows("Save", substring = false))
@@ -310,7 +322,7 @@ class DiscoverFlowTest {
         await("the related stickers") { onAllNodes(hasContentDescription("Sticker 2")).fetchSemanticsNodes().isNotEmpty() }
         assertTrue(onAllNodes(hasContentDescription("Sticker 3")).fetchSemanticsNodes().isNotEmpty())
         assertTrue(shows("Report this sticker"))
-        // A tag is a search: Discover opens on it, on the Stickers tab, and the search is remembered on the device.
+        // A tag is a search: Discover opens on it, with a count on each tab, and the search is remembered on the device.
         tap("#office", substring = false)
         waitFor("Stickers · 3", substring = false)
         waitFor("Packs · 0", substring = false)
@@ -322,8 +334,7 @@ class DiscoverFlowTest {
     @Test fun aTapOpensADiscoverStickerAndAHoldSharesItOnEveryDiscoverPage() = flow { _, host, _ ->
         openDiscover()
         // A pack's page.
-        tap("Big feelings")
-        waitFor(StickerGestures.HINT)
+        openPack("Big feelings")
         holdTile("Sticker 2")
         await("the held sticker to reach the share sheet") { host.shared.size == 1 }
         assertFalse(shows("Report this sticker"), "a hold shares without opening the sticker's page")
@@ -342,12 +353,11 @@ class DiscoverFlowTest {
         onAllNodes(big).onFirst().performTouchInput { longClick() }
         await("the big sticker to reach the share sheet") { host.shared.size == 3 }
 
-        // The Stickers tab of the feed.
+        // The wall of stickers in the feed.
         tapDescribed("Back")
         await("the pack's page again") { shows("Save only", substring = false) && !shows("Report this sticker") }
         tapDescribed("Back")
         await("Discover again") { shows(TypeChipText.TYPE, substring = false) && !shows("Save only", substring = false) }
-        tap("Stickers", substring = false)
         await("the feed's stickers") { onAllNodes(hasContentDescription("Sticker 1")).fetchSemanticsNodes().isNotEmpty() }
         assertFalse(shows(StickerGestures.HINT), "no hint after the person has shared by holding")
         holdTile("Sticker 1")
@@ -366,7 +376,8 @@ class DiscoverFlowTest {
             SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick) and !hasClickAction()).fetchSemanticsNodes().isNotEmpty()
 
         openDiscover()
-        tap("Stickers", substring = false)
+        // On a short screen the wall of stickers starts under the featured pack.
+        onAllNodes(grid).onFirst().performScrollToKey("stickers-title")
         tapTile("Sticker 1")
         await("the first sticker at the top") { scrollPosition() == 0f && hasPreview("Sticker 1") }
         onAllNodes(grid).onFirst().performScrollToIndex(1)
@@ -381,7 +392,7 @@ class DiscoverFlowTest {
         tapTile("Sticker 2")
         await("the second sticker reopened at the top") { scrollPosition() == 0f && hasPreview("Sticker 2") }
         tap("Back to Discover", substring = false)
-        await("the Discover feed directly") { shows(TypeChipText.TYPE, substring = false) && !shows("Back to Discover") }
+        await("the Discover feed directly, where it was left") { shows("Top stickers", substring = false) && !shows("Back to Discover") }
     }
 
     /**
@@ -405,7 +416,6 @@ class DiscoverFlowTest {
 
     @Test fun likingADiscoverStickerShowsItInMineWithoutSavingIt() = flow { _, _, library ->
         openDiscover()
-        tap("Stickers", substring = false)
         tapTile("Sticker 1")
         val heart = hasContentDescription("Like sticker") and hasClickAction() and isEnabled()
         await("the like button to be ready") { onAllNodes(heart).fetchSemanticsNodes().isNotEmpty() }
@@ -458,6 +468,13 @@ class DiscoverFlowTest {
         tap("Try again", substring = false)
         waitFor("Big feelings")
 
+        // The full pack list is one tap away and has the way back.
+        tap("All packs", substring = false)
+        waitFor("Browse", substring = false)
+        waitFor("That's every pack for now", substring = true)
+        tap("Browse", substring = false)
+        waitFor("Fresh pack", substring = false)
+
         // Moving is a backend filter on both lists; this feed has nothing moving, so the screen offers the way back.
         // The chip then says what it narrows to.
         tap(TypeChipText.TYPE, substring = false)
@@ -474,8 +491,7 @@ class DiscoverFlowTest {
 
     @Test fun savingFromThePackPageStoresThePackAndSaysSo() = flow { _, host, library ->
         openDiscover()
-        tap("Big feelings")
-        waitFor("Tap a sticker to open it")
+        openPack("Big feelings")
         tap("Save only", substring = false)
         // The first pack ever saved gets the full "Pack saved" page, on Home.
         waitFor("“Big feelings” is in My stickers")
@@ -519,8 +535,7 @@ class DiscoverFlowTest {
         assertTrue("\"q\":\"ofice\"" in search && "\"include_adult\":false" in search)
 
         // The found pack's page: more like it comes from the function.
-        tap("Office hours")
-        waitFor("Tap a sticker to open it")
+        openPack("Office hours")
         waitFor("More like this")
         assertTrue(shows("Big feelings"))
         val related = feed.posted.single { it.first.endsWith("/related_packs") }.second

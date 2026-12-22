@@ -253,7 +253,7 @@ internal fun DiscoverPackPage(app: AppModel, packId: String, onBack: () -> Unit,
                     SectionRow("More like this", Modifier.padding(top = Spacing.md))
                 }
                 items(related, key = { "pack-${it.id}" }, span = { GridItemSpan(maxLineSpan) }) { other ->
-                    DiscoverPackRow(app, other, Modifier.bleed(Spacing.lg), blurred = other.adult && !adult,
+                    DiscoverPackRow(app, other, scope, Modifier.bleed(Spacing.lg), blurred = other.adult && !adult,
                         divider = other != related.last()) { ui.keep(other); onOpenPack(other) }
                 }
             }

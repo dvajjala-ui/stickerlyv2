@@ -4,9 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyRow
@@ -26,6 +29,8 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -43,8 +48,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +70,7 @@ import app.stickerdock.discover.DiscoverClient
 import app.stickerdock.discover.DiscoverRules
 import app.stickerdock.discover.DiscoverSearch
 import app.stickerdock.discover.FeedPager
+import app.stickerdock.discover.ForYou
 import app.stickerdock.discover.MotionFilter
 import app.stickerdock.discover.RemotePack
 import app.stickerdock.discover.RemoteSticker
@@ -165,6 +169,37 @@ class DiscoverUi(private val client: DiscoverClient, private val prefs: Prefs) {
         if (key !in thumbs) thumbs[key] = paths.ifEmpty { listOfNotNull(pack.coverPath) }
     }
 
+    /** Packs being saved right now, by id, so every place that shows one says so. */
+    internal val adding = mutableStateMapOf<String, Boolean>()
+
+    /** The "For you" row as last built; kept, so coming back to Discover does not search again. */
+    internal var forYou by mutableStateOf<ForYouPick?>(null)
+        private set
+
+    /**
+     * Builds "For you": Discover stickers for [terms], none of them in [owned]. The same words again keep the row there
+     * is unless [fresh] is asked for. With no words there is no row: "for you" built on nothing would be false.
+     */
+    suspend fun loadForYou(terms: List<String>, owned: Set<String>, includeAdult: Boolean, fresh: Boolean) {
+        val kept = forYou
+        if (!fresh && kept != null && kept.terms == terms && kept.adult == includeAdult) return
+        var failed = false
+        val answers = terms.map { word ->
+            try {
+                search.searchStickers(word, includeAdult, limit = 10)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                failed = true
+                emptyList()
+            }
+        }
+        val picked = ForYou.pick(answers, owned, includeAdult)
+        // Offline: nothing is remembered, so the next visit asks again; a row that is there stays.
+        if (picked.isEmpty() && failed) return
+        forYou = ForYouPick(terms, includeAdult, picked)
+    }
+
     private companion object {
         const val KEPT = 200
         const val THUMBS = 5
@@ -230,8 +265,8 @@ internal object TypeChipText {
 }
 
 /**
- * Still or moving as one chip at the end of the Packs and Stickers row (screen review 9 Dec: four rows of controls came
- * before the first sticker). It reads "Type" until a choice narrows the lists, then shows that choice; a tap lists all
+ * Still or moving as one chip at the head of the topics (screen review 9 Dec: four rows of controls came before the
+ * first sticker). It reads "Type" until a choice narrows the lists, then shows that choice; a tap lists all
  * three, as the Type chip in Sticker.ly's filter band does.
  */
 @Composable
@@ -301,50 +336,285 @@ internal fun RecentSearches(history: List<String>, onPick: (String) -> Unit, onR
     }
 }
 
+/** The words of Discover's "For you" row; tests read them from here. */
+internal object ForYouText {
+    const val TITLE = "For you"
+
+    /** The line under the title: the words the row was searched with, so it is never a mystery why a sticker is there. */
+    fun from(terms: List<String>) = "Based on " + terms.joinToString(" · ")
+}
+
+/** A "For you" row: the words it was made from, whether 18+ was on, and its stickers. */
+internal data class ForYouPick(val terms: List<String>, val adult: Boolean, val stickers: List<RemoteSticker>)
+
+/** Discover stickers for your words in one swipeable row; [tile] draws each one with its gestures. */
+@Composable
+internal fun ForYouRow(pick: ForYouPick, stickers: List<RemoteSticker>, onSeeAll: () -> Unit,
+                       tile: @Composable (RemoteSticker, Modifier) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        SectionRow(ForYouText.TITLE, action = "See all", onAction = onSeeAll)
+        Text(ForYouText.from(pick.terms), style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        LazyRow(Modifier.bleed(Spacing.lg).padding(top = Spacing.xs), contentPadding = PaddingValues(horizontal = Spacing.lg),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            items(stickers, key = { it.id }) { sticker -> tile(sticker, Modifier.size(96.dp)) }
+        }
+    }
+}
+
+/** Where adding one pack stands: [state] is 0 = ready, 1 = working, 2 = in the library already. */
+internal class PackAdd(val state: Int, val label: String, val run: () -> Unit)
+
 /**
- * A Discover pack as a store-style row: title and age, a meta line, a quiet Add pill and five thumbnails. The same
- * look as Home's pack rows, but its thumbnails come from [DiscoverUi] (one request per page when the backend can).
- * The whole row opens the pack; Add saves it and hands it to every WhatsApp in one go.
+ * The one add action every pack in Discover has: save it and hand it to every WhatsApp in one go. The work runs in
+ * [scope], the screen's, and its state lives in [DiscoverUi], so scrolling the pack off the screen neither stops the
+ * download nor forgets it. [onOpen] is where an 18+ pack goes instead, for its page's age gate.
  */
 @Composable
-internal fun DiscoverPackRow(app: AppModel, pack: RemotePack, modifier: Modifier = Modifier, blurred: Boolean = false,
-                             divider: Boolean = false, onOpen: () -> Unit) {
-    val ui = app.discoverUi
+internal fun rememberPackAdd(app: AppModel, pack: RemotePack, scope: CoroutineScope, onOpen: () -> Unit): PackAdd {
     val snackbar = LocalSnackbar.current
-    val scope = rememberCoroutineScope()
+    val adding = app.discoverUi.adding
+    val working = pack.id in adding
+    val owned = remember(pack.id, working) { app.library.packByRemote(pack.id) != null }
+    val whatsApp by app.host.whatsApp.collectAsState()
+    val canAdd = whatsApp.targets.any { it.ready }
+    return PackAdd(if (working) 1 else if (owned) 2 else 0, if (canAdd) "Add" else "Save") {
+        when {
+            pack.id in adding -> Unit
+            pack.adult && !app.adultEnabled -> onOpen()                 // the pack page runs the age gate first
+            else -> {
+                adding[pack.id] = true
+                scope.launch {
+                    val id = try {
+                        withContext(Dispatchers.Default) { app.saver.savePack(pack) }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        scope.notify(snackbar, "Couldn't get this pack. Check your connection and try again.")
+                        return@launch
+                    } finally {
+                        adding.remove(pack.id)
+                    }
+                    if (canAdd) app.host.addToAllWhatsApps(id) else scope.notify(snackbar, "Saved to My stickers")
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A pack's thumbnail paths, or null while they load. Nothing of an 18+ pack is fetched or drawn before the viewer has
+ * opted in, even if a list let one through.
+ */
+@Composable
+private fun packThumbs(app: AppModel, pack: RemotePack): List<String>? {
+    val ui = app.discoverUi
     val key = ui.thumbKey(pack)
-    // Nothing of an 18+ pack is fetched or drawn before the viewer has opted in, even if a list let one through.
     val locked = pack.adult && !app.adultEnabled
-    val thumbs = if (locked) null else ui.thumbs[key]
     LaunchedEffect(key, ui.batchPreviews, locked) {
         if (!locked && (!ui.batchPreviews || !DiscoverRules.isId(pack.id))) ui.loadThumbs(pack)
     }
-    val whatsApp by app.host.whatsApp.collectAsState()
-    val canAdd = whatsApp.targets.any { it.ready }
-    // 0 = ready, 1 = working, 2 = done. Survives scrolling the row off and back on.
-    var addState by rememberSaveable(pack.id) { mutableStateOf(if (app.library.packByRemote(pack.id) != null) 2 else 0) }
-    val age = remember(pack.updatedAt) { Formats.ago(pack.updatedAt, app.library.nowMillis()) }
-    fun add() {
-        if (addState == 1) return
-        if (pack.adult && !app.adultEnabled) return onOpen()           // the pack page runs the age gate first
-        addState = 1
-        scope.launch {
-            val id = try {
-                withContext(Dispatchers.Default) { app.saver.savePack(pack) }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                addState = 0
-                scope.notify(snackbar, "Couldn't get this pack. Check your connection and try again.")
-                return@launch
-            }
-            addState = 2
-            if (canAdd) app.host.addToAllWhatsApps(id) else scope.notify(snackbar, "Saved to My stickers")
+    return if (locked) null else ui.thumbs[key]
+}
+
+/** One of a pack's pictures, or its quiet placeholder. [paths] null = still loading; past the end = left blank. */
+@Composable
+private fun PackThumb(app: AppModel, paths: List<String>?, index: Int, modifier: Modifier, blurred: Boolean = false,
+                      wait: Color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.4f)) {
+    Box(modifier.aspectRatio(1f)) {
+        val path = paths?.getOrNull(index)
+        when {
+            path != null -> AsyncImage(app.discover.imageUrl(path), null,
+                Modifier.fillMaxSize().then(if (blurred) Modifier.blur(14.dp) else Modifier), contentScale = ContentScale.Fit)
+            paths == null -> Box(Modifier.fillMaxSize().clip(RoundedCornerShape(Radius.sm)).background(wait))
         }
     }
+}
+
+/**
+ * The pack Discover opens on: one big volt card with a large sticker, four small ones and a full-size Add. The card
+ * opens the pack's page; the button adds it. Home has nothing like it, which is the point.
+ */
+@Composable
+internal fun FeaturedPackCard(app: AppModel, pack: RemotePack, scope: CoroutineScope, onOpen: () -> Unit) {
+    val sd = MaterialTheme.sd
+    val thumbs = packThumbs(app, pack)
+    val add = rememberPackAdd(app, pack, scope, onOpen)
+    val wait = sd.onVolt.copy(alpha = 0.08f)
+    val age = remember(pack.updatedAt) { Formats.ago(pack.updatedAt, app.library.nowMillis()) }
+    PeelSticker(sd.volt, Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.xl))
+        .clickable(role = Role.Button, onClickLabel = PackGestures.OPEN, onClick = onOpen),
+        flap = MaterialTheme.colorScheme.background, radius = Radius.xl, fold = 24.dp) {
+        Column(Modifier.fillMaxWidth().padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                if (thumbs == null || thumbs.size >= 5) {
+                    PackThumb(app, thumbs, 0, Modifier.weight(1f), wait = wait)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        for (first in listOf(1, 3)) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            PackThumb(app, thumbs, first, Modifier.weight(1f), wait = wait)
+                            PackThumb(app, thumbs, first + 1, Modifier.weight(1f), wait = wait)
+                        }
+                    }
+                } else repeat(3) { PackThumb(app, thumbs, it, Modifier.weight(1f), wait = wait) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                Column(Modifier.weight(1f)) {
+                    Text(pack.title, style = MaterialTheme.typography.headlineSmall, color = sd.onVolt, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis)
+                    Text(packMeta(pack) + (age?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall,
+                        color = sd.onVolt.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Button(add.run, Modifier.heightIn(min = 48.dp).semantics { contentDescription = addSpoken(add, pack) },
+                    enabled = add.state == 0,
+                    colors = ButtonDefaults.buttonColors(containerColor = sd.onVolt, contentColor = sd.volt,
+                        disabledContainerColor = sd.onVolt.copy(alpha = 0.12f), disabledContentColor = sd.onVolt)) {
+                    when (add.state) {
+                        1 -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = sd.onVolt)
+                        2 -> Text("Added ✓", maxLines = 1)
+                        else -> {
+                            Icon(DockIcons.Plus, null, Modifier.size(18.dp))
+                            Text(add.label, Modifier.padding(start = Spacing.xs), maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** What a screen reader says for a pack's add button: which pack, since a page holds many. */
+internal fun addSpoken(add: PackAdd, pack: RemotePack) = when (add.state) {
+    1 -> "Adding ${pack.title}"
+    2 -> "${pack.title} added"
+    else -> "${add.label} ${pack.title}"
+}
+
+/** Discover's row of packs: covers to swipe, each with its own +. The full list is one tap away. */
+@Composable
+internal fun PackShelf(app: AppModel, title: String, packs: List<RemotePack>, scope: CoroutineScope, onSeeAll: () -> Unit,
+                       onOpen: (RemotePack) -> Unit) {
+    Column(Modifier.padding(vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        SectionRow(title, action = "See all", onAction = onSeeAll)
+        LazyRow(Modifier.bleed(Spacing.lg), contentPadding = PaddingValues(horizontal = Spacing.lg),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            items(packs, key = { it.id }) { pack -> PackShelfCard(app, pack, scope) { onOpen(pack) } }
+        }
+    }
+}
+
+@Composable
+private fun PackShelfCard(app: AppModel, pack: RemotePack, scope: CoroutineScope, onOpen: () -> Unit) {
+    val thumbs = packThumbs(app, pack)
+    val add = rememberPackAdd(app, pack, scope, onOpen)
+    val blurred = pack.adult && !app.adultEnabled
+    Column(
+        Modifier.width(156.dp).clip(RoundedCornerShape(Radius.lg)).background(tileColor())
+            .clickable(role = Role.Button, onClickLabel = PackGestures.OPEN, onClick = onOpen)
+            .padding(start = Spacing.md, top = Spacing.md),
+    ) {
+        Column(Modifier.padding(end = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            for (first in listOf(0, 2)) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                PackThumb(app, thumbs, first, Modifier.weight(1f), blurred)
+                PackThumb(app, thumbs, first + 1, Modifier.weight(1f), blurred)
+            }
+        }
+        // Two lines always, so cards with short and long names end at the same height.
+        Text(pack.title, Modifier.padding(top = Spacing.sm, end = Spacing.md), style = MaterialTheme.typography.titleSmall,
+            minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(buildString {
+                append("${pack.stickerCount} ${stickerWord(pack.stickerCount)}")
+                if (pack.adult) append(" · 18+")
+            }, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.size(48.dp).clip(CircleShape)
+                .clickable(enabled = add.state == 0, role = Role.Button, onClick = add.run)
+                .semantics { contentDescription = addSpoken(add, pack) }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(32.dp).clip(CircleShape)
+                    .background(if (add.state == 0) MaterialTheme.colorScheme.primary else Color.Transparent),
+                    contentAlignment = Alignment.Center) {
+                    when (add.state) {
+                        1 -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        2 -> Icon(Icons.Filled.Check, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else -> Icon(DockIcons.Plus, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** What a sticker lies on: the same tone as [StickerTile]'s own background. */
+@Composable
+private fun tileColor() = if (isDarkSd()) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest
+
+/**
+ * One band of the sticker wall ([StickerBlock]). A big sticker carries its credit and a Save under it; small ones keep
+ * the whole tile for the picture and have both on their page. [tile] draws a sticker with its gestures.
+ */
+@Composable
+internal fun StickerBand(block: StickerBlock, onSave: (RemoteSticker) -> Unit,
+                         tile: @Composable (RemoteSticker, Modifier, Boolean) -> Unit) {
+    val gap = Arrangement.spacedBy(Spacing.sm)
+    if (block.shape == BlockShape.ROW) {
+        Row(horizontalArrangement = gap) {
+            block.stickers.forEach { tile(it, Modifier.weight(1f), true) }
+            repeat(BLOCK - block.stickers.size) { Spacer(Modifier.weight(1f)) }
+        }
+        return
+    }
+    val (big, upper, lower) = block.stickers
+    // Three columns, two rows high: the big sticker's card is a square of two by two.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val small = (maxWidth - Spacing.sm * 2) / BLOCK
+        val side = small * 2 + Spacing.sm
+        Row(horizontalArrangement = gap) {
+            val pair: @Composable () -> Unit = {
+                Column(Modifier.width(small), verticalArrangement = gap) {
+                    tile(upper, Modifier.fillMaxWidth(), true)
+                    tile(lower, Modifier.fillMaxWidth(), true)
+                }
+            }
+            if (block.shape == BlockShape.BIG_RIGHT) pair()
+            Column(Modifier.width(side).height(side).clip(RoundedCornerShape(Radius.lg)).background(tileColor())) {
+                tile(big, Modifier.weight(1f).fillMaxWidth(), false)
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+                    Text(creditLine(big.credit).orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TextButton({ onSave(big) }, Modifier.heightIn(min = 48.dp)
+                        .semantics { contentDescription = "Save ${big.caption ?: "sticker"}" }) { Text("Save", maxLines = 1) }
+                }
+            }
+            if (block.shape == BlockShape.BIG_LEFT) pair()
+        }
+    }
+}
+
+/** The featured card's and the wall's outline while Discover loads. */
+@Composable
+internal fun FeaturedPlaceholder() {
+    Box(Modifier.fillMaxWidth().height(252.dp).clip(RoundedCornerShape(Radius.xl))
+        .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.6f)))
+}
+
+@Composable
+internal fun BandPlaceholder() {
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) { repeat(BLOCK) { StickerTilePlaceholder(Modifier.weight(1f)) } }
+}
+
+/**
+ * A Discover pack as a store-style row, for the full list of packs: title and age, a meta line, a quiet Add pill and
+ * five thumbnails. The whole row opens the pack; Add saves it and hands it to every WhatsApp in one go.
+ */
+@Composable
+internal fun DiscoverPackRow(app: AppModel, pack: RemotePack, scope: CoroutineScope, modifier: Modifier = Modifier,
+                             blurred: Boolean = false, divider: Boolean = false, onOpen: () -> Unit) {
+    val thumbs = packThumbs(app, pack)
+    val add = rememberPackAdd(app, pack, scope, onOpen)
+    val age = remember(pack.updatedAt) { Formats.ago(pack.updatedAt, app.library.nowMillis()) }
     Column(modifier.fillMaxWidth()) {
         Column(
-            Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open pack", onClick = onOpen)
+            Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = PackGestures.OPEN, onClick = onOpen)
                 .padding(start = Spacing.lg, end = Spacing.sm, top = Spacing.md, bottom = Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
@@ -359,18 +629,10 @@ internal fun DiscoverPackRow(app: AppModel, pack: RemotePack, modifier: Modifier
                     Text(packMeta(pack), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                PackAddPill(addState, if (canAdd) "Add" else "Save", ::add)
+                PackAddPill(add, addSpoken(add, pack))
             }
             Row(Modifier.padding(end = Spacing.sm), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                repeat(5) { index ->
-                    Box(Modifier.weight(1f).aspectRatio(1f)) {
-                        val path = thumbs?.getOrNull(index)
-                        if (path == null) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(Radius.sm))
-                            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (thumbs == null) 0.4f else 0f)))
-                        else AsyncImage(app.discover.imageUrl(path), null,
-                            Modifier.fillMaxSize().then(if (blurred) Modifier.blur(14.dp) else Modifier), contentScale = ContentScale.Fit)
-                    }
-                }
+                repeat(5) { index -> PackThumb(app, thumbs, index, Modifier.weight(1f), blurred) }
             }
         }
         if (divider) HorizontalDivider(Modifier.padding(horizontal = Spacing.lg), thickness = 0.5.dp,
@@ -388,20 +650,20 @@ internal fun packMeta(pack: RemotePack, count: Int = pack.stickerCount): String 
 
 /** The row's one action: a quiet pill (64 × 32 visible, 48 dp to touch) that turns into a spinner, then a tick. */
 @Composable
-private fun PackAddPill(state: Int, label: String, onClick: () -> Unit) {
+private fun PackAddPill(add: PackAdd, spoken: String) {
     Box(Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(Radius.pill))
-        .clickable(enabled = state == 0, role = Role.Button, onClickLabel = label, onClick = onClick)) {
+        .clickable(enabled = add.state == 0, role = Role.Button, onClickLabel = spoken, onClick = add.run)) {
         Row(Modifier.height(32.dp).widthIn(min = 64.dp).clip(RoundedCornerShape(Radius.pill))
-            .background(if (state == 2) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer)
+            .background(if (add.state == 2) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer)
             .padding(horizontal = Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.CenterHorizontally)) {
-            when (state) {
+            when (add.state) {
                 1 -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 2 -> Text("Added ✓", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> {
                     Icon(DockIcons.Plus, null, Modifier.size(16.dp))
-                    Text(label, style = MaterialTheme.typography.labelLarge)
+                    Text(add.label, style = MaterialTheme.typography.labelLarge)
                 }
             }
         }

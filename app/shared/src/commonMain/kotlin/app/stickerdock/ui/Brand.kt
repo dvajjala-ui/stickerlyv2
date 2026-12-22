@@ -75,8 +75,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -253,6 +255,8 @@ fun DockChip(
     Row(
         modifier.minimumInteractiveComponentSize().height(if (big) 44.dp else 34.dp).clip(RoundedCornerShape(Radius.pill))
             .background(bg).clickable(role = Role.Tab, onClick = onClick)
+            // Said only of the chosen chip: "not selected" on every tag and mood would be noise.
+            .semantics { if (selected) this.selected = true }
             .padding(start = if (big && leading != null) 12.dp else Spacing.md, end = if (big) 16.dp else Spacing.md),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (big) 8.dp else 6.dp),
     ) {
@@ -273,8 +277,11 @@ fun <T> ChipRow(
     leading: (T) -> String? = { null },
     contentPadding: PaddingValues = PaddingValues(horizontal = Spacing.lg),
     big: Boolean = false,
+    /** Something of its own at the head of the row, before the chips (Discover's Type chip). */
+    lead: (@Composable () -> Unit)? = null,
 ) {
     LazyRow(modifier.fillMaxWidth(), contentPadding = contentPadding, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        if (lead != null) item { lead() }
         items(items) { item -> DockChip(label(item), selected(item), { onClick(item) }, leading = leading(item), big = big) }
     }
 }
@@ -381,7 +388,10 @@ private fun RowScope.DockTab(item: DockItem, selected: Boolean, onClick: () -> U
                     tint = if (selected) MaterialTheme.sd.onVolt else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Text(item.label, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1,
+        // Grows with the phone's font size only as far as the tab is wide: "Discover" lost its last letter at 1.6.
+        val label = MaterialTheme.typography.labelSmall
+        val size = with(LocalDensity.current) { minOf(label.fontSize.toPx(), 14.dp.toPx()).toSp() }
+        Text(item.label, Modifier.padding(top = 2.dp), style = label.copy(fontSize = size, lineHeight = size * 1.2f), maxLines = 1,
             color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center)
     }

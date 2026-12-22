@@ -322,7 +322,6 @@ fun StickerDockRoot(
                         onOpenPack = openPack, onOpenSettings = openSettings,
                         onOpenWhatsApp = openWhatsApp,
                         onFindReply = { replyShare = null; openFindReply() },
-                        onPackSaved = packSaved,
                         onOpenRemotePack = openRemotePack, onOpenRemoteSticker = openRemoteSticker,
                         onOpenMineView = openMineView, onOpenVault = { askVault = true },
                         creatorPanel = creatorPanel,
@@ -429,7 +428,6 @@ private fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenWhatsApp: () -> Unit,
     onFindReply: () -> Unit,
-    onPackSaved: (String) -> Unit,
     onOpenRemotePack: (RemotePack) -> Unit,
     onOpenRemoteSticker: (RemoteSticker) -> Unit,
     onOpenMineView: (MineView) -> Unit,
@@ -475,9 +473,12 @@ private fun HomeScreen(
             tabs.SaveableStateProvider(if (inVault) "vault" else tab.name) {
                 when (tab) {
                     HomeTab.HOME -> ReactionHome(app, content, onFindReply,
-                        onLibrary = { onSelectTab(HomeTab.MINE) }, onDiscover = { onSelectTab(HomeTab.DISCOVER) },
-                        onWhatsApp = onOpenWhatsApp, onOpenPack = onOpenPack, onPackSaved = onPackSaved,
-                        onOpenRemotePack = onOpenRemotePack, onOpenRemoteSticker = onOpenRemoteSticker)
+                        onLibrary = onOpenMineView,
+                        onDiscover = { words ->
+                            if (words != null) app.discoverUi.request = DiscoverRequest(query = words)
+                            onSelectTab(HomeTab.DISCOVER)
+                        },
+                        onWhatsApp = onOpenWhatsApp, onOpenPack = onOpenPack)
                     HomeTab.DISCOVER -> DiscoverScreen(app, content, scope, onOpenRemotePack, onOpenRemoteSticker)
                     HomeTab.MINE -> LibraryScreen(
                         app, content, onOpenPack, scope, if (inVault) 0 else packsRequest,
