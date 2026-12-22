@@ -171,6 +171,16 @@ jobs:
             tesseract-ocr tesseract-ocr-eng tesseract-ocr-hin ffmpeg libfribidi0
           python -c "from PIL import features; print('raqm', features.check_feature('raqm'))"
 
+      # Stickers people submit in the app (owner, 23 Dec: "Yes, automate it"). Each one is re-encoded, checked against
+      # takedowns and duplicates, and queued as an ordinary `new` source, so the stages below judge it like any other
+      # picture. Before "Run stages" so an upload can be read in the same run. At most 10 a run: accounts are anonymous
+      # and free to make, and a flood must not use up the day's AI budget. A failure here never stops the run; an
+      # upload that failed to transfer stays in the private queue for the next one.
+      - name: Take in user uploads
+        if: steps.config.outputs.ready == 'true' && !inputs.dry_run && (inputs.stage || 'all') == 'all'
+        continue-on-error: true
+        run: python -m stickerworker creator-intake --limit 10
+
       - name: Run stages
         if: steps.config.outputs.ready == 'true'
         env:
