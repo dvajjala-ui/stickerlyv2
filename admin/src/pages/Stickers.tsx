@@ -19,7 +19,7 @@ import { usePageFix } from '../lib/paging'
 import { useSelection, useUrlState } from '../lib/params'
 import { GradeBar } from '../components/GradeBar'
 import { recipeLabel, reportReasonLabel } from '../lib/labels'
-import { captionBy, hiddenForQuality, reasonText } from '../lib/reasons'
+import { captionBy, hiddenForQuality, hiddenForSafety, reasonText } from '../lib/reasons'
 import { announceReportsChanged, categoryOptions, useReference } from '../lib/reference'
 import { errorsOf, isPrivateClip, ratingBreaksPacks, stickerIssues, waBadge, type StickerLike } from '../lib/stickerRules'
 import { useToast } from '../lib/toast'
@@ -286,8 +286,11 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
           )}
           {s.status === 'hidden' && hiddenForQuality(s.hidden_reason) && (
             <div className="note note-warn">
-              Hidden from everyone for quality, not by reports: {hiddenForQuality(s.hidden_reason)}. Nothing was deleted. Restore it to
-              make it live again.
+              {hiddenForSafety(s.hidden_reason)
+                ? <>Hidden from everyone because it breaks a content rule: {hiddenForQuality(s.hidden_reason)}. Restore it only if
+                  the check was wrong.</>
+                : <>Hidden from everyone for quality, not by reports: {hiddenForQuality(s.hidden_reason)}. Nothing was deleted.
+                  Restore it to make it live again.</>}
             </div>
           )}
           {s.status === 'taken_down' && <div className="note note-danger">Taken down{s.review_note ? `: ${s.review_note}` : ''}. Editing is turned off.</div>}

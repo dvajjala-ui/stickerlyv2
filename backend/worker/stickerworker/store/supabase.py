@@ -461,7 +461,7 @@ class SupabaseStore:
         return self._select("source_images", params)
 
     def stickers_of_source(self, source_id: str) -> list[Row]:
-        return self._select("stickers", {"select": "id,tags,status", "source_id": f"eq.{source_id}",
+        return self._select("stickers", {"select": "id,tags,status,rating", "source_id": f"eq.{source_id}",
                                          "status": "in.(published,draft,held,hidden)"})
 
     def editor_requests(self, limit: int) -> list[Row]:
@@ -492,9 +492,10 @@ class SupabaseStore:
         # The database rebuilds stickers.search_text from tags, so metadata search words become searchable.
         self._update("stickers", {"id": f"eq.{sticker_id}"}, {"tags": list(tags)})
 
-    def hide_sticker(self, sticker_id: str, note: str) -> None:
+    def hide_sticker(self, sticker_id: str, reason: str, note: str) -> None:
         self._update("stickers", {"id": f"eq.{sticker_id}", "status": "eq.published"},
-                     {"status": "hidden", "review_note": note})
+                     {"status": "hidden", "hidden_reason": reason[:64], "hidden_at": iso(utcnow()),
+                      "review_note": note})
 
     def stickers_missing_embedding(self, limit: int) -> list[Row]:
         """Published stickers with a caption and no embedding yet (an anti-join, filtered in Python: the embedded

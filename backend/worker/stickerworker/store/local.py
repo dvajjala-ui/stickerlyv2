@@ -386,7 +386,8 @@ class LocalStore:
         self._update("stickers", "id", sticker_id,
                      {"tags": tags, "search_text": search_text, "updated_at": self._stamp()})
 
-    def hide_sticker(self, sticker_id: str, note: str) -> None:
+    def hide_sticker(self, sticker_id: str, reason: str, note: str) -> None:
+        # This store has no hidden_reason column; the note says why.
         if self.sticker(sticker_id)["status"] == "published":
             self._update("stickers", "id", sticker_id,
                          {"status": "hidden", "review_note": note, "updated_at": self._stamp()})
@@ -486,8 +487,8 @@ class LocalStore:
         return out[: int(limit)]
 
     def stickers_of_source(self, source_id: str) -> list[Row]:
-        return self._select("stickers", "select id, tags, status from stickers where source_id = ? and status in "
-                            "('published', 'draft', 'held', 'hidden')", (source_id,))
+        return self._select("stickers", "select id, tags, status, rating from stickers where source_id = ? "
+                            "and status in ('published', 'draft', 'held', 'hidden')", (source_id,))
 
     def has_stickers(self, source_id: str) -> bool:
         return self.db.execute("select 1 from stickers where source_id = ? and status in "

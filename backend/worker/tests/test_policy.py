@@ -307,6 +307,11 @@ def test_screen_source_is_pure_and_repeatable():
     ("chura liya hai tumne", set()),
     ("18+ only joke", {"suggestive"}),
     ("neech jaat", {"slur"}),
+    ("डैम निगगा", {"slur"}),
+    ("निगाह", set()),
+    ("i wear madar©hod proof glasses", {"profanity"}),
+    ("© 2026 cat pictures", set()),
+    ("Kya chakka maara", set()),
 ])
 def test_lexical_flags(text, flags):
     assert set(lexical_flags(text)) == flags

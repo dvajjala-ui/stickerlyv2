@@ -29,7 +29,8 @@ from ..timeutil import iso, ist_day_start
 from .context import Context
 
 PER_RUN = 60
-SAFETY_REASONS = ("real_person_sexualised", "minor_unsafe", "explicit", "hate")
+SAFETY_REASONS = ("real_person_sexualised", "minor_unsafe", "explicit", "hate", "slur", "graphic_violence",
+                  "protected_person")
 
 
 def unsafe_now(ctx: Context, row: dict[str, Any], merged: dict[str, Any]) -> str:
@@ -113,8 +114,11 @@ def run(ctx: Context, limit: int = PER_RUN) -> dict[str, Any]:
         summary["enriched"] += 1
         unsafe = unsafe_now(ctx, row, merged)
         for sticker in ctx.store.stickers_of_source(row["id"]):
-            if unsafe and sticker.get("status") == "published":
-                ctx.store.hide_sticker(sticker["id"], f"Second safety check: {unsafe}")
+            # 18+ humour is never public in the general lane; an admin may re-rate it 18+ and restore it.
+            broken = unsafe or ("adult_in_general" if sticker.get("rating") == "general"
+                                and merged.get("nsfw") == "suggestive" else "")
+            if broken and sticker.get("status") == "published":
+                ctx.store.hide_sticker(sticker["id"], f"safety:{broken}", f"Second safety check: {broken}")
                 summary["stickers_hidden"] += 1
             with_words = new_tags(sticker.get("tags") or [], meta)
             if with_words != (sticker.get("tags") or []):
