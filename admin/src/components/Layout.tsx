@@ -1,20 +1,42 @@
-import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { api } from '../api'
 import type { SessionUser } from '../api/types'
 import { REPORTS_CHANGED } from '../lib/reference'
 import { useToast } from '../lib/toast'
 import { Icon, type IconName } from './Icon'
 
-const NAV: { to: string; label: string; icon: IconName }[] = [
-  { to: '/', label: 'Overview', icon: 'overview' },
-  { to: '/sources', label: 'Sources', icon: 'sources' },
-  { to: '/stickers', label: 'Stickers', icon: 'stickers' },
-  { to: '/packs', label: 'Packs', icon: 'packs' },
-  { to: '/collect', label: 'Collect', icon: 'refresh' },
-  { to: '/reports', label: 'Reports', icon: 'reports' },
-  { to: '/trends', label: 'Trends', icon: 'trends' },
-  { to: '/settings', label: 'Settings', icon: 'settings' },
+interface NavItem {
+  to: string
+  label: string
+  icon: IconName
+}
+
+const NAV: { group: string; items: NavItem[] }[] = [
+  { group: '', items: [{ to: '/', label: 'Overview', icon: 'overview' }] },
+  {
+    group: 'Library',
+    items: [
+      { to: '/sources', label: 'Sources', icon: 'sources' },
+      { to: '/stickers', label: 'Stickers', icon: 'stickers' },
+      { to: '/packs', label: 'Packs', icon: 'packs' },
+    ],
+  },
+  {
+    group: 'Your jobs',
+    items: [
+      { to: '/reports', label: 'Reports', icon: 'reports' },
+      { to: '/grade', label: 'Grade', icon: 'star' },
+    ],
+  },
+  {
+    group: 'Automation',
+    items: [
+      { to: '/collect', label: 'Collect', icon: 'refresh' },
+      { to: '/trends', label: 'Trends', icon: 'trends' },
+      { to: '/settings', label: 'Settings', icon: 'settings' },
+    ],
+  },
 ]
 
 function useOpenReports(): number {
@@ -66,25 +88,50 @@ export function DemoBanner() {
 export function Layout({ user }: { user: SessionUser }) {
   const openReports = useOpenReports()
   const toast = useToast()
+  const { pathname } = useLocation()
+  const nav = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const section = `/${pathname.split('/')[1] ?? ''}`
+    const label = NAV.flatMap((g) => g.items).find((i) => i.to === section)?.label
+    document.title = label ? `${label} · StickerDock admin` : 'StickerDock admin'
+    // On a phone the menu scrolls sideways: keep the current section in view.
+    const bar = nav.current
+    const active = bar?.querySelector('.is-active')
+    if (bar && active) {
+      const box = bar.getBoundingClientRect()
+      const item = active.getBoundingClientRect()
+      bar.scrollLeft += item.left - box.left - (box.width - item.width) / 2
+    }
+  }, [pathname])
+
   const signOut = () => api.auth.signOut().catch((e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error'))
   return (
     <div className="app">
+      <a className="skip-link" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>
+        Skip to content
+      </a>
       <div className="shell">
         <aside className="side">
           <Link to="/" className="side-brand" aria-label="Overview">
             <Brand />
           </Link>
-          <nav className="nav" aria-label="Main">
-            {NAV.map((item) => (
-              <NavLink key={item.to} to={item.to} end={item.to === '/'} className={({ isActive }) => (isActive ? 'is-active' : '')}>
-                <Icon name={item.icon} />
-                <span className="nav-label">{item.label}</span>
-                {item.to === '/reports' && openReports > 0 && (
-                  <span className="nav-count" aria-label={`${openReports} open`}>
-                    {openReports}
-                  </span>
-                )}
-              </NavLink>
+          <nav className="nav" aria-label="Main" ref={nav}>
+            {NAV.map(({ group, items }) => (
+              <div key={group} className="nav-group" role={group ? 'group' : undefined} aria-label={group || undefined}>
+                {group && <span className="nav-heading" aria-hidden="true">{group}</span>}
+                {items.map((item) => (
+                  <NavLink key={item.to} to={item.to} end={item.to === '/'} className={({ isActive }) => (isActive ? 'is-active' : '')}>
+                    <Icon name={item.icon} />
+                    <span className="nav-label">{item.label}</span>
+                    {item.to === '/reports' && openReports > 0 && (
+                      <span className="nav-count" aria-label={`${openReports} open`}>
+                        {openReports}
+                      </span>
+                    )}
+                  </NavLink>
+                ))}
+              </div>
             ))}
           </nav>
           <div className="side-foot">
@@ -96,7 +143,7 @@ export function Layout({ user }: { user: SessionUser }) {
             </button>
           </div>
         </aside>
-        <main className="main" id="main">
+        <main className="main" id="main" tabIndex={-1}>
           <DemoBanner />
           <Outlet />
         </main>
