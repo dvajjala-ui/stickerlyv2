@@ -96,6 +96,12 @@ def build_parser() -> argparse.ArgumentParser:
                          "needs GEMINI_API_KEY and settings.embeddings.enabled")
     emb.add_argument("--limit", type=int, help="most captions this run (capped by settings.embeddings.per_day)")
     emb.add_argument("--dry-run", action="store_true", help="embed and count, write nothing")
+    gaps = sub.add_parser("theme-gaps", help="read only: which reactions of each curated theme the published catalog "
+                          "covers, which are missing, and which analysed sources could fill them")
+    gaps.add_argument("--themes", type=Path, metavar="FILE",
+                      help="a JSON list of pack themes to preview instead of settings.pack_themes (e.g. a pilot)")
+    gaps.add_argument("--local", type=Path, metavar="DIR",
+                      help="read an offline run's output folder (run --local ... --out DIR) instead of live")
     migrate = sub.add_parser("migrate", help="apply backend/supabase/migrations to SUPABASE_DB_* (each file once)")
     migrate.add_argument("--dry-run", action="store_true", help="list the files that would be applied")
     return parser
@@ -322,6 +328,35 @@ def cmd_embed(args: argparse.Namespace, env: Env) -> int:
     return 0 if ok else 1
 
 
+def cmd_theme_gaps(args: argparse.Namespace, env: Env) -> int:
+    """Read-only coverage of the curated reaction themes over the real catalog (pipeline/theme_gaps.py)."""
+    from .pipeline import theme_gaps
+
+    store: Store | None = LocalStore(args.local) if args.local else _supabase(env)
+    if store is None:
+        return 2
+    rows = store.load_settings()
+    if args.themes:
+        rows = {**rows, "pack_themes": json.loads(args.themes.read_text(encoding="utf-8"))}
+    settings = parse_settings(rows)
+    themes = [t for t in settings.pack_themes if t.reactions]
+    if not themes:
+        print("theme-gaps: no pack theme with reaction slots (settings.pack_themes or --themes)", file=sys.stderr)
+        return 2
+    coverage = theme_gaps.preview(themes, store.published_stickers(), settings.packs.max_size)
+    open_gaps = theme_gaps.gaps(themes, coverage)
+    pool = store.peek_sources("analyzed", theme_gaps.POOL, by_score=True) if open_gaps else []
+    fills = theme_gaps.gap_sources(pool, open_gaps, len(open_gaps))
+    _print({
+        "themes": [c.to_json() for c in coverage],
+        "missing": sum(len(c.missing) for c in coverage),
+        "fillable_now": [{"theme": g.theme, "kind": g.kind, "reaction": g.reaction, "source_id": r.get("id")}
+                         for g, r in fills],
+        "note": "nothing was written; create_focus.gaps makes the fillable sources first",
+    })
+    return 0
+
+
 def cmd_pending(args: argparse.Namespace, env: Env) -> int:
     counts = {"new": 0, "screened": 0, "analyzed": 0}
     if env.has_supabase:
@@ -406,6 +441,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_metadata(args, env)
         if args.command == "embed":
             return cmd_embed(args, env)
+        if args.command == "theme-gaps":
+            return cmd_theme_gaps(args, env)
         return cmd_pending(args, env)
     except (StoreError, FileNotFoundError, RuntimeError) as error:
         print(f"error: {error}", file=sys.stderr)

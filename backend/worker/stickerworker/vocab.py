@@ -39,6 +39,16 @@ VISION_PURPOSE = "analyze"
 # Optional vision quality judge: one image per call, counted against budgets.vision_per_day.
 QUALITY_PURPOSE = "quality_judge"
 
+# The metadata stage's content labels (ai/metadata.py): mild-mature tones that describe a picture for the admin catalog.
+# They never decide publication, and they are kept out of what the caption writer and the GPT editor are given
+# (ai/prompts._picture), so a label never steers a generated caption (owner, 20 Dec).
+CONTENT_LABELS = ("innuendo", "romantic", "flirty", "profanity", "savage", "dark")
+
+# Words the metadata stage's `subject` uses for a child. Any of them makes a picture count as one that may show a
+# minor before captions are written (pipeline/create.generation_analysis): stricter only, never looser.
+CHILD_SUBJECTS = frozenset({"baby", "babies", "kid", "kids", "child", "children", "toddler", "infant", "newborn",
+                            "schoolkid", "schoolgirl", "schoolboy", "little girl", "little boy", "bacha", "bachcha"})
+
 # Collection topics whose content defaults to the adult lane (18+). A source whose topic_hint matches keeps its
 # sticker out of the general lane (policy.decide adult_floor). Keys and their " "-spaced topic_hint forms.
 ADULT_TOPIC_HINTS = frozenset({"adult humor", "adult humour", "dirty jokes", "dark memes", "spicy memes",

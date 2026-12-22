@@ -247,7 +247,6 @@ def test_old_rows_without_raw_score_take_every_ranking_bonus_back_out():
 
 
 # ------------------------------------------------------------------ collection-filter switches (owner, 20 Dec 2026)
-from stickerworker.pipeline.fingerprints import TakedownIndex  # noqa: E402
 from stickerworker.settings import parse_settings  # noqa: E402
 
 

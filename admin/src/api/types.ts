@@ -102,6 +102,12 @@ export interface SourceFilter {
   language?: SourceLanguage | 'unknown'
   category?: string
   topicHint?: string
+  /** Exact matches on the metadata stage's facets (analysis.metadata): one region, one reaction word, one subject
+   * word, one content label. Unlike `q` these never match a word that merely appears in the description. */
+  region?: string
+  reaction?: string
+  subject?: string
+  label?: string
   nsfw?: Nsfw | 'unknown'
   minors?: TriState
   hasText?: TriState
@@ -109,6 +115,34 @@ export interface SourceFilter {
   scoreMax?: number
   q?: string
   sort?: SourceSort
+}
+
+/** A row of public.source_collections: an admin-saved name for a set of Sources-page filter params. */
+export interface SavedSourceCollection {
+  id: Uuid
+  label: string
+  hint: string
+  params: Record<string, string>
+  created_at: Iso
+  updated_at: Iso
+}
+
+/** A row of public.source_intake_records: how one source arrived (20261223000001_source_catalog_records.sql). */
+export interface SourceIntakeRecord {
+  id: Uuid
+  source_id: Uuid | null
+  sha256: string
+  storage_bucket: string
+  storage_path: string
+  site: string
+  collector: string
+  source_url: string | null
+  page_url: string | null
+  author: string | null
+  license: string | null
+  topic_hint: string | null
+  collected_at: Iso
+  recorded_at: Iso
 }
 
 /** What a collected source became; the input of the per-site yield table. */
@@ -487,7 +521,8 @@ export interface SettingValues {
   quality_gate: QualityGate
   screening: ScreeningSetting
   pack_themes: PackTheme[]
-  create_focus: { topic: string; format?: 'any' | 'static' | 'animated' }
+  /** gaps: make sources that fill a curated theme's missing reactions first (worker pipeline/theme_gaps.py). */
+  create_focus: { topic: string; format?: 'any' | 'static' | 'animated'; gaps?: boolean }
   recipes: RecipesSetting
   harvest: HarvestSetting
   collect: CollectSetting

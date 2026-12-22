@@ -2,6 +2,27 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-23 — catalog records, gap-first making, creator pack review
+
+- Owner asked to work through the 20 Dec priorities (sourcing and catalog, focused maker runs, accounts and uploads,
+  Sticker.ly). Done, and verified in [STATUS.md](STATUS.md):
+  - exact Region / Reaction / Subject / Content-label filters
+  - intake records written by a trigger for every source, with a backfill
+  - saved views
+  - content labels kept out of every caption prompt, and a child in the metadata subject treated as a minor
+  - a read-only `stickerworker theme-gaps` preview and an opt-in gap-first create mode
+  - admin review that turns a creator's proposal into a draft pack
+- Not applied live: migrations `20261223000001` and `20261223000002`, and the worker and admin deploys.
+- Not done:
+  - running `theme-gaps` on the live catalog and the adult reviewers' scoring (needs the owner's go to read live
+    and a reviewer group)
+  - setting up the StickerDock editorial account (a live Auth user: owner step)
+  - testing against a staging project (none exists)
+  - Sticker.ly link import: TODO 4 waits on the owner's call on Sticker.ly's terms. The public page has only 9
+    preview stickers, so a link alone cannot bring a whole pack. TODO 17 waits for the phone with the owner present.
+- The Dual Messenger self-setup files from 13 Dec are still uncommitted in this checkout. That work is paused (20 Dec)
+  and was left untouched.
+
 ## 2026-12-20 — archive imports, source collections, format focus and creator intake
 
 - The Android archive importer preserves named packs across nested folders and keeps genuine 96 px stickers.

@@ -237,6 +237,15 @@ class LocalStore:
                     ids.append(row["id"])
         return [self.source(i) for i in ids]
 
+    def claim_row(self, row: Row, status: str, next_status: str, lease_seconds: int) -> Row | None:
+        lease = iso(self._now() + timedelta(seconds=lease_seconds))
+        with self.db:
+            updated = self.db.execute(
+                "update source_images set status = ?, locked_until = ?, attempts = attempts + 1, updated_at = ? "
+                "where id = ? and status = ? and attempts = ? and (locked_until is null or locked_until < ?)",
+                (next_status, lease, self._stamp(), row["id"], status, row["attempts"], self._stamp()))
+        return self.source(row["id"]) if updated.rowcount else None
+
     def reclaim_stale(self, status: str, back_to: str) -> int:
         with self.db:
             stale = [r["id"] for r in self.db.execute(

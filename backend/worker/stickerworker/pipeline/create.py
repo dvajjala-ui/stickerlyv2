@@ -11,7 +11,7 @@ import hashlib
 import uuid
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import Any
 
@@ -29,7 +29,7 @@ from ..policy import decide, private_child_photo, screen_source
 from ..store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
 from ..textutil import unique
 from ..timeutil import iso
-from . import stickerfit, taste
+from . import stickerfit, taste, theme_gaps
 from .analyze import hints, is_animated_source
 from .captions import CaptionHistory, CaptionSet, TemplateReferences, caption_request, form_of, get_captions
 from .context import Context
@@ -304,6 +304,20 @@ def metadata_words(row: Row) -> list[str]:
     return [w for w in words if isinstance(w, str) and w.strip()] if isinstance(words, list) else []
 
 
+def generation_analysis(row: Row, analysis: Analysis) -> Analysis:
+    """The analysis that sticker making works from. The metadata stage's descriptive facets only ever make it stricter:
+    a `subject` that names a child (vocab.CHILD_SUBJECTS) marks the picture as one that may show a minor, so no adult
+    line is asked for or published on it, even when the first analysis missed the child. Content labels, region and
+    reaction are never read here: they describe the picture for the catalog and never steer generation."""
+    if analysis.minors_likely:
+        return analysis
+    stored = row.get("analysis")
+    meta = stored.get("metadata") if isinstance(stored, dict) else None
+    subject = meta.get("subject") if isinstance(meta, dict) else None
+    words = {" ".join(s.lower().split()) for s in subject if isinstance(s, str)} if isinstance(subject, list) else set()
+    return replace(analysis, minors_likely=True) if words & vocab.CHILD_SUBJECTS else analysis
+
+
 def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, trends: Sequence[TrendBrief],
                   gate: QualityGate, history: CaptionHistory | None = None) -> str:
     """Validate, decide, score, upload and insert one sticker. Returns "published" or 'rejected:<why>'."""
@@ -422,7 +436,7 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
     gate = gate or QualityGate(ctx)
     done: dict[str, Any] = {"locked_until": None}
     try:
-        analysis = analysis_from_row(row, ctx.settings.categories)
+        analysis = generation_analysis(row, analysis_from_row(row, ctx.settings.categories))
     except InvalidAnalysis as error:
         return {**done, "status": "failed", "last_error": f"analysis:{error}"}, Counter(failed=1)
     takedown = ctx.takedowns.match(sha256=row["sha256"], phash=row.get("phash"), url=row.get("source_url"))
@@ -499,6 +513,32 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
     return {**done, "status": "rejected", "last_error": "no_sticker:" + ",".join(reasons or ["none"])}, outcomes
 
 
+def claim_gap_sources(ctx: Context, limit: int, animated: bool | None) -> list[Row]:
+    """create_focus.gaps: lease the analysed sources whose reading names a curated theme's missing reaction (at most
+    one per gap), before the usual queue. A source from an 18+ topic never fills a theme slot. Reading the catalog
+    can fail without stopping the run: the usual queue then takes the whole limit."""
+    themes = [t for t in ctx.settings.pack_themes if t.reactions]
+    if not themes or limit <= 0:
+        return []
+    try:
+        coverage = theme_gaps.preview(themes, ctx.store.published_stickers(), ctx.settings.packs.max_size)
+        open_gaps = [g for g in theme_gaps.gaps(themes, coverage)
+                     if animated is None or (g.kind == "animated") == animated]
+        pool = (ctx.store.peek_sources("analyzed", theme_gaps.POOL, by_score=True, animated=animated)
+                if open_gaps else [])
+    except StoreError as error:
+        ctx.log(f"create: no gap fill this run ({error})")
+        return []
+    pool = [row for row in pool if not adult_topic(row)]
+    claimed: list[Row] = []
+    for gap, row in theme_gaps.gap_sources(pool, open_gaps, limit):
+        got = ctx.store.claim_row(row, "analyzed", "analyzed", LEASE_SECONDS)
+        if got is not None:
+            ctx.log(f"create: {row['id']} may fill {gap.theme}:{gap.kind} '{gap.reaction}'")
+            claimed.append(got)
+    return claimed
+
+
 def run(ctx: Context, limit: int) -> dict[str, Any]:
     mode = ctx.settings.create_format
     if mode == "animated" and not ctx.settings.recipes.clip:
@@ -511,10 +551,15 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
     reclaimed = ctx.store.reclaim_stale("analyzed", "analyzed") or 0
     topic = ctx.settings.create_topic
     animated = None if mode == "any" else mode == "animated"
-    rows = (ctx.store.claim_sources("analyzed", "analyzed", limit, LEASE_SECONDS, by_score=True,
-                                   topic=topic, animated=animated)
-            if topic or animated is not None else ctx.store.claim_sources("analyzed", "analyzed", limit, LEASE_SECONDS))
+    filling = claim_gap_sources(ctx, limit, animated) if ctx.settings.create_gaps else []
+    rest = limit - len(filling)
+    rows = filling + ((ctx.store.claim_sources("analyzed", "analyzed", rest, LEASE_SECONDS, by_score=True,
+                                               topic=topic, animated=animated)
+                       if topic or animated is not None
+                       else ctx.store.claim_sources("analyzed", "analyzed", rest, LEASE_SECONDS)) if rest > 0 else [])
     totals: Counter[str] = Counter(claimed=len(rows))
+    if filling:
+        totals["gap_fill_claimed"] = len(filling)
     if reclaimed:
         totals["reclaimed"] = reclaimed
     if not rows:

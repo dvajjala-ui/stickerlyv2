@@ -6,6 +6,7 @@ import json
 from collections.abc import Sequence
 from typing import Any
 
+from .. import vocab
 from ..analysis import Analysis, Caption
 from .base import CaptionRequest, PackNameRequest, QualityInput, VisionInput
 
@@ -130,8 +131,12 @@ def analyze_messages(items: Sequence[VisionInput], categories: Sequence[str],
 
 
 def _picture(analysis: Analysis) -> dict[str, Any]:
-    return {"description": analysis.description, "kind": analysis.kind, "mood": list(analysis.mood),
-            "tags": list(analysis.tags[:8]), "category": analysis.category,
+    # Content labels (vocab.CONTENT_LABELS) describe the picture for the catalog only: a label that reached the tags
+    # (a search word or an older analysis tag) is left out here, so it never steers what the writers produce.
+    tags = [t for t in analysis.tags if t.strip().lower() not in vocab.CONTENT_LABELS][:8]
+    mood = [m for m in analysis.mood if m.strip().lower() not in vocab.CONTENT_LABELS]
+    return {"description": analysis.description, "kind": analysis.kind, "mood": mood,
+            "tags": tags, "category": analysis.category,
             "minors_may_appear": analysis.minors_likely or analysis.kind == "baby",
             "real_person": analysis.real_person}
 

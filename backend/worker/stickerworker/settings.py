@@ -365,6 +365,9 @@ class Settings:
     pack_themes: tuple[PackTheme, ...] = ()
     create_topic: str = ""
     create_format: str = "any"
+    # create_focus.gaps (23 Dec): before the usual queue, make the analysed sources that match a curated theme's missing
+    # reactions (pipeline/theme_gaps.py). Off by default; every picked source still passes every check.
+    create_gaps: bool = False
     collect: Collect = Collect()
     harvest: Harvest = Harvest()
     editor: Editor = field(default_factory=lambda: Editor())
@@ -529,6 +532,7 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
         pack_themes=_pack_themes(rows.get("pack_themes"), enabled),
         create_topic=focus_topic.strip() if isinstance(focus_topic, str) else "",
         create_format=_choice(focus.get("format"), ("any", "static", "animated"), "any"),
+        create_gaps=focus.get("gaps") is True,
         collect=Collect(
             enabled=_bool(collect.get("enabled"), False),
             daily_images=_int(collect.get("daily_images"), defaults["collect"]["daily_images"], 0, 500),

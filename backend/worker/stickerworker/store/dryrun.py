@@ -45,6 +45,9 @@ class DryRunStore:
                       by_score: bool = False, *, topic: str = "", animated: bool | None = None) -> list[Row]:
         return self.inner.peek_sources(status, limit, by_score, topic=topic, animated=animated)
 
+    def claim_row(self, row: Row, status: str, next_status: str, lease_seconds: int) -> Row | None:
+        return dict(row)  # a dry run leases nothing; it works on the row as read
+
     def upload(self, bucket: str, path: str, data: bytes, content_type: str, cache_seconds: int = 3600) -> None:
         safe = [p for p in PurePosixPath(path).parts if p not in ("..", "/", "")]
         target = self.preview_dir.joinpath(bucket, *safe)

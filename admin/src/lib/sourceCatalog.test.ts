@@ -62,3 +62,23 @@ describe('source collections', () => {
     expect(activeCollection(narrowed)).toBeNull()
   })
 })
+
+describe('saved views', () => {
+  it('stores only the owned filter params and finds a saved view as the active collection', async () => {
+    const { collectionParams, savedCollection } = await import('./sourceCatalog')
+    const params = new URLSearchParams({ region: 'south_india', label: 'savage', offset: '50', sort: 'score', id: 'x' })
+    expect(collectionParams(params)).toEqual({ region: 'south_india', label: 'savage' })
+    const view = savedCollection({
+      id: 'r1', label: 'South savage', hint: '', params: { region: 'south_india', label: 'savage', retired: 'x' },
+      created_at: '2026-12-23T00:00:00Z', updated_at: '2026-12-23T00:00:00Z',
+    })
+    expect(view.params).toEqual({ region: 'south_india', label: 'savage' })
+    expect(activeCollection(params, [view])?.id).toBe('saved:r1')
+    expect(activeCollection(params)).toBeNull()
+  })
+
+  it('the content-label views filter on the exact label', () => {
+    const labelled = SOURCE_COLLECTIONS.filter((c) => ['innuendo', 'romantic', 'strong-language'].includes(c.id))
+    expect(labelled.map((c) => c.params)).toEqual([{ label: 'innuendo' }, { label: 'romantic' }, { label: 'profanity' }])
+  })
+})

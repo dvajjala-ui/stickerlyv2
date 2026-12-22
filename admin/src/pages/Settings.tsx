@@ -297,6 +297,14 @@ function CreateFocusCard({ s }: { s: SettingsBundle }) {
           onChange={(format) => sec.setValue({ ...sec.value, format })}
         />
       </Field>
+      <Toggle checked={sec.value.gaps === true} disabled={sec.busy}
+        label="Fill missing theme reactions first"
+        onChange={(gaps) => sec.setValue({ ...sec.value, gaps: gaps || undefined })} />
+      <p className="muted small">
+        Before the usual queue, makes analysed pictures whose own reading names a reaction a curated pack theme still
+        lacks (general lane, the theme&apos;s category, nothing from an 18+ topic). Every picture still passes every check.
+        Preview the gaps with <code>stickerworker theme-gaps</code>.
+      </p>
     </Card>
   )
 }

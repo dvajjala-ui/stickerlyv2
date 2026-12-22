@@ -2,7 +2,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { isStorageConflict, sourceObjectPath, type PreparedUpload } from '../lib/media'
-import { sourceFormat, sourceSearchText } from '../lib/sourceCatalog'
+import { facetsMatch, facetWord, sourceFormat, sourceSearchText } from '../lib/sourceCatalog'
 import { clone, delay, demoError, demoUuid, type DemoDb } from './demo/db'
 import {
   SOURCE_COLUMNS,
@@ -11,8 +11,10 @@ import {
   type Iso,
   type Page,
   type PageReq,
+  type SavedSourceCollection,
   type SourceFilter,
   type SourceImage,
+  type SourceIntakeRecord,
   type SourceOutcome,
   type SourceStatus,
   type SourceSummary,
@@ -41,7 +43,27 @@ export interface SourcesApi {
   recentOutcomes(limit: number): Promise<SourceOutcome[]>
   countSince(column: 'collected_at' | 'analyzed_at', since: Iso): Promise<number>
   countByStatus(): Promise<Record<SourceStatus, number>>
+  /** Admin-saved collections (public.source_collections), oldest first. */
+  savedCollections(): Promise<SavedSourceCollection[]>
+  /** Save the given filter params under a name; a name already in use (case-insensitive) is refused. */
+  saveCollection(label: string, params: Record<string, string>): Promise<SavedSourceCollection>
+  deleteCollection(id: Uuid): Promise<void>
+  /** How this source arrived (public.source_intake_records), oldest first. */
+  intakeRecords(sourceId: Uuid): Promise<SourceIntakeRecord[]>
 }
+
+const COLLECTION_COLUMNS = 'id,label,hint,params,created_at,updated_at'
+const INTAKE_COLUMNS =
+  'id,source_id,sha256,storage_bucket,storage_path,site,collector,source_url,page_url,author,license,topic_hint,collected_at,recorded_at'
+
+function collectionLabel(label: string): string {
+  const clean = label.trim().split(/\s+/).join(' ')
+  if (!clean) throw new ApiError('Give the collection a name')
+  if (clean.length > 60) throw new ApiError('Keep the collection name under 60 characters')
+  return clean
+}
+
+const duplicateName = (label: string) => new ApiError(`A collection called “${label}” already exists`)
 
 const KNOWN_SITES = ['reddit', 'pinterest', 'imgflip', 'openverse', 'upload']
 const SIGNED_TTL_S = 3600
@@ -87,6 +109,11 @@ export function supabaseSources(sb: SupabaseClient): SourcesApi {
       if (f.language) q = f.language === 'unknown' ? q.is('language', null) : q.eq('language', f.language)
       if (f.category) q = q.eq('category', f.category)
       if (f.topicHint) q = q.eq('topic_hint', f.topicHint)
+      // Exact facet filters over analysis.metadata (20261223000001_source_facet_indexes.sql indexes these paths).
+      if (f.region) q = q.eq('analysis->metadata->>region', f.region)
+      if (f.reaction) q = q.eq('analysis->metadata->>reaction', facetWord(f.reaction))
+      if (f.subject) q = q.filter('analysis->metadata->subject', 'cs', JSON.stringify([facetWord(f.subject)]))
+      if (f.label) q = q.filter('analysis->metadata->content_labels', 'cs', JSON.stringify([f.label]))
       if (f.nsfw) q = f.nsfw === 'unknown' ? q.is('nsfw', null) : q.eq('nsfw', f.nsfw)
       if (f.minors && f.minors !== 'any') q = f.minors === 'unknown' ? q.is('minors', null) : q.eq('minors', f.minors === 'yes')
       if (f.hasText && f.hasText !== 'any') {
@@ -193,6 +220,27 @@ export function supabaseSources(sb: SupabaseClient): SourcesApi {
       )
       return Object.fromEntries(counts) as Record<SourceStatus, number>
     },
+
+    async savedCollections() {
+      const res = await sb.from('source_collections').select(COLLECTION_COLUMNS).order('created_at')
+      return unwrap(res, 'Load saved collections') as unknown as SavedSourceCollection[]
+    },
+
+    async saveCollection(label, params) {
+      const name = collectionLabel(label)
+      const res = await sb.from('source_collections').insert({ label: name, params }).select(COLLECTION_COLUMNS).single()
+      if (res.error?.code === '23505') throw duplicateName(name)
+      return unwrap(res, 'Save collection') as unknown as SavedSourceCollection
+    },
+
+    async deleteCollection(id) {
+      unwrap(await sb.from('source_collections').delete().eq('id', id), 'Delete collection')
+    },
+
+    async intakeRecords(sourceId) {
+      const res = await sb.from('source_intake_records').select(INTAKE_COLUMNS).eq('source_id', sourceId).order('recorded_at')
+      return unwrap(res, 'Load intake record') as unknown as SourceIntakeRecord[]
+    },
   }
 }
 
@@ -225,6 +273,7 @@ export function demoSources(db: DemoDb): SourcesApi {
           (!f.language || (f.language === 'unknown' ? s.language === null : s.language === f.language)) &&
           (!f.category || s.category === f.category) &&
           (!f.topicHint || s.topic_hint === f.topicHint) &&
+          facetsMatch(s, f) &&
           (!f.nsfw || (f.nsfw === 'unknown' ? s.nsfw === null : s.nsfw === f.nsfw)) &&
           triMatch(s.minors, f.minors) &&
           triMatch(s.has_text, f.hasText) &&
@@ -351,6 +400,38 @@ export function demoSources(db: DemoDb): SourcesApi {
       const out = Object.fromEntries(SOURCE_STATUSES.map((s) => [s, 0])) as Record<SourceStatus, number>
       for (const s of db.sources) out[s.status]++
       return out
+    },
+
+    async savedCollections() {
+      await delay(db)
+      return clone(db.sourceCollections)
+    },
+
+    async saveCollection(label, params) {
+      await delay(db)
+      const name = collectionLabel(label)
+      if (db.sourceCollections.some((c) => c.label.toLowerCase() === name.toLowerCase())) throw duplicateName(name)
+      const at = new Date().toISOString()
+      const row: SavedSourceCollection = { id: demoUuid(), label: name, hint: '', params: { ...params }, created_at: at, updated_at: at }
+      db.sourceCollections.push(row)
+      return clone(row)
+    },
+
+    async deleteCollection(id) {
+      await delay(db)
+      db.sourceCollections = db.sourceCollections.filter((c) => c.id !== id)
+    },
+
+    async intakeRecords(sourceId) {
+      await delay(db)
+      // The demo has no trigger: the record is what the row held when it arrived.
+      const s = db.sources.find((row) => row.id === sourceId)
+      if (!s) return []
+      return [{
+        id: `intake-${s.id}`, source_id: s.id, sha256: s.sha256, storage_bucket: 'sources', storage_path: s.storage_path,
+        site: s.site, collector: s.collector, source_url: s.source_url, page_url: s.page_url, author: s.author,
+        license: s.license, topic_hint: s.topic_hint, collected_at: s.collected_at, recorded_at: s.created_at,
+      }]
     },
   }
 }

@@ -30,6 +30,7 @@ from typing import Any
 
 import httpx
 
+from .. import vocab
 from ..textutil import clean_text
 from .prompts import METADATA_SYSTEM
 
@@ -46,7 +47,7 @@ NSFW_VALUES = ("none", "suggestive", "explicit")
 # minors_likely and real_person (above) are the only safety flags the policy reads. content_labels are the mild-mature
 # tones acceptable humour can carry (innuendo, romantic, flirty, strong language, savage, dark); explicit stays in nsfw.
 REGIONS = ("north_india", "south_india", "east_india", "west_india", "pan_india", "global")
-CONTENT_LABELS = ("innuendo", "romantic", "flirty", "profanity", "savage", "dark")
+CONTENT_LABELS = vocab.CONTENT_LABELS
 
 
 class MetadataError(Exception):

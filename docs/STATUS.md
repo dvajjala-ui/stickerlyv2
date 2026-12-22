@@ -2,6 +2,52 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-23 — exact facets, intake records, saved views, gap-first making, creator pack review
+
+Nothing here is applied to the live project yet: the two migrations below need `stickerworker migrate`, and the
+worker and admin changes need a deploy.
+
+- **Exact facet filters.** The admin Sources page filters on **Region**, **Content label**, **Reaction** and
+  **Subject** exactly, against `analysis.metadata`, not as a text search. A word in a description no longer matches.
+  The innuendo, romantic and strong-language collections now use the exact label.
+  [Admin catalog tests](../admin/src/api/sources.test.ts) check the PostgREST filters sent and the demo twin.
+  [Database test](../backend/supabase/test/catalog-records.test.mjs) checks the same expressions in Postgres.
+- **Intake record for every source.** [Migration](../backend/supabase/migrations/20261223000001_source_catalog_records.sql)
+  adds `source_intake_records`. A trigger fills it, so every intake path writes one without code of its own:
+  HandNavigate, harvest, folder intake, admin upload and creator intake. Each record holds the collector, site, URLs,
+  author, licence, topic and the private `sources/<path>` reference. Existing sources are backfilled. A record is never
+  rewritten, and it survives a deleted source with its content hash. Only admins can read it, and nobody can edit it.
+  The Sources detail drawer shows it. [Database tests](../backend/supabase/test/catalog-records.test.mjs) cover the
+  backfill, the trigger through an admin API insert, edit and delete survival, and anon/stranger/admin access.
+- **Saved virtual collections.** The same migration adds `source_collections` (admin-only; names unique ignoring
+  case). Sources has **Save this view** for the current filters, and each saved view shows as a chip that can be
+  removed. A saved view is a set of filter params, never a copy of any picture.
+  [Admin tests](../admin/src/lib/sourceCatalog.test.ts) cover saving only owned params and matching a saved view, and
+  [database tests](../backend/supabase/test/catalog-records.test.mjs) cover access and unique names.
+- **Content labels out of generation.** The caption writer, the GPT editor's request, the rank and the judge never
+  receive a content label, even one that reached a picture's tags or mood (`ai/prompts._picture`). A metadata
+  `subject` naming a child marks the picture as one that may show a minor before captions are written
+  (`create.generation_analysis`): stricter only, never looser.
+  [Worker tests](../backend/worker/tests/test_generation_inputs.py) (4).
+- **Catalog-first reaction packs.** `stickerworker theme-gaps` is a read-only preview. It shows which reaction slots
+  of each curated theme the published catalog covers, which are missing, and which analysed sources could fill them.
+  `--themes FILE` previews a pilot theme that isn't in settings yet. The new **Fill missing theme reactions first**
+  switch (Settings, `create_focus.gaps`, off by default) makes those matching sources before the usual queue: general
+  lane, the theme's category, nothing suggestive, nothing from an 18+ topic, one source per gap. Every picked source
+  still passes every check. [Worker tests](../backend/worker/tests/test_theme_gaps.py) (6) cover coverage per format,
+  lane rules, one source per gap, leasing and no double claim, the off-by-default switch, and that the command writes
+  nothing. The run against the real catalog and the adult reviewers' scoring are still to do.
+- **Creator pack review and promotion.** [Migration](../backend/supabase/migrations/20261223000002_creator_pack_review.sql)
+  adds `creator_pack_reviews`, `packs.creator_id` and `review_creator_pack()` (admins only, one decision per
+  proposal). Approval needs a title the admin typed. It re-checks every member as the proposal did and creates a
+  **draft** manual pack attributed to the creator. Publishing it is a separate step in the pack editor. Rejection
+  keeps an optional note the creator can read. The Packs page lists waiting proposals with their stickers.
+  [Database test](../backend/supabase/test/creator-packs.test.mjs) and [admin tests](../admin/src/api/creatorPacks.test.ts).
+- **Checks run:** worker 872 passed / 3 skipped, ruff clean (this also fixed two lint errors left by `854b505`).
+  Admin: 289 vitest tests, `tsc -b`, oxlint and the production build. Supabase: all 44
+  tests passed. In demo mode in the browser, the Sources filters, the Packs page and the Settings switch rendered with no
+  console errors.
+
 ## 2026-12-20 — collection-filter switches (admin "Collection filters")
 
 - The admin Settings page has a **Collection filters** card (settings key `screening`): a master **Scan collected

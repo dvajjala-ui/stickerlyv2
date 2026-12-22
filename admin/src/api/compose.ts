@@ -2,6 +2,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { demoAiCalls, supabaseAiCalls, type AiCallsApi } from './aiCalls'
+import { demoCreatorPacks, supabaseCreatorPacks, type CreatorPacksApi } from './creatorPacks'
 import { demoAuth, supabaseAuth, type AuthApi } from './auth'
 import type { DemoDb } from './demo/db'
 import { demoPacks, supabasePacks, type PacksApi } from './packs'
@@ -20,6 +21,7 @@ export interface Api {
   sources: SourcesApi
   stickers: StickersApi
   packs: PacksApi
+  creatorPacks: CreatorPacksApi
   reports: ReportsApi
   takedowns: TakedownsApi
   trends: TrendsApi
@@ -36,6 +38,7 @@ export function createSupabaseApi(sb: SupabaseClient): Api {
     sources: supabaseSources(sb),
     stickers: supabaseStickers(sb),
     packs: supabasePacks(sb),
+    creatorPacks: supabaseCreatorPacks(sb),
     reports: supabaseReports(sb),
     takedowns: supabaseTakedowns(sb),
     trends: supabaseTrends(sb),
@@ -53,6 +56,7 @@ export function createDemoApi(db: DemoDb): Api {
     sources: demoSources(db),
     stickers: demoStickers(db),
     packs: demoPacks(db),
+    creatorPacks: demoCreatorPacks(db),
     reports: demoReports(db),
     takedowns: demoTakedowns(db),
     trends: demoTrends(db),

@@ -24,6 +24,9 @@ are preserved below. TODO 26 still tracks the Profile redesign.
     same box and collections. See [STATUS.md](STATUS.md). Still open here: structured equality filters for
     region/reaction/subject, and persisting every intake record with its private storage reference (the trusted-intake
     path exists; full per-item intake records and virtual-collection persistence remain).
+  - **Done (23 Dec, not yet applied live):** exact Region / Reaction / Subject / Content-label filters; an intake record
+    for every source, written by a database trigger from every collector, with the private storage reference, backfilled
+    and never rewritten; saved views (admin-only). See [STATUS.md](STATUS.md).
 - **Moderation metadata:** keep content labels separate from publishing eligibility. Acceptable mature humor can have
   tags such as innuendo, strong language or non-explicit romantic content, with language and region filters.
   Nudity and explicit sexual content are rejection reasons. Keep them out of the publishable catalog and of
@@ -34,11 +37,17 @@ are preserved below. TODO 26 still tracks the Profile redesign.
     (`20261220000006_source_facets_search.sql`) and shown in the admin, with content-label collections. Explicit and
     minor rules are unchanged. See [STATUS.md](STATUS.md). Structured (equality) column filters for region/reaction
     and gating these out of generation inputs are the next step; today they enrich the admin catalog.
+  - **Done (23 Dec):** content labels never reach the caption writer, the GPT editor, the rank or the judge; a child in
+    the metadata subject marks the picture as a possible minor before captions are written (stricter only).
 - **Focused maker runs (#20, #22, #24):** schedule one brief at a time, for example motion-only, reactions-only,
   Gen Z, one current trend, or topical public-figure satire that meets the content policy. Use competitor patterns
   as research and ask GPT for specific reply situations, desired reactions, visual treatment and fallback wording.
   Query the eligible catalog first. Reuse matching stickers, then generate for missing reactions only. Review
   results at chat size for relevance, specificity, variety and policy before assembling a pack.
+  - **Done (23 Dec):** `stickerworker theme-gaps` (read only) previews each curated theme's covered and missing
+    reactions on the catalog and the sources that could fill them; Settings > Fill missing theme reactions first
+    (`create_focus.gaps`, off by default) makes those sources first. **Next (owner):** run it on the live catalog
+    with the pilot theme (docs/REACTION_PACK_PILOT.md), then the adult reviewers' scoring.
 - **Accounts and uploads (#16, #18, #21):** support sign-up with public pseudonyms, sticker and pack submissions,
   ownership checks, moderation, source credit and reports/takedowns. Seed the catalog through one clearly labeled
   StickerDock account using the same submission path as users. Add labeled editorial accounts by category if
@@ -49,6 +58,10 @@ are preserved below. TODO 26 still tracks the Profile redesign.
   accept 3–30 matching, published stickers from the same creator. Remaining work includes pack review and
   promotion, provisioning the editorial account, and testing the client and worker against an authorized staging
   environment.
+  - **Done (23 Dec, not yet applied live):** pack review and promotion: an admin approves a proposal into a draft pack
+    with a title the admin typed, after the members are checked again, or rejects it with a note the creator sees.
+    **Owner:** create the editorial Auth user (one live row in `creator_profiles`, pseudonym "StickerDock (editorial)"),
+    and decide whether a separate staging Supabase project is wanted for the client and worker tests.
 
 ## 0. Deployments and security (from the 9 Dec review)
 - **Where things run:** GitHub `dvajjala-ui/stickerlyv2` (public repo): a push to main rebuilds the Android and

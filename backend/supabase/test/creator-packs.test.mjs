@@ -63,3 +63,52 @@ test('only an attributed creator can propose an ordered, private pack of eligibl
   await submit(ids.slice(10,16))
   await assert.rejects(submit(small), /daily proposal limit/)
 })
+
+test('an admin approves a proposal into a draft creator pack, or rejects it, once', async t => {
+  const db = await project()
+  t.after(() => db.close())
+  const maker = randomUUID(), admin = randomUUID()
+  const rows = async (sql, ...args) => (await db.query(sql, args)).rows
+  const login = uid => db.exec(`reset role; set request.jwt.claim.sub = '${uid}'; set role authenticated`)
+  await db.exec(`
+    insert into auth.users(id) values ('${maker}'), ('${admin}');
+    insert into admins(user_id,email) values ('${admin}','admin@example.test');
+    insert into creator_profiles(user_id) values ('${maker}');
+    insert into source_images(sha256,storage_path,mime,bytes,site,status)
+      values (lpad('1',64,'0'),'1.webp','image/webp',400,'community','used');
+    insert into sticker_submissions(creator_id,ai_generated,source_id)
+      select c.id,false,s.id from source_images s, creator_profiles c;
+    insert into stickers(source_id,recipe,kind,rating,status,file_path,sha256,bytes)
+      select src.id,'direct','static','general','published',i||'.webp',lpad((100+i)::text,64,'0'),9000
+        from generate_series(1,6) i, source_images src;
+  `)
+  const ids = (await rows('select id from stickers order by sha256')).map(r => r.id)
+  await login(maker)
+  const [{ id: first }] = await rows('select propose_creator_pack($1,$2::uuid[]) as id', 'Mere reactions', ids.slice(0, 3))
+  const [{ id: second }] = await rows('select propose_creator_pack($1,$2::uuid[]) as id', 'Aur', ids.slice(3, 6))
+  const review = (id, decision, title = null, note = null) =>
+    rows('select review_creator_pack($1,$2,$3,$4) as pack', id, decision, title, note)
+
+  await assert.rejects(review(first, 'approved', 'Mine'), /admin required/) // the creator cannot promote it
+  await login(admin)
+  assert.equal((await rows('select id from creator_pack_proposals')).length, 2) // admins see every proposal
+  await assert.rejects(review(first, 'approved'), /reviewed title is required/)
+  await assert.rejects(review(first, 'maybe', 'x'), /decision must be/)
+  const [{ pack }] = await review(first, 'approved', '  Office reactions  ')
+  await assert.rejects(review(first, 'rejected'), /already reviewed/)
+  await db.exec('reset role')
+  const [p] = await rows('select title,status,pack_type,rating,kind,creator_id is not null as attributed,sticker_count from packs where id=$1', pack)
+  assert.deepEqual(p, { title: 'Office reactions', status: 'draft', pack_type: 'manual', rating: 'general', kind: 'static',
+    attributed: true, sticker_count: 3 })
+  assert.deepEqual((await rows('select sticker_id from pack_items where pack_id=$1 order by position', pack)).map(r => r.sticker_id), ids.slice(0, 3))
+
+  // A member hidden after the proposal: approval refuses; rejection still records the decision with a note.
+  await db.query("update stickers set status='hidden' where id=$1", [ids[4]])
+  await login(admin)
+  await assert.rejects(review(second, 'approved', 'Aur bhi'), /members changed/)
+  assert.deepEqual(await review(second, 'rejected', null, 'One sticker is hidden'), [{ pack: null }])
+  await login(maker)
+  assert.deepEqual((await rows('select decision,note from creator_pack_reviews order by decision')).map(r => [r.decision, r.note]),
+    [['approved', null], ['rejected', 'One sticker is hidden']])
+  await assert.rejects(rows("insert into creator_pack_reviews(proposal_id,decision) values ($1,'rejected')", first), /permission denied/)
+})

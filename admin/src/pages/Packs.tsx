@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
 import { PACK_TYPES, type PackFilter, type PackRow, type PackType } from '../api/types'
+import { CreatorProposals } from '../components/CreatorProposals'
 import { Icon } from '../components/Icon'
 import { StickerImage } from '../components/Media'
 import { SearchBox } from '../components/SearchBox'
@@ -84,6 +85,8 @@ export function Packs() {
           <Icon name="plus" size={15} /> Create pack
         </Link>
       </div>
+
+      {tab !== 'archived' && <CreatorProposals />}
 
       {tab === 'archived' ? (
         <p className="muted small">

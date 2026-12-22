@@ -1,4 +1,4 @@
-import type { Json, SourceFormat, SourceImage } from '../api/types'
+import type { Json, SavedSourceCollection, SourceFormat, SourceImage } from '../api/types'
 
 // ------------------------------------------------------------------ virtual collections (#4/#11/#17/#18)
 //
@@ -9,7 +9,8 @@ import type { Json, SourceFormat, SourceImage } from '../api/types'
 
 /** The Sources-page URL params a collection owns. `sort` is a view preference, not part of a collection. */
 export const COLLECTION_KEYS = [
-  'status', 'site', 'collector', 'kind', 'format', 'language', 'category', 'topic', 'text', 'nsfw', 'minors', 'q',
+  'status', 'site', 'collector', 'kind', 'format', 'language', 'category', 'topic', 'region', 'reaction', 'subject',
+  'label', 'text', 'nsfw', 'minors', 'q',
 ] as const
 export type CollectionKey = (typeof COLLECTION_KEYS)[number]
 
@@ -38,9 +39,10 @@ export const SOURCE_COLLECTIONS: readonly SourceCollection[] = [
   { id: 'adult', label: '18+ candidates', hint: 'Suggestive pictures to triage for the 18+ lane', params: { nsfw: 'suggestive' } },
   // Content-label views (owner, 20 Dec): tone labels kept separate from eligibility. A match needs the label indexed
   // on the row (ai/metadata content_labels), not an NSFW rating, so these find acceptable mature humour by its tone.
-  { id: 'innuendo', label: 'Innuendo', hint: 'Double-meaning humour (a content label, not a rejection reason)', params: { q: 'innuendo' } },
-  { id: 'romantic', label: 'Romantic', hint: 'Non-explicit romantic tone', params: { q: 'romantic' } },
-  { id: 'strong-language', label: 'Strong language', hint: 'Profanity as humour, not a slur or explicit content', params: { q: 'profanity' } },
+  // Exact label filters (23 Dec), so "romantic" in a description no longer lands a picture here.
+  { id: 'innuendo', label: 'Innuendo', hint: 'Double-meaning humour (a content label, not a rejection reason)', params: { label: 'innuendo' } },
+  { id: 'romantic', label: 'Romantic', hint: 'Non-explicit romantic tone', params: { label: 'romantic' } },
+  { id: 'strong-language', label: 'Strong language', hint: 'Profanity as humour, not a slur or explicit content', params: { label: 'profanity' } },
   { id: 'ready', label: 'Analyzed & ready', hint: 'Understood sources ready to become stickers', params: { status: 'analyzed' } },
 ]
 
@@ -52,10 +54,65 @@ export function collectionUpdate(collection: SourceCollection): Record<string, s
 }
 
 /** The collection whose owned params exactly match the current URL, or null for a custom (or empty) view. */
-export function activeCollection(params: URLSearchParams): SourceCollection | null {
+export function activeCollection(
+  params: URLSearchParams,
+  saved: readonly SourceCollection[] = [],
+): SourceCollection | null {
   return (
-    SOURCE_COLLECTIONS.find((c) => COLLECTION_KEYS.every((key) => (params.get(key) ?? '') === (c.params[key] ?? ''))) ??
-    null
+    [...SOURCE_COLLECTIONS, ...saved].find((c) =>
+      COLLECTION_KEYS.every((key) => (params.get(key) ?? '') === (c.params[key] ?? '')),
+    ) ?? null
+  )
+}
+
+/** The owned filter params set in the URL: what "Save this view" stores. Paging and sort are left out. */
+export function collectionParams(params: URLSearchParams): Partial<Record<CollectionKey, string>> {
+  const out: Partial<Record<CollectionKey, string>> = {}
+  for (const key of COLLECTION_KEYS) {
+    const value = params.get(key)
+    if (value) out[key] = value
+  }
+  return out
+}
+
+/** A saved row as a collection. Keys the admin does not own any more (a renamed filter) are dropped. */
+export function savedCollection(row: SavedSourceCollection): SourceCollection {
+  const params: Partial<Record<CollectionKey, string>> = {}
+  for (const key of COLLECTION_KEYS) {
+    const value = row.params[key]
+    if (typeof value === 'string' && value) params[key] = value
+  }
+  return { id: `saved:${row.id}`, label: row.label, hint: row.hint || 'Saved view', params }
+}
+
+// ------------------------------------------------------------------ exact facets (analysis.metadata)
+
+/** The values the worker's metadata stage keeps (stickerworker/ai/metadata.py REGIONS and CONTENT_LABELS). */
+export const SOURCE_REGIONS = ['north_india', 'south_india', 'east_india', 'west_india', 'pan_india', 'global'] as const
+export const CONTENT_LABELS = ['innuendo', 'romantic', 'flirty', 'profanity', 'savage', 'dark'] as const
+
+/** A typed reaction or subject word as the worker stores it: trimmed, single-spaced, lower case. */
+export function facetWord(value: string): string {
+  return value.trim().split(/\s+/).join(' ').toLowerCase()
+}
+
+function stringList(value: Json | undefined): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
+}
+
+/** The demo equivalent of the exact facet filters in supabaseSources.list. */
+export function facetsMatch(
+  s: Pick<SourceImage, 'analysis'>,
+  f: { region?: string; reaction?: string; subject?: string; label?: string },
+): boolean {
+  if (!f.region && !f.reaction && !f.subject && !f.label) return true
+  const metadata = record(record(s.analysis)?.metadata)
+  if (!metadata) return false
+  return (
+    (!f.region || metadata.region === f.region) &&
+    (!f.reaction || metadata.reaction === facetWord(f.reaction)) &&
+    (!f.subject || stringList(metadata.subject).includes(facetWord(f.subject))) &&
+    (!f.label || stringList(metadata.content_labels).includes(f.label))
   )
 }
 

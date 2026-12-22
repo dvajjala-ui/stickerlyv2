@@ -163,6 +163,15 @@ class SupabaseStore:
             claimed.extend(updated[:1])
         return claimed
 
+    def claim_row(self, row: Row, status: str, next_status: str, lease_seconds: int) -> Row | None:
+        now = utcnow()
+        filters = {"id": f"eq.{row['id']}", "status": f"eq.{status}", "attempts": f"eq.{row['attempts']}",
+                   "or": f'(locked_until.is.null,locked_until.lt."{iso(now)}")'}
+        updated = self._update("source_images", filters, {
+            "status": next_status, "locked_until": iso(now + timedelta(seconds=lease_seconds)),
+            "attempts": row["attempts"] + 1}, returning=True)
+        return updated[0] if updated else None
+
     def peek_sources(self, status: str, limit: int, by_score: bool = False, *, topic: str = "",
                      animated: bool | None = None) -> list[Row]:
         filters = {**self._queue_filters(status, by_score), **self._queue_scope(topic, animated), "limit": str(limit)}

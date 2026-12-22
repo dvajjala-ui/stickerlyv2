@@ -162,7 +162,8 @@ def screen(ctx: Context, row: Row, known: list[tuple[str, str]],
     duplicate = nearest(phash, known, exclude=f"source:{row['id']}")
     if duplicate:
         text, text_read = ocr.read_text(image), True
-        if not new_caption(ctx, near_matches(phash, known, f"source:{row['id']}"), text) and cfg.scan and cfg.duplicates:
+        rejects = cfg.scan and cfg.duplicates
+        if rejects and not new_caption(ctx, near_matches(phash, known, f"source:{row['id']}"), text):
             return {**fields, "status": "rejected", "last_error": f"duplicate_of:{duplicate[0]}:{duplicate[1]}"}
         fields["prescreen"]["template_of"] = duplicate[0]
     problem = quality_problem(metrics)

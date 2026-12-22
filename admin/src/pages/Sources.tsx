@@ -19,8 +19,8 @@ import { reasonText } from '../lib/reasons'
 import { categoryOptions, useReference } from '../lib/reference'
 import { COLLECTORS, collectorBadge, fmtBonus, fmtSignal, parseSignals } from '../lib/signals'
 import {
-  SOURCE_COLLECTIONS, SOURCE_FORMAT_LABELS, activeCollection, collectionUpdate, sourceAnalysis, sourceFormat,
-  sourceLanguageLabel,
+  COLLECTION_KEYS, CONTENT_LABELS, SOURCE_COLLECTIONS, SOURCE_FORMAT_LABELS, SOURCE_REGIONS, activeCollection,
+  collectionParams, collectionUpdate, savedCollection, sourceAnalysis, sourceFormat, sourceLanguageLabel,
 } from '../lib/sourceCatalog'
 import { isPrivateClip } from '../lib/stickerRules'
 import { useToast } from '../lib/toast'
@@ -165,8 +165,13 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
   const { data, error, loading, reload } = useAsync(async () => {
     const src = await api.sources.get(id)
     if (!src) return null
-    const [urls, stickers] = await Promise.all([api.sources.signedUrls([src.storage_path]), api.stickers.bySource(id)])
-    return { src, url: urls[src.storage_path], stickers }
+    const [urls, stickers, intake] = await Promise.all([
+      api.sources.signedUrls([src.storage_path]),
+      api.stickers.bySource(id),
+      // Before 20261223000001 is applied the table is missing: show the drawer without the record.
+      api.sources.intakeRecords(id).catch(() => null),
+    ])
+    return { src, url: urls[src.storage_path], stickers, intake }
   }, [id])
 
   const reanalyze = async () => {
@@ -260,6 +265,28 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
               ['Collected', fmtDateTime(s.collected_at)],
             ]}
           />
+          {data.intake === null ? (
+            <p className="faint small">Intake record unavailable (the intake-record migration is not applied yet).</p>
+          ) : data.intake.length === 0 ? (
+            <p className="faint small">No intake record for this source.</p>
+          ) : (
+            <details className="json-block">
+              <summary>Intake record · as it arrived {fmtDateTime(data.intake[0].recorded_at)}</summary>
+              <Kv
+                rows={[
+                  ['Collector', data.intake[0].collector],
+                  ['Site', data.intake[0].site],
+                  ['Stored at', <code key="path">{data.intake[0].storage_bucket}/{data.intake[0].storage_path}</code>],
+                  ['Page URL', link(data.intake[0].page_url)],
+                  ['Source URL', link(data.intake[0].source_url)],
+                  ['Author', data.intake[0].author],
+                  ['License', data.intake[0].license],
+                  ['Collection topic', data.intake[0].topic_hint],
+                  ['Content hash', <code key="sha">{data.intake[0].sha256.slice(0, 16)}…</code>],
+                ]}
+              />
+            </details>
+          )}
 
           <h3>Ranking signals</h3>
           <Kv
@@ -377,6 +404,10 @@ export function Sources() {
       language: get('language') as SourceFilter['language'],
       category: get('category'),
       topicHint: get('topic'),
+      region: get('region'),
+      reaction: get('reaction'),
+      subject: get('subject'),
+      label: get('label'),
       nsfw: get('nsfw') as SourceFilter['nsfw'],
       minors: get('minors') as SourceFilter['minors'],
       hasText: get('text') as SourceFilter['hasText'],
@@ -431,9 +462,33 @@ export function Sources() {
     }
   }
 
-  const activeFilters = ['status', 'site', 'collector', 'kind', 'format', 'language', 'category', 'topic', 'text', 'nsfw', 'minors', 'q']
-    .filter((k) => params.get(k))
-  const collection = useMemo(() => activeCollection(params), [params])
+  const activeFilters = COLLECTION_KEYS.filter((k) => params.get(k))
+  const saved = useAsync(() => api.sources.savedCollections(), [])
+  const savedViews = useMemo(() => (saved.data ?? []).map(savedCollection), [saved.data])
+  const collection = useMemo(() => activeCollection(params, savedViews), [params, savedViews])
+
+  const saveView = async () => {
+    const label = window.prompt('Name this view (it saves the current filters, not the pictures):')
+    if (label === null) return
+    try {
+      await api.sources.saveCollection(label, collectionParams(params))
+      toast('View saved')
+      saved.reload()
+    } catch (e) {
+      toast(toError(e).message, 'error')
+    }
+  }
+
+  const deleteView = async (id: string, label: string) => {
+    if (!window.confirm(`Remove the saved view “${label}”? The pictures it shows stay as they are.`)) return
+    try {
+      await api.sources.deleteCollection(id)
+      if (collection?.id === `saved:${id}`) set(collectionUpdate({ id: '', label: '', hint: '', params: {} }))
+      saved.reload()
+    } catch (e) {
+      toast(toError(e).message, 'error')
+    }
+  }
 
   return (
     <div className="page" onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={onPageDrop}>
@@ -463,6 +518,30 @@ export function Sources() {
             {c.label}
           </button>
         ))}
+        {savedViews.map((c) => {
+          const rowId = c.id.slice('saved:'.length)
+          return (
+            <span key={c.id} className="saved-view">
+              <button
+                type="button"
+                title={c.hint}
+                aria-pressed={collection?.id === c.id}
+                className={`btn btn-sm ${collection?.id === c.id ? 'btn-volt' : 'btn-ghost'}`}
+                onClick={() => set(collection?.id === c.id ? collectionUpdate({ id: '', label: '', hint: '', params: {} }) : collectionUpdate(c))}
+              >
+                {c.label}
+              </button>
+              <button type="button" className="btn btn-sm btn-ghost" aria-label={`Remove saved view ${c.label}`} onClick={() => void deleteView(rowId, c.label)}>
+                ×
+              </button>
+            </span>
+          )
+        })}
+        {activeFilters.length > 0 && !collection && !saved.error && (
+          <button type="button" className="btn btn-sm btn-ink" onClick={() => void saveView()}>
+            Save this view
+          </button>
+        )}
       </div>
 
       <div className="toolbar">
@@ -474,6 +553,10 @@ export function Sources() {
         <Select label="Category" value={filter.category ?? ''} options={categoryOptions(ref.categories, filter.category)} onChange={(v) => set({ category: v })} />
         <Select label="Format" value={filter.format ?? ''} options={SOURCE_FORMATS.map((value) => ({ value, label: SOURCE_FORMAT_LABELS[value] }))} onChange={(v) => set({ format: v })} />
         <Select label="Language" value={filter.language ?? ''} options={[...SOURCE_LANGUAGES, 'unknown'].map((value) => ({ value, label: sourceLanguageLabel(value) }))} onChange={(v) => set({ language: v })} />
+        <Select label="Region" value={filter.region ?? ''} options={SOURCE_REGIONS.map((value) => ({ value, label: value.replace('_', ' ') }))} onChange={(v) => set({ region: v })} />
+        <Select label="Content label" value={filter.label ?? ''} options={[...CONTENT_LABELS]} onChange={(v) => set({ label: v })} />
+        <SearchBox value={filter.reaction ?? ''} onSearch={(reaction) => set({ reaction })} placeholder="Exact reaction (facepalm)" />
+        <SearchBox value={filter.subject ?? ''} onSearch={(subject) => set({ subject })} placeholder="Exact subject (baby, dog)" />
         <Select label="Text on source" value={filter.hasText ?? ''} options={['yes', 'no', 'unknown']} onChange={(v) => set({ text: v })} />
         <Select label="NSFW" value={filter.nsfw ?? ''} options={[...NSFW_LEVELS, 'unknown']} onChange={(v) => set({ nsfw: v })} />
         <Select label="Possible minor" value={filter.minors ?? ''} options={['yes', 'no', 'unknown']} onChange={(v) => set({ minors: v })} />

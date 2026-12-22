@@ -6,6 +6,7 @@ import {
   type Pack,
   type ProtectedPerson,
   type Report,
+  type SavedSourceCollection,
   type SettingKey,
   type SettingValues,
   type SourceImage,
@@ -14,6 +15,7 @@ import {
   type Trend,
   type WorkerRun,
 } from '../types'
+import type { CreatorProposal } from '../creatorPacks'
 import { ApiError } from '../util'
 
 export interface DemoPackItem {
@@ -44,6 +46,8 @@ export interface DemoDb {
   protectedPeople: ProtectedPerson[]
   aiCalls: DemoAiCall[]
   workerRuns: WorkerRun[]
+  sourceCollections: SavedSourceCollection[]
+  creatorProposals: CreatorProposal[]
   /** Storage objects: `<bucket>/<path>` → displayable URL (data: or blob:). */
   objects: Map<string, string>
 }
@@ -83,6 +87,8 @@ export function emptyDemoDb(latencyMs = 0): DemoDb {
     protectedPeople: [],
     aiCalls: [],
     workerRuns: [],
+    sourceCollections: [],
+    creatorProposals: [],
     objects: new Map(),
   }
 }

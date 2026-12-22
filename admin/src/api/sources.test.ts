@@ -138,3 +138,66 @@ describe('source catalog', () => {
     expect(withoutTopic.rows.map((r) => r.id)).toEqual([target.id, wrongTopic.id])
   })
 })
+
+describe('exact facet filters and saved collections (23 Dec)', () => {
+  function recordingClient(calls: URL[], body: unknown = []) {
+    return createClient('https://demo-project.supabase.co', 'test-publishable-key', {
+      accessToken: async () => 'test-access-token',
+      global: {
+        async fetch(input) {
+          calls.push(new URL(String(input)))
+          return Response.json(body, { headers: { 'content-range': '*/0' } })
+        },
+      },
+    })
+  }
+
+  it('sends region, reaction, subject and content label as exact metadata filters', async () => {
+    const calls: URL[] = []
+    await supabaseSources(recordingClient(calls)).list(
+      { region: 'south_india', reaction: '  Face Palm ', subject: 'Baby', label: 'innuendo' },
+      { offset: 0, limit: 5 },
+    )
+    const url = calls[0]
+    expect(url.searchParams.get('analysis->metadata->>region')).toBe('eq.south_india')
+    expect(url.searchParams.get('analysis->metadata->>reaction')).toBe('eq.face palm')
+    expect(url.searchParams.get('analysis->metadata->subject')).toBe('cs.["baby"]')
+    expect(url.searchParams.get('analysis->metadata->content_labels')).toBe('cs.["innuendo"]')
+    expect(url.searchParams.getAll('search_text')).toEqual([]) // exact, not a text search
+  })
+
+  it('matches facets exactly in demo, never by a word in the description', async () => {
+    const db = seedDemoDb({ now: new Date('2026-11-05T09:30:00Z') })
+    const [a, b] = db.sources
+    db.sources = [a, b]
+    a.analysis = { description: 'plain', metadata: { region: 'south_india', reaction: 'facepalm', subject: ['baby'], content_labels: ['savage'] } }
+    b.analysis = { description: 'romantic innuendo south_india facepalm baby' }
+    const api = demoSources(db)
+    const ids = async (f: Parameters<typeof api.list>[0]) => (await api.list(f, { offset: 0, limit: 10 })).rows.map((r) => r.id)
+    expect(await ids({ region: 'south_india' })).toEqual([a.id])
+    expect(await ids({ reaction: 'FacePalm' })).toEqual([a.id])
+    expect(await ids({ subject: 'baby' })).toEqual([a.id])
+    expect(await ids({ label: 'savage' })).toEqual([a.id])
+    expect(await ids({ label: 'innuendo' })).toEqual([])
+  })
+
+  it('saves, lists and removes a named view in demo; a repeated name is refused', async () => {
+    const db = seedDemoDb({ now: new Date('2026-11-05T09:30:00Z') })
+    const api = demoSources(db)
+    const row = await api.saveCollection('  South   facepalms ', { region: 'south_india', reaction: 'facepalm' })
+    expect(row.label).toBe('South facepalms')
+    await expect(api.saveCollection('south FACEPALMS', {})).rejects.toThrow(/already exists/)
+    await expect(api.saveCollection('   ', {})).rejects.toThrow(/name/)
+    expect((await api.savedCollections()).map((c) => c.params)).toEqual([{ region: 'south_india', reaction: 'facepalm' }])
+    await api.deleteCollection(row.id)
+    expect(await api.savedCollections()).toEqual([])
+  })
+
+  it('reads a source intake record in demo from how the row arrived', async () => {
+    const db = seedDemoDb({ now: new Date('2026-11-05T09:30:00Z') })
+    const [s] = db.sources
+    const [record] = await demoSources(db).intakeRecords(s.id)
+    expect(record).toMatchObject({ source_id: s.id, storage_bucket: 'sources', storage_path: s.storage_path, site: s.site })
+    expect(await demoSources(db).intakeRecords('missing')).toEqual([])
+  })
+})
