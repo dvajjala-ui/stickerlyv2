@@ -17,7 +17,9 @@ Only claims backed by a test run, build or device check appear here.
   The public search returns each one. The stages were run by hand from the PC, not by the schedule; not looked at in
   the app's own Discover screen.
 - [Client tests](../app/shared/src/jvmTest/kotlin/app/stickerdock/CreatorClientTest.kt) cover sign-up, setting off, and
-  throttling. Email sign-in in the app does not work: the standard email has a link and no code.
+  throttling. Email sign-in codes now go out
+  through the owner's Gmail script ([GMAIL_SENDER.md](GMAIL_SENDER.md)): Supabase accepted the request and the script
+  answered `{"ok":true}` for each live send. Not checked: reading the email and signing in with its code.
 - **Scheduled:** `worker.yml` runs `creator-intake --limit 10` before the stages of every full run.
 
 ## 2026-12-23 (later) — sticker grades, cut-out switch, Sent tile, new build on the phone

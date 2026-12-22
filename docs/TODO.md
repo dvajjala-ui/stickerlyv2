@@ -489,7 +489,7 @@ are preserved below. TODO 26 still tracks the Profile redesign.
 - **Done (23 Dec):** the app submits as an anonymous creator, no email; checked live with two users (STATUS.md).
 - **Done (23 Dec):** worker runs take in uploads by themselves.
 - **Left:** a CAPTCHA against junk accounts, keeping the same creator
-  after the app restarts (tokens are in memory only), and the app's email option (built, waits for setup: GMAIL_SENDER.md).
+  after the app restarts (tokens are in memory only), and the app's email option (codes are sent since 23 Dec; signing in with one is not checked yet).
 
 ## 17. Sticker.ly reference pull: phone + pack pages (owner, 9 Dec; waits for the phone)
 - **Asked (the owner's words, 9 Dec, entire message):** "so if i connect my phone and like give u fulla access for
