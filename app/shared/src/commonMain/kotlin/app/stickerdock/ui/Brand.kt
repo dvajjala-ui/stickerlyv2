@@ -564,6 +564,14 @@ object DockIcons {
         }
     }
 
+    /** A clock face — the stickers you sent, newest first (Profile's Sent tile, TODO 11). */
+    val Clock: ImageVector by lazy {
+        stroked("Clock") {
+            moveTo(12f, 3.5f); arcTo(8.5f, 8.5f, 0f, true, true, 11.99f, 3.5f)
+            moveTo(12f, 7.5f); verticalLineTo(12f); lineTo(15f, 14f)
+        }
+    }
+
     /** A padlock — the private vault. */
     val Lock: ImageVector by lazy {
         stroked("Lock") {

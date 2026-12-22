@@ -141,6 +141,8 @@ data class StickerFilter(
     val query: String = "",
     val kind: StickerKind? = null,
     val favoritesOnly: Boolean = false,
+    /** Only stickers you have sent, newest send first (Profile's Sent tile, TODO 11); [sort] is not used then. */
+    val sentOnly: Boolean = false,
     val includeAdult: Boolean = false,
     val vault: Boolean = false,
     val limit: Int = 600,
@@ -273,12 +275,15 @@ class Library(
     /** The live sticker with exactly these bytes (SHA-256 hex), so importers can skip decoding known files (review A32). */
     fun liveStickerIdBySha(sha256: String): String? = q.liveStickerIdBySha(sha256).executeAsOneOrNull()
 
-    fun stickers(filter: StickerFilter): List<StickerItem> =
-        withNearMisses(filter, stickerQuery(filter).executeAsList().map { it.toItem() })
+    fun stickers(filter: StickerFilter): List<StickerItem> {
+        val rows = stickerQuery(filter).executeAsList().filter { !filter.sentOnly || it.last_used_at != null }
+        return if (filter.sentOnly) rows.map { it.toItem() } else withNearMisses(filter, rows.map { it.toItem() })
+    }
 
     fun stickersFlow(filter: StickerFilter): Flow<List<StickerItem>> {
-        val exact = stickerQuery(filter).asFlow().settled().mapToList(Dispatchers.Default).map { rows -> rows.map { it.toItem() } }
-        if (!filter.typos || !Tags.typoCandidate(filter.query)) return exact
+        val exact = stickerQuery(filter).asFlow().settled().mapToList(Dispatchers.Default)
+            .map { rows -> rows.filter { !filter.sentOnly || it.last_used_at != null }.map { it.toItem() } }
+        if (filter.sentOnly || !filter.typos || !Tags.typoCandidate(filter.query)) return exact
         return exact.map { found -> withContext(Dispatchers.Default) { withNearMisses(filter, found) } }
     }
 
@@ -1076,7 +1081,9 @@ class Library(
 
     fun <T> transaction(block: () -> T): T = q.transactionWithResult { block() }
 
-    private fun stickerQuery(f: StickerFilter) = Tags.searchPattern(f.query)?.let { pattern ->
+    private fun stickerQuery(f: StickerFilter) = if (f.sentOnly && Tags.searchPattern(f.query) == null) {
+        q.recentStickers(f.vault, if (f.includeAdult) 1L else 0L, f.limit.toLong(), ::Sticker)
+    } else Tags.searchPattern(f.query)?.let { pattern ->
         q.searchStickers(f.vault, if (f.includeAdult) 1L else 0L, f.kind?.name, if (f.favoritesOnly) 1L else 0L, pattern, f.limit.toLong())
     } ?: q.browseStickers(f.kind?.name, if (f.favoritesOnly) 1L else 0L, if (f.includeAdult) 1L else 0L, f.vault,
         f.sort.name, f.limit.toLong(), 0L)

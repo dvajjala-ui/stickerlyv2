@@ -2,6 +2,19 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-23 (later) — grades, cut-out switch, Sent tile, phone install
+
+- Owner connected the phone and asked to keep going through the TODO and push. Done and verified in
+  [STATUS.md](STATUS.md): owner grades in the admin (TODO 20 F), the cut-out switch (TODO 20 B, off), Profile's
+  Sent tile (TODO 11), the Dual Messenger self-setup committed, and qa build `20261223` installed on the S24.
+- Live database: `migrate --dry-run` lists only `20261223000001`–`3` as pending. Applying them was held for the
+  owner's go; until then the admin's intake record, saved views, creator review and grades show as unavailable.
+- Read-only `theme-gaps` on live (a 12-reaction pilot theme): 401 published stickers; memes already cover 10 of 12
+  still reactions, reactions 6, funny 7, baby 2; nothing is `analyzed` and waiting, so gap-first making has nothing
+  to pick from until new sources are analysed.
+- Next: apply the three migrations; look at cut-out samples from a worker run, then turn the switch on; grade 20 good
+  and 20 bad to give the judge examples.
+
 ## 2026-12-23 — catalog records, gap-first making, creator pack review
 
 - Owner asked to work through the 20 Dec priorities (sourcing and catalog, focused maker runs, accounts and uploads,
@@ -20,8 +33,7 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
   - testing against a staging project (none exists)
   - Sticker.ly link import: TODO 4 waits on the owner's call on Sticker.ly's terms. The public page has only 9
     preview stickers, so a link alone cannot bring a whole pack. TODO 17 waits for the phone with the owner present.
-- The Dual Messenger self-setup files from 13 Dec are still uncommitted in this checkout. That work is paused (20 Dec)
-  and was left untouched.
+- The Dual Messenger self-setup files from 13 Dec were committed later the same day (fc45e8c); the work stays paused.
 
 ## 2026-12-20 — archive imports, source collections, format focus and creator intake
 

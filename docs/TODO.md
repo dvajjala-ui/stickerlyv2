@@ -379,8 +379,11 @@ are preserved below. TODO 26 still tracks the Profile redesign.
   Saved (liked), Sent (history), and "Add to WhatsApp" one tap from every pack row.
 - **Done (12 Dec):** three of the four tabs are on the Profile tab as icon tiles — **Packs, Liked, Vault (private)** —
   each opening that view in Mine, and the counts tap through the same way; the Vault tile runs the same confirm
-  Settings uses. The sticker sheet (shared by Mine and pack pages) got a prominent like heart. **Left:** the fourth
-  tab, **History** (backed-up packs by month, each with Share), and Sticker.ly's follower-style counts.
+  Settings uses. The sticker sheet (shared by Mine and pack pages) got a prominent like heart.
+- **Done (23 Dec):** the fourth tile, **Sent**, opens Mine on the stickers you sent from StickerDock, the newest send
+  first (Mine has a Sent chip too). Checked on the phone. **Left:** Sticker.ly's history is backed-up packs by month,
+  each with Share; StickerDock keeps no pack backups by month, so that shape waits on a backup design. Follower-style
+  counts wait on accounts (point 16).
 
 ## 12. Plain app text (done)
 - **Do:** no long dashes, no AI words (seamless, unlock, elevate and the like), sentence case, short labels that
@@ -641,8 +644,12 @@ Every message the owner sent on 9 Dec, in order, exactly as written.
   6, 11 and 10 stickers. Nothing was deleted. To bring one back: admin → Stickers → status **Hidden** → Restore
   (one, or select several and "Restore N"). Their 67 source pictures still read `used`, so the collector's learning
   still counts them as pictures that worked.
-- **Not done:** (B) cut-out with a white outline by default; (D) restyle with an image model; (F) grading in the
-  admin, and with it the 20 good and 20 bad examples for the judge (today it has only written rules).
+- **Done (23 Dec):** (B) is a switch, off: admin → Settings → Sticker recipes → "Cut out faces, cartoons and animals
+  by default" makes a reaction, cartoon, animal or baby picture a cut-out with a white outline instead of a captioned
+  card. (F) the admin sticker drawer has **Your grade** (Good / Bad) and today's good share against the 3-in-5 target,
+  kept in its own `sticker_grades` table.
+- **Not done:** turning (B) on (look at a few cut-out samples from a worker run first; rembg is not on the owner's
+  PC); (D) restyle with an image model; feeding the owner's grades to the judge as its 20 good and 20 bad examples.
 - **Owner to do for the judge:** make a free Gemini API key at aistudio.google.com (or a Z.ai key), then GitHub →
   stickerlyv2 → Settings → Secrets and variables → Actions → New repository secret, name `JUDGE_API_KEY`. For
   another model also set the variables `JUDGE_MODEL` and `JUDGE_BASE_URL`. Set a monthly spending cap at the provider.

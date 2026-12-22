@@ -106,10 +106,10 @@ private const val PAGE = 300
 private const val KEY_SORT = "library_sort"
 private const val KEY_IMPORT_DISMISSED = "import_banner_dismissed"
 private const val KEY_TIDY_DISMISSED = "pack_tidy_dismissed"
-private enum class KindFilter(val label: String) { ALL("All"), FAVORITES("Liked"), STATIC("Still"), ANIMATED("Moving") }
+private enum class KindFilter(val label: String) { ALL("All"), FAVORITES("Liked"), SENT("Sent"), STATIC("Still"), ANIMATED("Moving") }
 
 /** Which view Mine should open into when reached from Profile or another tab (its tiles and counts). */
-enum class MineView { STICKERS, PACKS, LIKED }
+enum class MineView { STICKERS, PACKS, LIKED, SENT }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -164,6 +164,7 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                 MineView.STICKERS -> { mode = LibraryMode.STICKERS; kindFilter = KindFilter.ALL }
                 MineView.PACKS -> { mode = LibraryMode.PACKS; kindFilter = KindFilter.ALL }
                 MineView.LIKED -> { mode = LibraryMode.STICKERS; kindFilter = KindFilter.FAVORITES }
+                MineView.SENT -> { mode = LibraryMode.STICKERS; kindFilter = KindFilter.SENT }
             }
             query = ""
             app.vaultOpen = false
@@ -177,6 +178,7 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
         query = query,
         kind = when (kindFilter) { KindFilter.STATIC -> StickerKind.STATIC; KindFilter.ANIMATED -> StickerKind.ANIMATED; else -> null },
         favoritesOnly = kindFilter == KindFilter.FAVORITES,
+        sentOnly = kindFilter == KindFilter.SENT,
         includeAdult = app.adultEnabled || app.vaultOpen,
         vault = app.vaultOpen,
         limit = PAGE * pages,
@@ -281,8 +283,8 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                 ChipRow(KindFilter.entries, selected = { kindFilter == it }, label = { it.label }, onClick = { kindFilter = it },
                     modifier = Modifier.weight(1f), contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.sm))
                 // No "Select" button: a long press on a sticker starts multi-select (owner, 12 Dec).
-                // Search results keep relevance order, so sorting only shows while browsing.
-                if (query.isBlank()) Box {
+                // Search results keep relevance order and Sent keeps send order, so sorting only shows while browsing.
+                if (query.isBlank() && kindFilter != KindFilter.SENT) Box {
                     TextButton({ sortMenu = true }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
                         Text(sort.label, style = MaterialTheme.typography.labelLarge)
                         Icon(Icons.Filled.ArrowDropDown, "Sort stickers")
@@ -597,6 +599,9 @@ private fun StickersEmpty(query: String, kindFilter: KindFilter, vault: Boolean,
             else "Nothing under ${kindFilter.label} matches. Search all your stickers, or try another word.",
             "Clear search" to onClearSearch,
             if (kindFilter == KindFilter.ALL) null else "Search all stickers" to onShowAll)
+        kindFilter == KindFilter.SENT -> EmptyState("Nothing sent yet",
+            "Stickers you send from StickerDock show up here, the newest first.",
+            "Show all stickers" to onShowAll)
         kindFilter == KindFilter.FAVORITES -> EmptyState("Nothing liked yet",
             "Open a sticker and tap the heart to find it here again.",
             "Show all stickers" to onShowAll)

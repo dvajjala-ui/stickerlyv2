@@ -2,6 +2,25 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-23 (later) — sticker grades, cut-out switch, Sent tile, new build on the phone
+
+- **Owner grades (TODO 20 F).** [Migration](../backend/supabase/migrations/20261223000003_sticker_grades.sql) adds
+  `sticker_grades` (one good or bad per sticker, admin-only, gone with the sticker). The admin sticker drawer has
+  **Your grade** and today's good share against 60%. [Database test](../backend/supabase/test/grades.test.mjs),
+  [admin test](../admin/src/api/grades.test.ts); clicked through in the demo admin (Good → "Today 1 of 1 good").
+  Not applied live yet.
+- **Cut-out by default, as a switch (TODO 20 B), off.** `recipes.cutout_default` makes a reaction, cartoon, animal or
+  baby picture a cut-out when cut-out is available ([worker test](../backend/worker/tests/test_recipes.py)). The
+  settings seed is unchanged, so the switch is read as off until the owner turns it on.
+- **Sent tile (TODO 11).** Profile has a fourth tile, **Sent**, and Mine a **Sent** chip: stickers sent from
+  StickerDock, newest first, without a sort menu. [UI test](../app/shared/src/jvmTest/kotlin/app/stickerdock/UiSnapshotTest.kt)
+  `profileSentTileShowsOnlySentStickers`; full `:shared:jvmTest` and `:androidApp:testDebugUnitTest` pass.
+- **Phone (S24, 23 Dec, read and our own app only).** qa build `20261223` installed over `20261220`, data kept: the
+  library (52 packs, 758 stickers) opens, Discover loads the live packs, Profile shows Packs / Liked / Sent / Vault and
+  Sent opens Mine's empty "Nothing sent yet". A local build without `-PdiscoverUrl`/`-PdiscoverAnonKey` shows an
+  empty Discover; the installed one has them.
+- **Dual Messenger self-setup (13 Dec) committed** with its passing `DualSetupTest`; not run on the phone (paused).
+
 ## 2026-12-23 — exact facets, intake records, saved views, gap-first making, creator pack review
 
 Nothing here is applied to the live project yet: the two migrations below need `stickerworker migrate`, and the

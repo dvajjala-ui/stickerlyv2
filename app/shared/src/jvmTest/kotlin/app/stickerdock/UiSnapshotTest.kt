@@ -737,6 +737,26 @@ class UiSnapshotTest {
         }
     }
 
+    /** TODO 11: Profile's Sent tile opens Mine on the stickers you sent, newest send first; unsent ones stay out. */
+    @Test fun profileSentTileShowsOnlySentStickers() {
+        val library = libraryWith(emptyList())
+        val sent = (library.addSticker(TestWebp.vp8(salt = 3), Origin.IMPORT, label = "Sent one") as AddResult.Added).id
+        library.addSticker(TestWebp.vp8(salt = 4), Origin.IMPORT, label = "Never sent")
+        library.markUsed(sent)
+        val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
+        val discover = DiscoverClient.create("", "")
+        clearLinkInbox()
+        runDesktopComposeUiTest(720, 1400, testTimeout = 3.minutes) {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
+            }
+            tab("Profile")
+            tap("Sent")
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasContentDescription("Sent one") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+            onAllNodes(hasContentDescription("Never sent")).assertCountEquals(0)
+        }
+    }
+
     /** Edit profile mirrors Sticker.ly's: a photo can be chosen from the avatar and removed again. */
     @Test fun theProfilePhotoCanBeChosenAndRemoved() {
         val library = libraryWith(emptyList())

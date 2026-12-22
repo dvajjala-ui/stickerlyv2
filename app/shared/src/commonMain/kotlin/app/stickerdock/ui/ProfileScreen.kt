@@ -113,6 +113,7 @@ internal fun ProfileScreen(
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             TabTile("Packs", DockIcons.Library, Modifier.weight(1f)) { onOpenMineView(MineView.PACKS) }
             TabTile("Liked", DockIcons.Heart, Modifier.weight(1f)) { onOpenMineView(MineView.LIKED) }
+            TabTile("Sent", DockIcons.Clock, Modifier.weight(1f)) { onOpenMineView(MineView.SENT) }
             TabTile("Vault", DockIcons.Lock, Modifier.weight(1f), onClick = onOpenVault)
         }
 
