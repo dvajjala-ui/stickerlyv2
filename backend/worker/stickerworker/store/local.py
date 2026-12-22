@@ -386,6 +386,11 @@ class LocalStore:
         self._update("stickers", "id", sticker_id,
                      {"tags": tags, "search_text": search_text, "updated_at": self._stamp()})
 
+    def hide_sticker(self, sticker_id: str, note: str) -> None:
+        if self.sticker(sticker_id)["status"] == "published":
+            self._update("stickers", "id", sticker_id,
+                         {"status": "hidden", "review_note": note, "updated_at": self._stamp()})
+
     def stickers_missing_embedding(self, limit: int) -> list[Row]:
         return self._select("stickers",
                             "select s.* from stickers s left join sticker_embeddings e on e.sticker_id = s.id "
@@ -475,6 +480,7 @@ class LocalStore:
         rows = self._select("source_images",
                             "select id, storage_path, mime, analysis, status from source_images "
                             "where status in ('analyzed', 'used') and analysis is not null "
+                            "and collector != 'creator' "
                             f"order by {order} limit ?", (int(limit) * 4,))
         out = [r for r in rows if not isinstance(r.get("analysis"), dict) or r["analysis"].get("metadata") is None]
         return out[: int(limit)]

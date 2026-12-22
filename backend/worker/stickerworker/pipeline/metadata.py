@@ -7,6 +7,8 @@ into `source_images.analysis.metadata`. The search words and mood extend the pic
 `search_text` from them), and any published sticker of that picture gets the same words, so live search improves.
 Status is never changed here: the create stage still turns the picture into a sticker. Safety is merged
 stricter-only (ai/metadata.merge_into_analysis), so this can hold or re-rate a picture as unsafe but never clear one.
+A sticker that is already public and breaks a safety rule under the stricter reading is hidden (23 Dec 2026: ten sexual
+jokes on real people had stayed public); an admin can restore it.
 
 Off unless `settings.metadata.enabled` and a GEMINI_API_KEY are set (ctx.metadata). A rate limit or timeout stops the
 run cleanly for the next one; a wrong key turns the stage off for the run and says so. Collected public pictures
@@ -18,13 +20,28 @@ from collections import Counter
 from typing import Any
 
 from ..ai.metadata import Metadata, MetadataBroken, MetadataClient, MetadataWaiting, merge_into_analysis, new_tags
+from ..analysis import InvalidAnalysis, analysis_from_row
 from ..imaging import clip
 from ..imaging.decode import VIDEO_MIMES, DecodeError, decode_image, sniff_mime, vision_jpeg
+from ..policy import screen_source
 from ..store.base import SOURCES_BUCKET, StoreError
 from ..timeutil import iso, ist_day_start
 from .context import Context
 
 PER_RUN = 60
+SAFETY_REASONS = ("real_person_sexualised", "minor_unsafe", "explicit", "hate")
+
+
+def unsafe_now(ctx: Context, row: dict[str, Any], merged: dict[str, Any]) -> str:
+    """The safety rules this picture breaks under the merged reading, or "". Owner-adjustable content rules (animals,
+    politics) are not safety: a sticker made while they allowed it stays."""
+    fields = {**row, "analysis": merged, "nsfw": merged.get("nsfw"), "minors": merged.get("minors_likely")}
+    try:
+        verdict = screen_source(analysis_from_row(fields, ctx.settings.categories), ctx.protected, ctx.settings.publish,
+                                ctx.settings.categories)
+    except InvalidAnalysis:
+        return ""
+    return ",".join(r for r in verdict.reasons if r.startswith(SAFETY_REASONS))
 
 
 def _still_jpeg(data: bytes, mime: str) -> bytes:
@@ -94,7 +111,11 @@ def run(ctx: Context, limit: int = PER_RUN) -> dict[str, Any]:
             summary["save_failed"] += 1
             continue
         summary["enriched"] += 1
+        unsafe = unsafe_now(ctx, row, merged)
         for sticker in ctx.store.stickers_of_source(row["id"]):
+            if unsafe and sticker.get("status") == "published":
+                ctx.store.hide_sticker(sticker["id"], f"Second safety check: {unsafe}")
+                summary["stickers_hidden"] += 1
             with_words = new_tags(sticker.get("tags") or [], meta)
             if with_words != (sticker.get("tags") or []):
                 ctx.store.set_sticker_tags(sticker["id"], with_words)
