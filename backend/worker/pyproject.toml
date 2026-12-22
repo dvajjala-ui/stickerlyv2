@@ -13,6 +13,7 @@ dependencies = [
   "pillow>=11.0",
   "imagehash>=4.3",
   "numpy>=1.26",
+  "scipy>=1.11",
 ]
 
 [project.optional-dependencies]
