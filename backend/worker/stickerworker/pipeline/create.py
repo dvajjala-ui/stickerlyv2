@@ -243,6 +243,11 @@ def is_template(row: Row) -> bool:
     return str(row.get("site") or "").lower() == "imgflip"
 
 
+def is_submitted(row: Row) -> bool:
+    """A finished sticker somebody submitted in the app (creator_intake.py), not a picture to make stickers from."""
+    return str(row.get("collector") or "").lower() == "creator"
+
+
 def writes_captions(plan: Plan, analysis: Analysis) -> bool:
     """Will render() ask the caption writer for lines? (a clip without text, or a still that is not used as found)"""
     if "clip" in plan.recipes:
@@ -259,6 +264,8 @@ def render(ctx: Context, row: Row, analysis: Analysis, plan: Plan, data: bytes,
     if "clip" in plan.recipes:
         return _clip(ctx, analysis, data, mime, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row),
                      worn=worn, references=references, crutch=crutch, written=written)
+    if is_submitted(row):  # intake already re-encoded it as a WhatsApp sticker: rendering again would add an outline
+        return [Draft("direct", "static", data, ai_generated=False, text=analysis.text)]
     statics = _statics(ctx, row, analysis, plan, decode_image(data).image, trends, avoid, worn, references,
                        crutch=crutch, written=written)
     drafts = [draft for draft, _ in statics]
@@ -451,7 +458,8 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
     plan = plan_recipes(analysis, animated_source=is_animated_source(row), cutout_available=cutout.available(),
                         motion_enabled=ctx.settings.recipes.motion and ctx.settings.create_format != "static",
                         clip_enabled=ctx.settings.recipes.clip,
-                        template=is_template(row), cutout_default=ctx.settings.recipes.cutout_default)
+                        template=is_template(row), cutout_default=ctx.settings.recipes.cutout_default,
+                        finished=is_submitted(row))
     if not plan.recipes:
         return {**done, "status": "rejected", "last_error": plan.reason}, Counter(rejected=1)
     # "Is it a sticker?" (owner, 10 Dec 2026): a comic strip, a text post, a stock photo or a picture the model scores

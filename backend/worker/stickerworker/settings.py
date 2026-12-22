@@ -22,9 +22,9 @@ DEFAULT_ROWS: dict[str, Any] = {
                        "adult_caption_share": 0.5},
     # `collector_bonus` (2026-12-08, owner: HandNavigate images first): analyze-queue ranking points per collector,
     # added by prescreen to the stored ranking score (never to publish quality). Read from this default when the live
-    # row omits it.
+    # row omits it. `creator` (23 Dec): somebody is waiting for their own upload, so it goes before collected pictures.
     "budgets": {"vision_per_day": 60, "text_per_day": 400, "image_gen_per_day": 0,
-                "max_new_stickers_per_day": 120, "collector_bonus": {"handnavigate": 2.0}},
+                "max_new_stickers_per_day": 120, "collector_bonus": {"handnavigate": 2.0, "creator": 5.0}},
     # Owner decision 2026-12-03: no animal stickers. "animals" is still a valid category an owner can switch
     # back on; while it is off, policy.screen_source rejects plain animal sources (`animal_content_off`).
     "categories": {"enabled": ["reactions", "funny", "hinglish", "movies", "old_movies", "songs", "memes",
@@ -158,7 +158,7 @@ class Budgets:
     text_per_day: int = 400
     image_gen_per_day: int = 0
     max_new_stickers_per_day: int = 120
-    collector_bonus: tuple[tuple[str, float], ...] = (("handnavigate", 2.0),)
+    collector_bonus: tuple[tuple[str, float], ...] = (("handnavigate", 2.0), ("creator", 5.0))
 
     def bonus_for(self, collector: Any) -> float:
         key = str(collector or "").strip().lower()

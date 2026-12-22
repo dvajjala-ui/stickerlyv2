@@ -670,7 +670,7 @@ def test_new_harvest_and_collect_settings_default_and_parse():
     assert (defaults.harvest.learned, defaults.harvest.adult_share, defaults.harvest.backlog_pause) == (4, 0.25, 20)
     assert (defaults.collect.learned, defaults.collect.adult_share) == (6, 0.33)
     assert defaults.publish.adult_caption_share == 0.5
-    assert defaults.budgets.collector_bonus == (("handnavigate", 2.0),)
+    assert defaults.budgets.collector_bonus == (("handnavigate", 2.0), ("creator", 5.0))
     # The live rows omit the new keys: every other value is kept and the new ones come from the defaults.
     live = parse_settings({"harvest": {"enabled": True, "per_run": 8, "daily_images": 60,
                                        "sources": ["imgflip", "openverse", "wikimedia"], "topics": []},
@@ -687,5 +687,6 @@ def test_new_harvest_and_collect_settings_default_and_parse():
     assert parsed.publish.adult_caption_share == 0.0
     assert parsed.budgets.collector_bonus == (("handnavigate", 5.0), ("admin", -5.0))  # clamped, junk dropped
     assert parse_settings({"budgets": {"collector_bonus": {}}}).budgets.collector_bonus == ()  # owner switch-off
-    assert parse_settings({"budgets": {"collector_bonus": [1]}}).budgets.collector_bonus == (("handnavigate", 2.0),)
+    fallback = parse_settings({"budgets": {"collector_bonus": [1]}}).budgets.collector_bonus
+    assert fallback == defaults.budgets.collector_bonus
     assert parsed.budgets.bonus_for("HandNavigate ") == 5.0 and parsed.budgets.bonus_for(None) == 0.0

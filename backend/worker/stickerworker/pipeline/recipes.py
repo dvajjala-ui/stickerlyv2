@@ -21,7 +21,7 @@ class Plan:
 
 def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available: bool,
                  motion_enabled: bool = False, clip_enabled: bool = False, template: bool = False,
-                 cutout_default: bool = False) -> Plan:
+                 cutout_default: bool = False, finished: bool = False) -> Plan:
     """direct for pictures that already carry text (never caption over text); caption for reactions;
     cutout when asked for and installed; clip for GIF/video; motion variants for strong stickers.
 
@@ -46,6 +46,9 @@ def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available:
 
     `template`: a blank meme template (Imgflip). Without text it is a setup with no joke, so it is only ever
     captioned, never published as found (8 Dec: Woody and Buzz, Batman's slap with empty bubbles went out bare).
+
+    `finished`: a sticker somebody made and submitted in the app. It is theirs, so it goes out as it is or not at all:
+    no caption, cut-out or motion variant. The score and private-child rules above still apply.
     """
     if animated_source:
         if not clip_enabled:
@@ -64,7 +67,7 @@ def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available:
     doubt = "model_skip" if analysis.best_recipe == "skip" else "low_sticker_score" if low else ""
     if blank_template:
         base = "caption"
-    elif doubt or analysis.has_text or analysis.best_recipe == "direct":
+    elif finished or doubt or analysis.has_text or analysis.best_recipe == "direct":
         base = "direct"
     elif analysis.best_recipe == "cutout" and cutout_available:
         base = "cutout"
@@ -78,6 +81,6 @@ def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available:
         return Plan((), "private_child_photo")
     if doubt:
         return Plan((base,), doubt)  # used as found: never captioned over, never a motion variant
-    if motion_enabled and analysis.sticker_score >= MOTION_MIN_SCORE:
+    if motion_enabled and not finished and analysis.sticker_score >= MOTION_MIN_SCORE:
         return Plan((base, "motion"))
     return Plan((base,))

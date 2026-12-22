@@ -353,3 +353,10 @@ def test_cutout_by_default_only_for_single_subjects_when_switched_on():
     from stickerworker.settings import parse_settings
     assert parse_settings({}).recipes.cutout_default is False
     assert parse_settings({"recipes": {"cutout_default": True}}).recipes.cutout_default is True
+
+
+@pytest.mark.parametrize("best", ["caption", "cutout", "direct", "skip"])
+def test_a_finished_sticker_gets_no_variants(best):
+    plan = plan_recipes(make_analysis(best_recipe=best), animated_source=False, cutout_available=True,
+                        motion_enabled=True, cutout_default=True, finished=True)
+    assert plan.recipes == ("direct",)

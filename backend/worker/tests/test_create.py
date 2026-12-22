@@ -144,7 +144,8 @@ def test_create_remembers_recent_captions_between_runs(ctx, store, monkeypatch):
     for seed in (55, 56):
         sid = add_analyzed(store, seed)
         store.update_source(sid, {"analysis": analysis.to_json()})
-        assert create.run(ctx, 10)["published"] == 1
+        result = create.run(ctx, 10)
+    assert result.get("published") == 1, store.rows("source_images")[0]["last_error"]
     assert requests[0].avoid == () and requests[0].analysis.reply_context == "Can we move the call?"
     assert requests[1].avoid == ("Kya scene hai!",)
     assert {row["caption"] for row in store.rows("stickers")} == {"Kya scene hai!", "Calendar khol le"}
@@ -164,7 +165,8 @@ def test_the_writers_place_for_a_line_reaches_the_layout(ctx, store, monkeypatch
     monkeypatch.setattr(create.compose, "captioned", spy)
     sid = add_analyzed(store, 61)
     store.update_source(sid, {"analysis": make_analysis(category="office").to_json()})
-    assert create.run(ctx, 10)["published"] == 1
+    result = create.run(ctx, 10)
+    assert result.get("published") == 1, store.rows("source_images")[0]["last_error"]
     assert asked == [(line, "top")]
 
 
@@ -290,7 +292,8 @@ def test_with_the_sticker_check_off_a_doubtful_picture_is_published_as_found(ctx
     ctx.settings = parse_settings({"sticker_fit": {"enabled": False}})
     sid = add_analyzed(store, 95)
     store.update_source(sid, {"analysis": make_analysis(best_recipe="skip", sticker_score=3).to_json()})
-    assert create.run(ctx, 10)["published"] == 1
+    result = create.run(ctx, 10)
+    assert result.get("published") == 1, store.rows("source_images")[0]["last_error"]
     (sticker,) = store.rows("stickers")
     assert (sticker["recipe"], sticker["status"], sticker["caption"]) == ("direct", "published", None)
     assert store.source(sid)["status"] == "used"
@@ -476,3 +479,42 @@ def test_a_clip_gets_an_18plus_variant_when_the_share_picks_its_source(ctx, monk
     drafts = create._clip(ctx, analysis, gif(), "image/gif", [], (), adult_floor=False, source_key="clip-a")
     assert [d.caption.rating for d in drafts] == ["general"]
     assert create.source_key({"sha256": "abc", "id": "x"}) == "abc" and create.source_key({"id": "x"}) == "x"
+
+
+def add_submitted(store, size: int, **analysis) -> tuple[str, bytes]:
+    """A finished sticker from the app, as creator_intake.py queues it."""
+    art = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(art)
+    draw.ellipse((256 - size, 256 - size, 256 + size, 256 + size), fill=(230, 80, 80, 255))
+    for x in (200, 312):  # a face: one flat colour is refused as an empty card
+        draw.ellipse((x - 35, 190, x + 35, 260), fill=(255, 255, 255, 255))
+    draw.chord((190, 260, 322, 370), 0, 180, fill=(40, 20, 20, 255))
+    data = encode_static(art)
+    sha = hashlib.sha256(data).hexdigest()
+    path = f"creators/{size}/{sha}.webp"
+    store.upload(SOURCES_BUCKET, path, data, "image/webp")
+    row = store.insert_source({"sha256": sha, "storage_path": path, "mime": "image/webp", "bytes": len(data),
+                               "site": "community", "collector": "creator", "author": "maker_1", "status": "analyzed",
+                               "prescreen_score": 6.0, "analysis": make_analysis(**analysis).to_json()})
+    return row["id"], data
+
+
+@pytest.mark.parametrize("best", ["caption", "cutout", "direct"])
+def test_a_submitted_sticker_is_published_exactly_as_its_maker_made_it(ctx, store, monkeypatch, best):
+    monkeypatch.setattr(create, "get_captions", lambda *a, **k: pytest.fail("a finished sticker needs no caption"))
+    _, data = add_submitted(store, 180, best_recipe=best)
+    result = create.run(ctx, 10)
+    assert result.get("published") == 1, store.rows("source_images")[0]["last_error"]
+    (made,) = store.rows("stickers")
+    assert (made["recipe"], made["sha256"]) == ("direct", hashlib.sha256(data).hexdigest())
+    assert made["credit"]["author"] == "maker_1"
+
+
+@pytest.mark.parametrize("fields, why", [
+    ({"best_recipe": "caption", "real_person": True, "minors_likely": True, "kind": "scene"}, "private_child_photo"),
+    ({"best_recipe": "caption", "sticker_score": 1}, "low_sticker_score"),
+])
+def test_a_submitted_sticker_still_meets_the_same_rules(ctx, store, fields, why):
+    sid, _ = add_submitted(store, 150, **fields)
+    create.run(ctx, 10)
+    assert store.rows("stickers") == [] and store.source(sid)["last_error"] == why

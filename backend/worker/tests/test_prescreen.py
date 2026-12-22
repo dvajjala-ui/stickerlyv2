@@ -317,3 +317,12 @@ def test_duplicate_switch_off_keeps_a_near_duplicate_as_the_same_template(ctx, s
     kept = store.source(dup["id"])
     assert kept["status"] == "screened"
     assert kept["prescreen"]["template_of"].startswith("source:")  # still recorded as the same template
+
+
+def test_a_user_upload_is_read_before_any_collected_picture(ctx, store, monkeypatch):
+    monkeypatch.setattr(prescreen.ocr, "read_text", lambda image: None)
+    data = encode(photo(640, 560, seed=82), "JPEG", quality=90)
+    _screen_as(ctx, store, "handnavigate", data, seed=1)
+    mine = _screen_as(ctx, store, "creator", data, seed=2)
+    (first,) = store.claim_sources("screened", "analyzing", 1, 600, by_score=True)
+    assert first["id"] == mine["id"]
