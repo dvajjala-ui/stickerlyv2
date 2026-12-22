@@ -2,19 +2,35 @@
 
 How to read this: **Repo** = what the code and records say. **Checked** = read on the provider's own page on
 23 Dec 2026. **Recommendation** = proposed, not yet done. "Not verified" = no official number or wording found.
-Live counts and budgets are as given on 23 Dec; no live system or key was tested for this page.
+Section 0 was added after checking the live database (read only); where it differs from the text below, it wins.
+
+## 0. Checked on the live project (23 Dec 2026)
+
+- **Arrivals are about 40 pictures a day**, not the 160 the budgets allow (9 days, 14-22 Dec), and 5 to 20 of each day's
+  40 were used. The queue of 226 is not caused by too much intake, so leave the daily targets as they are. The likely
+  limit is how often the worker runs; check that first.
+- **Where pictures come from:** Pinterest 1,391 (512 used), Openverse 68 (40), Imgflip 50 (38), Wikimedia stills 41 (25),
+  Wikimedia clips 6 (0 used). Flickr and Reddit have brought nothing, so stopping them changes nothing today.
+  Imgflip and Openverse have the best share used; Wikimedia clips do not justify "more" yet.
+- **Why 712 were rejected:** topic too generic 181, not a sticker 196 (156 the model would skip, 37 too much text, 3 text
+  posts), duplicate 140, animals switched off 65, low score 37, real or protected people 40, private child photo 12, the
+  rest small. The first lever is better topics, not looser filters.
+- **Caption duplicate check** (`embeddings.dedupe`) is on, not off.
+- **Caption safety gap:** 10 of 148 captioned stickers were published while the safety check could not answer.
+- **Models decided:** metadata stays on `gemini-flash-lite-latest` (proven live); the sticker judge moves to the same
+  model, because `gemini-2.5-flash-lite` returned 404 for us. `gemini-3.5-flash-lite` is a candidate, not tested here.
 
 ## 1. Models
 
 | Job | Today (repo) | Recommendation | Fallback | Free limit, cost (checked) | Why |
 | --- | --- | --- | --- | --- | --- |
 | Read a picture | Groq `qwen/qwen3.8-27b`, 60/day | Keep | None in code: the run waits. Test Gemini (step 7) | 10 requests/min, 100/day, 8K tokens/min, 200K tokens/day [G1]. Free | Groq's only generally usable image model [G2]. Listed as preview [G3] |
-| Metadata | `gemini-flash-lite-latest`, 100/day; Cloudflare `llama-3.2-11b-vision-instruct` behind it | Pin `gemini-3.5-flash-lite` | Cloudflare, as now (403 noted in TODO 24, not re-checked) | Gemini free; numbers not published [A3]. Paid $0.30 in / $2.50 out per 1M [A1]. Cloudflare 10,000 neurons/day [C1] | Stable, no shutdown date [A2][A4]. 3.1 Flash-Lite ends 7 May 2027 |
+| Metadata | `gemini-flash-lite-latest`, 100/day; Cloudflare `llama-3.2-11b-vision-instruct` behind it | Keep (section 0) | Cloudflare, as now (403 noted in TODO 24, not re-checked) | Gemini free; numbers not published [A3]. Paid $0.30 in / $2.50 out per 1M [A1]. Cloudflare 10,000 neurons/day [C1] | Stable, no shutdown date [A2][A4]. 3.1 Flash-Lite ends 7 May 2027 |
 | Captions | GPT `gpt-6.2-sol` (Codex, VPS); trends `gpt-6-luna`; review `gpt-6.1-terra` | Keep | Groq `openai/gpt-oss-120b` (already automatic) | Owner's ChatGPT plan. Plus: Sol 17-180 messages per 5 h; `codex exec` listed [O1] | Sharpest lines in the 10 Dec bench |
 | Small text (pack names; rank is on the 120b) | `openai/gpt-oss-20b` | Keep | `openai/gpt-oss-120b` by variable | 10/min, 100/day, 200K tokens/day [G1]. Free | Production model [G3] |
 | Safety (captions) | `openai/gpt-oss-safeguard-20b` | Keep, and fix the gap below | Hard rules in `policy.py` | 3/min, 100/day, 2K tokens/min [G1]. Free | Takes our own policy. Preview [G3] |
-| Judge of the finished sticker | None (`JUDGE_API_KEY` unset); default `gemini-2.5-flash-lite` | `gemini-3.5-flash-lite`, record-only first | GPT nightly review | Free; paid about $0.44 per 1,000 [A1] | 2.5 is limited to past users [A4], so a new key would likely fail and switch the judge off |
-| Embeddings | `gemini-embedding-001`, 200/day | Keep; `dedupe` stays off until samples are seen | None wired (Cloudflare `bge-m3` possible) | Free input [A1]; numbers not published. Ends 14 May 2028 [A2] | Changing model means embedding everything again |
+| Judge of the finished sticker | None (`JUDGE_API_KEY` unset); default `gemini-2.5-flash-lite` | `gemini-flash-lite-latest` (section 0), record-only first | GPT nightly review | Free; paid about $0.44 per 1,000 [A1] | 2.5 is limited to past users [A4], so a new key would likely fail and switch the judge off |
+| Embeddings | `gemini-embedding-001`, 200/day | Keep | None wired (Cloudflare `bge-m3` possible) | Free input [A1]; numbers not published. Ends 14 May 2028 [A2] | Changing model means embedding everything again |
 | Cut-out | `rembg` `isnet-general-use` on the runner; switch off | Keep; turn on after samples (step 6) | Captioned card | Free, local. Code Apache-2.0; weights licence not verified [R1] | Makes stickers, not memes |
 | Image generation | 0/day; a FLUX client exists, nothing calls it | Stay at 0; later test 20 with `flux-2-klein-4b` | None | About 31 neurons per 512 px edit [C1]; Gemini image models have no free tier [A1] | Fix sourcing and judging first |
 
@@ -86,9 +102,9 @@ Add only these (recommendation, additive migration):
 
 | # | Step | Who | Cost | Worked when |
 | --- | --- | --- | --- | --- |
-| 1 | Settings: variables `GEMINI_MODEL` and `JUDGE_MODEL` = `gemini-3.5-flash-lite`; `harvest.risk_sources` = `[]`; the daily targets; drop flickr (and reddit if agreed) | Owner or agent with a yes | Free | One run shows `by_gemini`; waiting count falls within a week |
+| 1 | Make the worker run more often than 2 to 4 times a day, so 60 reads a day are really used | Agent, then owner | Free | Waiting count falls below 60 within a week |
 | 2 | Read Groq's limits page; make the safety check wait instead of failing open | Owner, then agent | Free | No new sticker published without a safety verdict |
-| 3 | Rejection report by reason, site and topic | Automatic, read-only | Free | Top three reasons known |
+| 3 | Done for reasons (section 0). Next: switch off generic topics | Agent | Free | "Topic too generic" stops growing |
 | 4 | Grade 20 good and 20 bad; add the judge key, `sticker_judge: record`; enforce at 80% agreement | Owner, then automatic | Free tier | Share graded good rises toward 3 in 5 |
 | 5 | The metadata fields 1-3 | Agent; owner applies | Free | 20 chosen searches find more than today |
 | 6 | Look at cut-out samples, then turn `cutout_default` on | Owner | Free | At least 3 in 5 samples graded good |

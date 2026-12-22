@@ -85,7 +85,7 @@ jobs:
       # Optional: without the JUDGE_API_KEY secret there is no judge. The model and address are repository variables,
       # so a cheaper model is a settings change, not a code change.
       JUDGE_API_KEY: ${{ secrets.JUDGE_API_KEY }}
-      JUDGE_MODEL: ${{ vars.JUDGE_MODEL || 'gemini-2.5-flash-lite' }}
+      JUDGE_MODEL: ${{ vars.JUDGE_MODEL || 'gemini-flash-lite-latest' }}
       JUDGE_BASE_URL: ${{ vars.JUDGE_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai' }}
       # Picture metadata (stickerworker/ai/metadata.py): any OpenAI-compatible vision model, Gemini's free tier by
       # default. Optional and off at the settings level too (settings.metadata.enabled): without the GEMINI_API_KEY
