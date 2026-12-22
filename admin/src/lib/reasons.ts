@@ -36,6 +36,12 @@ const WORDS: Record<string, string> = {
   text_post: 'Not a sticker: a post to read',
   too_much_text: 'Not a sticker: too many words to read in a chat',
   low_sticker_score: 'Not a sticker: the AI scored it low',
+  small_text: 'Words too small to read in a chat',
+  many_words: 'Many words for a chat',
+  distant_subject: 'Face or subject far away',
+  several_panels: 'Several panels',
+  photo_card: 'Plain photo card, not a cut-out',
+  caption_safety_waiting: 'Waiting for the caption safety check',
   stock_photo: 'Not a sticker: a stock photo',
   private_child_photo: 'Photo of a private child, kept back',
   // A GPT caption sample of a picture that is already live (10 Dec 2026): Restore publishes it.
