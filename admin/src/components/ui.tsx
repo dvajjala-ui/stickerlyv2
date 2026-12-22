@@ -1,4 +1,5 @@
 import { type ReactNode } from 'react'
+import { statusLabel } from '../lib/labels'
 import type { Issue } from '../lib/stickerRules'
 import { Icon } from './Icon'
 
@@ -32,7 +33,7 @@ const STATUS_TONE: Record<string, Tone> = {
 }
 
 export function StatusPill({ status }: { status: string }) {
-  return <Pill tone={STATUS_TONE[status] ?? 'neutral'}>{status.replace('_', ' ')}</Pill>
+  return <Pill tone={STATUS_TONE[status] ?? 'neutral'}>{statusLabel(status)}</Pill>
 }
 
 export function Spinner({ label }: { label?: string }) {

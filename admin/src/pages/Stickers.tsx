@@ -18,6 +18,7 @@ import { fmtBytes, fmtDate, fmtDateTime, safeHref, timeAgo } from '../lib/format
 import { usePageFix } from '../lib/paging'
 import { useSelection, useUrlState } from '../lib/params'
 import { GradeBar } from '../components/GradeBar'
+import { recipeLabel, reportReasonLabel } from '../lib/labels'
 import { captionBy, hiddenForQuality, reasonText } from '../lib/reasons'
 import { announceReportsChanged, categoryOptions, useReference } from '../lib/reference'
 import { errorsOf, isPrivateClip, ratingBreaksPacks, stickerIssues, waBadge, type StickerLike } from '../lib/stickerRules'
@@ -231,7 +232,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
               <div className="pill-row">
                 {s.ai_generated ? <Pill tone="volt">AI-generated</Pill> : <Pill>as found</Pill>}
                 {captionBy(s.quality_signals) === 'gpt' && <Pill tone="info">GPT caption</Pill>}
-                <Pill>{s.recipe}</Pill>
+                <Pill>{recipeLabel(s.recipe)}</Pill>
                 {s.quality !== null && <Pill tone="ink">quality {s.quality}/10</Pill>}
                 {s.rank !== null && (
                   <Pill tone="ink" title="Discover rank: 10 for words on it, 10 when the AI chose the picture, plus its 0–10 sticker score">
@@ -357,7 +358,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
                 <select className="select" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Takedown reason">
                   {REPORT_REASONS.map((r) => (
                     <option key={r} value={r}>
-                      {r}
+                      {reportReasonLabel(r)}
                     </option>
                   ))}
                 </select>
@@ -516,8 +517,10 @@ export function Stickers() {
       clearSelection()
     })
 
-  const activeFilters = ['status', 'cat', 'rating', 'kind', 'recipe', 'q'].filter((k) => params.get(k))
+  const moreCount = ['cat', 'recipe', 'by'].filter((k) => params.get(k)).length
+  const activeFilters = ['status', 'cat', 'rating', 'kind', 'recipe', 'by', 'q'].filter((k) => params.get(k))
   const plan = confirming === 'publish' ? publishPlan() : null
+  const clearFilters = () => set(Object.fromEntries(activeFilters.map((k) => [k, null])))
 
   return (
     <div className="page">
@@ -526,6 +529,9 @@ export function Stickers() {
         <span className="muted">{list.data ? `${list.data.total} shown` : ''}</span>
         <div className="spacer" />
         {list.loading && <Spinner />}
+        <Link to="/grade" className="btn btn-sm">
+          <Icon name="star" size={14} /> Grade stickers
+        </Link>
         {rows.length > 0 && sel.count === 0 && !matchAll && (
           <button className="btn btn-sm" onClick={sel.selectAll}>
             Select page
@@ -569,36 +575,6 @@ export function Stickers() {
           </select>
         </label>
         <label className="filter">
-          <span>Recipe</span>
-          <select className="select" value={filter.recipe ?? ''} onChange={(e) => set({ recipe: e.target.value })}>
-            <option value="">Any</option>
-            {RECIPES.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="filter">
-          <span>Caption by</span>
-          <select className="select" value={filter.captionBy ?? ''} onChange={(e) => set({ by: e.target.value })}>
-            <option value="">Anyone</option>
-            <option value="gpt">GPT</option>
-            <option value="ai">Worker AI</option>
-          </select>
-        </label>
-        <label className="filter">
-          <span>Category</span>
-          <select className="select" value={filter.category ?? ''} onChange={(e) => set({ cat: e.target.value })}>
-            <option value="">Any</option>
-            {categoryOptions(ref.categories, filter.category).map((c) => (
-              <option key={c} value={c}>
-                {c.replace(/_/g, ' ')}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="filter">
           <span>Sort</span>
           <select className="select" value={filter.sort} onChange={(e) => set({ sort: e.target.value })}>
             <option value="created">Newest</option>
@@ -610,11 +586,49 @@ export function Stickers() {
           </select>
         </label>
         {activeFilters.length > 0 && (
-          <button className="btn btn-sm btn-ghost" onClick={() => set(Object.fromEntries(activeFilters.map((k) => [k, null])))}>
+          <button className="btn btn-sm btn-ghost" onClick={clearFilters}>
             Clear filters
           </button>
         )}
       </div>
+
+      <details className="filters">
+        <summary>
+          <Icon name="filter" size={14} /> More filters{moreCount > 0 && <Pill tone="volt">{moreCount} on</Pill>}
+        </summary>
+        <div className="filters-grid">
+          <label className="filter">
+            <span>Recipe</span>
+            <select className="select" value={filter.recipe ?? ''} onChange={(e) => set({ recipe: e.target.value })}>
+              <option value="">Any</option>
+              {RECIPES.map((r) => (
+                <option key={r} value={r}>
+                  {recipeLabel(r)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="filter">
+            <span>Caption by</span>
+            <select className="select" value={filter.captionBy ?? ''} onChange={(e) => set({ by: e.target.value })}>
+              <option value="">Anyone</option>
+              <option value="gpt">GPT</option>
+              <option value="ai">Worker AI</option>
+            </select>
+          </label>
+          <label className="filter">
+            <span>Category</span>
+            <select className="select" value={filter.category ?? ''} onChange={(e) => set({ cat: e.target.value })}>
+              <option value="">Any</option>
+              {categoryOptions(ref.categories, filter.category).map((c) => (
+                <option key={c} value={c}>
+                  {c.replace(/_/g, ' ')}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </details>
 
       {notice && (
         <div className="note note-warn note-block" role="status">
@@ -634,7 +648,12 @@ export function Stickers() {
         </div>
       )}
       {list.error && <ErrorNote error={list.error} onRetry={list.reload} />}
-      {list.data && rows.length === 0 && offset === 0 && <Empty title="No stickers here">Try another filter.</Empty>}
+      {list.loading && !list.data && <Spinner label="Loading stickers…" />}
+      {list.data && rows.length === 0 && offset === 0 && (
+        <Empty title="No stickers here">
+          {activeFilters.length > 0 ? <button className="btn btn-sm" onClick={clearFilters}>Clear filters</button> : 'Stickers appear after a worker run.'}
+        </Empty>
+      )}
 
       <div className="tiles tiles-stickers">
         {rows.map((r) => {
@@ -664,7 +683,7 @@ export function Stickers() {
                   {r.caption || <span className="faint">No caption</span>}
                 </button>
                 <div className="tile-sub">
-                  <span>{r.recipe}</span>
+                  <span>{recipeLabel(r.recipe)}</span>
                   <span title={fmtDateTime(r.created_at)}>{fmtDate(r.created_at)}</span>
                 </div>
                 <div className="tile-flags">
@@ -738,7 +757,7 @@ export function Stickers() {
                 <option value="">Take down…</option>
                 {REPORT_REASONS.map((r) => (
                   <option key={r} value={r}>
-                    Reason: {r}
+                    Reason: {reportReasonLabel(r)}
                   </option>
                 ))}
               </select>

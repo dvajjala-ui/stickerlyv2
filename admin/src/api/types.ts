@@ -21,6 +21,8 @@ export type TriState = 'any' | 'yes' | 'no' | 'unknown'
 
 export const SOURCE_STATUSES = ['new', 'screened', 'analyzing', 'analyzed', 'used', 'rejected', 'failed', 'taken_down'] as const
 export type SourceStatus = (typeof SOURCE_STATUSES)[number]
+/** Not yet read by the worker: the statuses behind the Sources filter value `waiting`. */
+export const WAITING_STATUSES: SourceStatus[] = ['new', 'screened', 'analyzing']
 export const SOURCE_KINDS = ['meme', 'reaction', 'scene', 'cartoon', 'text_post', 'animal', 'baby', 'couple', 'other'] as const
 export const SOURCE_FORMATS = ['still', 'animated', 'video'] as const
 export type SourceFormat = (typeof SOURCE_FORMATS)[number]
@@ -93,9 +95,9 @@ export type SourceSummary = Pick<SourceImage, (typeof SOURCE_LIST_COLUMNS)[numbe
 
 export type SourceSort = 'collected' | 'score' | 'analyzed'
 export interface SourceFilter {
-  status?: SourceStatus
+  status?: SourceStatus | 'waiting'
   site?: string
-  /** harvest | handnavigate | admin (the `collector` column). */
+  /** harvest | handnavigate | admin | creator (the `collector` column). */
   collector?: string
   kind?: string
   format?: SourceFormat

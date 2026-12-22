@@ -8,18 +8,11 @@ import { StickerImage } from '../components/Media'
 import { Empty, ErrorNote, Pill, Segmented, Spinner, StatusPill } from '../components/ui'
 import { takenDownText } from '../lib/bulk'
 import { ageHours, fmtDateTime, timeAgo } from '../lib/format'
+import { reportReasonLabel } from '../lib/labels'
 import { announceReportsChanged } from '../lib/reference'
 import { useToast } from '../lib/toast'
 import { toError, useAsync } from '../lib/useAsync'
 
-const REASON_LABEL: Record<Report['reason'], string> = {
-  copyright: 'Copyright',
-  person: 'My photo / a real person',
-  hate: 'Hate or abuse',
-  sexual: 'Sexual content',
-  minor: 'Involves a child',
-  other: 'Other',
-}
 const URGENT = new Set<Report['reason']>(['minor', 'sexual'])
 
 interface Group {
@@ -186,7 +179,7 @@ export function Reports() {
                 <ul className="report-items">
                   {g.reports.map((r) => (
                     <li key={r.id}>
-                      <Pill tone={URGENT.has(r.reason) ? 'danger' : 'warn'}>{REASON_LABEL[r.reason]}</Pill>
+                      <Pill tone={URGENT.has(r.reason) ? 'danger' : 'warn'}>{reportReasonLabel(r.reason)}</Pill>
                       <span className="report-details">{r.details || <span className="faint">no details</span>}</span>
                       <span className="muted small" title={fmtDateTime(r.created_at)}>
                         {timeAgo(r.created_at)}

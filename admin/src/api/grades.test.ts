@@ -12,6 +12,7 @@ describe('sticker grades', () => {
     expect(await api.get('s1')).toMatchObject({ grade: 'bad', note: 'words too small' })
     expect(await api.summary('2000-01-01T00:00:00Z')).toEqual({ good: 1, bad: 1 })
     expect(await api.summary('2999-01-01T00:00:00Z')).toEqual({ good: 0, bad: 0 })
+    expect((await api.list()).map((g) => g.sticker_id).sort()).toEqual(['s1', 's2'])
     await api.set('s1', null)
     expect(await api.get('s1')).toBeNull()
   })

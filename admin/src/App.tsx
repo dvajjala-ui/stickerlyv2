@@ -7,6 +7,7 @@ import { Empty, Spinner } from './components/ui'
 import { toError } from './lib/useAsync'
 import { NotAuthorised } from './pages/NotAuthorised'
 import { Collect } from './pages/Collect'
+import { GradePage } from './pages/Grade'
 import { Overview } from './pages/Overview'
 import { PackEditor } from './pages/PackEditor'
 import { Packs } from './pages/Packs'
@@ -65,6 +66,7 @@ export default function App() {
         <Route path="sources" element={<Sources />} />
         <Route path="collect" element={<Collect />} />
         <Route path="stickers" element={<Stickers />} />
+        <Route path="grade" element={<GradePage />} />
         <Route path="packs" element={<Packs />} />
         <Route path="packs/:id" element={<PackEditor />} />
         <Route path="reports" element={<Reports />} />

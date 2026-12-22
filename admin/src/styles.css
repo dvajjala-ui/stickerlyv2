@@ -238,6 +238,38 @@ pre {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.nav-heading {
+  padding: 10px 10px 2px;
+  font-size: 10.5px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #8e9184;
+}
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: -60px;
+  z-index: 100;
+  background: var(--volt);
+  color: var(--ink);
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+}
+.skip-link:focus {
+  top: 8px;
+}
+.main:focus {
+  outline: none;
 }
 .nav a {
   display: flex;
@@ -2252,6 +2284,12 @@ fieldset.form {
   .nav::-webkit-scrollbar {
     display: none;
   }
+  .nav-group {
+    display: contents;
+  }
+  .nav-heading {
+    display: none;
+  }
   .nav a {
     flex: none;
     padding: 6px 10px;
@@ -2512,4 +2550,138 @@ fieldset.form {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+}
+
+/* ---------------------------------------------------------------- overview: health and jobs */
+.health {
+  margin-bottom: 14px;
+}
+.todo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.todo-list a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  font-weight: 650;
+}
+.todo-list a:hover {
+  border-color: var(--ink-4);
+}
+.todo-list a.is-urgent {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger-ink);
+}
+.summary-head {
+  cursor: pointer;
+  font-weight: 750;
+}
+
+/* ---------------------------------------------------------------- grade page */
+.page-narrow {
+  max-width: 560px;
+}
+.grade-progress {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+.grade-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.grade-picture {
+  touch-action: pan-y;
+  user-select: none;
+}
+.grade-picture .media-box {
+  width: min(100%, 44vh, 360px);
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+.grade-picture img {
+  -webkit-user-drag: none;
+}
+.grade-meta {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.grade-small {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: none;
+}
+.grade-buttons {
+  display: grid;
+  grid-template-columns: 2fr 1fr 2fr;
+  gap: 8px;
+}
+.grade-buttons .btn {
+  justify-content: center;
+  min-height: 48px;
+  font-size: 15px;
+}
+.grade-buttons kbd {
+  font-size: 11px;
+  opacity: 0.6;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 0 4px;
+}
+@media (pointer: coarse) {
+  .grade-buttons kbd {
+    display: none;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- phone: keep the work in view */
+.tile-sub {
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  /* The quick views are one swipeable line, not half a screen. */
+  .collections {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .collections > * {
+    flex: none;
+  }
+  .grade-picture .media-box {
+    width: min(100%, 38vh);
+  }
+}
+/* Good, Skip and Bad stay on screen while the sticker is in view. */
+.grade-buttons {
+  position: sticky;
+  bottom: 0;
+  background: var(--card);
+  padding: 8px 0;
 }
