@@ -2659,3 +2659,29 @@ fieldset.form {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* ---------------------------------------------------------------- phone: keep the work in view */
+.tile-sub {
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  /* The quick views are one swipeable line, not half a screen. */
+  .collections {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .collections > * {
+    flex: none;
+  }
+  .grade-picture .media-box {
+    width: min(100%, 38vh);
+  }
+}
+/* Good, Skip and Bad stay on screen while the sticker is in view. */
+.grade-buttons {
+  position: sticky;
+  bottom: 0;
+  background: var(--card);
+  padding: 8px 0;
+}

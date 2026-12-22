@@ -11,7 +11,7 @@ const STATUS: Record<string, string> = {
   screened: 'Passed first check',
   analyzing: 'Being read',
   analyzed: 'Ready to make',
-  used: 'Made into stickers',
+  used: 'Used',
   rejected: 'Rejected',
   failed: 'Failed',
   // stickers, packs, reports

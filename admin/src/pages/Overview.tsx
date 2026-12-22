@@ -166,7 +166,7 @@ export function Overview() {
                 </Link>
               ))}
             </div>
-            <p className="muted small">A picture moves from New to Made into stickers. A failed one stops after 5 tries.</p>
+            <p className="muted small">A picture moves from New to Used (stickers were made from it). A failed one stops after 5 tries.</p>
           </section>
         </div>
       )}
