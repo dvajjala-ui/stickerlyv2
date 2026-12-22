@@ -6,8 +6,10 @@ from functools import lru_cache
 
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from scipy import ndimage
 
 from ..analysis import Crop
+from .metrics import erode
 
 CANVAS = 512
 MARGIN = 16
@@ -76,22 +78,69 @@ def crop_to(image: Image.Image, crop: Crop, pad: float = 0.03, max_aspect: float
     return image.crop(box) if box != (0, 0, w, h) else image
 
 
-def trim_borders(image: Image.Image, tolerance: float = 4.0, max_fraction: float = 0.2) -> Image.Image:
+BAR_COLOUR = 12  # a bar row's mean colour may drift this far (0-255, any channel) from the edge it starts at
+MIN_KEPT = 0.2  # bars may take up to 80% of a side: a 16:9 clip inside a 9:16 phone video keeps 32% of the height
+MIN_KEPT_PX = 120  # less picture than this between the bars is not worth enlarging
+SPARSE = 0.6  # a picture's edge differs from the bar along most of its length; a letter or a cartoon's ear does not
+SPARSE_PAD = 0.03  # the flat margin given back around letters and drawings, so they do not touch the card's edge
+
+MEASURED_SIDE = 1280
+
+Bars = tuple[int, int, int, int]
+
+
+def _bar(lines: np.ndarray, tolerance: float) -> int:
+    """How many leading lines (n, length, 3) are one flat colour, the colour of the first. A line holding a letter,
+    a watermark or any picture is not flat and ends the bar."""
+    flat = lines.mean(axis=2).std(axis=1) <= tolerance
+    means = lines.mean(axis=1)
+    same = np.abs(means - means[0]).max(axis=1) <= BAR_COLOUR
+    ends = np.flatnonzero(~(flat & same))
+    return int(ends[0]) if ends.size else len(lines)
+
+
+def _kept_margin(lines: np.ndarray, bar: int) -> int:
+    """Pixels of a bar to keep: none against a picture, a little against letters or a drawing on that colour."""
+    inside = lines[min(bar + 2, len(lines) - 1)]  # past the JPEG fringe
+    differs = np.abs(inside - lines[0].mean(axis=0)).max(axis=1) > 3 * BAR_COLOUR
+    return 0 if differs.mean() >= SPARSE else min(bar, round(len(lines) * SPARSE_PAD))
+
+
+def inside_bars(image: Image.Image, tolerance: float = 4.0) -> Bars:
+    """(left, top, right, bottom) of the picture inside flat single-colour bars; the whole picture when there are
+    none, or when too little would be left. Only flat lines are ever outside the box, so no word is cut."""
+    if max(image.size) > MEASURED_SIDE:  # a 40-megapixel photo is measured small, and a line more is kept each side
+        small, step = image.copy(), max(image.size) / MEASURED_SIDE
+        small.thumbnail((MEASURED_SIDE, MEASURED_SIDE), Image.Resampling.BOX)
+        box = inside_bars(small, tolerance)
+        if box == (0, 0, *small.size):
+            return 0, 0, image.width, image.height
+        return (max(0, int((box[0] - 1) * step)), max(0, int((box[1] - 1) * step)),
+                min(image.width, round((box[2] + 1) * step)), min(image.height, round((box[3] + 1) * step)))
+    pixels = np.asarray(image.convert("RGB"), dtype=np.float32)
+    h, w = pixels.shape[:2]
+    columns = pixels.transpose(1, 0, 2)
+    cut = []
+    for lines in (columns, pixels, columns[::-1], pixels[::-1]):
+        bar = _bar(lines, tolerance)
+        cut.append(0 if bar in (0, len(lines)) else bar - _kept_margin(lines, bar))
+    left, top, right, bottom = cut[0], cut[1], w - cut[2], h - cut[3]
+    if right - left < max(MIN_KEPT * w, min(w, MIN_KEPT_PX)) or bottom - top < max(MIN_KEPT * h, min(h, MIN_KEPT_PX)):
+        return 0, 0, w, h
+    return left, top, right, bottom
+
+
+def trim_borders(image: Image.Image) -> Image.Image:
     """Remove flat single-colour bars (letterbox, white meme borders) from the edges."""
-    gray = np.asarray(image.convert("RGBA").convert("L"), dtype=np.float32)
-    h, w = gray.shape
-    rows, cols = gray.std(axis=1) > tolerance, gray.std(axis=0) > tolerance
+    box = inside_bars(image)
+    return image if box == (0, 0, *image.size) else image.crop(box)
 
-    def first(flags: np.ndarray, limit: int) -> int:
-        hits = np.flatnonzero(flags[:limit])
-        return int(hits[0]) if hits.size else 0
 
-    top, left = first(rows, int(h * max_fraction)), first(cols, int(w * max_fraction))
-    bottom = h - first(rows[::-1], int(h * max_fraction))
-    right = w - first(cols[::-1], int(w * max_fraction))
-    if bottom - top < h * 0.5 or right - left < w * 0.5 or (top, left, bottom, right) == (0, 0, h, w):
-        return image
-    return image.crop((left, top, right, bottom))
+def trim_shared_borders(frames: list[Image.Image]) -> list[Image.Image]:
+    """The bars every frame of a clip has, trimmed the same way in all of them."""
+    boxes = [inside_bars(frame) for frame in frames]
+    box = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+    return frames if box == (0, 0, *frames[0].size) else [frame.crop(box) for frame in frames]
 
 
 def contain_size(width: int, height: int, box_w: int, box_h: int) -> tuple[int, int]:
@@ -141,10 +190,55 @@ def outlined(image: Image.Image, width: int = OUTLINE) -> Image.Image:
 def subject_visual(image: Image.Image, box_w: int, box_h: int) -> Image.Image:
     """Card for rectangular pictures, outline for cut-outs; fitted inside box_w x box_h."""
     if is_cutout(image):
-        visual = outlined(image)
-        size = contain_size(visual.width, visual.height, box_w, box_h)
-        return visual.resize(size, Image.Resampling.LANCZOS)
+        # Scaled first and outlined after, so the outline is OUTLINE px wide whatever the source's size was.
+        bbox = image.convert("RGBA").getchannel("A").getbbox()
+        subject = image.crop(bbox) if bbox else image
+        room = 2 * (OUTLINE + 2)
+        size = contain_size(subject.width, subject.height, box_w - room, box_h - room)
+        return outlined(subject.convert("RGBA").resize(size, Image.Resampling.LANCZOS))
     return photo_card(image, box_w, box_h)
+
+
+PAPER = 236  # every channel from here up is white paper
+PAPER_EDGE = 60  # the drop from paper to subject expected within EDGE_REACH px of the cut
+EDGE_REACH = 3
+CLEAN_EDGE = 0.97  # share of the cut that must have that drop, else a pale subject runs into the paper
+MIN_LIFTED = 0.12  # less paper than this around it: already a full picture
+THIN = 0.007  # strokes up to twice this share of the picture's side are bare lines
+MAX_THIN = 0.1  # more of what is kept than this in bare lines: a white shape whose inside was open to the paper
+
+
+def lift_from_paper(image: Image.Image) -> Image.Image | None:
+    """A drawing or ready-made sticker on plain white, without the paper: white connected to the picture's edge
+    becomes transparent and everything else stays (words, eyes, a white belly). None when the picture is not on white
+    or when the cut could eat into the subject: it touches the picture's edge (a white shirt cut off below is open to
+    the paper there), its edge is soft (a pale coat, a shadow), or only lines would be left. No model involved."""
+    if max(image.size) > MEASURED_SIDE:  # still well over the 512 px canvas
+        image = image.copy()
+        image.thumbnail((MEASURED_SIDE, MEASURED_SIDE), Image.Resampling.LANCZOS)
+    pixels = np.asarray(image.convert("RGB"), dtype=np.int16)
+    darkest = pixels.min(axis=2)
+    paper = darkest >= PAPER
+    rim = np.concatenate([paper[0], paper[-1], paper[:, 0], paper[:, -1]])
+    if not rim.all():
+        return None
+    labels, _ = ndimage.label(paper)
+    touching = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
+    outside = np.isin(labels, touching[touching > 0])
+    if not MIN_LIFTED <= outside.mean() <= 0.97:
+        return None
+    border = ndimage.binary_dilation(outside) & ~outside
+    nearby = ndimage.minimum_filter(darkest, size=2 * EDGE_REACH + 1)
+    if (nearby[border] <= PAPER - PAPER_EDGE).mean() < CLEAN_EDGE:
+        return None
+    kept = ~outside
+    reach = max(2, round(max(image.size) * THIN))
+    bodies = ndimage.maximum_filter(erode(kept, reach), size=2 * reach + 1)
+    if (kept & ~bodies).sum() > MAX_THIN * kept.sum():
+        return None
+    rgba = image.convert("RGBA")
+    rgba.putalpha(Image.fromarray(np.where(outside, 0, 255).astype(np.uint8)))
+    return rgba
 
 
 def place(canvas: Image.Image, visual: Image.Image, area: Box) -> Box:

@@ -21,9 +21,11 @@ from .. import vocab
 from ..ai.base import TrendBrief
 from ..analysis import Analysis, Caption, Crop, InvalidAnalysis, analysis_from_row
 from ..editor import mailbox
-from ..imaging import clip, compose, cutout, motion
+from ..imaging import clip, compose, cutout, motion, ocr
 from ..imaging.decode import DecodeError, decode_image, open_image, sniff_mime
 from ..imaging.encode import EncodeError, encode_animated, encode_static
+from ..imaging.quality import ChatFacts
+from ..imaging.text import letter_height
 from ..imaging.validate import InvalidSticker, require_valid
 from ..policy import decide, private_child_photo, screen_source
 from ..store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
@@ -31,7 +33,15 @@ from ..textutil import unique
 from ..timeutil import iso
 from . import stickerfit, taste, theme_gaps
 from .analyze import hints, is_animated_source
-from .captions import CaptionHistory, CaptionSet, TemplateReferences, caption_request, form_of, get_captions
+from .captions import (
+    CaptionHistory,
+    CaptionSafetyWaiting,
+    CaptionSet,
+    TemplateReferences,
+    caption_request,
+    form_of,
+    get_captions,
+)
 from .context import Context
 from .gate import QualityGate
 from .rank import feed_rank
@@ -48,6 +58,13 @@ CAPTION_HISTORY_LIMIT = 250
 # analyze as analysis.frames_analyzed; keep in step with analyze.FILMSTRIP_FRAMES). Since 2026-12-09 this is only
 # recorded on the sticker (quality_signals.clip_fully_analyzed); it no longer keeps a clip out of the catalogue.
 MIN_CLIP_FRAMES_ANALYZED = 4
+# A picture whose lines the caption safety judge could not read waits this long: past the end of this run, so it is not
+# claimed again in it, and shorter than the 30 minutes to the next one.
+CAPTION_SAFETY_WAIT = timedelta(minutes=20)
+CAPTION_SAFETY_WAITING = "caption_safety_waiting"
+# While the judge is down, one run looks at up to this many sources, so waiting pictures at the head of the queue do
+# not keep the ones that need no caption from being made.
+MAX_CLAIMED_IN_OUTAGE = 100
 
 
 @dataclass
@@ -57,11 +74,11 @@ class Draft:
     data: bytes
     caption: Caption | None = None
     ai_generated: bool = True
-    judged: bool = True
     text: str = ""
     # where our caption was drawn on the first frame, top first: one box, or a two-part joke's setup and punchline
     caption_boxes: tuple[compose.Box4, ...] = ()
     ranked: bool = False  # the caption won a ranking of the picture's lines (captions.rank_lines)
+    facts: ChatFacts = ChatFacts()  # its words and subject, for the chat-size part of the quality score
     caption_by: str = ""  # who wrote the caption: "gpt" (the GPT editor), "ai" (the worker's writer) or "ideas"
 
 
@@ -121,6 +138,21 @@ def source_trends(analysis: Analysis, trends: Sequence[TrendBrief]) -> list[Tren
     return [t for t in trends if matches_trend(evidence, t.id, trend_phrases(t.title, t.keywords))]
 
 
+def _picture_facts(analysis: Analysis, made: compose.Composed | compose.ComposedClip) -> ChatFacts:
+    """The words and subject of a picture used as found. Its own words are measured from tesseract's boxes. A picture
+    with words is not cropped, so its subject may stay small in it."""
+    words = stickerfit.words_on_picture(analysis)
+    if not words or made.picture is None:
+        return ChatFacts(words)
+    subject = analysis.crop.w * analysis.crop.h
+    return ChatFacts(words, stickerfit.letters_on_canvas(ocr.read_lines(made.picture), words, made.scale), subject)
+
+
+def _caption_facts(caption: Caption, made: compose.Composed | compose.ComposedClip) -> ChatFacts:
+    sizes = [letter_height(layout) for layout in (made.setup_layout, made.layout) if layout is not None]
+    return ChatFacts(sum(len(part.split()) for part in caption.parts), min(sizes) if sizes else None)
+
+
 def _motion(base: Draft, composed: compose.Composed, seed: str) -> Draft:
     effect = motion.choose_effect(seed, composed.layout is not None and composed.plain is not None)
     if effect == "typewriter" and composed.layout and composed.plain and composed.caption_top is not None:
@@ -132,12 +164,13 @@ def _motion(base: Draft, composed: compose.Composed, seed: str) -> Draft:
         frames, durations = motion.SIMPLE_EFFECTS.get(effect, motion.pop)(composed.image)
     # Every effect starts on the complete static sticker, so the caption boxes are the static ones.
     return Draft("motion", "animated", encode_animated(frames, durations), base.caption, base.ai_generated,
-                 base.judged, base.text, composed.caption_boxes, caption_by=base.caption_by)
+                 base.text, composed.caption_boxes, facts=base.facts, caption_by=base.caption_by)
 
 
-def _clip_variant(frames: list[Image.Image], caption: Caption | None) -> tuple[bytes, Caption | None, Any]:
+def _clip_variant(frames: list[Image.Image],
+                  caption: Caption | None) -> tuple[bytes, Caption | None, compose.ComposedClip]:
     """One animated WebP of the clip with this caption (or none when it cannot fit). Returns bytes, the caption that
-    was actually drawn and its boxes."""
+    was actually drawn and the composition."""
     setup, line = caption.parts if caption else ("", None)
     made = compose.clip_composed(frames, line, setup, caption.place if caption else "")
     if made is None:  # caption could not fit: keep the clip without it
@@ -150,7 +183,7 @@ def _clip_variant(frames: list[Image.Image], caption: Caption | None) -> tuple[b
     with open_image(animated) as output:
         if not clip.has_visible_motion(ImageSequence.Iterator(output)):
             raise clip.ClipError("clip_motion_lost_in_render")
-    return animated, caption, made.caption_boxes
+    return animated, caption, made
 
 
 def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequence[TrendBrief],
@@ -165,21 +198,22 @@ def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequ
         raise clip.ClipError("clip_too_short")
     if not clip.has_visible_motion(frames):
         raise clip.ClipError("clip_no_visible_motion")
-    found = (CaptionSet((), True, "none") if analysis.has_text
+    found = (CaptionSet((), "none") if analysis.has_text
              else get_captions(ctx, analysis, trends, avoid, adult_floor=adult_floor, source_key=source_key, worn=worn,
                                references=references, crutch=crutch, written=written))
     child = private_child_photo(analysis)
     drafts: list[Draft] = []
     uncaptioned = False
     for wanted in found.captions if child else found.captions or (None,):
-        animated, caption, boxes = _clip_variant(frames, wanted)
+        animated, caption, made = _clip_variant(frames, wanted)
         if caption is None:
             if uncaptioned or child:  # a second caption that does not fit would only repeat the plain clip
                 continue
             uncaptioned = True
         drafts.append(Draft("caption" if caption else "direct", "animated", animated, caption,
-                            ai_generated=caption is not None, judged=found.judged,
-                            text="" if caption else analysis.text, caption_boxes=boxes,
+                            ai_generated=caption is not None,
+                            text="" if caption else analysis.text, caption_boxes=made.caption_boxes,
+                            facts=_caption_facts(caption, made) if caption else _picture_facts(analysis, made),
                             ranked=found.ranked and caption is not None,
                             caption_by=found.origin if caption is not None else ""))
     return drafts
@@ -204,9 +238,9 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
              written: Sequence[Caption] | None = None) -> list[tuple[Draft, compose.Composed]]:
     base = plan.recipes[0]
     if base == "direct":
-        composed = compose.direct(image, analysis.crop, analysis.has_text)
-        return [(Draft("direct", "static", encode_static(composed.image), ai_generated=False, text=analysis.text),
-                 composed)]
+        composed = compose.direct(image, analysis.crop, analysis.has_text, lift=ctx.settings.recipes.cutout_default)
+        return [(Draft("direct", "static", encode_static(composed.image), ai_generated=False, text=analysis.text,
+                       facts=_picture_facts(analysis, composed)), composed)]
     found = get_captions(ctx, analysis, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row),
                          worn=worn, references=references, crutch=crutch, written=written)
     subject = None
@@ -220,8 +254,9 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
         made = _composed(image, subject, analysis.crop, caption)
         if made is not None:
             recipe = "cutout" if subject is not None else "caption"
-            out.append((Draft(recipe, "static", encode_static(made.image), caption, True, found.judged,
-                              caption_boxes=made.caption_boxes, ranked=found.ranked, caption_by=found.origin), made))
+            out.append((Draft(recipe, "static", encode_static(made.image), caption, True,
+                              caption_boxes=made.caption_boxes, ranked=found.ranked,
+                              facts=_caption_facts(caption, made), caption_by=found.origin), made))
     if not out and is_template(row) and not analysis.has_text:
         ctx.log(f"create: template {row['id']} got no usable caption; not published bare")
         return []
@@ -232,7 +267,7 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
         return []
     if not out:  # no usable caption: the reaction still works without text
         made = (compose.cutout(subject, None) if subject is not None else None) or \
-            compose.direct(image, analysis.crop, analysis.has_text)
+            compose.direct(image, analysis.crop, analysis.has_text, lift=ctx.settings.recipes.cutout_default)
         recipe = "cutout" if subject is not None else "direct"
         out.append((Draft(recipe, "static", encode_static(made.image), ai_generated=subject is not None), made))
     return out
@@ -265,7 +300,8 @@ def render(ctx: Context, row: Row, analysis: Analysis, plan: Plan, data: bytes,
         return _clip(ctx, analysis, data, mime, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row),
                      worn=worn, references=references, crutch=crutch, written=written)
     if is_submitted(row):  # intake already re-encoded it as a WhatsApp sticker: rendering again would add an outline
-        return [Draft("direct", "static", data, ai_generated=False, text=analysis.text)]
+        return [Draft("direct", "static", data, ai_generated=False, text=analysis.text,
+                      facts=ChatFacts(stickerfit.words_on_picture(analysis)))]
     statics = _statics(ctx, row, analysis, plan, decode_image(data).image, trends, avoid, worn, references,
                        crutch=crutch, written=written)
     drafts = [draft for draft, _ in statics]
@@ -347,7 +383,7 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
     caption_text = draft.caption.text if draft.caption else (draft.text[:200] or None)
     drawn = " ".join(draft.caption.parts).strip() if draft.caption else (caption_text or "")
     report = gate.check(draft.data, kind=draft.kind, source_id=row["id"], caption_boxes=draft.caption_boxes,
-                        caption=drawn, hints=hints(row))
+                        caption=drawn, hints=hints(row), facts=draft.facts)
     # The sticker judge saw the finished sticker at chat size (gate.py). In "enforce" a sticker it would not send is
     # not published, and one it could not see yet waits for the next run: nothing is uploaded in either case.
     held = gate.held_by_judge(report)
@@ -367,9 +403,6 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
         signals["caption_form"] = form_of(draft.caption)
     if draft.caption is not None and draft.caption.is_two_part:
         signals["caption_parts"] = list(draft.caption.parts)
-    if draft.caption is not None and not draft.judged:
-        # The AI caption judge was unavailable: the caption passed the hard rules in policy.py only. Recorded, not held.
-        signals["caption_judged"] = False
     if draft.caption is not None and draft.caption_by:
         signals["caption_by"] = draft.caption_by  # the admin's "GPT" badge and filter read this
     if draft.caption is not None and draft.ranked:
@@ -435,6 +468,13 @@ def ask_editor(ctx: Context, row: Row, analysis: Analysis, trends: Sequence[Tren
     return None
 
 
+def _caption_safety_wait(ctx: Context, row: Row, done: dict[str, Any]) -> tuple[dict[str, Any], Counter[str]]:
+    """Not this source's fault: it stays analysed with its attempt handed back, for the next run."""
+    return ({**done, "status": "analyzed", "last_error": CAPTION_SAFETY_WAITING,
+             "attempts": max(0, int(row.get("attempts") or 1) - 1),
+             "locked_until": iso(ctx.now() + CAPTION_SAFETY_WAIT)}, Counter({CAPTION_SAFETY_WAITING: 1}))
+
+
 def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: QualityGate | None = None,
             history: CaptionHistory | None = None,
             references: TemplateReferences | None = None) -> tuple[dict[str, Any], Counter[str]]:
@@ -485,9 +525,18 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
         if written is None and mailbox.state(row) == mailbox.WANTED:
             ctx.log(f"create: no GPT lines in time for {row['id']}; the worker's own writer takes over")
             done["analysis"] = mailbox.expire(row["analysis"], ctx.now())
+    if gate.caption_judge_down and writes_captions(plan, analysis):
+        return _caption_safety_wait(ctx, row, done)  # known from an earlier picture: no line is written to be unread
     data = ctx.store.download(SOURCES_BUCKET, row["storage_path"])
-    drafts = render(ctx, row, analysis, plan, data, compatible_trends, avoid, worn, examples, crutch=crutch,
-                    written=written)
+    try:
+        drafts = render(ctx, row, analysis, plan, data, compatible_trends, avoid, worn, examples, crutch=crutch,
+                        written=written)
+    except CaptionSafetyWaiting as error:
+        if error.outage:
+            gate.caption_judge_down = str(error)
+        ctx.log(f"create: the caption safety judge cannot answer ({error}); "
+                f"{'pictures that need a caption wait' if error.outage else 'this picture waits'} for the next run")
+        return _caption_safety_wait(ctx, row, done)
     if not drafts:
         # Only a blank template or a private child's picture (still or clip) makes nothing: neither is published
         # without our caption, and no caption fitted this time (the writer may be back, or write differently, on the
@@ -501,6 +550,14 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
         if child:
             return {**done, "status": "rejected", "last_error": "private_child_photo"}, Counter({why: 1})
         return {**done, "status": "failed", "last_error": why}, Counter({why: 1})
+    # The picture's own words, measured on the finished sticker (stickerfit.unreadable). Never a submitted sticker: its
+    # maker chose the size, and it was not measured. A picture with words has one draft, without a caption of ours.
+    first = drafts[0]
+    if first.caption is None and not is_submitted(row) and stickerfit.unreadable(first.facts.words, first.facts.letters,
+                                                                                ctx.settings.sticker_fit):
+        ctx.log(f"create: the words on {row['id']} are too small to read in a chat; kept, not published")
+        return {**done, "status": "rejected", "last_error": stickerfit.PREFIX + "small_text"}, \
+            Counter(rejected=1, not_a_sticker=1)
     outcomes: Counter[str] = Counter()
     for draft in drafts[:room]:
         result = publish_draft(ctx, row, analysis, draft, compatible_trends, gate, history)
@@ -560,11 +617,15 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
     topic = ctx.settings.create_topic
     animated = None if mode == "any" else mode == "animated"
     filling = claim_gap_sources(ctx, limit, animated) if ctx.settings.create_gaps else []
+
+    def claim(count: int) -> list[Row]:
+        if topic or animated is not None:
+            return ctx.store.claim_sources("analyzed", "analyzed", count, LEASE_SECONDS, by_score=True, topic=topic,
+                                           animated=animated)
+        return ctx.store.claim_sources("analyzed", "analyzed", count, LEASE_SECONDS)
+
     rest = limit - len(filling)
-    rows = filling + ((ctx.store.claim_sources("analyzed", "analyzed", rest, LEASE_SECONDS, by_score=True,
-                                               topic=topic, animated=animated)
-                       if topic or animated is not None
-                       else ctx.store.claim_sources("analyzed", "analyzed", rest, LEASE_SECONDS)) if rest > 0 else [])
+    rows = filling + (claim(rest) if rest > 0 else [])
     totals: Counter[str] = Counter(claimed=len(rows))
     if filling:
         totals["gap_fill_claimed"] = len(filling)
@@ -587,7 +648,8 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
         recent = []
     history = CaptionHistory(recent)
     references = TemplateReferences(ctx)  # each template's published lines are read once per run (cached on ctx)
-    for row in rows:
+    made_way = 0  # waiting pictures already replaced by another source from the queue
+    for row in rows:  # grows while the caption safety judge is down (the refill at the end of the loop)
         if room <= 0 or gate.waiting:
             ctx.store.update_source(row["id"], {"locked_until": None,
                                                 "attempts": max(0, int(row.get("attempts", 1)) - 1)})
@@ -606,4 +668,14 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
         room -= sum(outcomes[status] for status in CREATED)
         totals.update({k: v for k, v in outcomes.items() if not k.startswith("why:")})
         totals[f"source_{fields['status']}"] += 1
+        if row is rows[-1] and gate.caption_judge_down and room > 0:
+            free = min(totals[CAPTION_SAFETY_WAITING] - made_way, MAX_CLAIMED_IN_OUTAGE - len(rows))
+            try:
+                more = claim(free) if free > 0 else []
+            except StoreError as error:
+                ctx.log(f"create: no more sources this run ({error})")
+                more = []
+            made_way += len(more)
+            totals["claimed"] += len(more)
+            rows.extend(more)
     return {**totals, **gate.summary()}

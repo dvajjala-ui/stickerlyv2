@@ -9,7 +9,7 @@ from conftest import make_analysis
 from PIL import Image, ImageDraw
 from samples import encode, gif, photo
 
-from stickerworker.ai.base import AIUnavailable, TrendBrief
+from stickerworker.ai.base import AIInvalid, AIUnavailable, TrendBrief
 from stickerworker.analysis import Caption, analysis_from_row
 from stickerworker.imaging.encode import EncodeError, encode_static
 from stickerworker.imaging.validate import require_valid
@@ -249,16 +249,13 @@ def test_a_clip_judged_on_its_poster_alone_publishes_and_says_so(ctx, store, fra
         store.download(SOURCES_BUCKET, CLIP_REVIEW_PREFIX + sticker["file_path"])
 
 
-def test_create_makes_no_drafts_or_held_stickers(ctx, store, monkeypatch):
-    """Owner decision 2026-12-09: a weak render, an unjudged caption, a famous face or politics no longer park a
-    sticker; every sticker that passes the hard rules is published, and only the hard rules reject."""
+def test_create_makes_no_drafts_or_held_stickers(ctx, store):
+    """Owner decision 2026-12-09: a weak render, a famous face or politics no longer park a sticker; every sticker
+    that passes the hard rules is published, and only the hard rules reject. (A caption the safety judge could not
+    read was in this list until 23 Dec 2026; it now waits, see the tests below.)"""
     ctx.settings = parse_settings({"quality_gate": {"enabled": True, "min_score": 100},
                                    "publish_policy": {"auto_publish": False, "min_quality": 10,
                                                       "celebrities": "review", "politics": "review"}})
-    def judge_down(analysis, captions):
-        raise AIUnavailable("judge down")
-
-    monkeypatch.setattr(ctx.ai, "judge_captions", judge_down)
     shapes = [make_analysis(category="office"), make_analysis(real_person=True, public_figure="Shah Rukh Khan"),
               make_analysis(politics=True, has_text=True, text="Election ke baad"),
               make_analysis(best_recipe="skip", sticker_score=3)]
@@ -270,10 +267,89 @@ def test_create_makes_no_drafts_or_held_stickers(ctx, store, monkeypatch):
     stickers = store.rows("stickers")
     assert stickers and {s["status"] for s in stickers} == {"published"} and summary["published"] == len(stickers)
     assert all(s["review_note"] is None and s["published_at"] for s in stickers)
-    assert any(s["quality_signals"].get("caption_judged") is False for s in stickers)  # recorded, not held
     assert store.source(explicit)["status"] == "rejected"  # the hard rules still reject
     assert store.source(explicit)["last_error"] == "policy:explicit_image"
     assert not {"draft", "held"} & set(summary)
+
+
+# ------------------------------------------------------------------ no caption without the safety judge (23 Dec 2026)
+def judge_fails(ctx, monkeypatch, error) -> list[str]:
+    """The caption safety judge raises `error`; returns the log of what was asked of the AI."""
+    asked: list[str] = []
+    write = ctx.ai.write_captions
+
+    def judge(analysis, captions):
+        asked.append("judge")
+        raise error
+
+    monkeypatch.setattr(ctx.ai, "judge_captions", judge)
+    monkeypatch.setattr(ctx.ai, "write_captions", lambda request: asked.append("write") or write(request))
+    return asked
+
+
+def captionable(store, seed: int, **fields) -> str:
+    sid = add_analyzed(store, seed)
+    store.update_source(sid, {"analysis": make_analysis(**fields).to_json()})
+    return sid
+
+
+DIRECT = {"has_text": True, "text": "Ruk jaa", "best_recipe": "direct"}
+
+
+def test_while_the_caption_judge_is_down_captions_wait_and_the_rest_goes_out(ctx, store, monkeypatch):
+    asked = judge_fails(ctx, monkeypatch, AIUnavailable("rate limited"))
+    waiting = [captionable(store, seed) for seed in (301, 302, 303)]
+    for sid in waiting:
+        store.update_source(sid, {"prescreen_score": 9.0})  # ahead of the others in the queue
+    direct = captionable(store, 304, **DIRECT)
+    submitted, _ = add_submitted(store, 170, best_recipe="caption")
+    summary = create.run(ctx, 3)  # a run of three, all taken by the waiting pictures at first
+    assert summary["published"] == 2 and summary["claimed"] == 5
+    assert summary["caption_safety_waiting"] == 3 and summary["caption_judge_down"] == "rate limited"
+    assert asked == ["write", "judge"]  # asked once, then no more lines are written to wait unread
+    assert store.source(direct)["status"] == store.source(submitted)["status"] == "used"
+    assert {s["source_id"] for s in store.rows("stickers")} == {direct, submitted}
+    for sid in waiting:
+        row = store.source(sid)
+        assert (row["status"], row["attempts"], row["last_error"]) == ("analyzed", 0, "caption_safety_waiting")
+        assert row["locked_until"] is not None  # set aside for this run, so it cannot be claimed again in it
+    assert create.run(ctx, 3)["claimed"] == 0
+    # The next run, the judge back: the wait is over and nothing is stranded.
+    monkeypatch.undo()
+    for sid in waiting:
+        store.update_source(sid, {"locked_until": "2000-01-01T00:00:00+00:00"})
+    again = create.run(ctx, 10)
+    assert again["published"] >= 3 and {store.source(sid)["status"] for sid in waiting} == {"used"}
+
+
+def test_one_unreadable_answer_holds_only_that_picture(ctx, store, monkeypatch):
+    asked = judge_fails(ctx, monkeypatch, AIInvalid("verdicts_missing"))
+    for seed in (305, 306):
+        captionable(store, seed)
+    summary = create.run(ctx, 10)
+    assert summary["caption_safety_waiting"] == 2 and "caption_judge_down" not in summary
+    assert asked.count("judge") == 2 and store.rows("stickers") == []
+
+
+def test_an_uncaptioned_clip_with_our_line_waits_too(ctx, store, monkeypatch):
+    judge_fails(ctx, monkeypatch, AIUnavailable("down"))
+    data = gif()
+    path = "upload/clip/wait.gif"
+    store.upload("sources", path, data, "image/gif")
+    row = store.insert_source({"sha256": hashlib.sha256(data).hexdigest(), "storage_path": path, "mime": "image/gif",
+                               "frames": 16, "bytes": len(data), "site": "upload", "status": "analyzed",
+                               "prescreen_score": 6.0, "analysis": make_analysis().to_json()})
+    assert create.run(ctx, 10)["caption_safety_waiting"] == 1
+    assert store.rows("stickers") == [] and store.source(row["id"])["status"] == "analyzed"
+
+
+def test_with_no_ai_at_all_direct_stickers_still_go_out(ctx, store):
+    ctx.ai = None
+    direct = captionable(store, 307, **DIRECT)
+    waits = captionable(store, 308, caption_ideas=("Sach mein?",))
+    summary = create.run(ctx, 10)
+    assert summary["published"] == 1 and store.source(direct)["status"] == "used"
+    assert store.source(waits)["last_error"] == "caption_safety_waiting"
 
 
 def test_a_picture_the_model_says_to_skip_is_kept_and_not_published(ctx, store):

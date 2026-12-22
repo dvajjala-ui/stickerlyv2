@@ -13,7 +13,10 @@ A sticker is one face, character or short line that reads in a chat at about 140
 - `too_much_text`: more words on the picture than fit at chat size (settings.StickerFit.max_words);
 - `low_sticker_score`: the model's own "would someone send this" score is below `min_score`;
 - `stock_photo`: a picture from a stock library that the model does not score as a strong sticker. Stock photos
-  are staged scenes (an office meeting, gloves on a shelf); only the rare clear reaction among them is a sticker.
+  are staged scenes (an office meeting, gloves on a shelf); only the rare clear reaction among them is a sticker;
+- `small_text` (23 Dec 2026, `unreadable`): the picture's own words are too small to read in a chat. Measured on the
+  rendered sticker from tesseract's word boxes, because the vision model reads the picture large: the nightly GPT
+  review called 66 published stickers weak, 64 of them pictures used as found, mostly for tiny or long text.
 
 A blank meme template is a setup we caption, and the caption makes the sticker, so its score and its lack of words
 are not held against it. One the model says to skip is still kept back: those are the several-panel templates (the
@@ -25,7 +28,11 @@ sticker (pipeline/gate.py), because the vision model scores a two-panel meme wit
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from ..analysis import Analysis
+from ..imaging.chatsize import in_chat
+from ..imaging.ocr import TextLine
 from ..settings import StickerFit
 
 # Libraries of stock and reference photos. A source from one of these needs `stock_min_score`.
@@ -35,6 +42,34 @@ PREFIX = "not_a_sticker:"
 
 def words_on_picture(analysis: Analysis) -> int:
     return len(analysis.text.split()) if analysis.has_text else 0
+
+
+SHORT_LINE = 4  # fewer words than this are never held for their size: a name on a shirt, "OK", a small watermark
+LONG_LINE = 7  # from here a line takes reading, so it needs letters a little larger
+LONG_EXTRA = 0.75
+MOSTLY = 0.8  # share of the words that must be too small: one large line keeps a picture with small print
+WELL_READ = 0.6  # tesseract must have found this share of the words the vision model read, else nothing is concluded
+
+
+def letters_on_canvas(lines: Sequence[TextLine] | None, words: int, scale: float) -> float | None:
+    """Capital height, in canvas px, that at least MOSTLY of the picture's words stay within: the largest line that is
+    not an exception. None when tesseract is missing or did not read enough of the `words` the vision model saw."""
+    read = sum(line.words for line in lines or ())
+    if not lines or words <= 0 or read < WELL_READ * words:
+        return None
+    seen = 0
+    for line in sorted(lines, key=lambda line: line.height):
+        seen += line.words
+        if seen >= MOSTLY * read:
+            return line.height * scale
+    return None
+
+
+def unreadable(words: int, letters: float | None, rules: StickerFit) -> bool:
+    """The picture's own words are clearly too small to read in a chat. Never on a guess: unmeasured is readable."""
+    if not rules.enabled or rules.min_letters <= 0 or letters is None or words < SHORT_LINE:
+        return False
+    return in_chat(letters) < rules.min_letters + (LONG_EXTRA if words >= LONG_LINE else 0.0)
 
 
 def problem(analysis: Analysis, *, site: str, template: bool, rules: StickerFit) -> str:

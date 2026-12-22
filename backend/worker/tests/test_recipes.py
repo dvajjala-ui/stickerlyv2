@@ -13,6 +13,7 @@ from stickerworker.analysis import Caption
 from stickerworker.pipeline.captions import (
     ADULT_VARIANTS,
     CaptionHistory,
+    CaptionSafetyWaiting,
     adult_wanted,
     choose,
     ending,
@@ -216,17 +217,30 @@ def test_real_people_only_get_non_sexual_adult_styles(ctx):
     assert all(c.style != "flirty" for c in found.captions)
 
 
-def test_judge_failure_marks_captions_unjudged(ctx):
+@pytest.mark.parametrize("written", [None, [Caption("Bas kar pagle", origin="gpt")]])
+def test_no_line_leaves_without_the_safety_judge(ctx, written):
+    # Until 23 Dec 2026 these went out on the hard rules alone. The writer's lines and the GPT editor's wait alike.
     ctx.ai = SpyAI(fail_judge=True)
-    found = get_captions(ctx, make_analysis(), [])
-    assert found.captions and found.judged is False
+    with pytest.raises(CaptionSafetyWaiting) as waiting:
+        get_captions(ctx, make_analysis(), [], written=written)
+    assert waiting.value.outage
 
 
-def test_without_ai_falls_back_to_caption_ideas(ctx):
+def test_without_ai_caption_ideas_wait_and_a_picture_without_any_has_nothing_to_judge(ctx):
     ctx.ai = None
+    with pytest.raises(CaptionSafetyWaiting):
+        get_captions(ctx, make_analysis(caption_ideas=("Sach mein?", "Arre waah")), [])
+    found = get_captions(ctx, make_analysis(), [])
+    assert (found.captions, found.origin) == ((), "none")
+
+
+def test_when_the_writer_fails_stored_ideas_are_used_once_judged(ctx, monkeypatch):
+    def writer_down(request):
+        raise AIUnavailable("writer down")
+
+    monkeypatch.setattr(ctx.ai, "write_captions", writer_down)
     found = get_captions(ctx, make_analysis(caption_ideas=("Sach mein?", "Arre waah")), [])
     assert found.origin == "ideas" and found.captions[0].text == "Sach mein?"
-    assert found.judged is False  # nobody judged them: recorded on the sticker, which still publishes
 
 
 # Live Discover lines the owner flagged as generic/explainer (2026-12-03): none of them is a sendable reply.

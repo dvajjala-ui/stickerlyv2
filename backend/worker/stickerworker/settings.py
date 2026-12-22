@@ -40,7 +40,7 @@ DEFAULT_ROWS: dict[str, Any] = {
     # fails is kept with its analysis and not published. `min_score`: the vision model's sticker_score (0-10) a
     # picture needs; `max_words`: the most words already on a picture; `stock_min_score`: the score a stock-library
     # photo (Openverse, Wikimedia) needs. Read from these defaults when the live table has no `sticker_fit` row.
-    "sticker_fit": {"enabled": True, "min_score": 5, "max_words": 12, "stock_min_score": 8},
+    "sticker_fit": {"enabled": True, "min_score": 5, "max_words": 12, "stock_min_score": 8, "min_letters": 5},
     # Collection filters (owner, 20 Dec 2026): the non-safety reasons prescreen (pipeline/prescreen.py) drops a
     # collected picture, each with an off switch so it can be let through to analysis instead. `scan` is the master:
     # off skips every gate below at once. These NEVER switch off a takedown match or the content hard rules
@@ -194,12 +194,14 @@ class StickerFit:
     `min_score`: the vision model's sticker_score, 0-10 ("5-6 works with a caption; 3-4 weak; 0-2 not a sticker").
     `max_words`: words already on the picture. At chat size (about 140 px) three lines of four words is what still
     reads. `stock_min_score`: the score a photo from a stock library needs (8: the office-meeting photos that went out
-    with a caption on 9 Dec scored 7).
+    with a caption on 9 Dec scored 7). `min_letters`: the capital height, in px of a sticker 140 px wide in a chat,
+    under which the picture's own words are too small to read (stickerfit.unreadable); 0 switches that rule off.
     """
     enabled: bool = True
     min_score: int = 5
     max_words: int = 12
     stock_min_score: int = 8
+    min_letters: int = 5
 
 
 @dataclass(frozen=True)
@@ -519,6 +521,7 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             min_score=_int(fit.get("min_score"), defaults["sticker_fit"]["min_score"], 0, 10),
             max_words=_int(fit.get("max_words"), defaults["sticker_fit"]["max_words"], 1, 200),
             stock_min_score=_int(fit.get("stock_min_score"), defaults["sticker_fit"]["stock_min_score"], 0, 10),
+            min_letters=_int(fit.get("min_letters"), defaults["sticker_fit"]["min_letters"], 0, 20),
         ),
         screening=Screening(
             scan=_bool(screening.get("scan"), defaults["screening"]["scan"]),

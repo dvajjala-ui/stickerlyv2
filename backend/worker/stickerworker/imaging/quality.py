@@ -9,6 +9,11 @@ Measured on the 512x512 canvas (the first frame of an animation, which validate.
   to judge and get no sharpness verdict;
 - caption (when its box is known): inside the canvas, and the contrast between its light and dark pixels
   over WhatsApp's light and dark chat backgrounds (WCAG ratio; 3:1 is the large-text minimum);
+- how it reads in a chat, about 140 px wide (23 Dec 2026: until then nothing here measured it, so nearly every
+  sticker scored 98 to 100, among them 66 that the nightly GPT review called weak, mostly for tiny or long text):
+  letter height, number of words, the share of the canvas the picture gets beside its caption, the subject's share of
+  a picture that could not be cropped, several panels, and a rectangular photo card rather than a cut-out shape.
+  Every one is graded and soft;
 - near-duplicate of another sticker (looked up by the caller with pipeline.fingerprints);
 - animation: frame count, total duration and the median time of the middle frames (first/last are holds).
 
@@ -28,6 +33,7 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
+from .chatsize import in_chat
 from .metrics import erode, laplacian, phash_hex, text_contrast
 
 Box4 = tuple[int, int, int, int]
@@ -41,7 +47,7 @@ MIN_MEASURED = 0.01  # a body smaller than this share of the canvas is not measu
 MIN_VISIBLE = 0.02  # less visible than this is blank (validate.py rejects that for static stickers too)
 MIN_OPAQUE = 0.08  # mostly transparent below this share of visible pixels
 TINY_SUBJECT = 0.12  # alpha bounding box below 12% of the canvas
-SMALL_SUBJECT = 0.30  # graded small_subject penalty between 30% and 12%
+SMALL_PICTURE = 0.55  # the picture without its caption: graded small_subject penalty between 55% and 12%
 # Luminance spread (0-255) inside the subject below which it is flat colour (prescreen's MIN_CONTRAST).
 # Flat colour has no texture to be sharp or blurry, so it gets no sharpness verdict; it is only blank when
 # it also fills its bounding box (an empty card). A flat cut-out shape (a plain heart) is a fine sticker.
@@ -60,6 +66,19 @@ MIN_ANIMATION_MS = 300  # shorter loops flicker
 CHOPPY_FRAME_MS = 250  # median time of the middle frames above this (< 4 fps) looks choppy
 FEW_FRAMES = 2
 
+# In a chat. A row of the same words from 3 to 12 px, looked at in a 140 px tile at a phone's pixel density: up to 5 px
+# they have to be made out letter by letter, 6 is the limit, from 7 they read at a glance.
+CLEAR_LETTERS = 9.0  # px of capital height in a chat from which nothing is taken off
+TINY_LETTERS = 4.5
+FEW_WORDS = 4
+WALL_OF_WORDS = 14
+CLEAR_SUBJECT = 0.40  # share of an uncropped picture that its subject and words take up
+DISTANT_SUBJECT = 0.08
+GUTTER_ZONE = (0.15, 0.85)  # a seam between panels lies in this part of the picture
+GUTTER_STD = 6.0
+GUTTER_CONTENT = 0.8  # share of the lines beside it that must differ from the gutter: a photo, not words on white
+GUTTER_BESIDE = (3, 9)  # px from the gutter at which those lines are read
+
 HARD_CAP = 35
 BLANK_CAP = 5
 MILD_MAX = 20.0
@@ -67,10 +86,19 @@ JUDGE_WEIGHT = 0.5
 PENALTIES: dict[str, float] = {
     "blank": 100.0, "mostly_transparent": 50.0, "tiny_subject": 50.0, "near_duplicate": 50.0, "blurry": 45.0,
     "caption_clipped": 45.0, "caption_low_contrast": 45.0, "animation_too_short": 45.0,
-    "animation_few_frames": 15.0, "animation_choppy": 15.0,
+    "animation_few_frames": 15.0, "animation_choppy": 15.0, "several_panels": 20.0, "photo_card": 8.0,
 }
+GRADED = {"small_text": 45.0, "many_words": 25.0, "small_subject": 30.0, "distant_subject": 20.0}  # the most each takes
 HARD = frozenset({"blank", "mostly_transparent", "tiny_subject", "near_duplicate", "caption_clipped",
                   "caption_low_contrast", "animation_too_short"})
+
+
+@dataclass(frozen=True)
+class ChatFacts:
+    """What the maker of a sticker knows about its words and subject, for the chat-size part of the score."""
+    words: int = 0  # words on it: our caption, or the picture's own
+    letters: float | None = None  # canvas px of a capital; None when it was not measured
+    subject: float | None = None  # share of the picture the analysis crop covers, when it could not be cropped to it
 
 
 @dataclass(frozen=True)
@@ -119,11 +147,72 @@ def render_phash(image: Image.Image) -> str:
     return phash_hex(rgba.crop(box) if box else rgba)
 
 
-def _graded(value: float, good: float, bad: float, log: bool = False) -> float:
-    """0 at `good`, MILD_MAX at `bad` (value between them)."""
+def _graded(value: float, good: float, bad: float, log: bool = False, most: float = MILD_MAX) -> float:
+    """0 at `good`, `most` at `bad` (value between them)."""
     if log:
         value, good, bad = math.log(max(value, 1e-6)), math.log(good), math.log(bad)
-    return MILD_MAX * min(1.0, max(0.0, (good - value) / (good - bad)))
+    return most * min(1.0, max(0.0, (good - value) / (good - bad)))
+
+
+def panel_gutters(rgba: Image.Image) -> int:
+    """Flat bars that run right across the picture with picture on both sides: the gaps between a comic's or a
+    two-part meme's panels. Panels that touch without a gap are not seen."""
+    box = visible_box(rgba)
+    if box is None:
+        return 0
+    inset = EDGE_MASK_PX * 3  # the card's border and round corners
+    region = np.asarray(rgba.convert("RGB").crop((box[0] + inset, box[1] + inset, box[2] - inset, box[3] - inset)),
+                        dtype=np.float32)
+    if min(region.shape[:2]) < 60:
+        return 0
+    found = 0
+    for lines in (region, region.transpose(1, 0, 2)):
+        flat = lines.mean(axis=2).std(axis=1) < GUTTER_STD
+        first, last = (int(len(lines) * share) for share in GUTTER_ZONE)
+        index = first
+        while index < last:
+            if not flat[index]:
+                index += 1
+                continue
+            end = index
+            while end < len(lines) and flat[end]:
+                end += 1
+            colour = lines[index].mean(axis=0)
+            beside = [lines[i] for gap in GUTTER_BESIDE for i in (index - gap, end - 1 + gap) if 0 <= i < len(lines)]
+            differs = [(np.abs(line - colour).max(axis=1) > 25).mean() for line in beside]
+            if len(beside) == 2 * len(GUTTER_BESIDE) and min(differs) >= GUTTER_CONTENT:
+                found += 1
+            index = end
+    return found
+
+
+def _in_a_chat(rgba: Image.Image, boxes: Sequence[Box4], facts: ChatFacts, fill: float,
+               signals: dict[str, Any]) -> dict[str, float]:
+    """The penalties for how it reads about 140 px wide; the measurements go into signals["chat"]."""
+    alpha = np.asarray(rgba.getchannel("A")).copy()
+    for x0, y0, x1, y1 in boxes:
+        alpha[max(0, y0 - CAPTION_PAD_PX):max(0, y1 + CAPTION_PAD_PX),
+              max(0, x0 - CAPTION_PAD_PX):max(0, x1 + CAPTION_PAD_PX)] = 0
+    ys, xs = np.nonzero(alpha > ALPHA_VISIBLE)
+    picture = (float((xs.max() + 1 - xs.min()) * (ys.max() + 1 - ys.min())) / alpha.size) if xs.size else 0.0
+    letters = None if facts.letters is None else in_chat(facts.letters)
+    panels = panel_gutters(rgba) + 1 if not boxes else 1
+    small = np.asarray(rgba.convert("L").resize((140, 140), Image.Resampling.LANCZOS), dtype=np.float32)
+    edges = float((np.hypot(*np.gradient(small)) > 20).mean())
+    signals["chat"] = {"letters_px": None if letters is None else round(letters, 1), "words": facts.words,
+                       "picture": round(picture, 3), "panels": panels, "edges": round(edges, 3),
+                       "subject": None if facts.subject is None else round(facts.subject, 3)}
+    graded = {
+        "small_text": 0.0 if letters is None else _graded(letters, CLEAR_LETTERS, TINY_LETTERS,
+                                                          most=GRADED["small_text"]),
+        "many_words": _graded(facts.words, FEW_WORDS, WALL_OF_WORDS, most=GRADED["many_words"]),
+        "small_subject": _graded(picture, SMALL_PICTURE, TINY_SUBJECT, most=GRADED["small_subject"]),
+        "distant_subject": 0.0 if facts.subject is None else _graded(facts.subject, CLEAR_SUBJECT, DISTANT_SUBJECT,
+                                                                     most=GRADED["distant_subject"]),
+        "several_panels": PENALTIES["several_panels"] if panels > 1 else 0.0,
+        "photo_card": PENALTIES["photo_card"] if fill >= BOXY_FILL and not boxes else 0.0,
+    }
+    return {reason: points for reason, points in graded.items() if points >= 1.0}
 
 
 def _blur(sharpness: float, relative: float) -> tuple[str, float] | None:
@@ -154,7 +243,7 @@ def _finish(penalties: dict[str, float], signals: dict[str, Any], phash: str | N
 
 def score_image(image: Image.Image, *, caption_box: Box4 | None = None, durations: Sequence[int] = (),
                 duplicate: tuple[str, int] | None = None, phash: str | None = None,
-                caption_boxes: Sequence[Box4] = ()) -> QualityReport:
+                caption_boxes: Sequence[Box4] = (), facts: ChatFacts | None = None) -> QualityReport:
     """Score one finished sticker canvas (expects 512x512 RGBA; thresholds are calibrated for that size).
 
     `caption_box` is one caption's box; `caption_boxes` all of them, top first (a two-part joke has two). Every box
@@ -194,8 +283,9 @@ def score_image(image: Image.Image, *, caption_box: Box4 | None = None, duration
             penalties["mostly_transparent"] = PENALTIES["mostly_transparent"]
         if bbox_share < TINY_SUBJECT:
             penalties["tiny_subject"] = PENALTIES["tiny_subject"]
-        elif bbox_share < SMALL_SUBJECT:
-            penalties["small_subject"] = _graded(bbox_share, SMALL_SUBJECT, TINY_SUBJECT)
+        penalties.update(_in_a_chat(rgba, boxes, facts or ChatFacts(), fill, signals))
+        if "tiny_subject" in penalties:
+            penalties.pop("small_subject", None)
         blur = _blur(sharpness, relative) if sharpness is not None and relative is not None and not flat else None
         if blur is not None:
             penalties[blur[0]] = blur[1]
@@ -237,11 +327,12 @@ def score_image(image: Image.Image, *, caption_box: Box4 | None = None, duration
 
 
 def score_sticker(data: bytes, *, caption_box: Box4 | None = None,
-                  duplicate: tuple[str, int] | None = None, caption_boxes: Sequence[Box4] = ()) -> QualityReport:
+                  duplicate: tuple[str, int] | None = None, caption_boxes: Sequence[Box4] = (),
+                  facts: ChatFacts | None = None) -> QualityReport:
     """Decode an encoded sticker (WebP) and score its first frame and timing."""
     image, durations = decode_frames(data)
     return score_image(image, caption_box=caption_box, durations=durations, duplicate=duplicate,
-                       caption_boxes=caption_boxes)
+                       caption_boxes=caption_boxes, facts=facts)
 
 
 def with_judge(report: QualityReport, judge_score: int, issues: Sequence[str] = ()) -> QualityReport:

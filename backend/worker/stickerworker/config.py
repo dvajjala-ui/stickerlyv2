@@ -64,7 +64,7 @@ class Env:
     # The sticker judge (ai/sticker_judge.py): any OpenAI-compatible vision model. No key, no judge.
     judge_key: str = field(default="", repr=False)
     judge_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
-    judge_model: str = "gemini-2.5-flash-lite"
+    judge_model: str = "gemini-flash-lite-latest"
     # Picture metadata (ai/metadata.py, owner 10 Dec 2026): any OpenAI-compatible vision model. No key, no metadata.
     gemini_key: str = field(default="", repr=False)
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"

@@ -34,7 +34,7 @@ from ..ai.budget import BudgetExhausted
 from ..ai.sticker_judge import JudgeBroken, JudgeWaiting
 from ..imaging.chatsize import chat_sheet
 from ..imaging.decode import vision_jpeg
-from ..imaging.quality import Box4, QualityReport, decode_frames, render_phash, score_image, with_judge
+from ..imaging.quality import Box4, ChatFacts, QualityReport, decode_frames, render_phash, score_image, with_judge
 from .context import Context
 from .fingerprints import RENDER_NEAR_DUPLICATE, nearest
 
@@ -52,11 +52,13 @@ class QualityGate:
         self.counts: Counter[str] = Counter()
         self.judge_stopped = ""
         self.sticker_judge_waiting = ""  # why the sticker judge cannot answer in this run ("" while it can)
+        self.caption_judge_down = ""  # why the caption safety judge is out for this run (create.py sets it)
         self.sticker_judge_broken = ""  # why it is switched off for this run (wrong key, model or address)
 
     # ------------------------------------------------------------ scoring
     def check(self, data: bytes, *, kind: str, source_id: str | None, caption_box: Box4 | None = None,
-              caption: str = "", hints: Sequence[str] = (), caption_boxes: Sequence[Box4] = ()) -> QualityReport:
+              caption: str = "", hints: Sequence[str] = (), caption_boxes: Sequence[Box4] = (),
+              facts: ChatFacts | None = None) -> QualityReport:
         """Score one validated sticker that is about to publish (rejected variants never reach the gate).
         `caption_boxes`: every caption box, top first (a two-part joke has two); `caption_box` is one of them."""
         try:
@@ -65,7 +67,7 @@ class QualityGate:
             others = [(sid, ph) for sid, ph, src in self.known if source_id is None or src != source_id]
             duplicate = nearest(phash, others, limit=RENDER_NEAR_DUPLICATE)
             report = score_image(image, caption_box=caption_box, durations=durations, duplicate=duplicate,
-                                 phash=phash, caption_boxes=caption_boxes)
+                                 phash=phash, caption_boxes=caption_boxes, facts=facts)
         except (OSError, ValueError, ArithmeticError) as error:
             self.ctx.log(f"quality: check failed ({type(error).__name__}); score 0 is recorded")
             report = QualityReport(0, ("quality_check_failed",), {"error": type(error).__name__}, 0, 0)
@@ -176,6 +178,8 @@ class QualityGate:
             out["quality_judge_stopped"] = self.judge_stopped
         if self.sticker_judge_waiting:
             out["sticker_judge_waiting"] = self.sticker_judge_waiting
+        if self.caption_judge_down:
+            out["caption_judge_down"] = self.caption_judge_down
         if self.sticker_judge_broken:
             out["sticker_judge_broken"] = self.sticker_judge_broken
         return out

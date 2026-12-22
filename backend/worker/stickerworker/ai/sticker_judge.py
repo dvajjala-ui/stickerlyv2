@@ -33,7 +33,7 @@ import httpx
 from .prompts import STICKER_JUDGE_SYSTEM
 
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
-DEFAULT_MODEL = "gemini-2.5-flash-lite"
+DEFAULT_MODEL = "gemini-flash-lite-latest"
 PURPOSE = "sticker_judge"  # ai_calls.purpose; not counted against budgets.vision_per_day (another provider)
 MAX_TOKENS = 200
 TIMEOUT_S = 40.0
