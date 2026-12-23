@@ -72,6 +72,14 @@ object AnimatedReencoder {
         LottieSource(composition).use { encode(it, maxBytes, LOTTIE_TOLERANCE) }
     }.getOrNull()
 
+    /** Telegram's `.tgs` (gzipped Lottie JSON) → sticker, or null. Drawn like WhatsApp's own Lottie stickers. */
+    fun fromTelegramLottie(input: ByteArray, maxBytes: Int = StickerRules.ANIMATED_MAX_BYTES): ByteArray? = runCatching {
+        val json = java.util.zip.GZIPInputStream(ByteArrayInputStream(input))
+            .use { app.stickerdock.android.imports.readBounded(it, 6_000_000) }?.decodeToString() ?: return null
+        val composition = LottieCompositionFactory.fromJsonStringSync(json, null).value ?: return null
+        LottieSource(composition).use { encode(it, maxBytes, LOTTIE_TOLERANCE) }
+    }.getOrNull()
+
     /** Outcome of making an animated sticker from a video, so the creator can give a plain next step. */
     sealed interface VideoResult {
         /**

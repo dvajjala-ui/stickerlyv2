@@ -42,7 +42,10 @@ import app.stickerdock.discover.DiscoverClient
 import app.stickerdock.discover.SearchHistory
 import app.stickerdock.host.HostActions
 import app.stickerdock.host.ImportProgress
+import app.stickerdock.host.OutsideSticker
 import app.stickerdock.host.Prefs
+import app.stickerdock.host.ReadySticker
+import app.stickerdock.host.ReplyShare
 import app.stickerdock.host.TargetKind
 import app.stickerdock.host.WhatsAppState
 import app.stickerdock.host.WhatsAppTarget
@@ -57,7 +60,9 @@ import app.stickerdock.ui.StickerGestures
 import app.stickerdock.ui.TypeChipText
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import java.net.InetSocketAddress
 import java.util.Properties
 import java.util.concurrent.CopyOnWriteArrayList
@@ -84,6 +89,8 @@ class DiscoverFlowTest {
         @Volatile var down = false
         /** Whether enough happened to rank this week. */
         @Volatile var ranked = false
+        /** Whether the owner has set up the Telegram bot. */
+        @Volatile var telegram = false
         /** Every request, as `path?query`. */
         val seen = CopyOnWriteArrayList<String>()
         /** What was posted to each function: its path and the JSON arguments. */
@@ -139,6 +146,11 @@ class DiscoverFlowTest {
                 when {
                     path.startsWith("/storage/") ->
                         exchange.send(200, "image/webp", TestWebp.vp8(salt = path.substringAfterLast('/').first().digitToInt()))
+                    path == "/functions/v1/telegram-pack" -> when {
+                        !telegram -> exchange.send(503, "application/json", """{"error":"not_configured"}""".encodeToByteArray())
+                        "file=" in query -> exchange.send(200, "image/webp", TestWebp.vp8(salt = query.last().digitToInt()))
+                        else -> exchange.json("""{"name":"Cats","title":"Cats at work","stickers":[${(1..3).joinToString { """{"id":"t$it","kind":"still","emoji":"😂"}""" }},{"id":"t4","kind":"tgs","emoji":""}]}""")
+                    }
                     down -> exchange.send(500, "application/json", """{"message":"down"}""".encodeToByteArray())
                     answer != null -> exchange.json(answer)
                     path == "/rest/v1/discover_packs" -> exchange.json(packs(query))
@@ -177,6 +189,9 @@ class DiscoverFlowTest {
             override fun getString(key: String) = map[key] as? String
             override fun putString(key: String, value: String?) { map[key] = value }
         }
+        override suspend fun readySticker(bytes: ByteArray, format: OutsideSticker) = ReadySticker(bytes, null)
+        val replies = Channel<ReplyShare>(Channel.UNLIMITED)
+        override val replyShares = replies.receiveAsFlow()
         override val appVersion = "test"
         override val appId = "app.stickerdock.dev"
         override fun refreshWhatsApp() {}
@@ -604,6 +619,30 @@ class DiscoverFlowTest {
         assertTrue(shows("Film: Hera Pheri"))
         tap("Film: Hera Pheri")
         await("the search for the film") { feed.posted.any { it.first.endsWith("/search_packs") && "Hera Pheri" in it.second } }
+    }
+
+    @Test fun aTelegramLinkPastedInSearchOrSharedToTheAppBringsThePackIn() = flow { feed, host, library ->
+        openDiscover()
+        searchField().performTextInput("https://t.me/addstickers/Cats")
+        waitFor("Telegram import isn't switched on yet.", substring = false)
+        assertTrue(library.packs().isEmpty())
+        tap("Close", substring = false)
+        await("the sheet to close") { !shows("Telegram import") }
+
+        // The bot is there now. This time a message with the link is shared to the app: no chat to answer.
+        feed.telegram = true
+        host.replies.trySend(ReplyShare.Text("Look: https://t.me/addstickers/Cats"))
+        waitFor("Cats at work", substring = false)
+        assertTrue(shows("4 stickers on Telegram"))
+        assertTrue(shows("1 sticker can't be brought over"))
+        tap("Bring in 3", substring = false)
+        waitFor("3 stickers added. 1 sticker can't be brought over")
+        assertTrue(feed.seen.none { "file=t4" in it }, "what can't be used is not downloaded")
+        val pack = library.packs().single()
+        assertEquals("Cats at work" to 3, pack.name to pack.count)
+        tap("Open pack", substring = false)
+        waitFor("by Telegram")
+        assertTrue(feed.posted.none { "count_sticker_use" in it.first }, "nobody else hears of it")
     }
 
     /** The counts come from the sync package; here a stand-in answers, so the page's own rules are what is checked. */

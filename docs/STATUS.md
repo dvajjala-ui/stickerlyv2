@@ -2,6 +2,15 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-24: Telegram packs by link, tested against stand-ins only
+
+- **Server:** `telegram-pack.test.mjs` (9 tests) runs the function against a fake Telegram and the hourly limit on PGlite.
+- **App:** `TelegramTest.kt` and a flow in `DiscoverFlowTest` cover links, import, splitting at 30, the same link again,
+  lost connections and "not switched on". Full `:shared:jvmTest`: 359 tests, 5 skipped, 0 failed. Android unit tests
+  pass, the qa APK builds, and the iPhone Kotlin compiles.
+- **Unproven:** anything against Telegram itself, the function on Supabase, and the Android converters for `.tgs` and
+  WebM, which need a phone. See-through WebM stickers, which most Telegram videos probably are, are left out and counted.
+
 ## 2026-12-23 (evening) — iPhone parity and new features: built and compiling, NO device check yet
 
 Ten features were written in parallel (owner: "no testing still through just keep update it code wise"). Everything

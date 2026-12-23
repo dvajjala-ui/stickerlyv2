@@ -26,6 +26,8 @@ import app.stickerdock.ios.imports.IMAGE_EXTENSIONS
 import app.stickerdock.ios.imports.ImportSummary
 import app.stickerdock.ios.imports.ImportTick
 import app.stickerdock.ios.imports.StickerCheck
+import app.stickerdock.host.OutsideSticker
+import app.stickerdock.host.ReadySticker
 import app.stickerdock.ios.imports.extensionOf
 import app.stickerdock.ios.keyboard.KeyboardExport
 import app.stickerdock.ios.reply.ReplyInbox
@@ -231,6 +233,11 @@ internal class IosHost(private val graph: IosGraph, private val presenter: Prese
             pick()
         }
     }
+
+    /** Still pictures only: iOS reads no WebM, and nothing here draws Lottie. */
+    override suspend fun readySticker(bytes: ByteArray, format: OutsideSticker): ReadySticker? =
+        if (format != OutsideSticker.STILL) null
+        else withContext(Dispatchers.Default) { (check.check(bytes) as? Checked.Ok)?.let { ReadySticker(it.bytes, it.dhash) } }
 
     override fun importArchives() {
         presenter.pickDocuments(archiveTypes(), multiple = true, asCopy = true) { urls ->
