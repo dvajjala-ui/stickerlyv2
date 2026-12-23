@@ -16,6 +16,7 @@ from stickerworker.imaging.validate import require_valid
 from stickerworker.pipeline import create
 from stickerworker.pipeline.gate import QualityGate
 from stickerworker.pipeline.intake import intake_folder
+from stickerworker.pipeline.rank import SECOND_LOSS
 from stickerworker.pipeline.runner import run_stages
 from stickerworker.settings import parse_settings
 from stickerworker.store.base import CLIP_REVIEW_PREFIX, SOURCES_BUCKET, STICKERS_BUCKET, StoreError
@@ -232,6 +233,17 @@ def test_a_stored_clip_review_always_no_longer_keeps_clips_private(ctx, store):
     assert sticker["review_note"] is None and sticker["published_at"]
     assert sticker["quality_signals"]["motion_origin"] == "source_clip"
     require_valid(store.download(STICKERS_BUCKET, sticker["file_path"]), "animated")
+
+
+def test_the_second_sticker_of_a_picture_ranks_lower_so_the_two_do_not_stand_together(ctx, store):
+    row = store.source(add_analyzed_clip(store, 73, frames_analyzed=6))
+    analysis = analysis_from_row(row, ctx.settings.categories)
+    for seed in (1, 2):  # the two lanes of one picture: different files
+        draft = create.Draft("direct", "static", encode_static(photo(seed=seed).convert("RGBA").resize((512, 512))),
+                             ai_generated=False)
+        assert create.publish_draft(ctx, row, analysis, draft, [], QualityGate(ctx, [])) == "published"
+    first, second = sorted((s["rank"] for s in store.rows("stickers")), reverse=True)
+    assert second == first - SECOND_LOSS
 
 
 @pytest.mark.parametrize("frames_analyzed", [None, 3])

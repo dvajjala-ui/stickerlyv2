@@ -47,7 +47,7 @@ from .captions import (
 )
 from .context import Context
 from .gate import QualityGate
-from .rank import feed_rank
+from .rank import SECOND_LOSS, feed_rank
 from .recipes import Plan, plan_recipes
 from .trends import matches_trend, trend_phrases
 
@@ -538,6 +538,8 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
     if artrules.is_art(row):  # drawn for this trend, whether or not the line names it
         trend_id = next((t.id for t in trends if t.id), None)
     language = draft.caption.language if draft.caption else (analysis.language if analysis.has_text else None)
+    second = replaces is None and any(other["status"] == "published"
+                                      for other in ctx.store.stickers_of_source(row["id"]))
     ctx.store.upload(STICKERS_BUCKET, path, draft.data, "image/webp", cache_seconds=STICKER_CACHE_SECONDS)
     ctx.store.insert_sticker({
         "id": sticker_id, "source_id": row["id"], "recipe": draft.recipe, "kind": draft.kind,
@@ -550,7 +552,8 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
         "quality": quality,
         "rank": max(0, feed_rank(analysis, draft.caption.text if draft.caption else None,  # Discover's order (rank.py)
                                  bare=draft.words.startswith("no_words:")
-                                 and not draft.words.endswith("no_line_fitted")) - (marks.RANK_LOSS if mark else 0)),
+                                 and not draft.words.endswith("no_line_fitted"))
+                    - (marks.RANK_LOSS if mark else 0) - (SECOND_LOSS if second else 0)),
         "trend_id": trend_id, "status": "published", "review_note": None,
         "quality_score": report.score, "quality_reasons": list(report.reasons), "quality_signals": signals,
         "render_phash": report.render_phash,

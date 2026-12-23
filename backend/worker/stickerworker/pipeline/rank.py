@@ -12,6 +12,7 @@ from ..policy import words_on_picture
 from .recipes import MIN_SCORE
 
 WORDS = 10  # the sticker says something: our caption, or words already in the picture (not a watermark)
+SECOND_LOSS = 4  # another live sticker shows the same picture: equal ranks put the two side by side (S24, 24 Dec 2026)
 AI_PICK = 10  # the AI chose the picture, rather than it being used as found
 
 

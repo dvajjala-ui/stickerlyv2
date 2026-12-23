@@ -11,6 +11,9 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
 - The two pictures that failed as a pair are back in the queue.
 - S24: opening a ZIP that was already imported adds nothing: "0 added, 34 already in library", and no extra pack. It is too
   quick to press Stop, so the "Stopped" message is still unseen on a phone.
+- Dark mode seen on the S24: Home, Discover, quick look, Mine and Profile. All readable. The phone is back on Light.
+- With 18+ on, the same picture stood twice side by side in Discover, once with an 18+ line. The two had equal ranks. The
+  second sticker of a picture now ranks 4 lower (`rank.SECOND_LOSS`), and the 22 live ones were lowered too.
 - For the owner: see WORK_QUEUE.md, "Needs the owner", 8 and 9.
 
 ## 2026-12-24 (02:30): the owner's Telegram packs go up; admin and reading fixes
