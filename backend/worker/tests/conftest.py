@@ -47,8 +47,10 @@ def ctx(store: LocalStore, tmp_path: Path) -> Context:
 
 
 def make_analysis(**overrides: Any) -> Analysis:
+    """A picture that needs a line; test_words.py has the ones that do not."""
     base = Analysis(kind="reaction", category="reactions", description="a person looking surprised",
-                    tags=("shocked", "hairan", "reaction", "omg", "wow"), mood=("shocked",), sticker_score=8)
+                    tags=("shocked", "hairan", "reaction", "omg", "wow"), mood=("shocked",), sticker_score=8,
+                    works_without_words=False)
     return dataclasses.replace(base, **overrides)
 
 

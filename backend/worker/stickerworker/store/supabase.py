@@ -316,7 +316,7 @@ class SupabaseStore:
         for batch in _batches(list(ids), 50):
             rows += self._select("stickers", {"select": "id,status,quality,kind,rating,category,topic,file_path,"
                                                         "source_id,sha256,phash,caption,language,tags,description,"
-                                                        "recipe,bytes",
+                                                        "recipe,bytes,published_at,quality_signals",
                                               "id": _in(batch)})
         return rows
 

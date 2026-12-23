@@ -33,7 +33,7 @@ from ..policy import decide, private_child_photo, screen_source
 from ..store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
 from ..textutil import unique
 from ..timeutil import iso
-from . import artrules, stickerfit, taste, theme_gaps
+from . import artrules, stickerfit, taste, theme_gaps, words
 from .analyze import hints, is_animated_source
 from .captions import (
     CaptionHistory,
@@ -43,6 +43,7 @@ from .captions import (
     caption_request,
     form_of,
     get_captions,
+    share_pick,
 )
 from .context import Context
 from .gate import QualityGate
@@ -82,6 +83,7 @@ class Draft:
     caption_boxes: tuple[compose.Box4, ...] = ()
     ranked: bool = False  # the caption won a ranking of the picture's lines (captions.rank_lines)
     facts: ChatFacts = ChatFacts()  # its words and subject, for the chat-size part of the quality score
+    words: str = ""  # why it has our line or none (words_note), "" when the question was not asked
     caption_by: str = ""  # who wrote the caption: "gpt" (the GPT editor), "ai" (the worker's writer) or "ideas"
 
 
@@ -189,21 +191,44 @@ def _clip_variant(frames: list[Image.Image],
     return animated, caption, made
 
 
+def _lines(ctx: Context, analysis: Analysis, wear: str, *args: Any, **kwargs: Any) -> CaptionSet:
+    """get_captions for a picture that needs words. None for one that says it alone (words.BARE); for words.STRONG
+    only a line that won a ranking and that the writer says needs exactly this picture."""
+    if wear == words.BARE:
+        return CaptionSet((), "none")
+    found = get_captions(ctx, analysis, *args, **kwargs)
+    if wear == words.STRONG:
+        strong = [c for c in found.captions if found.ranked and (c.fit or 0) >= words.STRONG_FIT]
+        return replace(found, captions=tuple(strong))
+    return found
+
+
+def words_note(plan: Plan, draft: Draft) -> str:
+    """Why this sticker has our line or none, kept in quality_signals.words: "no_words:clear_gesture",
+    "caption:scene", "caption:strong_line"."""
+    if not plan.words_why:
+        return ""
+    if draft.caption is None:
+        return f"no_words:{plan.words_why}" if plan.words != words.NEEDED else "no_words:no_line_fitted"
+    return "caption:strong_line" if plan.words == words.STRONG else f"caption:{plan.words_why}"
+
+
 def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequence[TrendBrief],
           avoid: Sequence[str], *, adult_floor: bool, source_key: str = "", worn: Sequence[str] = (),
           references: Sequence[Caption] = (), crutch: Sequence[str] = (),
-          written: Sequence[Caption] | None = None) -> list[Draft]:
-    """One animated sticker per chosen caption (a general and, when the 18+ lane asks for one, an adult one), or
-    a single uncaptioned clip. A private child's clip (policy.private_child_photo) goes out only with our caption on
-    it, like the photo: no uncaptioned variant, so no caption that fits means no sticker (process keeps the source)."""
+          written: Sequence[Caption] | None = None, wear: str = words.NEEDED) -> list[Draft]:
+    """One animated sticker per chosen caption (a general and, when the 18+ lane asks for one, an adult one), or a
+    single uncaptioned clip, also when it needs no words (`wear`, Plan.words). A private child's clip
+    (policy.private_child_photo) goes out only with our caption on it, like the photo: no uncaptioned variant, so no
+    caption that fits means no sticker (process keeps the source)."""
     frames = clip.clip_frames(data, mime)
     if len(frames) < 2:
         raise clip.ClipError("clip_too_short")
     if not clip.has_visible_motion(frames):
         raise clip.ClipError("clip_no_visible_motion")
     found = (CaptionSet((), "none") if analysis.has_text
-             else get_captions(ctx, analysis, trends, avoid, adult_floor=adult_floor, source_key=source_key, worn=worn,
-                               references=references, crutch=crutch, written=written))
+             else _lines(ctx, analysis, wear, trends, avoid, adult_floor=adult_floor, source_key=source_key,
+                         worn=worn, references=references, crutch=crutch, written=written))
     child = private_child_photo(analysis)
     drafts: list[Draft] = []
     uncaptioned = False
@@ -245,8 +270,8 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
         composed = compose.direct(image, analysis.crop, analysis.has_text, lift=ctx.settings.recipes.cutout_default)
         return [(Draft("direct", "static", encode_static(composed.image), ai_generated=False, text=analysis.text,
                        facts=_picture_facts(analysis, composed)), composed)]
-    found = get_captions(ctx, analysis, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row),
-                         worn=worn, references=references, crutch=crutch, written=written)
+    found = _lines(ctx, analysis, plan.words, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row),
+                   worn=worn, references=references, crutch=crutch, written=written)
     if base == "cutout" and subject is None:
         try:
             subject = cutout.cut_subject(image, ctx.env.rembg_model)
@@ -313,7 +338,10 @@ def art_trends(ctx: Context, row: Row) -> list[TrendBrief]:
 
 
 def writes_captions(plan: Plan, analysis: Analysis) -> bool:
-    """Will render() ask the caption writer for lines? (a clip without text, or a still that is not used as found)"""
+    """Will render() ask the caption writer for lines? (a clip without text, or a still that is not used as found,
+    unless it says it without words)"""
+    if plan.words == words.BARE:
+        return False
     if "clip" in plan.recipes:
         return not analysis.has_text
     return bool(plan.recipes) and plan.recipes[0] != "direct"
@@ -327,7 +355,7 @@ def render(ctx: Context, row: Row, analysis: Analysis, plan: Plan, data: bytes,
     mime = sniff_mime(data) or row.get("mime", "")
     if "clip" in plan.recipes:
         return _clip(ctx, analysis, data, mime, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row),
-                     worn=worn, references=references, crutch=crutch, written=written)
+                     worn=worn, references=references, crutch=crutch, written=written, wear=plan.words)
     if is_submitted(row):  # intake already re-encoded it as a WhatsApp sticker: rendering again would add an outline
         return [Draft("direct", "static", data, ai_generated=False, text=analysis.text,
                       facts=ChatFacts(stickerfit.words_on_picture(analysis)))]
@@ -397,8 +425,11 @@ def generation_analysis(row: Row, analysis: Analysis) -> Analysis:
 
 
 def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, trends: Sequence[TrendBrief],
-                  gate: QualityGate, history: CaptionHistory | None = None) -> str:
-    """Validate, decide, score, upload and insert one sticker. Returns "published" or 'rejected:<why>'."""
+                  gate: QualityGate, history: CaptionHistory | None = None, *, sticker_id: str = "",
+                  replaces: Row | None = None) -> str:
+    """Validate, decide, score, upload and insert one sticker. Returns "published" or 'rejected:<why>'.
+    `replaces`: the live sticker this one takes the place of (remake.py). It keeps that one's publishing date, so a
+    remade sticker is not new in Discover."""
     try:
         require_valid(draft.data, draft.kind)
     except InvalidSticker as error:
@@ -432,6 +463,10 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
     if dup_id is not None and dup_score >= ctx.settings.embeddings.threshold:
         return f"rejected:near_duplicate:{dup_id}:{dup_score:.2f}"
     signals = dict(report.signals)
+    if draft.words:
+        signals["words"] = draft.words
+    if replaces is not None:
+        signals["replaces"] = replaces["id"]
     if draft.caption is not None:
         # The writer's form: "bottom" (a reply), "top" (the situation, as a meme's top text) or "two_part", so live runs
         # show the mix of forms (captions.layout_pick); one-line captions keep no other record of where they sit.
@@ -457,7 +492,7 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
     # Gaali printed on a collected picture stays on the picture (18+ lane); the public caption, which search reads, has
     # none. Every check above saw the full words. Our own captions are masked already (policy.own_caption).
     public_caption = caption_text if draft.caption else (without_gaali(caption_text or "") or None)
-    sticker_id = str(uuid.uuid4())
+    sticker_id = sticker_id or str(uuid.uuid4())
     path = f"{sticker_id}.webp"
     trend_id = next((t.id for t in trends if draft.caption and draft.caption.trend
                      and t.title.casefold() == draft.caption.trend.casefold()), None)
@@ -474,10 +509,12 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
         "file_path": path, "sha256": sha, "phash": row.get("phash"),
         "bytes": len(draft.data), "ai_generated": draft.ai_generated or artrules.is_art(row), "credit": credit(row),
         "quality": quality,
-        "rank": feed_rank(analysis, draft.caption.text if draft.caption else None),  # Discover's order (rank.py)
+        "rank": feed_rank(analysis, draft.caption.text if draft.caption else None,  # Discover's order (rank.py)
+                          bare=draft.words.startswith("no_words:") and not draft.words.endswith("no_line_fitted")),
         "trend_id": trend_id, "status": "published", "review_note": None,
         "quality_score": report.score, "quality_reasons": list(report.reasons), "quality_signals": signals,
         "render_phash": report.render_phash,
+        **({"published_at": replaces["published_at"]} if replaces and replaces.get("published_at") else {}),
     })
     gate.remember(sticker_id, report, row["id"], "published")
     if embedding is not None and ctx.embedder is not None:
@@ -520,6 +557,19 @@ def _caption_safety_wait(ctx: Context, row: Row, done: dict[str, Any]) -> tuple[
              "locked_until": iso(ctx.now() + CAPTION_SAFETY_WAIT)}, Counter({CAPTION_SAFETY_WAITING: 1}))
 
 
+def plan_for(ctx: Context, row: Row, analysis: Analysis, *, try_caption: bool | None = None) -> Plan:
+    """plan_recipes with this source and the owner's switches. `try_caption`: whether a strong reaction may still wear
+    a strong line; by default settings.recipes.caption_share of the sources, always the same ones."""
+    recipes = ctx.settings.recipes
+    if try_caption is None:
+        try_caption = share_pick(f"words|{source_key(row)}", recipes.caption_share)
+    return plan_recipes(analysis, animated_source=is_animated_source(row), cutout_available=cutout.available(),
+                        motion_enabled=recipes.motion and ctx.settings.create_format != "static",
+                        clip_enabled=recipes.clip, template=is_template(row), cutout_default=recipes.cutout_default,
+                        finished=is_submitted(row), drawn=artrules.is_art(row), bare=recipes.bare_reactions,
+                        try_caption=try_caption, adult=adult_topic(row))
+
+
 def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: QualityGate | None = None,
             history: CaptionHistory | None = None,
             references: TemplateReferences | None = None) -> tuple[dict[str, Any], Counter[str]]:
@@ -547,11 +597,9 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
             Counter(rejected=1)
     if drawn and (problem := artrules.finished_problem(analysis, ctx.protected)):
         return {**done, "status": "rejected", "last_error": f"art:{problem}"}, Counter(rejected=1, art_dropped=1)
-    plan = plan_recipes(analysis, animated_source=is_animated_source(row), cutout_available=cutout.available(),
-                        motion_enabled=ctx.settings.recipes.motion and ctx.settings.create_format != "static",
-                        clip_enabled=ctx.settings.recipes.clip,
-                        template=is_template(row), cutout_default=ctx.settings.recipes.cutout_default,
-                        finished=is_submitted(row), drawn=drawn)
+    plan = plan_for(ctx, row, analysis)
+    if plan.words == words.STRONG and gate.caption_judge_down:
+        plan = replace(plan, words=words.BARE)  # it works without a line, so it does not wait for the judge
     if not plan.recipes:
         return {**done, "status": "rejected", "last_error": plan.reason}, Counter(rejected=1)
     # "Is it a sticker?" (owner, 10 Dec 2026): a comic strip, a text post, a stock photo or a picture the model scores
@@ -587,9 +635,15 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
     except CaptionSafetyWaiting as error:
         if error.outage:
             gate.caption_judge_down = str(error)
-        ctx.log(f"create: the caption safety judge cannot answer ({error}); "
-                f"{'pictures that need a caption wait' if error.outage else 'this picture waits'} for the next run")
-        return _caption_safety_wait(ctx, row, done)
+        if plan.words != words.STRONG:
+            ctx.log(f"create: the caption safety judge cannot answer ({error}); "
+                    f"{'pictures that need a caption wait' if error.outage else 'this picture waits'} for the next run")
+            return _caption_safety_wait(ctx, row, done)
+        plan = replace(plan, words=words.BARE)
+        drafts = render(ctx, row, analysis, plan, data, compatible_trends)
+    except clip.PlayerControls:  # kept with its analysis, like every picture that is no sticker
+        return {**done, "status": "rejected", "last_error": "player_controls"}, Counter(rejected=1, player_controls=1)
+    drafts = [replace(draft, words=words_note(plan, draft)) for draft in drafts]
     if not drafts:
         # Only a blank template or a private child's picture (still or clip) makes nothing: neither is published
         # without our caption, and no caption fitted this time (the writer may be back, or write differently, on the

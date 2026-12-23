@@ -15,13 +15,14 @@ WORDS = 10  # the sticker says something: our caption, or words already in the p
 AI_PICK = 10  # the AI chose the picture, rather than it being used as found
 
 
-def feed_rank(analysis: Analysis, caption: str | None) -> int:
+def feed_rank(analysis: Analysis, caption: str | None, *, bare: bool = False) -> int:
     """0 to 30: WORDS, AI_PICK (a recipe other than "skip" and a sticker score of MIN_SCORE or more), plus the AI's
     sticker score (0 to 10). The migration's backfill used this formula for stickers made before it, counting any text.
 
     `caption` is the line we wrote on the sticker, None for a picture used as found: its own text counts only when
-    it is words, not just a watermark, web address or @handle (policy.words_on_picture)."""
+    it is words, not just a watermark, web address or @handle (policy.words_on_picture). `bare`: we left the words
+    out on purpose because the reaction needs none (words.py), so it ranks like one with words."""
     score = max(0, min(10, int(analysis.sticker_score)))
-    words = WORDS if (caption or "").strip() or words_on_picture(analysis) else 0
+    words = WORDS if bare or (caption or "").strip() or words_on_picture(analysis) else 0
     picked = AI_PICK if analysis.best_recipe != "skip" and score >= MIN_SCORE else 0
     return words + picked + score

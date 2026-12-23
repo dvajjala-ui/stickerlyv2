@@ -82,7 +82,7 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
                  "quality_signals": "text", "render_phash": "text", "topic": "text", "rank": "integer",
                  "film": "text", "film_confidence": "real", "dialogue": "text", "song": "text", "era": "text",
                  "occasion": "text", "reaction": "text", "situation": "text", "picture_text": "text",
-                 "details_at": "text"},
+                 "details_at": "text", "hidden_reason": "text"},
     "packs": {"film": "text"},
     "ai_calls": {"units": "integer not null default 1"},
 }
@@ -431,10 +431,8 @@ class LocalStore:
         self._insert("title_checks", row)
 
     def hide_sticker(self, sticker_id: str, reason: str, note: str) -> None:
-        # This store has no hidden_reason column; the note says why.
         if self.sticker(sticker_id)["status"] == "published":
-            self._update("stickers", "id", sticker_id,
-                         {"status": "hidden", "review_note": note, "updated_at": self._stamp()})
+            self.update_sticker(sticker_id, {"status": "hidden", "hidden_reason": reason[:64], "review_note": note})
 
     def stickers_missing_embedding(self, limit: int) -> list[Row]:
         return self._select("stickers",

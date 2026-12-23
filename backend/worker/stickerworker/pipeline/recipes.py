@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from ..analysis import Analysis
 from ..policy import private_child_photo
+from . import words
 
 MIN_SCORE = 3  # below this the model says the picture is not a sticker: kept, not published (TODO 3, 9 Dec)
 MOTION_MIN_SCORE = 6
@@ -17,11 +18,14 @@ CUTOUT_KINDS = frozenset({"reaction", "cartoon", "animal", "baby"})
 class Plan:
     recipes: tuple[str, ...]
     reason: str = ""  # why no recipe (owner switch), or why a doubtful picture is used as found
+    words: str = words.NEEDED  # for a picture without text: words.NEEDED, BARE or STRONG
+    words_why: str = ""  # why (words.choose); "" when the question was not asked
 
 
 def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available: bool,
                  motion_enabled: bool = False, clip_enabled: bool = False, template: bool = False,
-                 cutout_default: bool = False, finished: bool = False, drawn: bool = False) -> Plan:
+                 cutout_default: bool = False, finished: bool = False, drawn: bool = False,
+                 bare: bool = False, try_caption: bool = False, adult: bool = False) -> Plan:
     """direct for pictures that already carry text (never caption over text); caption for reactions;
     cutout when asked for and installed; clip for GIF/video; motion variants for strong stickers.
 
@@ -52,7 +56,15 @@ def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available:
 
     `drawn`: a picture our image model made (pipeline/art.py). It always gets our own caption and never goes out with
     words the model wrote (`model_wrote_words`): image models spell Hindi and Hinglish wrong.
+
+    `bare` (settings.recipes.bare_reactions): a still or clip that would get our line goes out without one when its
+    face or gesture says it already (words.choose). `try_caption`: this one may still wear a truly strong line.
+    `adult`: the source came from an 18+ topic or search. A finished or drawn picture is never asked about.
     """
+    choice, why = (words.choose(analysis, template=template, adult=adult)
+                   if bare and not finished and not drawn and not analysis.has_text else (words.NEEDED, ""))
+    if choice == words.BARE and try_caption:
+        choice = words.STRONG
     if drawn:
         if analysis.has_text:
             return Plan((), "model_wrote_words")
@@ -66,7 +78,7 @@ def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available:
             return Plan((), "low_sticker_score")
         if analysis.has_text and private_child_photo(analysis):
             return Plan((), "private_child_photo")
-        return Plan(("clip",))
+        return Plan(("clip",), words=choice, words_why=why)
     blank_template = template and not analysis.has_text
     low = analysis.sticker_score < MIN_SCORE
     if low and not blank_template:
@@ -84,10 +96,14 @@ def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available:
         base = "cutout"
     else:
         base = "caption"
+    if base == "direct":
+        choice, why = words.NEEDED, ""  # used as found anyway
+    elif base == "caption" and choice == words.BARE:
+        base = "direct"
     if base == "direct" and private_child_photo(analysis):
         return Plan((), "private_child_photo")
     if doubt:
         return Plan((base,), doubt)  # used as found: never captioned over, never a motion variant
     if motion_enabled and not finished and analysis.sticker_score >= MOTION_MIN_SCORE:
-        return Plan((base, "motion"))
-    return Plan((base,))
+        return Plan((base, "motion"), words=choice, words_why=why)
+    return Plan((base,), words=choice, words_why=why)

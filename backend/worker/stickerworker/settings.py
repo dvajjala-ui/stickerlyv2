@@ -57,7 +57,10 @@ DEFAULT_ROWS: dict[str, Any] = {
     # stickers (not the old `motion` zoom-on-a-still, which the owner dislikes and stays off). `clip_review` is
     # still parsed (migration 20261203000002 writes the row) but no longer used: since 2026-12-09 a clip publishes
     # like any other sticker once the safety rules pass.
-    "recipes": {"motion": False, "clip": True, "clip_review": "auto"},
+    # `bare_reactions` (owner, 24 Dec 2026): a picture or clip whose face or gesture says it all goes out without our
+    # line, filling the canvas (pipeline/words.py). `caption_share` of those still ask the caption writer and wear its
+    # line when it is truly strong. Read from these defaults when the live row omits them.
+    "recipes": {"motion": False, "clip": True, "clip_review": "auto", "bare_reactions": True, "caption_share": 0.25},
     # Building packs (owner decision 2026-12-09, pipeline/packs.py): every published sticker joins the open pack
     # whose meta matches it best; a pack goes public at `publish_at` stickers and stops taking new ones at `max_size`
     # (WhatsApp allows 3-30). `weekly` additionally releases, once a week (first run after Sunday 00:00 IST), every
@@ -250,6 +253,9 @@ class Recipes:
     # TODO 20 (B): cut out a single face or character with a white outline instead of putting it on a card. Off until
     # the owner has looked at cut-outs from the real catalog (stickerworker run --local on a sample folder).
     cutout_default: bool = False
+    # A strong reaction goes out without words (pipeline/words.py); off = every picture without text gets our line.
+    bare_reactions: bool = True
+    caption_share: float = 0.25  # 0..1 of the strong reactions that may still wear a truly strong line
 
 
 PACK_SIZE_RANGE = (3, 30)  # WhatsApp: 3-30 stickers per pack
@@ -577,6 +583,8 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             clip=_bool(recipes.get("clip"), defaults["recipes"]["clip"]),
             clip_review=_choice(recipes.get("clip_review"), CLIP_REVIEW_MODES, defaults["recipes"]["clip_review"]),
             cutout_default=_bool(recipes.get("cutout_default"), False),
+            bare_reactions=_bool(recipes.get("bare_reactions"), defaults["recipes"]["bare_reactions"]),
+            caption_share=_share(recipes.get("caption_share"), defaults["recipes"]["caption_share"]),
         ),
         packs=_packs(packs, defaults["packs"]),
         pack_themes=_pack_themes(rows.get("pack_themes"), enabled),

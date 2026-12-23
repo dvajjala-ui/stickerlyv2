@@ -113,8 +113,9 @@ def test_clip_review_and_no_animals_migration_updates_settings_and_revives_parke
         assert destructive not in code
     # recipes seed == the live default (clip on, motion off, clip_review auto) and categories seed == the live default.
     recipes = re.search(r"\('recipes',\s*'(\{[^']*\})'\)", sql)
-    assert recipes and json.loads(recipes.group(1)) == DEFAULT_ROWS["recipes"] == {
-        "motion": False, "clip": True, "clip_review": "auto"}
+    seeded = {"motion": False, "clip": True, "clip_review": "auto"}
+    assert recipes and json.loads(recipes.group(1)) == seeded
+    assert DEFAULT_ROWS["recipes"].items() >= seeded.items()  # newer keys are read from the worker's defaults
     categories = re.search(r"\('categories',\s*'(\{.*?\})'\)", sql)
     assert categories and json.loads(categories.group(1)) == DEFAULT_ROWS["categories"]
     assert "animals" not in categories.group(1)

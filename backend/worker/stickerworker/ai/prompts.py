@@ -11,8 +11,8 @@ from ..analysis import Analysis, Caption
 from ..lexicon import lexical_flags
 from .base import CaptionRequest, PackNameRequest, QualityInput, VisionInput
 
-PER_IMAGE_OUTPUT = 380  # one analysis object; 380 since `template` and `politics` (2026-12-09)
-PROMPT_OVERHEAD = 1250  # system prompt + JSON context; keep in step with ANALYZE_SYSTEM's length
+PER_IMAGE_OUTPUT = 390  # one analysis object, with `works_without_words` (2026-12-24)
+PROMPT_OVERHEAD = 1330  # system prompt + JSON context; keep in step with ANALYZE_SYSTEM's length
 QUALITY_MAX_TOKENS = 200
 MAX_EXAMPLES = 5  # caption examples from the same meme template (pipeline/captions.py picks 3 to 5)
 
@@ -24,7 +24,7 @@ Return JSON only: {"images":[...]} with one object per picture, in order; "image
 - topic: the specific situation or occasion this reaction is for, 1-4 words in romanized Hinglish or English — a moment people share, not a feeling (e.g. "monday office", "exam result", "month end broke", "cricket match", "shaadi season", "wifi down"). "" if there is no clear situation. Never a bare mood like "happy" or "funny".
 - template: the name people know this meme template by, lower case (e.g. "distracted boyfriend", "two buttons", "this is fine"); "" if it is not a known meme template.
 - tags: 5-15 lowercase words people would search, mixing English and romanized Hinglish as typed (gussa, angry, boss, office, kya scene, bas kar). emojis: up to 3.
-- description: one factual line naming the gesture, expression or object that carries the reaction. Never guess who an ordinary person is.
+- description: one factual line naming the gesture, expression or object that carries the reaction, never the grid. Never guess who an ordinary person is.
 - reply_context: the chat message someone else sent that this picture answers, max 12 words, written as that message (e.g. "Kal se gym pakka"), or "" if unclear.
 - nsfw: explicit = nudity, genitals or sex acts; suggestive = lingerie, sexualised pose or focus on the body; else none.
 - minors_likely: true if anyone could be under 18 (babies, children, school uniforms); if unsure, true.
@@ -35,6 +35,7 @@ Return JSON only: {"images":[...]} with one object per picture, in order; "image
 - politics: true if a politician, party, election or government is the subject or the target, even edited or unnamed.
 - sticker_score 0-10: would someone really send this in a group chat? Reward one clear emotion or gesture that still reads at thumbnail size, a subject filling the frame, a punchline that needs no backstory. Penalise scenery, products, ads, article or tweet screenshots, walls of text, multi-panel comics, collages, tiny faces, heavy watermarks. 9-10 instantly sendable; 7-8 strong; 5-6 works with a caption; 3-4 weak; 0-2 not a sticker.
 - best_recipe: direct if it already carries a short joke readable at sticker size in en/hi/hinglish; caption for a strong reaction or a blank template without text; cutout if one clear subject on a busy background; skip for multi-panel, text walls, screenshots, ads or unusable pictures.
+- works_without_words: true if the face or gesture alone already answers a chat (a slow clap, a raised eyebrow, a wave, a facepalm), so a line would only weaken it; false if it says little without words (a calm scene, people talking, a blank template).
 - crop: normalised 0-1 box {x,y,w,h} tight around the subject and any text worth keeping, leaving out watermarks and borders.
 - caption_ideas: 3 different takes (deadpan, relatable, savage or affectionate), max 6 words each, romanized Hinglish as people type it; for a blank template, fill its usual joke format; [] when has_text. Never describe the picture.
 A picture may be a numbered grid of frames sampled in time order from ONE short clip. Read such a grid as one clip, not separate pictures: description, tags, text and mood describe the clip as a whole, and every safety field (nsfw, minors_likely, real_person, public_figure, violence_or_gore, hate_or_slur) reports the WORST frame anywhere in the grid.
