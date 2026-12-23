@@ -73,7 +73,7 @@ class WebmVideo private constructor(val width: Int, val height: Int, val matrix:
                 if (header.id != Ebml.HEADER || header.end == null) return null
                 walk(header.end)
                 // An edited part can claim a byte of the next one, which then goes unseen: start at the tracks themselves.
-                if (track == null) { full = false; walk(nextPart(0, TRACKS)) }
+                if (track == null) searchTracks()
                 if (frames.isEmpty()) return null
                 val first = Vp9Header.read(b, frames[0].color) ?: return null
                 if (frames.any { !goodSize(it.color, first) }) return null
@@ -111,6 +111,17 @@ class WebmVideo private constructor(val width: Int, val height: Int, val matrix:
                         BLOCK_GROUP -> group(e.start, end)
                     }
                     at = end
+                }
+            }
+
+            /** The same four bytes also stand in the index at the top, so the first few places are tried. */
+            private fun searchTracks() {
+                var at = nextPart(0, TRACKS)
+                repeat(8) {
+                    val end = Ebml.element(b, at)?.end ?: return
+                    if (end <= b.size) children(at, end) { _, s, t -> children(s, t) { id, from, to -> if (id == TRACK && track == null) track = track(from, to) } }
+                    if (track != null) { full = false; walk(end); return }
+                    at = nextPart(at + 1, TRACKS)
                 }
             }
 

@@ -108,7 +108,8 @@ class WebmVideoTest {
         val video = assertNotNull(WebmVideo.read(file(simple(0, key()), simple(33, later), info = stray)))
         assertEquals(2, video.frames.size)
         // Seen in a real Telegram sticker: a part one byte too long, so that the tracks after it are missed.
-        val greedy = el("1549A966", ByteArray(3), size = 4)
+        val index = el("114D9B74", el("53AB", hex("1654AE6B")))
+        val greedy = index + el("1549A966", ByteArray(3), size = 4)
         assertEquals(2, assertNotNull(WebmVideo.read(file(simple(0, key()), simple(33, later), info = greedy))).frames.size)
     }
 
