@@ -221,6 +221,10 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
         if (sticker.adult && !adult) { afterAge = action; askAge = true } else action()
     }
     fun save(sticker: RemoteSticker) = gated(sticker) { noteUse(); SendFirst.saveRemote(app, sticker, scope, snackbar) }
+    /** The row or wall [sticker] stands in, so its page can swipe on through it. The wall wins: it is the longest. */
+    fun rowOf(sticker: RemoteSticker): List<RemoteSticker> =
+        listOf(feed.items, ui.forYou?.stickers.orEmpty(), ui.top?.stickers?.rows.orEmpty(), newest)
+            .firstOrNull { row -> row.any { it.id == sticker.id } }?.let { DiscoverRules.stickers(it, app.adultEnabled) }.orEmpty()
     fun openPack(pack: RemotePack) { noteUse(); ui.keep(pack); onOpenPack(pack) }
     val tile: @Composable (RemoteSticker, Modifier, Boolean) -> Unit = { sticker, size, square ->
         // Tap = the sticker's page, long press = share it now, Save (a TalkBack action too). 18+ asks for age first.
@@ -228,7 +232,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
             blurred = sticker.adult && !adult, square = square,
             onClickLabel = StickerGestures.OPEN, onLongClickLabel = StickerGestures.SHARE,
             onSave = { save(sticker) },
-            onClick = { gated(sticker) { noteUse(); ui.keep(sticker); onOpenSticker(sticker) } },
+            onClick = { gated(sticker) { noteUse(); ui.keep(sticker, rowOf(sticker)); onOpenSticker(sticker) } },
             onLongClick = { gated(sticker) { if (!sending) { noteUse(); SendFirst.sendRemote(app, sticker, scope, snackbar) { sending = it } } } })
     }
     fun tabLabel(t: DiscoverTab): String {

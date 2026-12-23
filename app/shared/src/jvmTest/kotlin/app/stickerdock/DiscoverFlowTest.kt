@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.ViewModelStore
@@ -380,6 +381,23 @@ class DiscoverFlowTest {
         tapTile("Sticker 1")
         waitFor("Report this sticker")
         assertEquals(4, host.shared.size)
+    }
+
+    /** Owner, 24 Dec: Discover like Instagram. A sticker opened from the wall swipes on to the one beside it. */
+    @Test fun aSwipeOnAStickersPageGoesToTheNextOneInTheWall() = flow { _, host, _ ->
+        fun big(caption: String) = onAllNodes(hasContentDescription(caption) and
+            SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick) and !hasClickAction())
+        openDiscover()
+        tapTile("Sticker 1")
+        waitFor("Swipe for the next sticker")
+        big("Sticker 1").onFirst().performTouchInput { swipeLeft() }
+        await("the next sticker's page") { big("Sticker 2").fetchSemanticsNodes().isNotEmpty() && big("Sticker 1").fetchSemanticsNodes().isEmpty() }
+        await("the hint to go after the first swipe") { !shows("Swipe for the next sticker") }
+        assertTrue(host.prefs.getBoolean("discover_swiped"))
+        assertEquals(0, host.shared.size, "a swipe shares nothing")
+        // One Back leaves the row, however far it was swiped.
+        tapDescribed("Back")
+        await("Discover again") { shows(TypeChipText.TYPE, substring = false) && !shows("Report this sticker") }
     }
 
     @Test fun relatedStickersStartAtTheTopAndBackRestoresThePreviousScroll() = flow(height = 850) { _, _, _ ->

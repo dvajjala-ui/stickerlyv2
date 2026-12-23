@@ -100,6 +100,10 @@ data class DiscoverRequest(val query: String = "", val category: String? = null)
  * searches, the lists already loaded (so coming back from a pack page keeps your place), pack thumbnails, and the
  * packs and stickers already seen, so a page opens at once from what the list showed.
  */
+private const val TRAIL_BEFORE = 15
+private const val TRAIL_AFTER = 30
+private const val KEY_SWIPED = "discover_swiped"
+
 class DiscoverUi(private val client: DiscoverClient, private val prefs: Prefs) {
     val search = DiscoverSearch(client)
 
@@ -135,6 +139,24 @@ class DiscoverUi(private val client: DiscoverClient, private val prefs: Prefs) {
     private val stickers = LinkedHashMap<String, RemoteSticker>()
 
     fun keep(pack: RemotePack) { packs.remove(pack.id); packs[pack.id] = pack; trim(packs) }
+    /** Opens [sticker] as one of [row]: its page then swipes on to the stickers around it, as they stood in the row. */
+    fun keep(sticker: RemoteSticker, row: List<RemoteSticker>) {
+        val at = row.indexOfFirst { it.id == sticker.id }
+        val around = if (at < 0) listOf(sticker) else row.subList(maxOf(0, at - TRAIL_BEFORE), minOf(row.size, at + TRAIL_AFTER + 1))
+        around.forEach(::keep)
+        keep(sticker)
+        trail = around.map { it.id }
+    }
+    /** The ids of the row the last sticker was opened from ([keep]). */
+    var trail: List<String> = emptyList()
+        private set
+    fun trailFor(id: String): List<String> = trail.takeIf { id in it } ?: listOf(id)
+
+    /** True once someone swiped from one sticker to the next; from then on the page stops explaining it. */
+    var swiped by mutableStateOf(prefs.getBoolean(KEY_SWIPED))
+        private set
+    fun noteSwiped() { if (!swiped) { prefs.putBoolean(KEY_SWIPED, true); swiped = true } }
+
     fun keep(sticker: RemoteSticker) { stickers.remove(sticker.id); stickers[sticker.id] = sticker; trim(stickers) }
     fun pack(id: String): RemotePack? = packs[id]
     fun sticker(id: String): RemoteSticker? = stickers[id]

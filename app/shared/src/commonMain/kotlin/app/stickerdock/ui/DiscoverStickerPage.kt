@@ -1,5 +1,9 @@
 package app.stickerdock.ui
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,6 +79,19 @@ private class StickerRelatedState : ViewModel() {
 @Composable
 internal fun DiscoverStickerPage(app: AppModel, stickerId: String, onBack: () -> Unit, onBackToDiscover: () -> Unit,
                                  onOpenSticker: (RemoteSticker) -> Unit, onSearch: (String) -> Unit) {
+    // Opened from a row or the wall, a swipe goes on to the sticker beside it; the row is kept with the page, so Back
+    // from a related sticker finds the same one.
+    val trail = rememberSaveable(stickerId) { ArrayList(app.discoverUi.trailFor(stickerId)) }
+    val pager = rememberPagerState(trail.indexOf(stickerId)) { trail.size }
+    LaunchedEffect(pager.settledPage) { if (trail[pager.settledPage] != stickerId) app.discoverUi.noteSwiped() }
+    HorizontalPager(pager, Modifier.fillMaxSize(), key = { trail[it] }) { page ->
+        StickerPage(app, trail[page], canSwipe = trail.size > 1, onBack, onBackToDiscover, onOpenSticker, onSearch)
+    }
+}
+
+@Composable
+private fun StickerPage(app: AppModel, stickerId: String, canSwipe: Boolean, onBack: () -> Unit, onBackToDiscover: () -> Unit,
+                        onOpenSticker: (RemoteSticker) -> Unit, onSearch: (String) -> Unit) {
     val client = app.discover
     val ui = app.discoverUi
     val snackbar = LocalSnackbar.current
@@ -115,7 +132,7 @@ internal fun DiscoverStickerPage(app: AppModel, stickerId: String, onBack: () ->
         return
     }
 
-    val relatedState = viewModel { StickerRelatedState() }
+    val relatedState = viewModel(key = stickerId) { StickerRelatedState() }
     val related = relatedState.matches?.takeIf { it.first == adult }?.second
     var relatedFailed by remember(stickerId, adult) { mutableStateOf(false) }
     var relatedAttempt by remember(stickerId) { mutableIntStateOf(0) }
@@ -192,6 +209,8 @@ internal fun DiscoverStickerPage(app: AppModel, stickerId: String, onBack: () ->
                                 contentScale = ContentScale.Fit)
                         }
                     }
+                    if (canSwipe && !ui.swiped) Text("Swipe for the next sticker", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     current.caption?.takeIf { it.isNotBlank() }?.let {
                         Text(it, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     }
@@ -215,7 +234,7 @@ internal fun DiscoverStickerPage(app: AppModel, stickerId: String, onBack: () ->
                 StickerTile(client.imageUrl(s.filePath), s.caption ?: "Sticker", animated = s.animated,
                     onClickLabel = StickerGestures.OPEN, onLongClickLabel = StickerGestures.SHARE,
                     onSave = { SendFirst.saveRemote(app, s, scope, snackbar) },
-                    onClick = { ui.keep(s); onOpenSticker(s) },
+                    onClick = { ui.keep(s, more.orEmpty()); onOpenSticker(s) },
                     onLongClick = { if (!sharingRelated) SendFirst.sendRemote(app, s, scope, snackbar) { sharingRelated = it } })
             }
             item(span = { GridItemSpan(maxLineSpan) }, key = "report") {

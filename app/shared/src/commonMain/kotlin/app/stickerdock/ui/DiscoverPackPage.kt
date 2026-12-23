@@ -253,7 +253,7 @@ internal fun DiscoverPackPage(app: AppModel, packId: String, onBack: () -> Unit,
                     StickerTile(client.imageUrl(s.filePath), s.caption ?: "Sticker", animated = s.animated,
                         onClickLabel = StickerGestures.OPEN, onLongClickLabel = StickerGestures.SHARE,
                         onSave = { SendFirst.saveRemote(app, s, scope, snackbar) },
-                        onClick = { ui.keep(s); onOpenSticker(s) },
+                        onClick = { ui.keep(s, shown.orEmpty()); onOpenSticker(s) },
                         onLongClick = { if (!sharing) SendFirst.sendRemote(app, s, scope, snackbar) { sharing = it } })
                     LikeCount(ui.likes[s.id], Modifier.align(Alignment.BottomStart).padding(Spacing.xs))
                 }
