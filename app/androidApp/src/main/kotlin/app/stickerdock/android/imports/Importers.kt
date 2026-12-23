@@ -1,6 +1,5 @@
 package app.stickerdock.android.imports
 
-import app.stickerdock.android.media.addNormalized
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -8,12 +7,18 @@ import android.provider.DocumentsContract.Document
 import android.provider.OpenableColumns
 import app.stickerdock.android.AppGraph
 import app.stickerdock.android.media.Normalized
+import app.stickerdock.android.media.OutsideStickers
 import app.stickerdock.android.media.StickerNormalizer
+import app.stickerdock.android.media.addNormalized
+import app.stickerdock.core.AppLog
 import app.stickerdock.core.Rating
 import app.stickerdock.core.Sha256
 import app.stickerdock.core.StickerKind
+import app.stickerdock.core.Webp
+import app.stickerdock.host.OutsideSticker
 import app.stickerdock.library.AddResult
 import app.stickerdock.library.Origin
+import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -25,14 +30,13 @@ data class ImportSummary(val packs: Int, val added: Int, val duplicates: Int, va
         append(if (paused) "Paused: " else "Done: ")
         append("$added added")
         if (duplicates > 0) append(" · $duplicates already in library")
-        if (rejected > 0) append(" · $rejected skipped")
+        if (rejected > 0) append(" · $rejected couldn't be brought in")
         if (packs > 0) append(" · $packs ${if (packs == 1) "pack" else "packs"}")
     }
 }
 
-data class ImportTick(val scanned: Int, val added: Int, val duplicates: Int, val rejected: Int, val current: String?)
-
-private val IMAGE_EXTENSIONS = setOf("webp", "png", "jpg", "jpeg", "heic", "heif", "gif")
+data class ImportTick(val scanned: Int, val added: Int, val duplicates: Int, val rejected: Int, val current: String?,
+                      /** How many there are, when that is known. */ val total: Int? = null)
 
 internal fun readBounded(input: InputStream, max: Int): ByteArray? {
     val out = ByteArrayOutputStream()
@@ -47,8 +51,6 @@ internal fun readBounded(input: InputStream, max: Int): ByteArray? {
     }
     return out.toByteArray()
 }
-
-private fun extensionOf(name: String) = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
 
 /**
  * Imports a user-chosen folder (e.g. Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Stickers)
@@ -135,7 +137,7 @@ class ArchiveImporter(private val context: Context) {
 
     private class Item(val path: String, val bytes: ByteArray)
 
-    fun import(uri: Uri): ImportSummary {
+    suspend fun import(uri: Uri, stopped: () -> Boolean = { false }, tick: suspend (ImportTick) -> Unit = {}): ImportSummary {
         val name = displayName(uri) ?: "Imported"
         // Pass 1 reads only the small text files, so a library backup of any size never has to fit in memory (review A3).
         var manifest: JSONObject? = null
@@ -151,28 +153,28 @@ class ArchiveImporter(private val context: Context) {
         }
         val schema = manifest?.optString("schema").orEmpty()
         if (schema == "stickerdock.library.v2") return importLibraryV2(uri, name, requireNotNull(manifest))
-        // Pack shares and loose archives are small: read their images into memory, within the caps.
+        val packsMeta = manifest?.optJSONArray("packs")
+        if (schema != "stickerdock.pack.v2" && packsMeta == null) {
+            return importLoose(uri, name, LooseArchiveLayout(name, title, author), stopped, tick)
+        }
+        // Pack shares are small: read their images into memory, within the caps.
         val items = mutableListOf<Item>()
         var total = 0L
         var count = 0
         eachEntry(uri, name) { path, zip ->
             require(++count <= MAX_ENTRIES) { "Archive has too many files" }
-            if (extensionOf(path) !in IMAGE_EXTENSIONS) return@eachEntry
+            if (extensionOf(path) !in StickerFileTypes.images) return@eachEntry
             val bytes = readBounded(zip, MAX_ENTRY) ?: error("$path is larger than 5 MB")
             total += bytes.size
             require(total <= MAX_TOTAL) { "Archive is larger than 300 MB" }
             items += Item(path, bytes)
         }
-        val packsMeta = manifest?.optJSONArray("packs")
-        return when {
-            schema == "stickerdock.pack.v2" -> importPackV2(items, requireNotNull(manifest), author)
-            packsMeta != null -> importV1(items, packsMeta)
-            else -> importLoose(items, LooseArchiveLayout(name, title, author))
-        }
+        return if (schema == "stickerdock.pack.v2") importPackV2(items, requireNotNull(manifest), author)
+            else importV1(items, requireNotNull(packsMeta))
     }
 
     /** Streams the archive's entries (safe paths only); [block] may read the current entry from the stream. */
-    private fun eachEntry(uri: Uri, name: String, block: (path: String, zip: ZipInputStream) -> Unit) {
+    private inline fun eachEntry(uri: Uri, name: String, block: (path: String, zip: ZipInputStream) -> Unit) {
         context.contentResolver.openInputStream(uri).use { raw ->
             requireNotNull(raw) { "Can't open $name" }
             ZipInputStream(raw.buffered()).use { zip ->
@@ -264,30 +266,84 @@ class ArchiveImporter(private val context: Context) {
         return ImportSummary(packs, ids.size - dup, dup, rejected)
     }
 
-    private fun importLoose(items: List<Item>, layout: LooseArchiveLayout): ImportSummary {
+    /**
+     * Sticker files in a ZIP, in any format this phone can convert (Telegram packs saved in their original format hold
+     * WebM and TGS files). Two passes: the first only looks, the second converts one file at a time and saves it at
+     * once, so memory stays flat and stopping keeps what is done. Opening the ZIP again brings in what is missing.
+     */
+    private suspend fun importLoose(uri: Uri, name: String, layout: LooseArchiveLayout, stopped: () -> Boolean,
+                                    tick: suspend (ImportTick) -> Unit): ImportSummary {
         val library = graph.library
-        val groups = linkedMapOf<String, MutableList<String>>()
-        var dup = 0; var rejected = 0
-        for (item in items) {
-            if (layout.isTrayPath(item.path) && isTray(item.bytes)) continue
-            val n = StickerNormalizer.normalize(item.bytes)
-            if (n !is Normalized.Ok) { rejected++; continue }
-            val group = layout.group(item.path, n.exif?.packName)
-            when (val r = library.addNormalized(n, Origin.IMPORT, originRef = group, label = app.stickerdock.library.FileLabels.fromFileName(item.path.substringAfterLast('/')),
-                emojis = n.exif?.emojis?.joinToString(",").orEmpty())) {
-                is AddResult.Added -> groups.getOrPut(group) { mutableListOf() } += r.id
-                // A pack file someone shared is opened to get that pack: stickers already here still belong in it
-                // (before 9 Dec a pack of known stickers came in as no pack at all).
-                is AddResult.Duplicate -> { groups.getOrPut(group) { mutableListOf() } += r.id; dup++ }
-                is AddResult.Rejected -> rejected++
+        val plan = ArchivePlan(layout)
+        var rejected = 0; var total = 0L; var count = 0
+        eachEntry(uri, name) { path, zip ->
+            require(++count <= MAX_ENTRIES) { "Archive has too many files" }
+            if (stopped()) throw CancellationException("stopped")
+            if (StickerFileTypes.missed(path)) rejected++
+            if (StickerFileTypes.format(path) == null) return@eachEntry
+            val bytes = readBounded(zip, MAX_ENTRY)
+            if (bytes == null) { rejected++; return@eachEntry }
+            total += bytes.size
+            require(total <= MAX_TOTAL) { "Archive is larger than 300 MB" }
+            if (!(layout.isTrayPath(path) && isTray(bytes))) plan.add(path, Sha256.hex(bytes), Webp.packExif(bytes)?.packName)
+        }
+        var added = 0; var dup = 0; var packs = 0
+        val ids = HashMap<String, String>()
+        var done = 0; var lastTick = 0L
+        try {
+            eachEntry(uri, name) { path, zip ->
+                val format = StickerFileTypes.format(path) ?: return@eachEntry
+                val bytes = readBounded(zip, MAX_ENTRY) ?: return@eachEntry   // counted above
+                if (layout.isTrayPath(path) && isTray(bytes)) return@eachEntry
+                if (stopped()) throw CancellationException("stopped")
+                val sha = Sha256.hex(bytes)
+                val known = library.liveStickerIdBySha(sha) ?: library.convertedSticker(sha)
+                if (known != null) {
+                    ids[sha] = known; dup++
+                } else {
+                    val result = try {
+                        addFile(path, bytes, format, layout, stopped)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        AppLog.warn("import", "a .${extensionOf(path)} file couldn't be used", e); null
+                    } catch (_: VirtualMachineError) {   // out of memory, or a drawing nested without end
+                        null
+                    }
+                    when (result) {
+                        is AddResult.Added -> { ids[sha] = result.id; added++ }
+                        is AddResult.Duplicate -> { ids[sha] = result.id; dup++ }
+                        else -> { if (stopped()) throw CancellationException("stopped"); rejected++ }
+                    }
+                    // Files kept byte for byte are found by their own hash.
+                    if (library.liveStickerIdBySha(sha) == null) ids[sha]?.let { library.rememberConverted(sha, it, bytes.size) }
+                }
+                done++
+                val now = System.currentTimeMillis()
+                if (now - lastTick >= TICK_MS) {
+                    lastTick = now
+                    tick(ImportTick(done, added, dup, rejected, null, plan.size))
+                }
             }
+        } finally {
+            // Stopped part-way too: what arrived is in its packs, and the rest joins them when the ZIP is opened again.
+            packs = plan.packs().flatMap { p ->
+                library.importWholePack(p.key, p.name, layout.publisher, p.files.mapNotNull(ids::get), adopt = true)
+            }.distinct().size
         }
-        val packs = if (layout.singlePack) {
-            library.autoPack(groups.values.flatten(), layout.title, publisher = layout.publisher).size
-        } else {
-            library.packImported(groups, layout.title, minGroup = 3).size
+        return ImportSummary(packs, added, dup, rejected)
+    }
+
+    private fun addFile(path: String, bytes: ByteArray, format: OutsideSticker, layout: LooseArchiveLayout, stopped: () -> Boolean): AddResult? {
+        val library = graph.library
+        val label = app.stickerdock.library.FileLabels.fromFileName(path.substringAfterLast('/'))
+        if (format == OutsideSticker.STILL) {
+            val n = StickerNormalizer.normalize(bytes) as? Normalized.Ok ?: return null
+            return library.addNormalized(n, Origin.IMPORT, originRef = layout.group(path, n.exif?.packName), label = label,
+                emojis = n.exif?.emojis?.joinToString(",").orEmpty())
         }
-        return ImportSummary(packs, groups.values.sumOf { it.size } - dup, dup, rejected)
+        val made = OutsideStickers.make(context, bytes, format, stopped) ?: return null
+        return library.addSticker(made.bytes, Origin.IMPORT, originRef = layout.group(path, null), label = label, dhash = made.dhash)
     }
 
     private fun importV1(items: List<Item>, packs: org.json.JSONArray): ImportSummary {
@@ -335,6 +391,7 @@ class ArchiveImporter(private val context: Context) {
         const val MAX_ENTRY = 5_000_000
         const val MAX_TOTAL = 300_000_000L
         const val MAX_MANIFEST = 50_000_000
+        private const val TICK_MS = 500L
     }
 }
 

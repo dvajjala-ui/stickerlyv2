@@ -42,9 +42,23 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     val uris = pickedUris().also { picked = it }
                     var total = ImportSummary(0, 0, 0, 0)
                     uris.forEachIndexed { index, uri ->
-                        setProgress(workDataOf(P_LABEL to "Archive ${index + 1} of ${uris.size}", P_SCANNED to index))
-                        val s = runCatching { ArchiveImporter(applicationContext).import(uri) }
-                            .getOrElse { graph.events.record("import", "archive failed: ${it.message}"); ImportSummary(0, 0, 0, 1) }
+                        val file = if (uris.size > 1) " · file ${index + 1} of ${uris.size}" else ""
+                        val before = total
+                        setProgress(workDataOf(P_LABEL to "Importing$file", P_ADDED to before.added, P_DUP to before.duplicates,
+                            P_REJECTED to before.rejected))
+                        val s = try {
+                            ArchiveImporter(applicationContext).import(uri, stopped = { isStopped }) { t ->
+                                val sofar = "Importing ${t.scanned} of ${t.total}$file"
+                                setProgress(workDataOf(P_LABEL to sofar, P_SCANNED to t.scanned, P_ADDED to before.added + t.added,
+                                    P_DUP to before.duplicates + t.duplicates, P_REJECTED to before.rejected + t.rejected))
+                                runCatching { setForeground(foreground(sofar)) }
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            graph.events.record("import", "archive failed: ${e.message}")
+                            ImportSummary(0, 0, 0, 1)
+                        }
                         total = ImportSummary(total.packs + s.packs, total.added + s.added, total.duplicates + s.duplicates, total.rejected + s.rejected)
                     }
                     total

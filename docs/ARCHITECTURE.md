@@ -56,8 +56,15 @@ files, the host makes each one a WhatsApp sticker (`HostActions.readySticker`), 
 saves them as local packs of at most 30, still and moving apart. The same link again adds only what is missing.
 - Still WebP: the normal import path on both phones.
 - `.tgs` (Lottie): Android draws it with the Lottie library already used for WhatsApp's `.was`; iPhone leaves it out.
-- WebM video: Android's decoders drop the transparency, so only videos without any are converted (`WebmInfo`); see-through
-  ones are left out and counted, as are all videos on iPhone.
+- WebM video: one without transparency goes through the video converter. Android's reader drops the transparency of a
+  see-through one (a second VP9 picture beside each frame), so `core/WebmVideo` takes both pictures out of the file and
+  `media/Vp9Decoder` runs two decoders side by side. A phone that can't do it leaves the sticker out and counts it; the
+  iPhone leaves out all videos.
+
+The same converters take a pack saved from Telegram as a ZIP ("Open a sticker file", Android only). `ArchivePlan` decides
+the packs from the files' hashes, whatever the ZIP is called, so opening it again completes the packs it already has.
+Converted files are remembered by hash (`Library.convertedSticker`) and not converted twice. Files that can't be used
+are counted in the result.
 
 ### Words for stickers that arrive without any (auto tags)
 Received WhatsApp stickers are named like `STK-20241027-WA0008` and carry at most three emojis. (On the owner's

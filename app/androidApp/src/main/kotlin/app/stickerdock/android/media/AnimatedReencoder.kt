@@ -14,6 +14,8 @@ import app.stickerdock.core.FrameRect
 import app.stickerdock.core.StickerFrames
 import app.stickerdock.core.StickerRules
 import app.stickerdock.core.Webp
+import app.stickerdock.core.WebmVideo
+import app.stickerdock.core.YuvToArgb
 import com.airbnb.lottie.LottieComposition
 import com.airbnb.lottie.LottieCompositionFactory
 import com.airbnb.lottie.LottieDrawable
@@ -79,6 +81,36 @@ object AnimatedReencoder {
         val composition = LottieCompositionFactory.fromJsonStringSync(json, null).value ?: return null
         LottieSource(composition).use { encode(it, maxBytes, LOTTIE_TOLERANCE) }
     }.getOrNull()
+
+    /**
+     * A WebM video read picture by picture ([app.stickerdock.core.WebmVideo]) → sticker, with its transparency, or
+     * null when this phone can't. One whose pictures are all the same becomes a still sticker. Decodes again for every
+     * pass of the size search, so only one picture is in memory at a time.
+     */
+    fun fromWebm(video: WebmVideo, file: ByteArray, maxBytes: Int = StickerRules.ANIMATED_MAX_BYTES,
+                 cancelled: () -> Boolean = { false }): ByteArray? {
+        for (decoder in Vp9Decoder.names) {
+            try {
+                WebmSource(video, file, decoder, cancelled).use { source ->
+                    val limits = AnimationEncoder.limitsFor(video.durations, VIDEO_TOLERANCE)
+                    val result = if (source.count < 2) AnimationResult.Still
+                        else CanvasFrames(source).use { AnimationEncoder.encode(it, limits, maxBytes) }
+                    return when (result) {
+                        is AnimationResult.Made -> result.bytes
+                        AnimationResult.Still -> { source.reset(); StickerNormalizer.encodeStatic(source.render(0)) }
+                        AnimationResult.TooHeavy -> null
+                    }
+                }
+            } catch (_: StoppedException) {
+                return null
+            } catch (e: Exception) {
+                app.stickerdock.core.AppLog.warn("import", "$decoder couldn't play a video sticker", e)
+            } catch (_: OutOfMemoryError) {
+                return null
+            }
+        }
+        return null
+    }
 
     /** Outcome of making an animated sticker from a video, so the creator can give a plain next step. */
     sealed interface VideoResult {
@@ -356,6 +388,45 @@ object AnimatedReencoder {
         }
 
         companion object { const val MAX_KEPT = 50 }
+    }
+
+    /** The pictures of a WebM, colours and transparency put together. They can only be decoded in order. */
+    private class WebmSource(private val video: WebmVideo, file: ByteArray, decoder: String,
+                             private val cancelled: () -> Boolean) : FrameSource {
+        override val width = video.width
+        override val height = video.height
+        override val count = video.frames.size
+        private val pixels = IntArray(width * height)
+        private val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        private val paint = YuvToArgb(video.matrix, video.fullRange)
+        private val colors = Vp9Decoder(decoder, file, video.frames.map { it.color }, width, height)
+        private val alphas = if (!video.seeThrough) null else try {
+            Vp9Decoder(decoder, file, video.frames.map { checkNotNull(it.alpha) }, width, height)
+        } catch (e: Exception) {
+            colors.close()
+            throw e
+        }
+
+        override fun duration(index: Int) = video.durations[index]
+
+        override fun reset() {
+            colors.restart()
+            alphas?.restart()
+        }
+
+        override fun render(index: Int): Bitmap {
+            if (cancelled()) throw StoppedException()
+            val (y, u, v) = colors.picture(index, 3)
+            paint.convert(width, height, y, u, v, alphas?.picture(index, 1)?.single(), pixels)
+            bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+            return bitmap
+        }
+
+        override fun close() {
+            colors.close()
+            alphas?.close()
+            bitmap.recycle()
+        }
     }
 
     /** Lottie rendered straight at 512 px. The fine grid lets the search pick 15, 12, 10… even frames a second. */

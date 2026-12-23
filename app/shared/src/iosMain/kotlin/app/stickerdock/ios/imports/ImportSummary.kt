@@ -15,7 +15,7 @@ data class ImportSummary(
         append(if (paused) "Paused: " else "Done: ")
         append("$added added")
         if (duplicates > 0) append(" · $duplicates already in library")
-        if (rejected > 0) append(" · $rejected skipped")
+        if (rejected > 0) append(" · $rejected couldn't be brought in")
         if (packs > 0) append(" · $packs ${if (packs == 1) "pack" else "packs"}")
     }
 

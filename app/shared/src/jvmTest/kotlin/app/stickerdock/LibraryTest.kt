@@ -45,6 +45,33 @@ class LibraryTest {
         lib.listener = app.stickerdock.library.PackChangeListener { changed += it }
     }
 
+    @Test fun anArchiveOpenedAgainCompletesItsPacksAndThePackOfAnOlderVersion() {
+        val stills = (1..10).map { addStatic(it) }
+        val older = lib.autoPack(stills, "Cats").single()
+        val moving = (2..36).map { (lib.addSticker(TestWebp.animated(frames = it), Origin.IMPORT) as AddResult.Added).id }
+
+        val packs = lib.importWholePack("zip/k", "Cats", "StickerDock", stills + moving.take(4), adopt = true)
+        assertEquals(older, packs.first(), "the stills are already a pack")
+        assertEquals(2, lib.packs().size)
+
+        val again = lib.importWholePack("zip/k", "Cats", "StickerDock", stills + moving, adopt = true)
+        assertEquals(packs, again.take(2))
+        assertEquals(listOf(10, 30, 5), again.map { lib.packStickers(it).size })
+        assertEquals("Cats · Animated 2", lib.pack(again.last())?.name)
+        assertEquals(again, lib.importWholePack("zip/k", "Cats", "StickerDock", stills + moving, adopt = true))
+        assertEquals(3, lib.packs().size)
+    }
+
+    @Test fun aConvertedFileIsKnownAgainUntilItsStickerIsDeleted() {
+        val id = addStatic(1)
+        assertNull(lib.convertedSticker("file"))
+        lib.rememberConverted("file", id, 9)
+        assertEquals(id, lib.convertedSticker("file"))
+        assertTrue(lib.activeImports().isEmpty())
+        lib.deleteStickers(listOf(id))
+        assertNull(lib.convertedSticker("file"))
+    }
+
     @Test fun privatePacksStayOffTheWhatsAppShelf() {
         val pack = lib.createPack("Private", StickerKind.STATIC, vault = true)
         val stickers = (1..3).map { addStatic(it, vault = true) }
