@@ -2,6 +2,10 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-24 (03:17): the owner's uploads go public by themselves
+
+- The scheduled worker read the first 8 stickers of "Kitty Love" and published all 8, general lane; 242 of 250 wait (40 a day).
+
 ## 2026-12-24 (02:50): the new Home and Discover, on the S24 with the live catalogue (build 20261233)
 
 - **Tests on the merged code:** `:shared:jvmTest` 391 (5 skipped), Android unit tests 64, 0 failed; SQLDelight migrations verified.
