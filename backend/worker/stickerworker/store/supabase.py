@@ -244,6 +244,20 @@ class SupabaseStore:
         return [(f"source:{r['id']}", r["phash"]) for r in sources] + \
                [(f"sticker:{r['id']}", r["phash"]) for r in stickers]
 
+    def window_fingerprints(self, limit: int) -> list[tuple[str, str, str]]:
+        rows = self._select_all("source_images", {
+            "select": "id,phash,windows:prescreen->>windows", "phash": "not.is.null",
+            "status": "not.in.(rejected,failed)", "order": "collected_at.desc,id.desc"}, cap=limit)
+        return [(r["id"], r["phash"], r.get("windows") or "") for r in rows]
+
+    def refused_fingerprints(self, reasons: Sequence[str], limit: int) -> list[tuple[str, str]]:
+        wanted = ",".join(f'last_error.like."{reason}"' if reason.endswith("*") else f'last_error.eq."{reason}"'
+                          for reason in reasons)
+        rows = self._select_all("source_images", {
+            "select": "id,phash", "phash": "not.is.null", "status": "eq.rejected", "or": f"({wanted})",
+            "order": "collected_at.desc,id.desc"}, cap=limit)
+        return [(r["id"], r["phash"]) for r in rows]
+
     def pending_counts(self) -> dict[str, int]:
         return {status: self._count("source_images", {"status": f"eq.{status}", "attempts": "lt.5"})
                 for status in ("new", "screened", "analyzed")}

@@ -29,6 +29,10 @@ const WORDS: Record<string, string> = {
   blank: 'Blank picture',
   low_quality: 'Low quality picture',
   duplicate_of: 'Same as an earlier picture',
+  refused_before: 'Same as a picture that was turned down before',
+  unmarked_copy: 'A copy without a site or creator mark is used instead',
+  player_controls: 'Shows the buttons of a video player',
+  fake_transparency: 'A see-through pattern is printed into the picture',
   quality_check_failed: 'Quality check failed',
   none: 'No sticker could be made',
   // "Is it a sticker?" (worker pipeline/stickerfit.py, 10 Dec 2026): kept with its analysis, not published.

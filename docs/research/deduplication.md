@@ -17,6 +17,14 @@ near-twin packs.
   caption can be rejected.
 - Synthetic-animated twins (see `animated-stickers.md`) create intentional near-dups the dedupe then trips over.
 
+**Since 24 Dec 2026** the worker also recognises crops and other sizes (`imaging/samepicture.py`, `pipeline/twins.py`):
+hashes of 27 windows on each picture name candidates, then the two pictures are laid over each other and compared tile by
+tile. Measured on 255 collected pictures (stickers and clip posters): of random crops that keep 75% or more, the whole-frame pHash
+finds 32%; smaller crops, none. The comparison accepts 89% of random crops (a third to nearly all of it kept) at 0.8 of the detail. Of
+the 84 pairs whose hashes were close, 21 reached 0.8 and all 21 were the same picture; the nearest different pair (same
+scene, other hand) reached 0.68. Settings: `screening.same_picture`, `quality_gate.refuse_duplicates`. P9 is fixed too
+(`create.process` skips a source that has stickers).
+
 ## What research says
 - `imagehash` (Python) is the standard: aHash/pHash/dHash/wHash, compared by Hamming distance; a 2025 guide suggests
   thresholds ~5–10. It does **not** cluster — you add clustering yourself.

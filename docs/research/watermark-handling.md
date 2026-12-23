@@ -12,6 +12,11 @@ someone's brand, and shrink the usable image.
   a corner mark only if the AI's crop box happens to exclude it.
 - Result: a watermark that sits over the subject survives into the sticker.
 
+**Since 24 Dec 2026** (`pipeline/marks.py`, `imaging/stamps.py`): marks are not removed. A picture with a web address,
+@handle or stock name is read later (`screening.mark_penalty`), ranks lower in Discover, and gives way to a clean copy
+that arrives before a sticker was made. The only thing cut is a hosting site's address that is alone in a flat bar. The
+covering and inpainting below stay unbuilt: they would take off creators' marks.
+
 ## What research says (open source; links below)
 Two stages — **detect the region**, then **inpaint it away**.
 - **Detect**
