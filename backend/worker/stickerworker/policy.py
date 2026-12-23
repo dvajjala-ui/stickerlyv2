@@ -146,13 +146,23 @@ _WATERMARK_RE = re.compile(
     r"depositphotos|freepik|adobe\s*stock|vecteezy|pexels|unsplash|pixabay|flickr)\b", re.IGNORECASE)
 
 
+def site_mark(text: str) -> str:
+    """The first web address, @handle, copyright sign or stock-photo name in this text, or ""."""
+    found = _WATERMARK_RE.search(text)
+    return found.group(0).strip()[:80] if found else ""
+
+
+def without_marks(text: str) -> str:
+    return _WATERMARK_RE.sub(" ", text)
+
+
 def words_on_picture(analysis: Analysis) -> bool:
     """The picture carries words of its own, not only a watermark (a web address, @handle, copyright sign or
     stock-photo name). A text flag with nothing transcribed still counts as words."""
     if not analysis.has_text:
         return False
     text = (analysis.text or "").strip()
-    return not text or bool(re.search(r"[^\W_]", _WATERMARK_RE.sub(" ", text)))
+    return not text or bool(re.search(r"[^\W_]", without_marks(text)))
 
 
 def private_child_photo(analysis: Analysis) -> bool:

@@ -336,6 +336,19 @@ class LocalStore:
                                    "order by created_at desc limit ?", (limit,)).fetchall()
         return [(f"source:{r[0]}", r[1]) for r in sources] + [(f"sticker:{r[0]}", r[1]) for r in stickers]
 
+    def window_fingerprints(self, limit: int) -> list[tuple[str, str, str]]:
+        rows = self.db.execute("select id, phash, json_extract(prescreen, '$.windows') from source_images where phash "
+                               "is not null and status not in ('rejected', 'failed') "
+                               "order by collected_at desc, id desc limit ?", (limit,)).fetchall()
+        return [(r[0], r[1], r[2] or "") for r in rows]
+
+    def refused_fingerprints(self, reasons: Sequence[str], limit: int) -> list[tuple[str, str]]:
+        wanted = " or ".join("last_error glob ?" for _ in reasons)
+        rows = self.db.execute(f"select id, phash from source_images where phash is not null and status = 'rejected' "
+                               f"and ({wanted}) order by collected_at desc, id desc limit ?",
+                               (*reasons, limit)).fetchall()
+        return [(r[0], r[1]) for r in rows]
+
     def pending_counts(self) -> dict[str, int]:
         return {status: self.db.execute("select count(*) from source_images where status = ? and attempts < 5",
                                         (status,)).fetchone()[0] for status in ("new", "screened", "analyzed")}

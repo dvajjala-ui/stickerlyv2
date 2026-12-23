@@ -2,6 +2,14 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-24: Telegram ZIPs in their original format, and see-through videos (code only, no phone yet)
+
+- **ZIP import:** `.webm` and `.tgs` files now come in beside the pictures, still and moving apart, 30 to a pack. `ArchivePlanTest`
+  and `LibraryTest` cover naming, opening the same ZIP again, an import cut short and the pack an older version made.
+- **See-through videos:** `WebmVideoTest` covers pairing, limits and damaged files. On a real pack of 99 video stickers all
+  99 are read; the transparency of its 20 see-through ones equals ffmpeg's, byte for byte.
+- **Unproven:** the decoding itself (`Vp9Decoder`), its speed and its memory use need a phone, as does `.tgs`.
+
 ## 2026-12-24: Telegram packs by link, tested against stand-ins only
 
 - **Server:** `telegram-pack.test.mjs` (9 tests) runs the function against a fake Telegram and the hourly limit on PGlite.
@@ -9,13 +17,14 @@ Only claims backed by a test run, build or device check appear here.
   lost connections and "not switched on". Full `:shared:jvmTest`: 359 tests, 5 skipped, 0 failed. Android unit tests
   pass, the qa APK builds, and the iPhone Kotlin compiles.
 - **Unproven:** anything against Telegram itself, the function on Supabase, and the Android converters for `.tgs` and
-  WebM, which need a phone. See-through WebM stickers, which most Telegram videos probably are, are left out and counted.
+  WebM, which need a phone. See-through WebM stickers: see above.
 
 ## 2026-12-23 (evening) — iPhone parity and new features: built and compiling, NO device check yet
 
 Ten features were written in parallel (owner: "no testing still through just keep update it code wise"). Everything
 below is **compiled only**. Nothing has run on a phone, no Swift has been compiled (needs a Mac / the `ios.yml` run),
-no migration is applied, and nothing is committed, pushed or live. Off-by-default switches stay off.
+no migration was applied and nothing was pushed when this was written. (24 Dec: migrations 20261224000001-5 are applied
+and the code is on main. The phone check is still open.) Off-by-default switches stay off.
 
 - **Combined build passes.** `:shared:compileKotlinJvm`, `:androidApp:compileDebugKotlin` and
   `:shared:compileKotlinIosArm64` all BUILD SUCCESSFUL on the merged tree (one shared checkout, all ten agents' edits

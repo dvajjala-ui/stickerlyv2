@@ -3,6 +3,11 @@
 Up to 3 images per request (fewer when the TPM limit cannot fit them). When the
 budget or rate limits stop the run, unprocessed sources go back to `screened`
 with their attempt counter restored.
+
+A reading is the scarce thing (Groq's daily tokens), and a request's instructions cost as much as four pictures. So
+what create would refuse whatever the model says is refused before the call (a takedown that came in since prescreen,
+a clip that is too short, still, or shows a player's controls), and a picture that drops out makes room for the next
+one instead of leaving its request half empty.
 """
 from __future__ import annotations
 
@@ -14,7 +19,7 @@ from PIL import Image, ImageDraw
 from ..ai.base import AIError, AIUnavailable, VisionInput
 from ..ai.groq import RequestTooLarge
 from ..analysis import Analysis
-from ..imaging import clip
+from ..imaging import checkerboard, clip
 from ..imaging.decode import VIDEO_MIMES, DecodeError, decode_image, flatten, sniff_mime, vision_jpeg
 from ..imaging.text import LATIN_FONT, load_font
 from ..store.base import SOURCES_BUCKET, Row
@@ -76,11 +81,18 @@ def prepare(ctx: Context, row: Row) -> tuple[VisionInput, int | None]:
     mime = sniff_mime(data) or row.get("mime", "")
     frames_analyzed: int | None = None
     if ctx.settings.recipes.clip and is_animated_source(row):
+        usable = clip.clip_frames(data, mime)  # the frames create will use; raises PlayerControls
+        if len(usable) < 2:
+            raise clip.ClipError("clip_too_short")
+        if not clip.has_visible_motion(usable):
+            raise clip.ClipError("clip_no_visible_motion")
         frames = sample_clip_frames(data, mime)
         image = filmstrip(frames) if len(frames) > 1 else frames[0]
         frames_analyzed = len(frames)
     else:
         image = clip.poster(data, mime) if mime in VIDEO_MIMES else decode_image(data).image
+        if ctx.settings.screening.checkerboard and (row.get("prescreen") or {}).get("checkerboard"):
+            image = checkerboard.without_checkerboard(image)[0] or image  # read as the sticker will show it
     return (VisionInput(row["id"], vision_jpeg(image), hints(row), float(row.get("prescreen_score") or 0.0),
                         str(row.get("ocr_text") or "")), frames_analyzed)
 
@@ -111,6 +123,37 @@ def _retry_or_fail(ctx: Context, row: Row, error: str) -> str:
     return status
 
 
+def _prepared(ctx: Context, row: Row, prepared: dict[str, VisionInput], sampled: dict[str, int | None],
+              counts: Counter[str]) -> bool:
+    """Make this source's vision input. False when it needs no reading; its row then already says why."""
+    def drop(status: str, why: str) -> bool:
+        ctx.store.update_source(row["id"], {"status": status, "locked_until": None, "last_error": why})
+        return False
+
+    if not ctx.settings.recipes.clip and is_animated_source(row):
+        # Clips are off: don't spend vision budget on GIFs/video. Park as rejected; the migration that
+        # turns clips on (20261203000002 and the earlier 20261203000001) requeues these to 'screened'.
+        # These rows have no analysis yet.
+        counts["animated_paused"] += 1
+        return drop("rejected", "animated_paused")
+    takedown = ctx.takedowns.match(sha256=row.get("sha256"), phash=row.get("phash"), url=row.get("source_url"))
+    if takedown:
+        counts["taken_down"] += 1
+        return drop("taken_down", takedown)
+    try:
+        prepared[row["id"]], sampled[row["id"]] = prepare(ctx, row)
+    except clip.PlayerControls:
+        counts["player_controls"] += 1
+        return drop("rejected", "player_controls")
+    except (DecodeError, clip.ClipError) as error:
+        counts["failed"] += 1
+        return drop("failed", f"prepare:{error}")
+    except Exception as error:  # noqa: BLE001 - a download/store blip retries this row, never aborts the stage (P1)
+        counts[_retry_or_fail(ctx, row, f"prepare:{type(error).__name__}:{error}")] += 1
+        return False
+    return True
+
+
 def run(ctx: Context, limit: int) -> dict[str, Any]:
     if ctx.ai is None:
         return {"skipped": "no_ai_provider"}
@@ -124,39 +167,20 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
     batch_size = max(1, ctx.ai.images_per_request())
     prepared: dict[str, VisionInput] = {}
     sampled: dict[str, int | None] = {}
-    broken: set[str] = set()
     stopped = ""
     while queue:
-        batch = queue[:batch_size]
         ready: list[Row] = []
-        for row in batch:
-            if row["id"] in broken:
-                continue
-            if not ctx.settings.recipes.clip and is_animated_source(row):
-                # Clips are off: don't spend vision budget on GIFs/video. Park as rejected; the migration that
-                # turns clips on (20261203000002 and the earlier 20261203000001) requeues these to 'screened'.
-                # These rows have no analysis yet.
-                ctx.store.update_source(row["id"], {"status": "rejected", "locked_until": None,
-                                                    "last_error": "animated_paused"})
-                counts["animated_paused"] += 1
-                continue
-            if row["id"] not in prepared:
-                try:
-                    prepared[row["id"]], sampled[row["id"]] = prepare(ctx, row)
-                except (DecodeError, clip.ClipError) as error:
-                    broken.add(row["id"])
-                    ctx.store.update_source(row["id"], {"status": "failed", "locked_until": None,
-                                                        "last_error": f"prepare:{error}"})
-                    counts["failed"] += 1
-                    continue
-                except Exception as error:  # noqa: BLE001 - a download/store blip retries this row, never aborts the stage (P1)
-                    broken.add(row["id"])
-                    counts[_retry_or_fail(ctx, row, f"prepare:{type(error).__name__}:{error}")] += 1
-                    continue
-            ready.append(row)
+        dropped: set[str] = set()
+        for row in queue:
+            if len(ready) == batch_size:
+                break
+            if row["id"] in prepared or _prepared(ctx, row, prepared, sampled, counts):
+                ready.append(row)
+            else:
+                dropped.add(row["id"])
+        queue = [row for row in queue if row["id"] not in dropped]
         if not ready:
-            queue = queue[len(batch):]
-            continue
+            break
         try:
             analyses = ctx.ai.analyze([prepared[r["id"]] for r in ready], ctx.settings.categories, ctx.protected)
         except RequestTooLarge:
@@ -170,18 +194,20 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
             stopped = str(error)
             break
         except AIError as error:
+            if len(ready) > 1 and str(error).startswith("analysis_invalid:expected"):
+                batch_size = 1  # one answer for two pictures: the same pair fails every time, so ask one by one
+                continue
             for row in ready:
                 counts[_retry_or_fail(ctx, row, f"ai:{error}")] += 1
-            queue = queue[len(batch):]
+            queue = queue[len(ready):]
             continue
         for row, analysis in zip(ready, analyses, strict=True):
             ctx.store.update_source(row["id"], analysis_fields(ctx, analysis, sampled.get(row["id"])))
             counts["analyzed"] += 1
-        queue = queue[len(batch):]
-    unprocessed = [row for row in queue if row["id"] not in broken]
-    for row in unprocessed:
+        queue = queue[len(ready):]
+    for row in queue:
         _release(ctx, row)
-    counts["released"] += len(unprocessed)
+    counts["released"] += len(queue)
     if reclaimed:
         counts["reclaimed"] = reclaimed
     return {**counts, **({"stopped": stopped} if stopped else {})}

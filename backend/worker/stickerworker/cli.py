@@ -128,6 +128,12 @@ def build_parser() -> argparse.ArgumentParser:
                       help="a JSON list of pack themes to preview instead of settings.pack_themes (e.g. a pilot)")
     gaps.add_argument("--local", type=Path, metavar="DIR",
                       help="read an offline run's output folder (run --local ... --out DIR) instead of live")
+    same = sub.add_parser("twins", help="read only: published stickers that show the same picture, cropped, resized or "
+                          "captioned differently, in groups; downloads every sticker once")
+    same.add_argument("--limit", type=int, default=5000, help="look at this many of the newest stickers")
+    same.add_argument("--at-least", type=float, default=0.8, metavar="0.6..1",
+                      help="share of the detail that must be the same (default 0.8)")
+    same.add_argument("--local", type=Path, metavar="DIR", help="an offline run's output folder instead of live")
     migrate = sub.add_parser("migrate", help="apply backend/supabase/migrations to SUPABASE_DB_* (each file once)")
     migrate.add_argument("--dry-run", action="store_true", help="list the files that would be applied")
     return parser
@@ -501,6 +507,21 @@ def cmd_theme_gaps(args: argparse.Namespace, env: Env) -> int:
     return 0
 
 
+def cmd_twins(args: argparse.Namespace, env: Env) -> int:
+    """Published stickers that are the same picture (pipeline/twins.report). For the owner to decide; writes nothing."""
+    from .pipeline import twins
+
+    if args.limit < 1 or not 0.6 <= args.at_least <= 1:
+        print("twins: --limit must be 1 or more and --at-least between 0.6 and 1", file=sys.stderr)
+        return 2
+    store: Store | None = LocalStore(args.local) if args.local else _supabase(env)
+    if store is None:
+        return 2
+    ctx = Context(store=store, settings=parse_settings(store.load_settings()), env=env, dry_run=True)
+    _print({**twins.report(ctx, args.limit, args.at_least), "note": "nothing was written"})
+    return 0
+
+
 def cmd_pending(args: argparse.Namespace, env: Env) -> int:
     counts = {"new": 0, "screened": 0, "analyzed": 0}
     if env.has_supabase:
@@ -591,6 +612,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_art_samples(args, env)
         if args.command == "embed":
             return cmd_embed(args, env)
+        if args.command == "twins":
+            return cmd_twins(args, env)
         if args.command == "remake":
             return cmd_remake(args, env)
         if args.command == "theme-gaps":

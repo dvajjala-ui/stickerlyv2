@@ -8,7 +8,7 @@ from conftest import make_analysis
 from PIL import Image
 from samples import encode, gif, photo
 
-from stickerworker.ai.base import AIUnavailable
+from stickerworker.ai.base import AIInvalid, AIUnavailable
 from stickerworker.ai.groq import RequestTooLarge
 from stickerworker.pipeline import analyze
 from stickerworker.settings import parse_settings
@@ -78,6 +78,23 @@ def test_request_too_large_shrinks_the_batch(ctx, store):
     assert [len(b) for b in ctx.ai.batches] == [3, 2, 1, 1, 1, 1]
     assert summary["analyzed"] == 4
     assert {store.source(i)["status"] for i in ids} == {"analyzed"}
+
+
+def test_one_answer_for_several_pictures_is_asked_again_one_by_one(ctx, store):
+    # 21 Dec: the same two pictures failed together three times and were given up.
+    ids = [add_source(store, seed, 5.0) for seed in range(3)]
+
+    class Merges(StubAI):
+        def analyze(self, items, categories, protected):
+            found = super().analyze(items, categories, protected)
+            if len(items) > 1:
+                raise AIInvalid(f"analysis_invalid:expected {len(items)} analyses")
+            return found
+
+    ctx.ai = Merges()
+    summary = analyze.run(ctx, 10)
+    assert [len(b) for b in ctx.ai.batches] == [3, 1, 1, 1]
+    assert summary["analyzed"] == 3 and {store.source(i)["status"] for i in ids} == {"analyzed"}
 
 
 def test_ai_stop_releases_sources_with_attempts_restored(ctx, store):

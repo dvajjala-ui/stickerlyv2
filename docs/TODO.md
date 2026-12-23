@@ -23,7 +23,7 @@ are preserved below. TODO 26 still tracks the Profile redesign.
   - **Owner choices waiting:** Apple Developer account (needed for the iPhone keyboard + share extension to work when
     installed); match iPhone video length (3 s) to Android (5 s); the gaali-word choices in CONTENT_POLICY; whether to
     turn on cloud backup (stores users' own stickers on the server); start AI art with trending only (restyle's image
-    terms need picture rights). Migrations 20261224000001–000005 are written but not applied.
+    terms need picture rights). Migrations 20261224000001–000005 are applied (23 Dec).
 - **Still paused:** second-WhatsApp functionality and testing (Dual Messenger / WhatsApp's in-app second account).
 
 ## Current priorities (owner update, 20 Dec)
@@ -683,7 +683,7 @@ Every message the owner sent on 9 Dec, in order, exactly as written.
   victims and false claims about real people. Sticker.ly hosts what its users upload; here the app itself chooses
   and publishes, so the app is the publisher.
 
-## 21. Owners never upload; uploads come from separate anonymous accounts (owner, 10 Dec; not started)
+## 21. Owners never upload (owner, 10 Dec; replaced on 23 Dec by bulk upload in the admin, AGENTS.md)
 - **Asked (the owner's words, 10 Dec):** "add this to todo list so basiclly as app owners we cant and should ot make
   liek addd the bad stickers make usere naomimsus and make differnt suers accoutn to uaaod this stickers rather than the
   admin acc"
@@ -786,7 +786,7 @@ _Original plan:_
 - Restyle: the owner keeps at least 15 of the first 20.
 - Cost: `ai_calls` per provider per day stays inside each free tier; the run summary says when a tier ran out.
 
-## 25. Like stickers; liked stickers on the profile (owner, 11 Dec; not started)
+## 25. Like stickers; liked stickers on the profile (owner, 11 Dec; built 12 Dec, STATUS)
 - **Asked (the owner's words, 11 Dec):** "adding a like feature in app so we can like and add stickers into our like
   section of profile"
 - **Reading:** a Like (heart) on every sticker: the Discover sticker page, pack pages, Mine, Home rows and search.
@@ -805,7 +805,7 @@ _Original plan:_
   toggles (no separate star shown). `profileTabsOpenLikedAndTheVault` covers Profile → Liked. **Left (owner calls):**
   whether to show like counts on Discover, and cross-device sync once accounts exist (point 16/18).
 
-## 26. Replace the WhatsApp tab with a profile page (owner, 11 Dec; not started)
+## 26. Replace the WhatsApp tab with a profile page (owner, 11 Dec; built 12 Dec, STATUS)
 - **Asked (the owner's words, 11 Dec):** "rmve the amobile app last tab of the whataspp and we willl add suers page
   there where user can make and updaets packs and see like stickers and otehr stuff basic stuff simarl to liek
   stickely app"
@@ -851,7 +851,7 @@ _Original plan:_
 - **Done (12 Dec, on-device):** the avatar now overhangs the cover and the profile photo is the Profile tab's dock
   icon — both Sticker.ly touches, walked on the S24. The earlier nice-to-have list for the Profile is cleared.
 
-## 27. Bug: a sticker opened from another sticker's page starts scrolled down (owner, 11 Dec; not fixed)
+## 27. Bug: a sticker opened from another sticker's page starts scrolled down (owner, 11 Dec; fixed 11 Dec, STATUS)
 - **Reported (the owner's words, 11 Dec):** "when i open a sticker and nest open a sticker i founf in taht tab the page
   open below and not from the top hwich is wred"
 - **Where:** a sticker's page, then a sticker from its "More like this" row: the new page opens part way down, not at
@@ -874,7 +874,7 @@ _Original plan:_
   `aRelatedPackOpensItsOwnPageSoBackReturnsToTheFirstPack`; whole `:shared:jvmTest` passes. **Not yet** re-checked on
   the S24 (phone disconnected).
 
-## 28. The reply finder (reply to a chat, screenshot, text message) cannot be found (owner, 11 Dec; not fixed)
+## 28. The reply finder (reply to a chat, screenshot, text message) cannot be found (owner, 11 Dec; built 11 Dec, STATUS)
 - **Reported (the owner's words, 11 Dec):** "the reoly to caht , scheeshot , etxt message cant be seen in any page"
 - **What it is:** Find a reply (`FindReplyScreen.kt`): type or paste the message you got, or pick a screenshot
   (read on the phone by `ScreenshotText.kt`), choose a tone, get stickers to answer with (`ReplyMatch.kt`).

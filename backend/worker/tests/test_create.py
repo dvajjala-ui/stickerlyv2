@@ -102,7 +102,7 @@ def test_source_clip_requires_visible_motion_and_records_its_origin(ctx, store, 
     ok, _ = run_stages(ctx, "all", offline=True, local=True)
     assert ok
     sources = {row["topic_hint"]: row for row in store.rows("source_images")}
-    assert sources["near still"]["last_error"] == "render:clip_no_visible_motion"
+    assert sources["near still"]["last_error"] == "prepare:clip_no_visible_motion"  # before the paid reading
     assert sources["cartoon reaction"]["status"] == "used"
     (sticker,) = store.rows("stickers")
     assert sticker["quality_signals"]["motion_origin"] == "source_clip"

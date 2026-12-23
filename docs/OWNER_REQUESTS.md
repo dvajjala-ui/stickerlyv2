@@ -1,6 +1,7 @@
 # Things only the owner can do
 
-Work continues around these; nothing here blocks the rest of the build. Newest first.
+**The current list is "Needs the owner" in [WORK_QUEUE.md](WORK_QUEUE.md) (24 Dec 2026).** What follows is from November and
+early December and is kept as history; most of it is done.
 
 ## 00. The phone dropped off USB at 07:59 (Nov 5)
 Windows stopped seeing the S24 (not even as a USB device), so device checks paused. If you still want overnight
