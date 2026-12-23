@@ -21,13 +21,13 @@ object Formats {
     fun compactCount(n: Int): String = compactCount(n.toLong())
 
     /**
-     * How long ago, compact: "now" under an hour, then 16h, 7d, 2w, 6mo, 1y. Null when [iso] isn't a timestamp
+     * How long ago, compact: "new" under an hour, then 16h, 7d, 2w, 6mo, 1y. Null when [iso] isn't a timestamp
      * (callers then show nothing rather than a wrong age).
      */
     fun ago(iso: String?, nowMillis: Long): String? {
         val then = epochMillis(iso) ?: return null
         val minutes = (nowMillis - then) / 60_000
-        if (minutes < 60) return "now"
+        if (minutes < 60) return "new"
         val hours = minutes / 60
         if (hours < 24) return "${hours}h"
         val days = hours / 24

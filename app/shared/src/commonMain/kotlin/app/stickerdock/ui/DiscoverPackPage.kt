@@ -224,7 +224,7 @@ internal fun DiscoverPackPage(app: AppModel, packId: String, onBack: () -> Unit,
                     Text(current.title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(buildString {
                         append(packMeta(current, shown?.size ?: current.stickerCount))
-                        Formats.ago(current.updatedAt, app.library.nowMillis())?.let { append(" · updated ").append(if (it == "now") "just now" else "$it ago") }
+                        Formats.ago(current.updatedAt, app.library.nowMillis())?.let { append(" · updated ").append(if (it == "new") "just now" else "$it ago") }
                     }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FilmLine(current.film, onSearch)
                     current.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }

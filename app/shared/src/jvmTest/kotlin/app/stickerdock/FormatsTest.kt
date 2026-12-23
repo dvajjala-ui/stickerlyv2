@@ -20,7 +20,7 @@ class FormatsTest {
 
     @Test fun agesAreShortAndNeverWrong() {
         val now = Formats.epochMillis("2026-12-04T12:00:00Z")!!
-        assertEquals("now", Formats.ago("2026-12-04T11:30:00+00:00", now))
+        assertEquals("new", Formats.ago("2026-12-04T11:30:00+00:00", now))
         assertEquals("16h", Formats.ago("2026-12-03T20:00:00.123456+00:00", now))
         assertEquals("3d", Formats.ago("2026-12-01T12:00:00Z", now))
         assertEquals("2w", Formats.ago("2026-11-18T12:00:00Z", now))
