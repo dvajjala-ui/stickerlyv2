@@ -501,7 +501,8 @@ class DiscoverFlowTest {
         // Edge to edge: the first tile starts at the screen's left edge.
         assertEquals(0f, tile("Wall 3").fetchSemanticsNode().positionInRoot.x)
         listOf(14, 34).forEach { band ->
-            onAllNodes(list).onFirst().performScrollToIndex(band)
+            // The page before was asked for, but on a slow machine it may not have arrived yet.
+            await("band $band on the wall") { runCatching { onAllNodes(list).onFirst().performScrollToIndex(band) }.isSuccess }
             await("the page after band $band") { feed.seen.any { it.startsWith("/rest/v1/discover_stickers?") && "offset=${if (band == 14) 60 else 120}" in it } }
             waitForIdle()
         }
