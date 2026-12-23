@@ -95,6 +95,8 @@ data class ImportProgress(
     val message: String? = null,
     /** Stopped part-way: [HostActions.resumeImport] continues it, [HostActions.finishImport] packs what arrived. */
     val paused: Boolean = false,
+    /** False when stopping it can't be undone with [HostActions.resumeImport]: the button says Stop, not Pause. */
+    val canPause: Boolean = true,
 )
 
 /** The formats a Telegram sticker comes in: a WebP picture, a short WebM video, or a Lottie drawing (`.tgs`). */

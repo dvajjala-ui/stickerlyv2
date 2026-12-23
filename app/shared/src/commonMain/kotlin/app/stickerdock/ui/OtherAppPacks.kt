@@ -41,7 +41,7 @@ internal fun otherAppsSummary(packs: List<OtherAppPack>): String =
 @Composable
 internal fun OtherAppPacksSheet(packs: List<OtherAppPack>, onImport: (List<String>) -> Unit, onDismiss: () -> Unit) {
     var chosen by remember(packs) { mutableStateOf(packs.filterNot { it.inLibrary }.map { it.key }.toSet()) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(bottom = Spacing.xl)) {
             Text("Packs in your other sticker apps", Modifier.padding(horizontal = Spacing.xxl),
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

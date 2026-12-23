@@ -406,7 +406,7 @@ fun ImportBanner(progress: ImportProgress, onCancel: () -> Unit, onDismiss: () -
                 Text(if (progress.running && progress.label == "Importing") "Importing stickers…" else progress.label, Modifier.weight(1f),
                     style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 when {
-                    progress.running -> TextButton(onCancel) { Text("Pause") }
+                    progress.running -> TextButton(onCancel) { Text(if (progress.canPause) "Pause" else "Stop") }
                     // A paused import keeps its stickers unpacked until it is resumed or finished (review A19).
                     progress.paused -> {
                         TextButton(onFinish) { Text("Finish") }

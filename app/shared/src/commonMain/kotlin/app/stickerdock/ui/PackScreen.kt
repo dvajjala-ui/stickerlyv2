@@ -1,5 +1,7 @@
 package app.stickerdock.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -230,7 +232,7 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
     }
 
     if (details) ModalBottomSheet(onDismissRequest = { details = false }, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.padding(horizontal = Spacing.lg).padding(bottom = Spacing.xxl)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.lg).padding(bottom = Spacing.xxl)) {
             val othersOffered = offered.count { it.whatsAppReady && it.id != current.id }
             WhatsAppAddCard(app, current.id, current.count, current.whatsAppReady, whatsApp.targets, added,
                 keyboardReady = whatsApp.keyboardEnabled,

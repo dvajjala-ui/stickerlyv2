@@ -1,5 +1,7 @@
 package app.stickerdock.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -159,7 +161,7 @@ internal fun TelegramSheet(ui: TelegramUi, onOpenPack: (String) -> Unit, say: (S
         return
     }
     ModalBottomSheet(onDismissRequest = ui::hide, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.xxl).padding(bottom = Spacing.xxl),
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xxl).padding(bottom = Spacing.xxl),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             when (step) {
                 TelegramUi.Step.Looking -> {

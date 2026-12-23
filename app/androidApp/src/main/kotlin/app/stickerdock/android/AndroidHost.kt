@@ -370,8 +370,11 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
 
     init {
         activity.lifecycleScope.launch {
+            // The import this screen saw running. Finished ones come in no order, so without it an older one's result shows.
+            var watched: java.util.UUID? = null
             WorkManager.getInstance(activity).getWorkInfosForUniqueWorkFlow(ImportWorker.UNIQUE).collect { infos ->
-                val info = infos.lastOrNull { !it.state.isFinished } ?: infos.lastOrNull()
+                val info = infos.lastOrNull { !it.state.isFinished }?.also { watched = it.id }
+                    ?: infos.firstOrNull { it.id == watched } ?: infos.lastOrNull()
                 _import.value = info?.let(::toProgress) ?: withContext(Dispatchers.IO) { pausedImport() }
             }
         }
@@ -405,7 +408,12 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
     private fun toProgress(info: WorkInfo): ImportProgress? {
         val running = !info.state.isFinished
         val data = if (running) info.progress else info.outputData
-        if (!running && info.state == WorkInfo.State.CANCELLED) return null
+        val mode = info.tags.firstOrNull { it.startsWith(ImportWorker.MODE_TAG) }?.removePrefix(ImportWorker.MODE_TAG)
+        if (info.state == WorkInfo.State.CANCELLED) return when (mode) {
+            ImportWorker.MODE_ARCHIVES -> "Stopped. What came in is saved. Open the file again for the rest."
+            ImportWorker.MODE_SHARED, ImportWorker.MODE_APPS -> "Stopped. What came in is saved."
+            else -> null   // a folder import waits as paused
+        }?.let { ImportProgress(it, 0, 0, 0, 0, running = false) }
         return ImportProgress(
             label = data.getString(ImportWorker.P_LABEL) ?: if (running) "Importing" else "Import finished",
             scanned = data.getInt(ImportWorker.P_SCANNED, 0),
@@ -414,6 +422,7 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
             rejected = data.getInt(ImportWorker.P_REJECTED, 0),
             running = running,
             message = data.getString(ImportWorker.P_CURRENT),
+            canPause = mode == ImportWorker.MODE_FOLDER,
         )
     }
 

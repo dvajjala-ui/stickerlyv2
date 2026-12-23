@@ -415,8 +415,9 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
         }
     }
 
-    if (showImport) ModalBottomSheet(onDismissRequest = { showImport = false }) {
-        Column(Modifier.padding(bottom = Spacing.xxl)) {
+    // The rows' own colour, so the sheet is one piece. It scrolls: sideways, half of the rows are below the edge.
+    if (showImport) ModalBottomSheet(onDismissRequest = { showImport = false }, containerColor = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = Spacing.xxl)) {
             Text("Add stickers", Modifier.padding(horizontal = Spacing.xxl, vertical = Spacing.sm), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             if (mode == LibraryMode.PACKS) ListItem(headlineContent = { Text("Start a new pack") },
                 supportingContent = { Text("Name it, then pick its stickers") },

@@ -127,11 +127,14 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         const val MODE_APPS = "APPS"
         const val P_LABEL = "label"; const val P_SCANNED = "scanned"; const val P_ADDED = "added"; const val P_DUP = "dup"
         const val P_REJECTED = "rejected"; const val P_CURRENT = "current"; const val P_PAUSED = "paused"
+        /** Before the mode in a request's tags, so the screen knows what kind of import it shows. */
+        const val MODE_TAG = "import-mode:"
         private const val CHANNEL = "imports"
         private const val NOTIFICATION_ID = 41
 
         fun enqueue(context: Context, data: Data) {
-            val request = OneTimeWorkRequestBuilder<ImportWorker>().setInputData(data).addTag(UNIQUE).build()
+            val request = OneTimeWorkRequestBuilder<ImportWorker>().setInputData(data).addTag(UNIQUE)
+                .addTag(MODE_TAG + data.getString(KEY_MODE)).build()
             WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
         }
 
