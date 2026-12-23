@@ -9,8 +9,10 @@ Section 0 was added after checking the live database (read only); where it diffe
 - **Arrivals are about 40 pictures a day**, not the 160 the budgets allow (9 days, 14-22 Dec), and 5 to 20 of each day's
   40 were used. The queue of 226 is not caused by too much intake, so leave the daily targets as they are. The
   limit is reading: the worker runs 11 to 16 times a day and asks for 64 to 96 pictures, but Groq answers "rate limited"
-  and 34 to 52 get read (17-22 Dec). That is only about 110K of the 200K free tokens a day, so which limit is hit is
-  not known yet; since 23 Dec `ai_calls.error` names it. Decide on a second free picture reader after reading that.
+  and 34 to 52 get read (17-22 Dec). Groq's own answer (23 Dec, 00:09 UTC): the daily
+  token limit is what stops us, 198,761 of 200,000 used, refilling evenly over 24 hours. Our log shows 124K for the same
+  day, because Groq appears to count what a request reserves (5,806) and not what it uses (about 4,600). An extra picture
+  in a request costs about 630 tokens, the instructions about 2,800, so more pictures per request is the free gain.
 - **What makes stickers weak:** the nightly GPT review marked 66 published stickers as weak; 64 are pictures published
   as found, mostly with tiny or long text, several panels, or a distant subject.
 - **Where pictures come from:** Pinterest 1,391 (512 used), Openverse 68 (40), Imgflip 50 (38), Wikimedia stills 41 (25),

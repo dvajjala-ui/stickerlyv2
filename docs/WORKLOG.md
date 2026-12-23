@@ -9,8 +9,7 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
   search now stays in Discover (it left the app). The creator survives an app restart.
 - Worker: no caption goes out without the safety judge's verdict; pictures fill more of the sticker; the score measures
   chat size; pictures whose words are too small to read are kept back (`sticker_fit.min_letters`, 0 turns it off).
-- Groq 429s now log which limit was hit: 110K of 200K free tokens a day are used, so the day limit alone does not
-  explain the waits. Read `ai_calls.error` after the next scheduled runs.
+- Groq 429s now log which limit was hit. It is the daily one: 198,761 of 200,000 tokens (docs/MODELS_AND_SOURCING.md).
 - App: "Your stickers" for creators; pack downloads run in the app's scope (`LocalAppScope`).
 - CI: the App job for 4fb848a failed after 26 s, before any test; the same code passed here and in the next push.
 - Not reachable from this PC: Railway (login expired) and the VPS (its SSH key is not here).
