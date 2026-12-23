@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,12 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -46,25 +43,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.stickerdock.core.StickerKind
 import app.stickerdock.core.Tags
-import app.stickerdock.library.PackInfo
 import app.stickerdock.library.StickerFilter
 import app.stickerdock.library.StickerItem
 import app.stickerdock.library.StickerWeek
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -77,10 +76,20 @@ internal val MOODS = listOf(
 /** A library that takes longer than this to answer gets placeholder tiles; a normal start never flashes them. */
 private const val SLOW_LIBRARY_MS = 250L
 
+/** By then the last tile of the first screen has sprung up. */
+private const val GREETING_MS = 900L
+
+/** From here on the grid has five to a row. */
+private val WIDE_SCREEN = 600.dp
+
+/** Search answers looked at for a mood's picture. */
+private const val MOOD_POOL = 12
+
 /**
- * Home: send one of your own stickers now. Search and "Reply to a chat", the reactions, then a big grid of what you
- * send most lately, like, or added last. Everything on it is yours; finding new things to add is Discover's job, so
- * Home shows no public packs and points there only when your own stickers have no answer ([homeSections]).
+ * Home: send one of your own stickers now. Search, the moods shown by your own stickers, a row of big ones ready to go,
+ * "Reply to a chat", then the grid of what you send most lately, like, or added last, and your packs. Everything on it is
+ * yours; finding new things to add is Discover's job, so Home shows no public packs and points there only when your own
+ * stickers have no answer ([homeSections]).
  */
 @Composable
 internal fun ReactionHome(
@@ -105,12 +114,25 @@ internal fun ReactionHome(
     val focus = LocalFocusManager.current
     // null until the library has answered. The start card is for an empty library, not for one that is still
     // loading: with an empty list as the first value it flashed on every start before the stickers arrived.
-    val recent by remember(adult) { app.library.recentFlow(HOME_STICKERS, adult) }.collectAsState(null)
+    val recent by remember(adult) { app.library.recentFlow(HOME_POOL, adult) }.collectAsState(null)
     val liked by remember(adult) {
-        app.library.stickersFlow(StickerFilter(favoritesOnly = true, includeAdult = adult, limit = HOME_STICKERS))
+        app.library.stickersFlow(StickerFilter(favoritesOnly = true, includeAdult = adult, limit = HOME_POOL))
     }.collectAsState(null)
     val newest by remember(adult) {
-        app.library.stickersFlow(StickerFilter(includeAdult = adult, limit = HOME_STICKERS))
+        app.library.stickersFlow(StickerFilter(includeAdult = adult, limit = HOME_POOL))
+    }.collectAsState(null)
+    val moving by remember(adult) {
+        app.library.stickersFlow(StickerFilter(kind = StickerKind.ANIMATED, includeAdult = adult, limit = HERO_STICKERS))
+    }.collectAsState(null)
+    // Your own sticker for each mood: the same search a tap on the mood runs, so the picture is one of its answers. The
+    // newest sticker is only watched as a signal that something in the library changed.
+    val faces by remember(adult) {
+        val words = MOODS.map { it.second }
+        app.library.stickersFlow(StickerFilter(includeAdult = adult, limit = 1)).conflate().map {
+            moodFaces(words, words.associateWith { word ->
+                app.library.stickers(StickerFilter(query = word, includeAdult = adult, limit = MOOD_POOL, typos = false))
+            })
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
     }.collectAsState(null)
     // Each answer carries the term it is for, so "Nothing for …" waits for that term's own answer.
     val found by remember(term, adult) {
@@ -150,12 +172,27 @@ internal fun ReactionHome(
         week = withContext(Dispatchers.Default) { WeeklyRecap.load(prefs, app.library, adult) }
     }
 
-    // All three have answered: the grid opens on the right shelf at once instead of changing as they arrive.
-    val loaded = recent != null && liked != null && newest != null
+    // All of them have answered: the grid opens on the right shelf at once instead of changing as they arrive.
+    val loaded = recent != null && liked != null && newest != null && moving != null
     val counts = Triple(recent.orEmpty().size, liked.orEmpty().size, newest.orEmpty().size)
     val shelves = homeShelves(counts.first, counts.second, counts.third)
     val shelf = homeShelf(shelfChoice, counts.first, counts.second, counts.third)
     val matches = results.ifEmpty { fuzzy }
+    fun onShelf(which: HomeShelf) = when (which) {
+        HomeShelf.RECENT -> recent
+        HomeShelf.LIKED -> liked
+        HomeShelf.NEW -> newest
+    }.orEmpty()
+    val hero = remember(recent, liked, moving, newest) {
+        if (!loaded) return@remember emptyList()
+        // The shelf Home opens on by itself, not the picked one: changing tabs must not shuffle the big row.
+        val below = homeShelf(null, counts.first, counts.second, counts.third)?.let(::onShelf).orEmpty().take(HOME_STICKERS)
+        homeHero(recent.orEmpty(), liked.orEmpty(), moving.orEmpty(), newest.orEmpty(), below.mapTo(HashSet()) { it.id })
+    }
+    val open = rememberStickerOpener(app)
+    // The tiles spring up once, when Home first has its stickers; coming back to Home finds them in place.
+    var greeted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(loaded) { if (loaded) { delay(GREETING_MS); greeted = true } }
     var slow by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(SLOW_LIBRARY_MS); slow = true }
     fun showEverything() { query = ""; mood = null; focus.clearFocus() }
@@ -163,47 +200,57 @@ internal fun ReactionHome(
     val sections = homeSections(
         stickers = if (loaded) shelf != null else null, searching = term.isNotEmpty(), found = matches.isNotEmpty(),
         shelves = shelves.size, discover = app.discover.configured, week = week != null, packs = myPacks.isNotEmpty(),
-        whatsApp = !whatsAppClosed,
+        whatsApp = !whatsAppClosed, hero = hero.isNotEmpty(),
     )
+    // A tablet, or a phone held sideways.
+    val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= WIDE_SCREEN
     val gutter = PaddingValues(horizontal = Spacing.lg)
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        item("brand") { Box(Modifier.height(56.dp).padding(gutter), contentAlignment = Alignment.CenterStart) { Wordmark() } }
         sections.forEach { section ->
             when (section) {
-                HomeSection.SEARCH -> item("search") {
-                    Column(Modifier.fillMaxWidth().padding(gutter), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                HomeSection.SEARCH -> stickyHeader("search") {
+                    // Stays while the name above it scrolls away: searching is one tap from anywhere on Home.
+                    Box(Modifier.background(MaterialTheme.colorScheme.background).padding(vertical = Spacing.xs)) {
                         SearchPill(query, { query = it; if (it.isNotBlank()) mood = null },
-                            "Search your stickers, try “arre yaar”", onSearch = { focus.clearFocus() })
-                        ReplyButton(onFindReply)
+                            "Search your stickers, try “arre yaar”", Modifier.padding(gutter), onSearch = { focus.clearFocus() })
                     }
                 }
                 HomeSection.MOODS -> item("moods") {
-                    ReactionRail(moods, selected = term.lowercase()) { word ->
+                    MoodRail(app, moods, faces, selected = term.lowercase(), fresh = !greeted) { word ->
                         mood = if (term.equals(word, ignoreCase = true)) null else word
                         query = ""; focus.clearFocus()
                     }
                 }
-                HomeSection.SHELVES -> item("shelves") {
-                    PillTabs<HomeShelf?>(shelves, if (term.isEmpty()) shelf else null, { it?.label.orEmpty() }, { picked ->
-                        shelfChoice = picked; showEverything()
-                    }, Modifier.padding(gutter))
+                HomeSection.HERO -> item("hero") {
+                    Column {
+                        HomeTitle(HomeIcons.Send, HomeText.HERO_TITLE, Modifier.padding(gutter))
+                        HeroRow(app, hero, fresh = !greeted, onOpen = open)
+                    }
                 }
-                HomeSection.WAITING -> if (slow) item("waiting") { WaitingGrid(Modifier.padding(gutter)) }
+                HomeSection.REPLY -> item("reply") { ReplyButton(onFindReply, Modifier.padding(gutter)) }
+                HomeSection.SHELVES -> item("shelves") {
+                    ShelfTabs(shelves, if (term.isEmpty()) shelf else null, Modifier.padding(gutter)) { picked ->
+                        shelfChoice = picked; showEverything()
+                    }
+                }
+                HomeSection.WAITING -> if (slow) item("waiting") {
+                    WaitingGrid(homeColumns(HOME_STICKERS, wide), Modifier.padding(gutter))
+                }
                 HomeSection.STICKERS -> item("stickers") {
-                    val open = shelf ?: return@item
-                    val shown = when (open) {
-                        HomeShelf.RECENT -> recent
-                        HomeShelf.LIKED -> liked
-                        HomeShelf.NEW -> newest
-                    }.orEmpty().take(HOME_STICKERS)
+                    val opened = shelf ?: return@item
+                    val all = onShelf(opened)
+                    val columns = homeColumns(all.size, wide)
+                    val shown = all.take(homeGridSize(columns))
                     Column(Modifier.padding(gutter), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         // With one shelf there are no tabs to name it.
-                        if (shelves.size == 1) SectionRow("Just added")
+                        if (shelves.size == 1) HomeTitle(DockIcons.Library, "Just added")
                         if (!app.heldToShare) Text(HomeText.SEND_HINT, Modifier.fillMaxWidth(),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        QuickStickerGrid(app, shown, columns = HOME_COLUMNS)
-                        TextButton({ onLibrary(open.view) }, Modifier.heightIn(min = 48.dp)) { Text(open.all) }
+                        QuickStickerGrid(app, shown, columns = columns)
+                        TextButton({ onLibrary(opened.view) }, Modifier.heightIn(min = 48.dp)) { Text(opened.all) }
                     }
                 }
                 HomeSection.RESULTS -> {
@@ -212,7 +259,9 @@ internal fun ReactionHome(
                             SectionRow(if (results.isEmpty()) "Closest matches" else "Your stickers", Modifier.padding(gutter),
                                 action = "Open all", onAction = { onLibrary(MineView.STICKERS) })
                         }
-                        item("results") { QuickStickerGrid(app, matches, Modifier.padding(gutter), columns = HOME_COLUMNS) }
+                        item("results") {
+                            QuickStickerGrid(app, matches, Modifier.padding(gutter), columns = homeColumns(HOME_STICKERS, wide))
+                        }
                     } else if (searched) item("no-results") {
                         NoResults(term, app.discover.configured, onDiscover = { onDiscover(term) },
                             clear = if (typed.isEmpty()) "Show all" else "Clear search", onClear = ::showEverything,
@@ -234,12 +283,11 @@ internal fun ReactionHome(
                 }
                 HomeSection.PACKS -> {
                     item("mine-title") {
-                        SectionRow("Your packs", Modifier.padding(gutter), action = "See all", onAction = { onLibrary(MineView.PACKS) })
+                        HomeTitle(DockIcons.Library, "Your packs", Modifier.padding(gutter), action = "See all", onAction = { onLibrary(MineView.PACKS) })
                     }
-                    item("mine") {
-                        LazyRow(contentPadding = gutter, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                            items(myPacks.take(12), key = { it.id }) { pack -> PackCover(app, pack) { onOpenPack(pack.id) } }
-                        }
+                    items(myPacks.take(HOME_PACKS), key = { "pack-${it.id}" }) { pack ->
+                        HomePackRow(app, pack, packStep(pack, whatsApp, app.host.whatsAppFollowsEdits), Modifier.padding(gutter),
+                            onAdd = { app.host.addToAllWhatsApps(pack.id) }, onOpen = { onOpenPack(pack.id) })
                     }
                 }
                 HomeSection.WHATSAPP -> item("whatsapp") {
@@ -252,56 +300,28 @@ internal fun ReactionHome(
 
 /** The reply finder's permanent door (TODO 28): a full-width button in the AI violet, so it does not read as a link. */
 @Composable
-private fun ReplyButton(onClick: () -> Unit) {
+private fun ReplyButton(onClick: () -> Unit, modifier: Modifier) {
     val sd = MaterialTheme.sd
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(Radius.pill)).background(sd.popSoft)
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+        modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(Radius.pill)).background(sd.popSoft)
+            .clickable(role = Role.Button, onClick = onClick).padding(start = Spacing.sm, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
-        Icon(DockIcons.Chat, null, Modifier.size(20.dp), tint = sd.onPopSoft)
+        Box(Modifier.size(36.dp).clip(CircleShape).background(sd.pop), contentAlignment = Alignment.Center) {
+            Icon(DockIcons.Chat, null, Modifier.size(20.dp), tint = sd.onPop)
+        }
         Text(HomeText.REPLY_TITLE, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = sd.onPopSoft)
         Icon(DockIcons.ChevronRight, null, Modifier.size(18.dp), tint = sd.onPopSoft)
     }
 }
 
-/**
- * The reactions as big round faces with their word below: Home's own look, and its fastest way to a sticker. A tap
- * fills the grid with your stickers for that word; a second tap goes back.
- */
-@Composable
-private fun ReactionRail(moods: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit) {
-    // Sized in dp: the face must stay inside its circle whatever the phone's font size is. The word below does scale.
-    val face = with(LocalDensity.current) { 28.dp.toSp() }
-    LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = Spacing.md),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        items(moods, key = { it.second }) { (emoji, word) ->
-            val on = word == selected
-            Column(
-                Modifier.widthIn(min = 64.dp).clip(RoundedCornerShape(Radius.lg))
-                    .selectable(selected = on, role = Role.Tab) { onPick(word) }.padding(horizontal = Spacing.xs, vertical = Spacing.xs),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-            ) {
-                Box(Modifier.size(52.dp).clip(CircleShape)
-                    .background(if (on) MaterialTheme.sd.volt else MaterialTheme.colorScheme.surfaceContainer),
-                    contentAlignment = Alignment.Center) {
-                    // The word says it; a screen reader need not name the face too.
-                    Text(emoji, Modifier.clearAndSetSemantics {}, fontSize = face)
-                }
-                Text(word, style = MaterialTheme.typography.labelMedium, maxLines = 1,
-                    color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
 /** The grid's outline while a large library is still answering. */
 @Composable
-private fun WaitingGrid(modifier: Modifier) {
+private fun WaitingGrid(columns: Int, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        repeat(HOME_STICKERS / HOME_COLUMNS) {
+        repeat(homeGridSize(columns) / columns) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                repeat(HOME_COLUMNS) { StickerTilePlaceholder(Modifier.weight(1f)) }
+                repeat(columns) { StickerTilePlaceholder(Modifier.weight(1f)) }
             }
         }
     }
@@ -311,29 +331,26 @@ private fun WaitingGrid(modifier: Modifier) {
 @Composable
 private fun StartCard(app: AppModel, modifier: Modifier) {
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.lg)).background(MaterialTheme.sd.volt)
+        modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.lg)).background(MaterialTheme.sd.accentSoft)
             .padding(Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            StickerFace(52.dp)
-            Column(Modifier.weight(1f)) {
-                Text(HomeText.START_TITLE, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.sd.onVolt)
-                Text(if (app.host.canOpenWhatsAppFolder) HomeText.START_LINE else HomeText.START_LINE_FILES,
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.sd.onVolt.copy(alpha = 0.8f))
-            }
-        }
+        // Sideways there is no height to spare for it.
+        if (!isLowAndWide()) StickerCollage(Modifier.fillMaxWidth().height(196.dp))
+        Text(HomeText.START_TITLE, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.sd.onAccentSoft)
+        Text(if (app.host.canOpenWhatsAppFolder) HomeText.START_LINE else HomeText.START_LINE_FILES,
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.sd.onAccentSoft)
         // 48 dp to touch, and a label that needs two lines at a large font gets them (it was cut off at 44 dp, one
         // line); both buttons stay the same height.
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Button(app.host::importPhoneFolder, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.sd.onVolt, contentColor = MaterialTheme.sd.volt),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.sd.ink, contentColor = MaterialTheme.sd.onInk),
                 contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs)) {
                 Text(if (app.host.canOpenWhatsAppFolder) "Add from WhatsApp" else HomeText.FOLDER, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             OutlinedButton(app.host::createFromPhoto, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.sd.onVolt),
-                border = androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.sd.onVolt),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.sd.onAccentSoft),
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.sd.onAccentSoft),
                 contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs)) {
                 Text("Make one", textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -360,8 +377,11 @@ internal object HomeText {
     const val START_LINE = "Add the stickers on this phone, or make one."
     const val NO_RESULTS = "Try a mood above or another word."
     const val DISCOVER_LINE = "New stickers every day"
+    const val HERO_TITLE = "Ready to send"
     const val SEND_HINT = "Hold a sticker to send it. Tap to open it."
 
+    /** What TalkBack says for a big sticker's own Send button. */
+    fun send(sticker: String) = "Send $sticker"
     fun moreInDiscover(term: String) = "Find more “$term” in Discover"
 }
 
@@ -394,7 +414,7 @@ private fun WeekCard(app: AppModel, week: StickerWeek, onClose: () -> Unit, modi
             }
             CloseCardButton(WeeklyRecap.CLOSE, sd.onAccentSoft, onClose)
         }
-        QuickStickerGrid(app, week.top, Modifier.padding(end = Spacing.md))
+        QuickStickerGrid(app, week.top, Modifier.padding(end = Spacing.md), playing = 0)
     }
 }
 
@@ -412,7 +432,10 @@ private fun WhatsAppStrip(host: app.stickerdock.host.HostActions, state: app.sti
             .clickable(role = Role.Button, onClick = onClick).padding(start = Spacing.md, top = Spacing.md, bottom = Spacing.md),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(if (good) sd.success else sd.warning))
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(Radius.sm)).background(if (good) sd.successSoft else sd.warningSoft),
+            contentAlignment = Alignment.Center) {
+            Icon(DockIcons.Chat, null, Modifier.size(22.dp), tint = if (good) sd.onSuccessSoft else sd.onWarningSoft)
+        }
         Column(Modifier.weight(1f)) {
             Text(when {
                 state.loading -> "Checking WhatsApp…"
@@ -454,8 +477,11 @@ private fun HomeLink(title: String, description: String?, onClick: () -> Unit, m
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(Spacing.md),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(Radius.sm)).background(MaterialTheme.sd.volt), contentAlignment = Alignment.Center) {
+            Icon(DockIcons.Discover, null, Modifier.size(22.dp), tint = MaterialTheme.sd.onVolt)
+        }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             if (description != null) Text(description, style = MaterialTheme.typography.bodySmall,
@@ -465,56 +491,26 @@ private fun HomeLink(title: String, description: String?, onClick: () -> Unit, m
     }
 }
 
-/** A local pack as a cover tile with its name — Home's "Your packs" row. */
-@Composable
-private fun PackCover(app: AppModel, pack: PackInfo, onClick: () -> Unit) {
-    val cover = remember(pack.trayStickerId, pack.dataVersion) { pack.trayStickerId?.let(app.library::sticker) }
-    Column(Modifier.width(92.dp).clickable(role = Role.Button, onClick = onClick), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        PeelSticker(MaterialTheme.colorScheme.surfaceContainerLowest, Modifier.size(92.dp),
-            flap = MaterialTheme.colorScheme.surfaceContainerHigh, fold = 16.dp) {
-            if (cover != null) AsyncImage(app.model(cover), null, Modifier.fillMaxSize().padding(Spacing.sm), contentScale = ContentScale.Fit)
-            // An empty pack drew a blank card (phone check 8 Dec: "Saved stickers · 0 stickers" looked broken).
-            else Text(if (pack.count == 0) "Empty" else "…", style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        }
-        // Two lines: one cut most names short at this width ("Shared with St…", phone check 8 Dec).
-        Text(pack.name, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text("${pack.count} ${stickerWord(pack.count)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
 /**
  * A grid of the user's stickers (a tap opens one, a long press shares it), for Home's search and the reply finder.
  * Lays out in rows, so it can sit in a LazyColumn.
  */
 @Composable
-internal fun QuickStickerGrid(app: AppModel, stickers: List<StickerItem>, modifier: Modifier = Modifier, columns: Int = 4) {
-    val scope = rememberCoroutineScope()
-    val snackbar = LocalSnackbar.current
-    var previewId by rememberSaveable { mutableStateOf<String?>(null) }
-    var addToPack by rememberSaveable { mutableStateOf<String?>(null) }
+internal fun QuickStickerGrid(app: AppModel, stickers: List<StickerItem>, modifier: Modifier = Modifier, columns: Int = 4,
+                              /** How many moving ones play at once; the rest show their first frame. */
+                              playing: Int = HomeMotion.GRID) {
+    val open = rememberStickerOpener(app)
+    val live = remember(stickers, playing) { playingIds(stickers, playing) }
+    // On ink a sticker's own dark outline or black lettering would vanish, so there the tiles keep a quiet fill.
+    val fill = if (isDarkSd()) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         stickers.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 row.forEach { sticker ->
-                    StickerTile(app.model(sticker), spokenName(app, sticker), Modifier.weight(1f),
-                        animated = sticker.kind == StickerKind.ANIMATED, favorite = sticker.favorite,
-                        onClickLabel = StickerGestures.OPEN, onLongClickLabel = StickerGestures.SHARE,
-                        onClick = { previewId = sticker.id },
-                        onLongClick = { SendFirst.sendLocal(app, sticker.id) })
+                    HomeSticker(app, sticker, Modifier.weight(1f).aspectRatio(1f), sticker.id in live, fill) { open(sticker.id) }
                 }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-    }
-    previewId?.let { id -> remember(id) { app.library.sticker(id) } }?.let { sticker ->
-        StickerSheet(app, sticker, onDismiss = { previewId = null },
-            onAddToPack = { previewId = null; addToPack = sticker.id }, scope = scope)
-    }
-    addToPack?.let { id ->
-        AddToPackDialog(app, listOf(id), onDone = { message ->
-            addToPack = null
-            message?.let { scope.notify(snackbar, it) }
-        })
     }
 }
