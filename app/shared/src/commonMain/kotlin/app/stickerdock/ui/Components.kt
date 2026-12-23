@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -72,6 +73,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.stickerdock.core.Rating
@@ -139,6 +141,10 @@ fun StickerTile(
     cover: Boolean = false,
     /** Off when the caller gives the tile its size, for a big tile with a line under it. */
     square: Boolean = true,
+    /** Discover's wall sets these three: square corners, its own tint, and art that fills the tile. */
+    shape: Shape = RoundedCornerShape(Radius.md),
+    tint: Color? = null,
+    artPadding: Dp = 6.dp,
     onSave: (() -> Unit)? = null,
     onLike: (() -> Unit)? = null,
     onClickLabel: String? = null,
@@ -147,7 +153,6 @@ fun StickerTile(
     onLongClick: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(Radius.md)
     val heldToShare = LocalHeldToShare.current
     val longClick = onLongClick?.let { hold -> if (onLongClickLabel == StickerGestures.SHARE) ({ heldToShare(); hold() }) else hold }
     Box(
@@ -155,7 +160,7 @@ fun StickerTile(
             .then(if (square) Modifier.aspectRatio(1f) else Modifier)
             .pressScale(interaction)
             .clip(shape)
-            .background(if (isDarkSd()) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
+            .background(tint ?: if (isDarkSd()) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
             .then(if (selected) Modifier.border(2.5.dp, MaterialTheme.sd.ink, shape) else Modifier)
             .combinedClickable(interactionSource = interaction, indication = null,
                 onClickLabel = onClickLabel, onLongClickLabel = onLongClickLabel.takeIf { onLongClick != null },
@@ -179,7 +184,7 @@ fun StickerTile(
         key(attempt) {
             AsyncImage(
                 model = model, contentDescription = description, contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(6.dp).then(if (blurred) Modifier.blur(18.dp) else Modifier),
+                modifier = Modifier.fillMaxSize().padding(artPadding).then(if (blurred) Modifier.blur(18.dp) else Modifier),
                 onSuccess = { failed = false }, onError = { failed = true },
             )
         }

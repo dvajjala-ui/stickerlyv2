@@ -11,7 +11,10 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
 - `settings.owner_packs`: on, 40 readings a day. The reading runs on GitHub, because this PC has no tesseract.
 - Two pictures failed three times as a pair because the AI answered for one of them. They are now read one by one.
 - Admin on live, every page opened: Collect's table scrolled the whole page, short pages stretched the header. Fixed.
-- UX study: docs/research/ux-study-2026-12-24.md.
+- UX study: docs/research/ux-study-2026-12-24.md. From it: Discover is a wall of stickers (`DiscoverWall.kt`), Home opens
+  with big moving stickers and your own faces for the moods (`HomeParts.kt`, `LiveSticker.kt`). Changed on purpose: holding a
+  sticker on Discover's wall opens a quick look instead of sharing at once, and Home no longer shows nine on the first screen.
+- Next: a plain and a captioned version of one picture often stand side by side on the wall; keep them apart.
 
 ## 2026-12-24 (late night): the worker finds copies, printed checkerboards and marks by itself (code only)
 

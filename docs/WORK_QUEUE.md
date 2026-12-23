@@ -5,9 +5,9 @@ The one list to work from. States: DONE, DOING, NEXT, OWNER (needs the owner). E
 ## Doing now
 | Asked for | State |
 |---|---|
-| Discover improved in the style of Instagram Explore | DOING (agent) |
-| Home livelier, like Sticker.ly: good icons, moving stickers | DOING (agent) |
-| ZIP import takes moving Telegram files, see-through ones too | Built, needs the phone check |
+| Discover improved in the style of Instagram Explore | DONE, on the S24. Holding a sticker opens a quick look; Send is its first row |
+| Home livelier, like Sticker.ly: good icons, moving stickers | DONE, on the S24 |
+| ZIP import takes moving Telegram files, see-through ones too | DONE, checked on the S24 |
 | Better image making and filtering: twins, checkerboards, stamps, wasted readings | DONE in code, runs with the next live run |
 | Telegram packs from Chrome into the app | 250 stickers in 18 packs uploaded, waiting for the safety reading. Real children who are strangers, private couples and sexual packs are left out (CONTENT_POLICY.md) |
 | "Couple Goals" and reaction stickers | UPLOADED, from film couples, drawn couples, animals and cartoons |

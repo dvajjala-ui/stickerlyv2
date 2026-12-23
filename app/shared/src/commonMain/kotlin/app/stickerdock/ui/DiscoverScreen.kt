@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
@@ -33,10 +32,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import app.stickerdock.core.DeepLink
 import app.stickerdock.core.DeepLinkInbox
@@ -61,7 +64,9 @@ private const val PACK_PAGE = 20
 private const val PACK_SEARCH_ROWS = 40
 private const val PLACEHOLDER_BANDS = 4
 /** Rows left below the screen when the next page is asked for. */
-private const val LOAD_AHEAD = 6
+private const val LOAD_AHEAD = 8
+/** From further down than this, going to the top jumps here and glides the rest. */
+private const val TOP_GLIDE = 6
 private const val LIST_MAX_AGE_MS = 10 * 60_000L
 private const val SUGGESTED_STICKERS = 12
 /** Room in the search field for a link; a search itself is cut to [SearchText.MAX]. */
@@ -70,10 +75,10 @@ private const val LINK_MAX = 120
 private enum class DiscoverTab { BROWSE, PACKS }
 
 /**
- * Discover: find something new to add. It opens on Browse ([discoverItems]): one featured pack, then a wall of big and
- * small stickers with a row of packs in it. Topics and the Still / Moving filter narrow all of it, and search too. The
- * full pack list is behind "All packs". A pack opens its page; a sticker opens its page on a tap and is shared on a
- * long press.
+ * Discover: find something new to add. It opens on Browse ([discoverItems]): a slim search and filter head, then the
+ * sticker wall from edge to edge, with slim strips ("For you", a pack, what is ranked) between its bands. Topics and the
+ * Still / Moving filter narrow all of it, and search too. The full pack list is behind "Packs". A pack opens its page;
+ * a sticker opens its page on a tap and is held up large, with Send first, when held.
  */
 @Composable
 @OptIn(ExperimentalComposeUiApi::class)
@@ -98,7 +103,9 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
     var askAge by remember { mutableStateOf(false) }
     // What the user was doing when the 18+ gate appeared; it runs once they confirm, so the gate costs no extra tap.
     var afterAge by remember { mutableStateOf<(() -> Unit)?>(null) }
-    var sending by remember { mutableStateOf(false) }
+    /** The sticker being held up for a quick look, and the row it stands in. */
+    var peek by remember { mutableStateOf<Pair<RemoteSticker, List<RemoteSticker>>?>(null) }
+    var report by remember { mutableStateOf<RemoteSticker?>(null) }
     var refreshKey by remember { mutableStateOf(0) }
     var pulling by remember { mutableStateOf(false) }
     val adult = app.adultEnabled
@@ -191,16 +198,30 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
         val stickersStale = stale(pager.state.value)
         if (packsStale || stickersStale) ui.listsLoadedAt = now
         launch { if (packsStale) packPager.refresh() }
-        if (stickersStale) pager.refresh()
+        if (stickersStale) { ui.forgetWallLikes(); pager.refresh() }
         pulling = false
+    }
+    // Discover's tab tapped while Discover is open: back to the top. Far down it jumps close first, so it is always quick.
+    val reduceMotion = LocalReduceMotion.current
+    val toTopBefore = remember { ui.toTop }
+    LaunchedEffect(ui.toTop) {
+        if (ui.toTop == toTopBefore) return@LaunchedEffect
+        if (reduceMotion || list.firstVisibleItemIndex > TOP_GLIDE) list.scrollToItem(if (reduceMotion) 0 else TOP_GLIDE)
+        if (!reduceMotion) list.animateScrollToItem(0)
     }
     val nearEnd by remember(list) { derivedStateOf {
         val info = list.layoutInfo
         (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - LOAD_AHEAD
     } }
     LaunchedEffect(pager, packPager, tab, nearEnd, feed.items.size, packFeed.items.size) {
-        if (nearEnd) { if (tab == DiscoverTab.PACKS) packPager.loadMore() else pager.loadMore() }
+        if (!nearEnd) return@LaunchedEffect
+        // The wall shows one pack in every strip, so a long scroll needs more packs as well.
+        val strips = feed.items.size / (WALL_COLUMNS * BANDS_PER_STRIP)
+        if (tab == DiscoverTab.PACKS || strips >= packFeed.items.size) packPager.loadMore()
+        if (tab == DiscoverTab.BROWSE) pager.loadMore()
     }
+
+    LaunchedEffect(feed.items) { ui.loadWallLikes(feed.items.map { it.id }) }
 
     val packsEmpty = packFeed.loaded && !packFeed.loading && packFeed.error == null && packFeed.items.isEmpty()
     val stickersEmpty = feed.loaded && !feed.loading && feed.error == null && feed.items.isEmpty()
@@ -224,19 +245,20 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
         if (sticker.adult && !adult) { afterAge = action; askAge = true } else action()
     }
     fun save(sticker: RemoteSticker) = gated(sticker) { noteUse(); SendFirst.saveRemote(app, sticker, scope, snackbar) }
-    /** The row or wall [sticker] stands in, so its page can swipe on through it. The wall wins: it is the longest. */
-    fun rowOf(sticker: RemoteSticker): List<RemoteSticker> =
-        listOf(feed.items, ui.forYou?.stickers.orEmpty(), ui.top?.stickers?.rows.orEmpty(), newest)
-            .firstOrNull { row -> row.any { it.id == sticker.id } }?.let { DiscoverRules.stickers(it, app.adultEnabled) }.orEmpty()
+    /** Opens [sticker]; its page swipes on through [row], the wall or strip it stands in, in the order shown there. */
+    fun open(sticker: RemoteSticker, row: List<RemoteSticker>) = gated(sticker) { noteUse(); ui.keep(sticker, row); onOpenSticker(sticker) }
     fun openPack(pack: RemotePack) { noteUse(); ui.keep(pack); onOpenPack(pack) }
-    val tile: @Composable (RemoteSticker, Modifier, Boolean) -> Unit = { sticker, size, square ->
-        // Tap = the sticker's page, long press = share it now, Save (a TalkBack action too). 18+ asks for age first.
-        StickerTile(client.imageUrl(sticker.filePath), sticker.caption ?: "Sticker", size, animated = sticker.animated,
-            blurred = sticker.adult && !adult, square = square,
-            onClickLabel = StickerGestures.OPEN, onLongClickLabel = StickerGestures.SHARE,
-            onSave = { save(sticker) },
-            onClick = { gated(sticker) { noteUse(); ui.keep(sticker, rowOf(sticker)); onOpenSticker(sticker) } },
-            onLongClick = { gated(sticker) { if (!sending) { noteUse(); SendFirst.sendRemote(app, sticker, scope, snackbar) { sending = it } } } })
+    @Composable
+    fun WallTile(sticker: RemoteSticker, size: Modifier, row: List<RemoteSticker>, big: Boolean = false) = Box(size) {
+        // Tap = the sticker's page, hold = a quick look, Save (a TalkBack action too). 18+ asks for age first. Only the
+        // big sticker of a band plays, and none does with Reduce motion on.
+        StickerTile(rememberArt(client.imageUrl(sticker.filePath), play = big && !reduceMotion), sticker.caption ?: "Sticker",
+            Modifier.fillMaxSize(), animated = sticker.animated, blurred = sticker.adult && !adult, square = false,
+            shape = RectangleShape, tint = wallTint(), artPadding = 2.dp,
+            onClickLabel = StickerGestures.OPEN, onLongClickLabel = WallText.PEEK,
+            onSave = { save(sticker) }, onClick = { open(sticker, row) },
+            onLongClick = { gated(sticker) { ui.notePeeked(); peek = sticker to row } })
+        LikeCount(ui.likes[sticker.id], Modifier.align(Alignment.BottomStart).padding(Spacing.xs))
     }
     fun tabLabel(t: DiscoverTab): String {
         val label = if (t == DiscoverTab.PACKS) "Packs" else if (searching) "Stickers" else "Browse"
@@ -246,7 +268,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
         return "$label · ${state.items.size}${if (state.end) "" else "+"}"
     }
 
-    // Chosen once per list, so a pack does not leave its place at the top while it is being added.
+    // Chosen once per list, so a pack does not leave its place at the head of the strip while it is being added.
     val featured = remember(packPager, packFeed.items.firstOrNull()?.id, category) {
         featuredPack(packFeed.items, category) { app.library.packByRemote(it.id) != null }
     }
@@ -255,24 +277,31 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
     val mine = if (category == null && motion == MotionFilter.ALL) DiscoverRules.stickers(forYou?.stickers.orEmpty(), adult) else emptyList()
     val top = ui.top?.takeIf { category == null && motion == MotionFilter.ALL }
     val topStickers = DiscoverRules.stickers(top?.stickers?.rows.orEmpty(), adult).takeIf { it.size >= TOP_MIN }.orEmpty()
-    val topPacks = DiscoverRules.packs(top?.packs?.rows.orEmpty(), adult).takeIf { it.size >= TOP_MIN }.orEmpty()
-    val browse = remember(packFeed.items, feed.items, searching, featured, mine.isEmpty(), topStickers.isEmpty(), topPacks.isEmpty()) {
+    val topPacks = remember(top, adult) { DiscoverRules.packs(top?.packs?.rows.orEmpty(), adult).takeIf { it.size >= TOP_MIN }.orEmpty() }
+    val columns = wallColumns(with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }.coerceAtMost(ScreenWidth).value)
+    // Shown until the first quick look; it stays for this visit, so nothing moves under the finger that is holding.
+    val hint = remember { !ui.peeked }
+    val browse = remember(packFeed.items, feed.items, feed.end, searching, featured, mine.isEmpty(), topStickers.isEmpty(), topPacks, columns) {
         discoverItems(packFeed.items, feed.items, searching, featured, forYou = mine.isNotEmpty(),
-            topStickers = topStickers.isNotEmpty(), topPacks = topPacks.isNotEmpty())
+            topStickers = topStickers.isNotEmpty(), topPacks = topPacks, hint = hint, columns = columns, more = !feed.end)
     }
+    /** The wall as it is read, which is the order a sticker's page swipes through. */
+    val wall = remember(browse) { browse.filterIsInstance<DiscoverItem.Wall>().flatMap { it.block.stickers } }
     val packsWaiting = packFeed.items.isEmpty() && packFeed.error == null && (packFeed.loading || !packFeed.loaded)
     val stickersWaiting = feed.items.isEmpty() && feed.error == null && (feed.loading || !feed.loaded)
 
-    PullToRefreshBox(pulling, onRefresh = { pulling = true; refreshKey++ }, modifier = modifier.fillMaxSize()) {
+    PullToRefreshBox(pulling, onRefresh = { pulling = true; refreshKey++ }, modifier = modifier.fillMaxSize()
+        // Behind a sticker held up, the wall steps back. Android before 12 draws no blur; the dialog's shade is enough there.
+        .then(if (peek != null) Modifier.blur(20.dp) else Modifier)) {
     LazyColumn(Modifier.fillMaxSize(), state = list,
-        contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl),
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        contentPadding = PaddingValues(bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(WallGap)) {
         item(key = "header") {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            val side = Modifier.padding(horizontal = Spacing.lg)
+            Column(Modifier.padding(top = Spacing.sm)) {
                 // The field and what it offers are one focus area. With a mouse or a keyboard a press moves the focus
                 // to what was pressed; watching the field alone closed the recent searches under the pointer, before
                 // the press on one of them (or on its ×) could count.
-                Column(Modifier.onFocusChanged { focused = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                Column(Modifier.onFocusChanged { focused = it.hasFocus }) {
                     SearchPill(query, { typed ->
                         // A pasted pack link or pack code opens that pack instead of searching for it.
                         val link = DeepLinks.fromSearch(typed)
@@ -282,21 +311,26 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
                     }, "Search, or paste a pack code", onSearch = {
                         val link = DeepLinks.fromSearch(query)
                         if (link != null) { query = ""; DeepLinkInbox.open(link) } else runSearch(query)
-                    })
+                    }, modifier = side)
                     // In the field with nothing typed: what you searched before, or moods to try. Never a blank start.
                     if (focused && query.isBlank()) {
                         if (ui.history.isNotEmpty()) RecentSearches(ui.history, onPick = ::runSearch, onRemove = ui::forgetSearch,
-                            onClear = ui::clearHistory, modifier = Modifier.bleed(Spacing.lg))
-                        else MoodChips(::runSearch, Modifier.bleed(Spacing.lg))
+                            onClear = ui::clearHistory)
+                        else MoodChips(::runSearch)
                     }
                 }
-                // One row of filters: still or moving, then the topics. It bleeds to the screen edge, under the side
-                // padding. Both apply to packs, stickers and search alike.
+                // One row of filters: still or moving, then the topics. Both apply to packs, stickers and search alike.
                 ChipRow(DISCOVER_CATEGORIES, selected = { category == it.first }, label = { it.second },
                     onClick = { (key, _) -> if (key == "adult" && !adult) askAge = true else category = key },
-                    modifier = Modifier.bleed(Spacing.lg), lead = { TypeChip(motion, { motion = it }) })
+                    lead = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            TypeChip(motion, { motion = it })
+                            // The full pack list. Where the tabs below are on screen, they lead there.
+                            if (!searching && tab == DiscoverTab.BROWSE) DockChip(WallText.PACKS, false, { tabChoice = DiscoverTab.PACKS })
+                        }
+                    })
                 // Browse already mixes packs and stickers, so it needs no tabs; a search and the full pack list do.
-                if (searching || tab == DiscoverTab.PACKS) PillTabs(DiscoverTab.entries, tab, ::tabLabel, { tabChoice = it })
+                if (searching || tab == DiscoverTab.PACKS) PillTabs(DiscoverTab.entries, tab, ::tabLabel, { tabChoice = it }, side.padding(top = Spacing.xs, bottom = Spacing.sm))
                 val packsFailed = packFeed.error != null && packFeed.items.isEmpty()
                 val stickersFailed = feed.error != null && feed.items.isEmpty()
                 // One tap retries whatever failed, so the other half is not still broken afterwards.
@@ -305,7 +339,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
                     if (feed.error != null) scope.launch { pager.retry() }
                     Unit
                 }
-                when {
+                Box(side) { when {
                     packsFailed && (stickersFailed || tab == DiscoverTab.PACKS) -> LoadFailed(retry)
                     tab == DiscoverTab.BROWSE && stickersFailed -> LoadFailed(retry, text = "Couldn't load stickers. Check your connection.")
                     tab == DiscoverTab.BROWSE && packsFailed -> LoadFailed(retry, text = "Couldn't load packs. Check your connection.")
@@ -318,60 +352,66 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
                             "See stickers" to { tabChoice = DiscoverTab.BROWSE } else null,
                         onMood = ::runSearch, hasNewest = suggested.isNotEmpty())
                     tab == DiscoverTab.PACKS && packsEmpty -> Text("No packs here yet. New ones are built from fresh stickers every day.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Modifier.padding(vertical = Spacing.sm), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     tab == DiscoverTab.BROWSE && stickersEmpty && !packsWaiting -> Text(when {
                         searching -> "No stickers for “$search” yet, only packs."
                         packsEmpty -> "Nothing here yet. New stickers arrive every day."
                         else -> "Only packs here so far. New stickers arrive every day."
-                    }, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                    }, Modifier.padding(vertical = Spacing.sm), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } }
             }
         }
         if (tab == DiscoverTab.PACKS) {
             // Placeholder rows while the first page is on its way.
-            if (packsWaiting) items(3, key = { "pack-wait-$it" }) { PackRowPlaceholder(Modifier.bleed(Spacing.lg)) }
+            if (packsWaiting) items(3, key = { "pack-wait-$it" }) { PackRowPlaceholder() }
             items(packFeed.items, key = { "pack-${it.id}" }) { pack ->
-                DiscoverPackRow(app, pack, scope, Modifier.bleed(Spacing.lg), blurred = pack.adult && !adult, divider = true) { openPack(pack) }
+                DiscoverPackRow(app, pack, scope, blurred = pack.adult && !adult, divider = true) { openPack(pack) }
             }
             if (packFeed.items.isNotEmpty()) item(key = "pack-footer") {
                 ListFooter(packFeed, onRetry = { scope.launch { packPager.retry() } },
                     end = if (searching) "That's every pack for “$search”." else "That's every pack for now. Pull down for new ones.")
             }
         } else {
-            if (packsWaiting && !searching) item(key = "featured-wait") { FeaturedPlaceholder() }
-            items(browse, key = { it.key }, contentType = { it::class }) { item ->
+            // Strips wait for the wall they belong in; a search's packs lead, so they need not.
+            items(if (stickersWaiting && !searching) emptyList() else browse, key = { it.key }, contentType = { (it as? DiscoverItem.Wall)?.block?.shape ?: it::class }) { item ->
                 when (item) {
-                    is DiscoverItem.Featured -> Column {
-                        SectionRow("Fresh pack", action = "All packs", onAction = { tabChoice = DiscoverTab.PACKS })
-                        FeaturedPackCard(app, item.pack, scope) { openPack(item.pack) }
-                    }
+                    is DiscoverItem.Wall -> StickerBand(item.block, columns) { sticker, size, big -> WallTile(sticker, size, wall, big) }
+                    DiscoverItem.Hint -> Text(WallText.HINT, Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     DiscoverItem.ForYou -> forYou?.let { pick ->
-                        ForYouRow(pick, mine, onSeeAll = { pick.terms.firstOrNull()?.let(::runSearch) }) { sticker, size -> tile(sticker, size, true) }
+                        ForYouStrip(pick, mine, onSeeAll = { pick.terms.firstOrNull()?.let(::runSearch) }) { sticker, size -> WallTile(sticker, size, mine) }
                     }
-                    DiscoverItem.TopStickers -> TopStickersRow(top?.stickers?.days ?: 7, topStickers) { sticker, size -> tile(sticker, size, true) }
-                    DiscoverItem.TopPacks -> PackShelf(app, TopText.packs(top?.packs?.days ?: 7), topPacks, scope, onSeeAll = null,
-                        ranked = true, onOpen = ::openPack)
-                    DiscoverItem.StickersTitle -> Column(Modifier.padding(top = Spacing.xs)) {
-                        SectionRow(if (searching) "Stickers" else "Top stickers")
-                        if (!app.heldToShare) Text(StickerGestures.HINT, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    is DiscoverItem.Pack -> {
+                        val place = topPacks.indexOfFirst { it.id == item.pack.id } + 1
+                        DiscoverPackRow(app, item.pack, scope, blurred = item.pack.adult && !adult, note = when {
+                            searching -> null
+                            item.pack.id == featured?.id -> WallText.FRESH
+                            place > 0 -> TopText.pack(place, top?.packs?.days ?: 7)
+                            else -> null
+                        }) { openPack(item.pack) }
                     }
-                    is DiscoverItem.Wall -> StickerBand(item.block, onSave = ::save, tile = tile)
-                    is DiscoverItem.Packs -> PackShelf(app, if (searching) "Packs" else "More packs", item.packs, scope,
-                        onSeeAll = { tabChoice = DiscoverTab.PACKS }, onOpen = ::openPack)
+                    DiscoverItem.TopStickers -> TopStickersStrip(top?.stickers?.days ?: 7, topStickers) { sticker, size -> WallTile(sticker, size, topStickers) }
                 }
             }
-            if (stickersWaiting) items(PLACEHOLDER_BANDS, key = { "wait-$it" }) { BandPlaceholder() }
+            if (stickersWaiting) items(PLACEHOLDER_BANDS, key = { "wait-$it" }) { BandPlaceholder(it, columns, mixed = !searching) }
             if (feed.items.isNotEmpty()) item(key = "feed-footer") {
                 ListFooter(feed, onRetry = { scope.launch { pager.retry() } },
                     end = if (searching) "That's everything for “$search”." else "You've seen everything here. Pull down for new ones.")
             }
         }
         // Shown under "nothing found" on either tab; these are stickers, so they open and share like the rest.
-        items(stickerBlocks(suggested, mixed = false), key = { "new-${it.key}" }) { block -> StickerBand(block, onSave = ::save, tile = tile) }
+        items(stickerBlocks(suggested, mixed = false, columns), key = { "new-${it.key}" }) { block ->
+            StickerBand(block, columns) { sticker, size, big -> WallTile(sticker, size, suggested, big) }
+        }
     }
     }
 
+    peek?.let { held ->
+        val (sticker, row) = held
+        StickerPeek(app, sticker, scope, onOpen = { peek = null; open(sticker, row) }, onSave = { save(sticker) },
+            onReport = { peek = null; report = sticker }, onDismiss = { if (peek === held) peek = null })
+    }
+    report?.let { ReportDialog(app, "sticker", it.id, scope, onDone = {}, onDismiss = { report = null }) }
     if (askAge) AgeGateDialog(
         onConfirm = {
             app.setAdult(true); askAge = false

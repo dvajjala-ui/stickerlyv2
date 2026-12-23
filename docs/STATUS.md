@@ -2,13 +2,28 @@
 
 Only claims backed by a test run, build or device check appear here.
 
-## 2026-12-24: Telegram ZIPs in their original format, and see-through videos (code only, no phone yet)
+## 2026-12-24 (02:50): the new Home and Discover, on the S24 with the live catalogue (build 20261233)
+
+- **Tests on the merged code:** `:shared:jvmTest` 391 (5 skipped), Android unit tests 64, 0 failed; SQLDelight migrations verified.
+- **Discover, seen on the phone:** the wall from edge to edge, "For you" and pack strips between its bands. Two pictures 0.4 s
+  apart changed only inside the big tiles: big stickers play, small moving ones stand still and none was blank. A hold opens
+  the quick look with Send, Save, Like, More like this and Report; Back closes it. No crash in the log.
+- **Home, seen on the phone:** moods with the person's own stickers, "Ready to send", Reply, the grid, packs with Add/Added.
+- **Frames while scrolling both:** 880 drawn, 9.6% late, 90th percentile 16 ms, 99th 117 ms.
+- **Not checked:** Send from the big row and the quick look (it leaves the app), dark mode and sideways on the phone, iPhone.
+
+## 2026-12-24: Telegram ZIPs in their original format, and see-through videos (checked on the S24)
 
 - **ZIP import:** `.webm` and `.tgs` files now come in beside the pictures, still and moving apart, 30 to a pack. `ArchivePlanTest`
   and `LibraryTest` cover naming, opening the same ZIP again, an import cut short and the pack an older version made.
 - **See-through videos:** `WebmVideoTest` covers pairing, limits and damaged files. On a real pack of 99 video stickers all
   99 are read; the transparency of its 20 see-through ones equals ffmpeg's, byte for byte.
-- **Unproven:** the decoding itself (`Vp9Decoder`), its speed and its memory use need a phone, as does `.tgs`.
+- **On the S24 (build 20261232, 24 Dec 02:35):** an original Telegram ZIP of 34 (22 `.webm`, 8 `.tgs`, 4 WebP) came in whole,
+  0 lost, about two seconds a sticker, with clean see-through edges. Stopped, then killed half-way: opened again it went on
+  by itself and nothing came in twice.
+- **Found there and fixed in the next build:** held sideways, the "Add stickers" sheet did not scroll, so its last rows could
+  not be reached; a stopped ZIP import showed an older import's result, and its button said Pause though it cannot resume.
+- **Unproven:** memory use with a ZIP near the 300 MB limit.
 
 ## 2026-12-24: Telegram packs by link, tested against stand-ins only
 

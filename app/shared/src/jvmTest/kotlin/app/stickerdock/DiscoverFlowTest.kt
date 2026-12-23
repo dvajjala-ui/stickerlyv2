@@ -25,7 +25,6 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -63,6 +62,22 @@ import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+import app.stickerdock.ui.TopText
+import app.stickerdock.ui.WallText
+import app.stickerdock.ui.DiscoverScreen
+import app.stickerdock.ui.Onboarding
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.Modifier
+import androidx.compose.runtime.rememberCoroutineScope
+import java.io.File
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.Surface
+import org.jetbrains.skia.Paint
+import org.jetbrains.skia.RRect
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.EncodedImageFormat
 import java.net.InetSocketAddress
 import java.util.Properties
 import java.util.concurrent.CopyOnWriteArrayList
@@ -91,6 +106,12 @@ class DiscoverFlowTest {
         @Volatile var ranked = false
         /** Whether the owner has set up the Telegram bot. */
         @Volatile var telegram = false
+        /** "Sticker 2" is a moving one, so the wall gives it the big place. */
+        @Volatile var moving = false
+        /** More than nought: the feed holds this many stickers, "Wall 1" onwards, in pages. */
+        @Volatile var wall = 0
+        /** Draws real-looking pictures, for the screenshots. */
+        @Volatile var art = false
         /** Every request, as `path?query`. */
         val seen = CopyOnWriteArrayList<String>()
         /** What was posted to each function: its path and the JSON arguments. */
@@ -102,6 +123,16 @@ class DiscoverFlowTest {
             """{"id":"${STICKER.replace('0', '0' + i)}","file_path":"$i.webp","caption":"Sticker $i","category":"office",
                 "tags":["office","monday"],"credit":{"site":"Imgflip","url":"https://imgflip.com/i/$i"}}"""
         }
+        private val movingStickers get() = stickers.replace("\"caption\":\"Sticker 2\"", "\"kind\":\"animated\",\"caption\":\"Sticker 2\"")
+
+        private fun wallPage(query: String): String {
+            fun number(name: String, or: Int) = Regex("(?:^|&)$name=(\\d+)").find(query)?.groupValues?.get(1)?.toInt() ?: or
+            val from = number("offset", 0)
+            return (from + 1..minOf(wall, from + number("limit", 60))).joinToString(",", "[", "]") { i ->
+                """{"id":"${wallId(i)}","file_path":"${i % 10}-$i.webp","caption":"Wall $i","kind":"${if (i % 4 == 3) "animated" else "static"}","tags":["chai"],"credit":{"site":"Pinterest"}}"""
+            }
+        }
+
         private val general = listOf(
             """{"id":"$PACK","title":"Big feelings","category":"office","sticker_count":3,"film":"Hera Pheri"}""",
             """{"id":"$SECOND","title":"Office hours","category":"office","sticker_count":3}""")
@@ -144,6 +175,7 @@ class DiscoverFlowTest {
                 if (exchange.requestMethod == "POST") posted += path to body
                 val answer = newer(path, body)
                 when {
+                    path.startsWith("/storage/") && art -> exchange.send(200, "image/png", WallArt.png(path.substringAfterLast('/').filter(Char::isDigit).toInt()))
                     path.startsWith("/storage/") ->
                         exchange.send(200, "image/webp", TestWebp.vp8(salt = path.substringAfterLast('/').first().digitToInt()))
                     path == "/functions/v1/telegram-pack" -> when {
@@ -154,7 +186,11 @@ class DiscoverFlowTest {
                     down -> exchange.send(500, "application/json", """{"message":"down"}""".encodeToByteArray())
                     answer != null -> exchange.json(answer)
                     path == "/rest/v1/discover_packs" -> exchange.json(packs(query))
-                    path == "/rest/v1/discover_stickers" -> exchange.json(if ("kind=eq.animated" in query) "[]" else stickers)
+                    path == "/rest/v1/discover_stickers" -> exchange.json(when {
+                        wall > 0 -> wallPage(query)
+                        "kind=eq.animated" in query -> "[]"
+                        else -> if (moving) movingStickers else stickers
+                    })
                     path == "/rest/v1/rpc/discover_pack_stickers" -> exchange.json(stickers)
                     path == "/rest/v1/rpc/search_stickers" -> exchange.json(if ("office" in body) stickers else "[]")
                     else -> exchange.send(404, "application/json", """{"code":"PGRST202","message":"Could not find the function"}""".encodeToByteArray())
@@ -226,7 +262,7 @@ class DiscoverFlowTest {
      * Starts the app on Home against a fresh fake backend and library. The window is a phone's width and taller than
      * one, so what a page puts below the fold (related packs, suggestions) is composed without scripted scrolling.
      */
-    private fun flow(modern: Boolean = false, height: Int = 2000, script: ComposeUiTest.(feed: Feed, host: Host, library: Library) -> Unit) {
+    private fun flow(modern: Boolean = false, height: Int = 2000, width: Int = 640, dark: Boolean = false, script: ComposeUiTest.(feed: Feed, host: Host, library: Library) -> Unit) {
         DeepLinkInbox.pending.value?.let { DeepLinkInbox.consume(it) }
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties().apply { put("foreign_keys", "true") })
         StickerDatabase.Schema.create(driver)
@@ -237,9 +273,9 @@ class DiscoverFlowTest {
         Feed(modern).use { feed ->
             current = feed
             val discover = DiscoverClient.create(feed.url, "dev")
-            runDesktopComposeUiTest(640, height, testTimeout = 3.minutes) {
+            runDesktopComposeUiTest(width, height, testTimeout = 3.minutes) {
                 setContent {
-                    CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
+                    CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = dark) }
                 }
                 script(feed, host, library)
             }
@@ -307,16 +343,22 @@ class DiscoverFlowTest {
 
     private fun ComposeUiTest.holdTile(description: String) = tile(description).performSemanticsAction(SemanticsActions.OnLongClick)
 
+    /** How far down the screen the first thing called [name] is. */
+    private fun ComposeUiTest.top(name: String) =
+        onAllNodes(hasText(name) or hasContentDescription(name)).onFirst().fetchSemanticsNode().positionInRoot.y
+
     @Test fun aPackOpensItsPageAStickerOpensItsPageAndATagRunsASearch() = flow { feed, host, _ ->
         openDiscover()
         // The first category chip is All: nothing is counted to rank a Trending by.
         assertTrue(shows("All", substring = false))
         assertFalse(shows("Trending", substring = false))
-        // Browse mixes packs and stickers: a featured pack, the wall with a credit on its big sticker, and more packs.
+        // Browse is the wall of stickers with a slim strip of packs in it, the fresh one first. The wall is pictures only:
+        // who made a sticker stands in its quick look and on its page.
+        tile("Sticker 1")
         waitFor("Fresh pack", substring = false)
-        waitFor("From Imgflip", substring = false)
-        waitFor("More packs", substring = false)
         assertTrue(shows("Office hours"))
+        assertFalse(shows("From Imgflip"))
+        assertTrue(top("Sticker 1") < top("Big feelings"), "stickers come before packs")
         assertFalse(shows("Browse", substring = false), "no tabs until a search or the full pack list needs them")
         // Still or moving is one Type chip at the head of the topics; its menu holds the three choices.
         tap(TypeChipText.TYPE, substring = false)
@@ -360,8 +402,11 @@ class DiscoverFlowTest {
         assertEquals(1, feed.seen.count { it.startsWith("/rest/v1/rpc/search_stickers_v2") }, "the new search is tried first, once")
     }
 
-    /** Owner decision 9 Dec 2026: in Discover as everywhere, a tap opens a sticker's page and a long press shares it. */
-    @Test fun aTapOpensADiscoverStickerAndAHoldSharesItOnEveryDiscoverPage() = flow { _, host, _ ->
+    /**
+     * Owner decision 9 Dec 2026: a tap opens a sticker's page and a long press shares it. Since 24 Dec a long press on
+     * Discover's wall holds the sticker up instead, with Send one tap away; the pages behind it share at once as before.
+     */
+    @Test fun aTapOpensADiscoverStickerAndAHoldSharesItOnTheDiscoverPages() = flow { _, host, _ ->
         openDiscover()
         // A pack's page.
         openPack("Big feelings")
@@ -389,13 +434,140 @@ class DiscoverFlowTest {
         tapDescribed("Back")
         await("Discover again") { shows(TypeChipText.TYPE, substring = false) && !shows("Save only", substring = false) }
         await("the feed's stickers") { onAllNodes(hasContentDescription("Sticker 1")).fetchSemanticsNodes().isNotEmpty() }
-        assertFalse(shows(StickerGestures.HINT), "no hint after the person has shared by holding")
-        holdTile("Sticker 1")
-        await("the feed's sticker to reach the share sheet") { host.shared.size == 4 }
-        assertFalse(shows("Report this sticker"))
         tapTile("Sticker 1")
         waitFor("Report this sticker")
-        assertEquals(4, host.shared.size)
+        assertEquals(3, host.shared.size)
+    }
+
+    /** Owner, 24 Dec: Discover like Instagram, where holding a tile holds the picture up. */
+    @Test fun aHoldOnTheWallShowsTheStickerLargeWithSendSaveAndLike() = flow { _, host, library ->
+        openDiscover()
+        waitFor(WallText.HINT, substring = false)
+        assertEquals(WallText.PEEK, tile("Sticker 1").fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
+        fun ComposeUiTest.peek() {
+            holdTile("Sticker 1")
+            waitFor("From Imgflip", substring = false)   // the credit, which the wall itself does not carry
+        }
+        fun ComposeUiTest.closed() = await("the quick look to close") { !shows("From Imgflip") }
+        peek()
+        assertTrue(host.shared.isEmpty() && !shows("Report this sticker"), "a hold neither sends nor opens the page")
+        assertTrue(host.prefs.getBoolean("discover_peeked"))
+        val rows = listOf("Send", "Save", "Like", WallText.MORE, WallText.REPORT).map { top(it) }
+        assertEquals(rows.sorted(), rows, "Send first, then the rest in this order")
+        val heart = hasText("Like") and hasClickAction() and isEnabled()
+        await("the like row to be ready") { onAllNodes(heart).fetchSemanticsNodes().isNotEmpty() }
+        onAllNodes(heart).onFirst().performClick()
+        waitFor("Unlike", substring = false)
+        tap("Send", substring = false)
+        await("the sticker to reach the share sheet") { host.shared.size == 1 }
+        closed()
+        peek()
+        tap("Save", substring = false)
+        closed()
+        await("the sticker in the library") { library.counts().values.sum() == 1L }
+        peek()
+        tap(WallText.REPORT, substring = false)
+        waitFor("Report this sticker", substring = false)
+        tap("Cancel", substring = false)
+        await("the report to close") { !shows("Report this sticker") }
+        // The picture itself leads to the page.
+        peek()
+        onAllNodes(hasContentDescription("Sticker 1") and hasClickAction() and hasAnyAncestor(isDialog())).onFirst().performClick()
+        waitFor("Report this sticker")
+    }
+
+    @Test fun theSwipeFollowsTheWallWhenAMovingStickerTookTheBigPlace() = flow { feed, _, _ ->
+        feed.moving = true
+        fun big(caption: String) = onAllNodes(hasContentDescription(caption) and
+            SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick) and !hasClickAction())
+        openDiscover()
+        val sizes = (1..3).map { tile("Sticker $it").fetchSemanticsNode().size.width }
+        assertTrue(sizes[1] > sizes[0] * 1.9 && sizes[0] == sizes[2], "the moving one is the big one: $sizes")
+        tapTile("Sticker 2")
+        waitFor("Report this sticker")
+        for ((from, to) in listOf("Sticker 2" to "Sticker 1", "Sticker 1" to "Sticker 3")) {
+            await("$from in the middle") { big(from).fetchSemanticsNodes().isNotEmpty() }
+            big(from).onFirst().performTouchInput { swipeLeft() }
+            await("$to after $from") { big(to).fetchSemanticsNodes().isNotEmpty() && big(from).fetchSemanticsNodes().isEmpty() }
+        }
+    }
+
+    @Test fun theWallGoesOnAndTheDiscoverTabLeadsBackToItsTop() = flow(height = 1300) { feed, _, _ ->
+        feed.wall = 130
+        val list = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        fun position() = onAllNodes(list).onFirst().fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        tap("Discover", substring = false)
+        tile("Wall 1")
+        // Edge to edge: the first tile starts at the screen's left edge.
+        assertEquals(0f, tile("Wall 3").fetchSemanticsNode().positionInRoot.x)
+        listOf(14, 34).forEach { band ->
+            onAllNodes(list).onFirst().performScrollToIndex(band)
+            await("the page after band $band") { feed.seen.any { it.startsWith("/rest/v1/discover_stickers?") && "offset=${if (band == 14) 60 else 120}" in it } }
+            waitForIdle()
+        }
+        assertTrue(position() > 0f)
+        tap("Discover", substring = false)
+        await("the top of the wall") { position() == 0f }
+        tile("Wall 1")
+    }
+
+    /** Opt-in, like UiSnapshotTest: draws the wall in light and dark, on a phone and sideways, to look at. */
+    @Test fun wallPictures() {
+        if (System.getenv("STICKERDOCK_SNAPSHOTS") != "1") return
+        val out = File("build/ui-snapshots").apply { mkdirs() }
+        fun ComposeUiTest.shot(name: String) {
+            repeat(8) { Thread.sleep(250); waitForIdle() }
+            val roots = onAllNodes(isRoot())
+            repeat(roots.fetchSemanticsNodes().size) { i ->
+                File(out, "$name${if (i == 0) "" else "-popup"}.png").writeBytes(
+                    Image.makeFromBitmap(roots[i].captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            }
+        }
+        for ((name, dark, size) in listOf(Triple("light", false, 720 to 1500), Triple("dark", true, 720 to 1500), Triple("sideways", true, 1560 to 720))) {
+            flow(modern = true, width = size.first, height = size.second, dark = dark) { feed, host, _ ->
+                feed.wall = 130; feed.art = true; feed.ranked = true
+                host.prefs.putString(Onboarding.KEY_MOODS, "chai")
+                tap("Discover", substring = false)
+                tile("Wall 3")
+                shot("wall-$name-1")
+                val list = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).onFirst()
+                list.performScrollToIndex(8); shot("wall-$name-2")
+                list.performScrollToIndex(14); shot("wall-$name-3")
+                if (name != "dark") list.performScrollToIndex(0)
+                holdTile(if (name != "dark") "Wall 3" else "Wall 39"); shot("wall-$name-peek")
+            }
+        }
+    }
+
+    /** Stand-ins for what Discover holds: cut-outs with a white edge, and photo stills with a caption bar. */
+    private object WallArt {
+        fun png(seed: Int): ByteArray {
+            val surface = Surface.makeRasterN32Premul(512, 512)
+            val canvas = surface.canvas
+            val hue = (seed * 47 % 360).toFloat()
+            fun fill(color: Int) = Paint().apply { this.color = color; isAntiAlias = true }
+            val main = java.awt.Color.HSBtoRGB(hue / 360, 0.55f, 0.85f)
+            val deep = java.awt.Color.HSBtoRGB(hue / 360, 0.6f, 0.4f)
+            val white = 0xFFFFFFFF.toInt()
+            when (seed % 3) {
+                0 -> {   // a cut-out face
+                    canvas.drawCircle(256f, 256f, 236f, fill(white)); canvas.drawCircle(256f, 256f, 218f, fill(main))
+                    canvas.drawCircle(180f, 220f, 26f, fill(deep)); canvas.drawCircle(332f, 220f, 26f, fill(deep))
+                    canvas.drawArc(160f, 220f, 352f, 380f, 20f, 140f, false, fill(deep))
+                }
+                1 -> {   // a wide still
+                    canvas.drawRRect(RRect.makeXYWH(8f, 90f, 496f, 332f, 24f), fill(white))
+                    canvas.drawRRect(RRect.makeXYWH(16f, 98f, 480f, 316f, 18f), fill(deep))
+                    canvas.drawCircle(256f, 230f, 84f, fill(main)); canvas.drawRect(Rect.makeXYWH(90f, 340f, 332f, 34f), fill(white))
+                }
+                else -> {   // a tall still
+                    canvas.drawRRect(RRect.makeXYWH(80f, 8f, 352f, 496f, 24f), fill(white))
+                    canvas.drawRRect(RRect.makeXYWH(88f, 16f, 336f, 480f, 18f), fill(main))
+                    canvas.drawCircle(256f, 200f, 90f, fill(deep)); canvas.drawRect(Rect.makeXYWH(130f, 410f, 252f, 34f), fill(white))
+                }
+            }
+            return surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes
+        }
     }
 
     /** Owner, 24 Dec: Discover like Instagram. A sticker opened from the wall swipes on to the one beside it. */
@@ -423,8 +595,6 @@ class DiscoverFlowTest {
             SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick) and !hasClickAction()).fetchSemanticsNodes().isNotEmpty()
 
         openDiscover()
-        // On a short screen the wall of stickers starts under the featured pack.
-        onAllNodes(grid).onFirst().performScrollToKey("stickers-title")
         tapTile("Sticker 1")
         await("the first sticker at the top") { scrollPosition() == 0f && hasPreview("Sticker 1") }
         onAllNodes(grid).onFirst().performScrollToIndex(1)
@@ -439,7 +609,7 @@ class DiscoverFlowTest {
         tapTile("Sticker 2")
         await("the second sticker reopened at the top") { scrollPosition() == 0f && hasPreview("Sticker 2") }
         tap("Back to Discover", substring = false)
-        await("the Discover feed directly, where it was left") { shows("Top stickers", substring = false) && !shows("Back to Discover") }
+        await("the Discover feed directly, where it was left") { shows(TypeChipText.TYPE, substring = false) && !shows("Back to Discover") }
     }
 
     /**
@@ -516,7 +686,7 @@ class DiscoverFlowTest {
         waitFor("Big feelings")
 
         // The full pack list is one tap away and has the way back.
-        tap("All packs", substring = false)
+        tap(WallText.PACKS, substring = false)
         waitFor("Browse", substring = false)
         waitFor("That's every pack for now", substring = true)
         tap("Browse", substring = false)
@@ -597,8 +767,8 @@ class DiscoverFlowTest {
     @Test fun rankingsShowPlacesOnlyOnceThereIsEnoughToRank() = flow(modern = true, height = 2600) { feed, _, _ ->
         openDiscover()
         await("the ranking to be asked for") { feed.posted.count { it.first.endsWith("/top_stickers") } == 2 && feed.posted.any { it.first.endsWith("/top_packs") } }
-        waitFor("Top stickers", substring = false)
-        assertFalse(shows("Top this") || shows("Top packs this"), "no ranking is made up")
+        waitFor("Fresh pack", substring = false)
+        assertFalse(shows("Top this") || shows("No. "), "no ranking is made up")
         feed.ranked = true
         // Another 18+ setting is another ranking, so it is asked for again; back on Discover it is there.
         tap("Profile", substring = false)
@@ -606,9 +776,11 @@ class DiscoverFlowTest {
         tap("I'm 18 or older")
         tap("Discover", substring = false)
         waitFor("Top this month", substring = false)     // two stickers are too few for the week
-        waitFor("Top packs this week", substring = false)
-        listOf("Number 1", "Number 2").forEach { place ->   // the third pack's card is off the screen's edge
-            assertEquals(2, onAllNodes(hasContentDescription(place)).fetchSemanticsNodes().size, "$place of the stickers and of the packs")
+        // Packs say their place on their own strip; the third is only known from the ranking. The fresh one says so instead.
+        waitFor("Chai break", substring = false)
+        listOf(TopText.pack(1, 7), TopText.pack(3, 7), "Fresh pack").forEach { waitFor(it, substring = false) }
+        listOf("Number 1", "Number 2").forEach { place ->
+            assertEquals(1, onAllNodes(hasContentDescription(place)).fetchSemanticsNodes().size, place)
         }
         assertTrue(feed.posted.last { it.first.endsWith("/top_packs") }.second.contains("\"include_adult\":true"))
     }
@@ -680,6 +852,24 @@ class DiscoverFlowTest {
         }
     }
 
+    /** The wall shows a count only where one really came back, and asks once for each page. */
+    @Test fun likeCountsOnTheWallComeFromOneRequest() = flow { feed, _, library ->
+        val app = AppModel(Host(), library, DiscoverClient.create(feed.url, "dev"))
+        val asked = CopyOnWriteArrayList<List<String>>()
+        app.discoverUi.likeCounts = { ids -> asked += ids; mapOf(STICKER.replace('0', '1') to 1_234, STICKER.replace('0', '2') to 2) }
+        var here by mutableStateOf(true)
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                StickerDockTheme(false) { if (here) DiscoverScreen(app, Modifier, rememberCoroutineScope(), {}, {}) }
+            }
+        }
+        await("the count") { onAllNodes(hasContentDescription("1.2k likes")).fetchSemanticsNodes().size == 1 }
+        assertEquals(1, onAllNodes(hasContentDescription("likes", substring = true)).fetchSemanticsNodes().size, "a low or unknown count is not shown")
+        here = false; waitForIdle(); here = true
+        await("the count again") { onAllNodes(hasContentDescription("1.2k likes")).fetchSemanticsNodes().size == 1 }
+        assertEquals(1, asked.size, "coming back asks nothing twice")
+    }
+
     private companion object {
         const val THIRD = """{"id":"55555555-5555-4555-8555-555555555555","title":"Chai break","category":"funny","sticker_count":3}"""
         const val PACK = "11111111-1111-4111-8111-111111111111"
@@ -687,6 +877,7 @@ class DiscoverFlowTest {
         const val ADULT = "44444444-4444-4444-8444-444444444444"
         /** Sticker ids are this with every 0 replaced by the sticker's number. */
         const val STICKER = "a000000a-0000-4000-8000-00000000000a"
+        fun wallId(i: Int) = "b${i.toString().padStart(7, '0')}-0000-4000-8000-00000000000b"
         val ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     }
 }
