@@ -13,6 +13,10 @@ Section 0 was added after checking the live database (read only); where it diffe
   token limit is what stops us, 198,761 of 200,000 used, refilling evenly over 24 hours. Our log shows 124K for the same
   day, because Groq appears to count what a request reserves (5,806) and not what it uses (about 4,600). An extra picture
   in a request costs about 630 tokens, the instructions about 2,800, so more pictures per request is the free gain.
+- **Three pictures per request (24 Dec, not tried):** the worker sends two, because it counts 2,048 tokens a picture
+  against the 8,000 a minute. Setting the repository variable `GROQ_VISION_TPM` to 9000 makes it three, without a code
+  change; if Groq refuses the size (413), the worker goes back to two. Estimate from the numbers above: about a fifth
+  fewer tokens per picture. Compare the readings of the same pictures at two and three before keeping it.
 - **What makes stickers weak:** the nightly GPT review marked 66 published stickers as weak; 64 are pictures published
   as found, mostly with tiny or long text, several panels, or a distant subject.
 - **Where pictures come from:** Pinterest 1,391 (512 used), Openverse 68 (40), Imgflip 50 (38), Wikimedia stills 41 (25),

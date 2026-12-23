@@ -2,6 +2,19 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-24 (late night): the worker finds copies, printed checkerboards and marks by itself (code only)
+
+- Copies: a crop or another size of a picture we have is a duplicate (`pipeline/twins.py`), and so is a picture that was
+  read and refused before. A finished sticker equal to a live one, picture and words, is not published. New words on the
+  same picture still are. `stickerworker twins` lists live copies, read only; it has not been run on live.
+- A checkerboard printed into a still is made transparent; a clip with one, or one that cannot be lifted, is kept back.
+- Marks: a web address or @handle is never removed. Such a picture is read later, ranks 4 points lower and gives way to
+  a clean copy. Only a hosting site's address alone in a plain bar is cut (`imaging/stamps.py`).
+- Readings: takedowns, unusable clips and pages of words end before the paid call, and requests are filled up.
+- Checked on synthetic pictures (`tests/test_twins.py`) and on 255 collected pictures on this PC (deduplication.md). Not
+  run on live, and tesseract is missing here, so the reading of marks was only tested with stand-ins.
+- Next: run `twins` on live. Three pictures per request: MODELS_AND_SOURCING.md, section 0.
+
 ## 2026-12-24 (night) — reactions without words, clean clips, swipe in Discover, easier admin
 
 - Owner: some pictures are a reaction and need no text; judge it by the memes in Sticker.ly; some clips show a video

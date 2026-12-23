@@ -21,7 +21,7 @@ from .. import vocab
 from ..ai.base import TrendBrief
 from ..analysis import Analysis, Caption, Crop, InvalidAnalysis, analysis_from_row
 from ..editor import mailbox
-from ..imaging import clip, compose, cutout, motion, ocr
+from ..imaging import checkerboard, clip, compose, cutout, motion, ocr, stamps
 from ..imaging.decode import DecodeError, decode_image, open_image, sniff_mime
 from ..imaging.encode import EncodeError, encode_animated, encode_static
 from ..imaging.layout import lift_from_paper
@@ -33,7 +33,7 @@ from ..policy import decide, private_child_photo, screen_source
 from ..store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
 from ..textutil import unique
 from ..timeutil import iso
-from . import artrules, stickerfit, taste, theme_gaps, words
+from . import artrules, marks, stickerfit, taste, theme_gaps, words
 from .analyze import hints, is_animated_source
 from .captions import (
     CaptionHistory,
@@ -69,6 +69,10 @@ CAPTION_SAFETY_WAITING = "caption_safety_waiting"
 # While the judge is down, one run looks at up to this many sources, so waiting pictures at the head of the queue do
 # not keep the ones that need no caption from being made.
 MAX_CLAIMED_IN_OUTAGE = 100
+
+
+class FakeTransparency(ValueError):
+    """A checkerboard is printed into the picture and cannot be lifted off (imaging/checkerboard.py)."""
 
 
 @dataclass
@@ -222,6 +226,10 @@ def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequ
     (policy.private_child_photo) goes out only with our caption on it, like the photo: no uncaptioned variant, so no
     caption that fits means no sticker (process keeps the source)."""
     frames = clip.clip_frames(data, mime)
+    if frames:
+        top, bottom = stamps.stamped_bars(frames, ocr.read_text)
+        if top or bottom:
+            frames = [frame.crop((0, top, frame.width, frame.height - bottom)) for frame in frames]
     if len(frames) < 2:
         raise clip.ClipError("clip_too_short")
     if not clip.has_visible_motion(frames):
@@ -325,6 +333,26 @@ def art_subject(ctx: Context, image: Image.Image) -> Image.Image | None:
         return None
 
 
+def cleaned(ctx: Context, image: Image.Image, analysis: Analysis) -> tuple[Image.Image, Analysis, bool]:
+    """A collected still without a printed checkerboard and without a bar that only holds a hosting site's stamp, the
+    analysis with its crop moved along, and whether the subject is now on transparency."""
+    lifted = False
+    if ctx.settings.screening.checkerboard:
+        clean, lifted = checkerboard.without_checkerboard(image)
+        if clean is None:
+            raise FakeTransparency
+        image = clean
+    if lifted:
+        return image, analysis, True
+    top, bottom = stamps.stamped_bars([image], ocr.read_text)
+    if top or bottom:
+        height, crop = image.height - top - bottom, analysis.crop
+        y0, y1 = max(0.0, crop.y * image.height - top), min(height, (crop.y + crop.h) * image.height - top)
+        moved = Crop.parse({"x": crop.x, "y": y0 / height, "w": crop.w, "h": (y1 - y0) / height})
+        image, analysis = image.crop((0, top, image.width, top + height)), replace(analysis, crop=moved)
+    return image, analysis, False
+
+
 def art_trends(ctx: Context, row: Row) -> list[TrendBrief]:
     """What a drawn picture is about, for its caption: our own label ("cricket match"), never the headline, so no
     name from the news reaches the caption writer. The id is kept only while the trend is still listed."""
@@ -361,8 +389,13 @@ def render(ctx: Context, row: Row, analysis: Analysis, plan: Plan, data: bytes,
                       facts=ChatFacts(stickerfit.words_on_picture(analysis)))]
     image = decode_image(data).image
     drawn = artrules.is_art(row)
+    if drawn:
+        subject = art_subject(ctx, image)
+    else:
+        image, analysis, lifted = cleaned(ctx, image, analysis)
+        subject = image if lifted and plan.recipes[0] == "cutout" else None
     statics = _statics(ctx, row, analysis, plan, image, trends, avoid, worn, references,
-                       crutch=crutch, written=written, subject=art_subject(ctx, image) if drawn else None)
+                       crutch=crutch, written=written, subject=subject)
     drafts = [draft for draft, _ in statics]
     if drawn:  # always labelled as AI-made, with or without a caption
         drafts = [replace(draft, ai_generated=True, recipe=artrules.recipe_of(row)) for draft in drafts]
@@ -457,12 +490,18 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
         return "deferred:judge_waiting"
     if held:
         return "rejected:" + held
+    if replaces is None and gate.already_live(report, draft.data, kind=draft.kind, rating=decision.rating,
+                                              caption=caption_text or ""):
+        return "rejected:near_duplicate"
     # Near-duplicate caption guard (ai/embeddings.py), off unless settings.embeddings.dedupe. The vector is reused as
     # this sticker's stored embedding after it publishes.
     embedding, dup_id, dup_score = caption_embedding_check(ctx, caption_text, analysis.category)
     if dup_id is not None and dup_score >= ctx.settings.embeddings.threshold:
         return f"rejected:near_duplicate:{dup_id}:{dup_score:.2f}"
     signals = dict(report.signals)
+    mark = "" if is_submitted(row) else marks.mark_of(row)
+    if mark:
+        signals["mark"] = mark
     if draft.words:
         signals["words"] = draft.words
     if replaces is not None:
@@ -509,8 +548,9 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
         "file_path": path, "sha256": sha, "phash": row.get("phash"),
         "bytes": len(draft.data), "ai_generated": draft.ai_generated or artrules.is_art(row), "credit": credit(row),
         "quality": quality,
-        "rank": feed_rank(analysis, draft.caption.text if draft.caption else None,  # Discover's order (rank.py)
-                          bare=draft.words.startswith("no_words:") and not draft.words.endswith("no_line_fitted")),
+        "rank": max(0, feed_rank(analysis, draft.caption.text if draft.caption else None,  # Discover's order (rank.py)
+                                 bare=draft.words.startswith("no_words:")
+                                 and not draft.words.endswith("no_line_fitted")) - (marks.RANK_LOSS if mark else 0)),
         "trend_id": trend_id, "status": "published", "review_note": None,
         "quality_score": report.score, "quality_reasons": list(report.reasons), "quality_signals": signals,
         "render_phash": report.render_phash,
@@ -643,6 +683,8 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
         drafts = render(ctx, row, analysis, plan, data, compatible_trends)
     except clip.PlayerControls:  # kept with its analysis, like every picture that is no sticker
         return {**done, "status": "rejected", "last_error": "player_controls"}, Counter(rejected=1, player_controls=1)
+    except FakeTransparency:
+        return {**done, "status": "rejected", "last_error": "fake_transparency"}, Counter(rejected=1)
     drafts = [replace(draft, words=words_note(plan, draft)) for draft in drafts]
     if not drafts:
         # Only a blank template or a private child's picture (still or clip) makes nothing: neither is published
