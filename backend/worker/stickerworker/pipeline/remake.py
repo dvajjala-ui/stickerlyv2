@@ -4,6 +4,8 @@ Owner, 24 Dec 2026: live stickers wear a line their picture does not need, show 
 bars. What is replaced, and the reason kept on the old one (`hidden_reason` "replaced:<reason>"):
 - `no_words`: our line on a picture that says it alone (words.choose). Only in the general lane: an 18+ line is the
   joke. A line that was chosen under this rule (quality_signals.words) stays.
+- `touchy_line`: our line jokes about beef, a cow or a place of worship (captions.FAITH_WORDS). It comes back without
+  words.
 - `player_controls`, `bars`: seen on the live moving sticker itself. The line on it is kept, and goes through every
   caption check again, the safety judge included.
 
@@ -33,12 +35,13 @@ from ..policy import decide, screen_source
 from ..store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
 from . import artrules, create, stickerfit, words
 from .analyze import is_animated_source
-from .captions import CaptionSafetyWaiting
+from .captions import FAITH, CaptionSafetyWaiting, craft_problem
 from .context import Context
 from .gate import QualityGate
 
 LIMIT = 20
-NO_WORDS, CONTROLS, BARS = "no_words", "player_controls", "bars"
+NO_WORDS, TOUCHY, CONTROLS, BARS = "no_words", "touchy_line", "player_controls", "bars"
+LOSES_LINE = (NO_WORDS, TOUCHY)
 OUR_RECIPES = ("caption", "cutout")
 EDGE = 3
 BAR_SHARE = 0.02  # bars take at least this share of a side; less is a line of dark picture, not a bar
@@ -152,6 +155,8 @@ class Remaker:
         if sticker.get("recipe") not in (*OUR_RECIPES, "direct"):
             return ""
         row, analysis = self._source(sticker)
+        if sticker["recipe"] in OUR_RECIPES and craft_problem(_own_line(sticker)) == FAITH:
+            return TOUCHY
         if (sticker["recipe"] in OUR_RECIPES and sticker.get("rating") == "general"
                 and not (sticker.get("quality_signals") or {}).get("words")
                 and create.plan_for(self.ctx, row, analysis, try_caption=False).words == words.BARE):
@@ -179,9 +184,11 @@ class Remaker:
             raise Kept(stickerfit.PREFIX + unfit)
         plan = replace(plan, recipes=tuple(r for r in plan.recipes if r != "motion"))
         data = ctx.store.download(SOURCES_BUCKET, row["storage_path"])
-        keep = _own_line(sticker) if reason != NO_WORDS and sticker["recipe"] in OUR_RECIPES else None
+        keep = _own_line(sticker) if reason not in LOSES_LINE and sticker["recipe"] in OUR_RECIPES else None
         if keep is not None:
             plan = replace(plan, words=words.NEEDED)
+        elif reason == TOUCHY:
+            plan = replace(plan, words=words.BARE)
         if reason == BARS and not has_bars(clip.clip_frames(data, row["mime"])):
             raise Kept("bars_are_in_the_picture")  # nothing our trimming can take off: it would come out the same
         drafts = create.render(ctx, row, analysis, plan, data, [], written=[keep] if keep else None)
@@ -204,7 +211,7 @@ class Remaker:
     def replace(self, sticker: Row, reason: str) -> str:
         """Publish the new sticker, give it the old one's places, hide the old one. Returns the new one's id."""
         row, analysis = self._source(sticker)
-        new_id = self.bare.get(row["id"], "") if reason == NO_WORDS else ""
+        new_id = self.bare.get(row["id"], "") if reason in LOSES_LINE else ""
         if not new_id:
             draft = self._draft(sticker, row, analysis, reason)
             new_id = str(uuid.uuid4())
@@ -216,7 +223,7 @@ class Remaker:
                     raise Kept(result)
             elif result != "published":
                 raise Kept(result)
-            if reason == NO_WORDS:
+            if reason in LOSES_LINE:
                 self.bare[row["id"]] = new_id
         items = [{"pack_id": place.pack_id, "sticker_id": new_id, "position": place.position}
                  for place in self.places[sticker["id"]] if (place.pack_id, new_id) not in self.members]
@@ -227,24 +234,30 @@ class Remaker:
         return new_id
 
 
-def _candidates(ctx: Context, ids: Sequence[str]) -> Iterator[Row]:
+def _could_improve(sticker: Row, cutouts: bool) -> bool:
+    if cutouts:
+        return sticker.get("recipe") == "cutout" and sticker.get("kind") == "static"
+    return sticker.get("recipe") in OUR_RECIPES or (sticker.get("recipe") == "direct"
+                                                    and sticker.get("kind") == "animated")
+
+
+def _candidates(ctx: Context, ids: Sequence[str], cutouts: bool = False) -> Iterator[Row]:
     """The named stickers, or every published one a remake could improve, newest first."""
-    wanted = list(ids) or [s["id"] for s in ctx.store.published_stickers()
-                           if s.get("recipe") in OUR_RECIPES or (s.get("recipe") == "direct"
-                                                                 and s.get("kind") == "animated")]
+    wanted = list(ids) or [s["id"] for s in ctx.store.published_stickers() if _could_improve(s, cutouts)]
     for start in range(0, len(wanted), 50):
         rows = {str(r["id"]): r for r in ctx.store.stickers_by_id(wanted[start:start + 50])}
         for sticker_id in wanted[start:start + 50]:
             yield rows.get(sticker_id) or {"id": sticker_id, "status": "missing"}
 
 
-def run(ctx: Context, ids: Sequence[str] = (), limit: int = LIMIT) -> dict[str, Any]:
-    """Replace up to `limit` live stickers. With a DryRunStore everything is made and nothing is written."""
+def run(ctx: Context, ids: Sequence[str] = (), limit: int = LIMIT, *, cutouts: bool = False) -> dict[str, Any]:
+    """Replace up to `limit` live stickers. With a DryRunStore everything is made and nothing is written.
+    `cutouts`: only still cut-outs. They need rembg, which only the scheduled worker has."""
     remaker = Remaker(ctx)
     replaced: list[dict[str, Any]] = []
     kept: dict[str, str] = {}
     looked = 0
-    for sticker in _candidates(ctx, ids):
+    for sticker in _candidates(ctx, ids, cutouts):
         if len(replaced) >= limit:
             break
         looked += 1

@@ -20,7 +20,7 @@ The one list to work from. States: DONE, DOING, NEXT, OWNER (needs the owner). E
 | Easier admin, checked on the live site while signed in | Every page opened live; two layout faults fixed |
 | Emails: read a code in Gmail and sign in with it | PARTLY: sender is live, a full sign-in is unproven |
 | Better metadata and models | PARTLY: the Groq daily token limit is the brake |
-| Captioned cut-outs remade on a machine with rembg | NEXT |
+| Captioned cut-outs remade on a machine with rembg | The scheduled worker does it, three wait |
 | Keep working, restart after a usage limit, phone awake | Hourly restart runs while this session is open |
 
 ## Done in these two days
@@ -37,3 +37,7 @@ clips without player controls or bars; 48 live stickers remade and 12 hidden; 18
 5. Approve the cut-out samples; confirm the 5 stickers hidden for content.
 6. Switches: weekly packs, cloud backup, AI restyle, trending AI.
 7. TODO 21 says owners never upload; bulk upload has replaced it. Confirm, then delete TODO 21.
+8. Stickers that joke with a faith and were collected as found: `bb5f5e5d` (cat, "Allah se daro beta"), `3a9a4150`
+   ("Bahub-Ali"). Keep or hide?
+9. Weak old stickers: blank meme templates with empty white panels (`90c63c91`, `4cb47cb5`, `21840aa9`, `46729562`) and one
+   with its words cut off (`440765e9`, "Time nhi h"). None like the templates has been made since 10 Dec. Hide them?

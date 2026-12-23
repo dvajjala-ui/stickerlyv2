@@ -207,6 +207,14 @@ jobs:
           if [ -n "$DRY_RUN" ]; then args+=(--dry-run --out "$RUNNER_TEMP/worker-out"); fi
           python -m stickerworker "${args[@]}" | tee "$RUNNER_TEMP/run-report.json"
 
+      # Live cut-outs whose picture needs no words come back without them (pipeline/remake.py; the old one is hidden,
+      # never deleted). Here because only this machine has rembg. A sticker already made by today's rules is skipped,
+      # so once the old ones are done this reads one list and stops.
+      - name: Remake old cut-outs
+        if: steps.config.outputs.ready == 'true' && !inputs.dry_run && (inputs.stage || 'all') == 'all'
+        continue-on-error: true
+        run: python -m stickerworker remake --cutouts --limit 5 --apply
+
       # GitHub starts the half-hourly schedule only 2 to 4 times a day when shared runners are busy (8 Dec: the last
       # run was 8 hours earlier, 40 pictures waiting, 6 read per run). So a scheduled run that did some work and
       # leaves more waiting starts the next run itself, and each follow-up may start one more until `chain` reaches

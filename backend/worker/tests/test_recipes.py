@@ -253,13 +253,15 @@ def test_when_the_writer_fails_stored_ideas_are_used_once_judged(ctx, monkeypatc
     ("Ye toh bilkul wahi scene hai jo kal hua tha", "too_long"),
     ("Yeh baat samajh le, warna... *wink*", "stage_direction"),  # a live 18+ caption, seen on the S24 (10 Dec)
     ("*sips chai* Haan bolo", "stage_direction"),
+    ("Jab baraat mein beef ho", "touches_faith"),  # live until 24 Dec 2026
 ])
 def test_flagged_generic_lines_are_dropped(line, reason):
     assert weak_caption(line) == reason
 
 
 @pytest.mark.parametrize("line", ["Aaj mujhse baat mat karna", "Chai ke bina system down", "Main kuch nahi bolunga",
-                                  "Bas kar pagle rulayega kya", "Sach mein?", "Kya f*ck hai yaar"])
+                                  "Bas kar pagle rulayega kya", "Sach mein?", "Kya f*ck hai yaar",
+                                  "Hey Bhagwan, bacha lo"])
 def test_short_send_as_reply_lines_pass_the_craft_gate(line):
     assert weak_caption(line) is None
 

@@ -87,6 +87,13 @@ FILLER_LINES = frozenset({"kuch bhi nahi bas dekho", "bas dekho", "so true", "lo
 PICTURE_WORDS = frozenset({"ullu", "owl", "dog", "doggo", "kutta", "kutte", "billi", "cat", "bandar", "monkey",
                            "puppy", "parrot", "tota", "bakri", "goat", "janwar", "picture", "photo", "pic", "image",
                            "sticker", "meme"})
+# What is holy to somebody, and meat jokes that hurt, stay out of our own lines ("Jab baraat mein beef ho" was live
+# until 24 Dec 2026). "Hey Bhagwan" is an everyday exclamation and stays. Words already on a collected picture are not
+# judged here.
+FAITH = "touches_faith"
+FAITH_WORDS = frozenset({"beef", "pork", "cow", "gaay", "gaumata", "gomutra", "gaumutra", "gomaans", "allah", "quran",
+                         "bible", "jesus", "namaz", "azaan", "mandir", "masjid", "गाय", "गोमांस", "अल्लाह", "नमाज़",
+                         "मंदिर", "मस्जिद"})
 # An action between asterisks is chat roleplay, not a sticker line: the writer ended a live 18+ caption with one
 # ("Yeh baat samajh le, warna... *wink*", 8 Dec; seen in Discover on the S24, 10 Dec). A lone asterisk, as in a
 # censored swear, is not an action.
@@ -97,7 +104,7 @@ MASK_STARS = re.compile(r"(?<=[0-9A-Za-z\u0900-\u097f])\*+(?=[0-9A-Za-z\u0900-\u
 
 def weak_caption(text: str) -> str | None:
     """Why a caption is not a sendable reply ("too_long", "weak_opener", "filler", "describes_picture",
-    "stage_direction"), or None."""
+    "stage_direction", FAITH), or None."""
     text = MASK_STARS.sub("", text)
     words = tokens(text)
     key = " ".join(words)
@@ -111,6 +118,8 @@ def weak_caption(text: str) -> str | None:
         return "describes_picture"
     if STAGE_DIRECTION.search(text):
         return "stage_direction"
+    if FAITH_WORDS.intersection(words):
+        return FAITH
     return None
 
 

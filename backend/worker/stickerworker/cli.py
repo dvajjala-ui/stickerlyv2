@@ -118,6 +118,7 @@ def build_parser() -> argparse.ArgumentParser:
                           "picture needs none, without player controls or bars; the old one is hidden, never deleted")
     redo.add_argument("ids", nargs="*", metavar="STICKER_ID", help="these stickers (default: find them)")
     redo.add_argument("--limit", type=int, default=20, help="most stickers replaced in this run")
+    redo.add_argument("--cutouts", action="store_true", help="look only at still cut-outs (needs rembg)")
     redo.add_argument("--dry-run", action="store_true", help="make them in the output folder only (the default)")
     redo.add_argument("--apply", action="store_true", help="publish the new ones and hide the old ones")
     redo.add_argument("--out", type=Path, help="where a dry run puts the new stickers (default backend/worker/out)")
@@ -472,7 +473,7 @@ def cmd_remake(args: argparse.Namespace, env: Env) -> int:
                   ai=_ai(env, base, rows, local=bool(args.local), dry_run=not args.apply),
                   judge=_judge(env, base, settings.quality.judge_per_run, offline=offline))
     run_id = store.start_run("remake")
-    summary = remake.run(ctx, ids, args.limit)
+    summary = remake.run(ctx, ids, args.limit, cutouts=args.cutouts)
     store.finish_run(run_id, True, summary)
     _print({"dry_run": not args.apply, **({} if args.apply else {"previews": str(preview / "stickers")}), **summary})
     return 0

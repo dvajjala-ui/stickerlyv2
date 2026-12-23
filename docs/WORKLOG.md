@@ -2,6 +2,17 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-24 (03:50): every general sticker looked over; two small fixes
+
+- All 342 public general stickers were looked at as contact sheets (one frame each). No player controls or black bars seen.
+- One line of ours joked about beef ("Jab baraat mein beef ho"). It is live again without words, the old one is hidden, and
+  the caption check now refuses such words (`captions.FAITH_WORDS`, only for our own lines).
+- The scheduled worker remakes old cut-outs that need no words (`remake --cutouts`), because only it has rembg. Three wait.
+- The two pictures that failed as a pair are back in the queue.
+- S24: opening a ZIP that was already imported adds nothing: "0 added, 34 already in library", and no extra pack. It is too
+  quick to press Stop, so the "Stopped" message is still unseen on a phone.
+- For the owner: see WORK_QUEUE.md, "Needs the owner", 8 and 9.
+
 ## 2026-12-24 (02:30): the owner's Telegram packs go up; admin and reading fixes
 
 - The owner's Chrome holds 47 Telegram packs. 18 were saved in their original format; 250 stickers in 18 packs were picked by

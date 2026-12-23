@@ -62,6 +62,15 @@ def test_a_needless_line_goes_and_the_new_sticker_takes_the_old_ones_place(ctx, 
     assert remake.run(ctx)["replaced"] == []  # nothing left to do
 
 
+def test_a_line_about_faith_goes_even_where_words_were_wanted(ctx, store):
+    old = publish_old(ctx, store, add_clip(store, 440, **SCENE))
+    store.update_sticker(old["id"], {"caption": "Jab baraat mein beef ho", "quality_signals": {"words": "needed"}})
+    [made] = remake.run(ctx)["replaced"]
+    [new] = live(store)
+    assert made["reason"] == "touchy_line" and new["caption"] is None
+    assert store.sticker(old["id"])["hidden_reason"] == "replaced:touchy_line"
+
+
 def test_two_lines_on_one_picture_become_one_sticker(ctx, store):
     row = add_clip(store, 402, **CLAP)
     first = publish_old(ctx, store, row)
@@ -169,6 +178,13 @@ def test_a_dry_run_writes_nothing_live(ctx, store, tmp_path):
     assert len(remake.run(ctx)["replaced"]) == 1
     assert (store.rows("stickers"), store.rows("pack_items")) == before
     assert list((tmp_path / "preview" / "stickers").glob("*.webp"))
+
+
+def test_cutouts_only_leaves_the_rest_alone(ctx, store):
+    clip_sticker = publish_old(ctx, store, add_clip(store, 441, **CLAP))
+    assert remake.run(ctx, cutouts=True)["looked_at"] == 0
+    store.update_sticker(clip_sticker["id"], {"recipe": "cutout", "kind": "static"})
+    assert remake.run(ctx, cutouts=True)["looked_at"] == 1
 
 
 def test_the_command_is_a_dry_run_unless_told(ctx, store, tmp_path, capsys):
