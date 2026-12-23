@@ -11,8 +11,8 @@ Only claims backed by a test run, build or device check appear here.
   ([test](../app/shared/src/jvmTest/kotlin/app/stickerdock/CreatorClientTest.kt)).
 - **Creators see what became of their uploads.** `my_submissions()` is live and, read as each of the five live creators,
   gave the right state (two published, two not accepted, one with none); only the caller's own rows
-  ([test](../backend/supabase/test/my-submissions.test.mjs)). The app's list builds and its reader is tested; not yet
-  seen open on the phone.
+  ([test](../backend/supabase/test/my-submissions.test.mjs)). The app's list builds and its reader is tested; it
+  opened on the S24 for a creator with no uploads ("Nothing submitted yet."), not yet with some.
 - **A pack download survives leaving the page.** It used to stop without a word when another page opened, leaving loose
   stickers. Now it runs on, saves nothing until everything has arrived, and says when stickers are missing; those are
   tried again ([test](../app/shared/src/jvmTest/kotlin/app/stickerdock/DiscoverSaverTest.kt)). Leaving the page
