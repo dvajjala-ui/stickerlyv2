@@ -359,6 +359,9 @@ SELECT * FROM pack WHERE id = ?;
 packByRemoteId:
 SELECT * FROM pack WHERE remote_id = ?;
 
+adoptPack:
+UPDATE pack SET remote_id = :remoteId, origin = :origin WHERE id = :id;
+
 packSummaries:
 SELECT p.*,
     (SELECT COUNT(*) FROM pack_item pi JOIN sticker s ON s.id = pi.sticker_id
@@ -501,6 +504,10 @@ importAddedGroups:
 SELECT group_key, sticker_id FROM import_item
 WHERE session_id = ? AND outcome = 'ADDED' AND sticker_id IS NOT NULL
 ORDER BY group_key, rowid;
+
+convertedSticker:
+SELECT s.id FROM import_item i JOIN sticker s ON s.id = i.sticker_id
+WHERE i.session_id = :session AND i.source_key = :sha AND s.deleted_at IS NULL;
 
 deleteImportSession:
 DELETE FROM import_session WHERE id = ?;
