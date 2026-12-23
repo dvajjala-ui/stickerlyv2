@@ -91,6 +91,23 @@ describe('source catalog', () => {
       subject: null,
       region: null,
       contentLabels: null,
+      film: null,
+      filmCheck: null,
+      dialogue: null,
+      song: null,
+      era: null,
+    })
+  })
+
+  it('shows the film details with how sure the reader was and what Wikidata said', () => {
+    expect(sourceAnalysis({
+      metadata: { film: 'Hera Pheri', film_confidence: 0.9, film_check: 'found', film_year: 2000, film_id: 'Q123', dialogue: 'utha le re baba', song: 'Title track', era: '2000s' },
+    })).toMatchObject({
+      film: 'Hera Pheri (90% sure)',
+      filmCheck: 'Found on Wikidata, 2000, Q123',
+      dialogue: 'utha le re baba',
+      song: 'Title track',
+      era: '2000s',
     })
   })
 
