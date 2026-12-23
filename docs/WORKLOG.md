@@ -2,6 +2,14 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-24: Telegram packs by link (code only, switched off)
+
+- Owner: paste a Telegram sticker link and the pack downloads into the app. Function `telegram-pack`, migration
+  `20261225000001` and the app side are written; how it works is in ARCHITECTURE.md, "Telegram packs".
+- Nothing is deployed, the migration is not applied and there is no bot yet. Until then the app says "Telegram import
+  isn't switched on yet." Steps for the owner: `backend/supabase/functions/telegram-pack/README.md`.
+- Next: a real pack of each kind on the phone. See-through video stickers are left out for now (STATUS.md).
+
 ## 2026-12-23 (evening) — iPhone parity + new features, built in parallel, code-only
 
 - Owner: un-pause iPhone and build a batch of features, "no testing still through just keep update it code wise ... use
