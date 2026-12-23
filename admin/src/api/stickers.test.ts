@@ -121,6 +121,23 @@ describe('Discover rank sort (Supabase)', () => {
   })
 })
 
+describe('words filter (Supabase)', () => {
+  it('asks the database for our captions, or for stickers without one, with or without words on the picture', async () => {
+    const { api, calls } = fakeSupabase(() => json(200, [], { 'content-range': '*/0' }))
+    for (const words of ['ours', 'picture', 'none'] as const) await api.list({ words }, { offset: 0, limit: 60 })
+    const [ours, picture, none] = calls.map((c) => c.url.searchParams)
+    expect(ours.get('or')).toBe('(quality_signals->>caption_form.not.is.null,quality_signals->>caption_by.not.is.null,and(caption.not.is.null,recipe.in.(caption,cutout,remake,original)),and(caption.not.is.null,recipe.eq.motion,ai_generated.is.true))')
+    for (const q of [picture, none]) {
+      expect(q.get('quality_signals->>caption_form')).toBe('is.null')
+      expect(q.get('quality_signals->>caption_by')).toBe('is.null')
+    }
+    expect(picture.get('caption')).toBe('not.is.null')
+    expect(picture.get('recipe')).toBe('not.in.(caption,cutout,remake,original)')
+    expect(picture.get('or')).toBe('(recipe.neq.motion,ai_generated.is.false)')
+    expect(none.get('caption')).toBe('is.null')
+  })
+})
+
 describe('held list request shape (Supabase)', () => {
   it('filters on held, selects every column and sorts by gate score lowest first', async () => {
     const { api, calls } = fakeSupabase(() => json(200, [], { 'content-range': '*/0' }))

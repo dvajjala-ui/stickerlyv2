@@ -132,6 +132,22 @@ export function captionBy(signals: unknown): string {
   return typeof by === 'string' ? by : ''
 }
 
+/**
+ * Whose words are on a sticker: our caption, words the collected picture already had, or none (a bare reaction).
+ * The same rule as the Words filter in api/stickers.ts.
+ */
+export type StickerWords = 'ours' | 'picture' | 'none'
+export const WORDS_LABEL: Record<StickerWords, string> = { ours: 'Our caption', picture: 'Words on picture', none: 'No words' }
+export function stickerWords(s: { recipe: string; caption: string | null; ai_generated: boolean; quality_signals: unknown }): StickerWords {
+  const signals = s.quality_signals && typeof s.quality_signals === 'object' ? (s.quality_signals as Record<string, unknown>) : {}
+  if (signals.caption_form != null || signals.caption_by != null) return 'ours'
+  if (!s.caption) return 'none'
+  // Older rows carry no such signal. These recipes only run on pictures without words; a moving one made from our
+  // captioned sticker is marked AI, one made from a picture used as found is not.
+  return CAPTIONED_RECIPES.includes(s.recipe) || (s.recipe === 'motion' && s.ai_generated) ? 'ours' : 'picture'
+}
+export const CAPTIONED_RECIPES = ['caption', 'cutout', 'remake', 'original']
+
 /** All reasons as one line, or '' when there is none. */
 export function reasonText(note: string | null | undefined): string {
   return reasonList(note).join(', ')

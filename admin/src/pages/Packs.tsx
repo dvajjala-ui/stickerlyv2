@@ -18,7 +18,7 @@ const PAGE = 50
 
 const EMPTY: Record<PackTab, { title: string; text: string }> = {
   active: { title: 'No active packs yet', text: 'A pack moves here when it goes public.' },
-  building: { title: 'No building packs', text: 'The worker starts a series pack when it finds similar stickers.' },
+  building: { title: 'No building packs', text: 'StickerDock starts a series pack when it finds similar stickers.' },
   archived: { title: 'Nothing archived or down', text: 'Archived, taken-down and hidden packs show here.' },
 }
 
@@ -37,7 +37,7 @@ function PackLine({ p, tab, publishAt }: { p: PackRow; tab: PackTab; publishAt: 
       </span>
       <span className="pack-tags">
         {p.rating === 'adult' ? <Pill tone="danger">18+</Pill> : <Pill>General</Pill>}
-        <Pill tone={p.kind === 'animated' ? 'info' : 'neutral'}>{p.kind === 'animated' ? 'Animated' : 'Static'}</Pill>
+        <Pill tone={p.kind === 'animated' ? 'info' : 'neutral'}>{p.kind === 'animated' ? 'Moving' : 'Still'}</Pill>
         <Pill>{p.pack_type}</Pill>
         {p.film && <Pill>{p.film}</Pill>}
       </span>
@@ -96,7 +96,7 @@ export function Packs() {
         </p>
       ) : (
         <p className="muted small">
-          The worker builds series packs from similar stickers and makes each one public at {ref.packPublishAt} stickers (see{' '}
+          StickerDock builds series packs from similar stickers and makes each one public at {ref.packPublishAt} stickers (see{' '}
           <Link to="/settings">Settings</Link>). Packs of other types go public only when you publish them.
         </p>
       )}

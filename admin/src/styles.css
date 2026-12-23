@@ -302,6 +302,10 @@ pre {
   padding: 1px 6px;
 }
 
+.nav-toggle {
+  display: none;
+}
+
 .side-foot {
   margin-top: auto;
   display: flex;
@@ -2272,36 +2276,49 @@ fieldset.form {
   .side > * {
     min-width: 0; /* the scrolling nav must not widen the grid */
   }
-  .nav {
+  .nav-toggle {
     grid-area: nav;
-    flex-direction: row;
-    overflow-x: auto;
-    scrollbar-width: none;
-    margin: 0 -10px;
-    padding: 2px 10px;
-    gap: 4px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--ink-3);
+    color: var(--paper);
+    font-weight: 700;
+    cursor: pointer;
   }
-  .nav::-webkit-scrollbar {
+  .nav-toggle > span:first-of-type {
+    margin-right: auto;
+  }
+  .nav-toggle .nav-count {
+    margin-left: 0;
+  }
+  .side {
+    grid-template-areas: 'brand user foot' 'nav nav nav' 'menu menu menu';
+  }
+  .nav {
+    grid-area: menu;
     display: none;
+    max-height: calc(100vh - 120px);
+    padding: 4px 0;
+  }
+  .nav.is-open {
+    display: flex;
   }
   .nav-group {
-    display: contents;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
   }
   .nav-heading {
-    display: none;
+    grid-column: 1 / -1;
   }
   .nav a {
-    flex: none;
-    padding: 6px 10px;
-    gap: 6px;
-    font-size: 13px;
-  }
-  .nav a .icon {
-    width: 16px;
-    height: 16px;
-  }
-  .nav-count {
-    margin-left: 2px;
+    min-height: 44px;
+    font-size: 14px;
   }
   .main {
     padding: 12px 12px 110px;
@@ -2758,4 +2775,20 @@ fieldset.form {
   bottom: 0;
   background: var(--card);
   padding: 8px 0;
+}
+
+/* Fingers: buttons and ticks big enough to hit on a phone or tablet. */
+@media (max-width: 760px), (pointer: coarse) {
+  .btn-sm,
+  .select-sm,
+  .filters summary {
+    min-height: 40px;
+  }
+  .filters summary {
+    align-items: center;
+  }
+  .tile-check {
+    width: 36px;
+    height: 36px;
+  }
 }

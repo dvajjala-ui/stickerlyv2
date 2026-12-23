@@ -80,7 +80,7 @@ function ThemeMembers({ theme, categories, update }: {
       {reactions.length > 0 && (
         <div>
           <h3>Reaction slots</h3>
-          <p className="small muted">The worker fills these slots in order from published stickers in this category. Selected stickers get priority when they match a slot.</p>
+          <p className="small muted">StickerDock fills these slots in order from published stickers in this category. Selected stickers get priority when they match a slot.</p>
           <ol className="small">
             {reactions.map((slot, index) => <li key={index}>{slot.join(' / ')}</li>)}
           </ol>

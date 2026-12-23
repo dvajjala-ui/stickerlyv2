@@ -115,7 +115,7 @@ export async function groupDrop(dropped: DroppedFile[]): Promise<{ groups: FileG
         },
       })
     } else {
-      problems.push({ name: base(path), reason: 'Only WebP, PNG and JPG files, .wastickers and .zip packs are read here. Add clips and GIFs on the Sources page.' })
+      problems.push({ name: base(path), reason: 'Only WebP, PNG and JPG files, .wastickers and .zip packs are read here. Add clips and GIFs on the Pictures page.' })
     }
   }
   return { groups: [...archives, ...folders.values()], problems }

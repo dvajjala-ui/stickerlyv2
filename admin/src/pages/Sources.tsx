@@ -29,7 +29,7 @@ import { toError, useAsync } from '../lib/useAsync'
 
 const PAGE = 48
 // sources.apply skips taken-down rows and rows the worker holds a lease on (W5).
-const SKIPPED_WHY = 'busy in the worker right now (try again in a few minutes) or taken down'
+const SKIPPED_WHY = 'being processed right now (try again in a few minutes) or taken down'
 
 function Select({ label, value, options, onChange }: { label: string; value: string; options: (string | { value: string; label: string })[]; onChange: (v: string) => void }) {
   return (
@@ -214,7 +214,7 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
       footer={
         s && (
           <>
-            <button className="btn" disabled={busy || s.status === 'taken_down' || s.status === 'new'} onClick={() => void reanalyze()} title="Sets status back to screened so the worker analyzes it again">
+            <button className="btn" disabled={busy || s.status === 'taken_down' || s.status === 'new'} onClick={() => void reanalyze()} title="Reads this picture again on the next automatic run">
               <Icon name="refresh" size={15} /> Analyze again
             </button>
             {safeHref(s.page_url) && (
@@ -268,7 +268,7 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
             ]}
           />
           {data.intake === null ? (
-            <p className="faint small">Intake record unavailable (the intake-record migration is not applied yet).</p>
+            <p className="faint small">How it arrived is not available: the database needs an update.</p>
           ) : data.intake.length === 0 ? (
             <p className="faint small">No intake record for this source.</p>
           ) : (
@@ -509,7 +509,7 @@ export function Sources() {
   return (
     <div className="page" onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={onPageDrop}>
       <div className="page-head">
-        <h1>Sources</h1>
+        <h1>Pictures</h1>
         <span className="muted">{list.data ? plural(list.data.total, 'source') : ''}</span>
         <div className="spacer" />
         {list.loading && <Spinner />}
@@ -618,7 +618,7 @@ export function Sources() {
       {list.loading && !list.data && <Spinner label="Loading pictures…" />}
       {list.data && rows.length === 0 && offset === 0 && (
         uploadsView && activeFilters.length === 1 ? (
-          <Empty title="No user uploads yet">Pictures app users send in appear here after the next worker run takes them in.</Empty>
+          <Empty title="No user uploads yet">Pictures app users send in appear here after the next automatic run takes them in.</Empty>
         ) : (
           <Empty title="No sources match">
             {activeFilters.length > 0 ? <button className="btn btn-sm" onClick={clearFilters}>Clear filters</button> : 'Upload pictures to get started.'}
@@ -695,7 +695,7 @@ export function Sources() {
             Select page
           </button>
           <div className="spacer" />
-          <button className="btn btn-sm" disabled={busy} onClick={() => void reanalyzeSelected()} title="Sets status back to screened so the worker analyzes them again">
+          <button className="btn btn-sm" disabled={busy} onClick={() => void reanalyzeSelected()} title="Reads these pictures again on the next automatic run">
             Analyze again
           </button>
           <button className="btn-icon" onClick={sel.clear} aria-label="Clear selection">

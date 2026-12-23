@@ -89,7 +89,7 @@ function QueueCard({ waiting, readToday }: { waiting: number; readToday: number 
     try {
       await api.settings.save('owner_packs', next, saved.data?.updated_at.owner_packs ?? null)
       setDraft(null)
-      toast(next.enabled ? 'Saved. Uploaded packs are checked in the next worker run' : 'Saved. Uploaded packs wait')
+      toast(next.enabled ? 'Saved. Uploaded packs are checked in the next automatic run' : 'Saved. Uploaded packs wait')
     } catch (e) {
       toast(toError(e).message, 'error')
     } finally {
@@ -234,7 +234,7 @@ function UploadedPack({ pack, onChanged }: { pack: OwnerPack; onChanged: () => v
         </p>
       )}
       {state === 'title' && (
-        <form className="owner-rename" onSubmit={(e) => { e.preventDefault(); void act(() => api.ownerPacks.rename(pack.id, title), 'Saved. The next worker run makes it public') }}>
+        <form className="owner-rename" onSubmit={(e) => { e.preventDefault(); void act(() => api.ownerPacks.rename(pack.id, title), 'Saved. The next automatic run makes it public') }}>
           <Field label="New title" hint="The title names a protected person, or has words that do not belong in this lane.">
             <input className="input" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />
           </Field>
@@ -323,7 +323,7 @@ export function UploadPacks() {
     return (
       <div className="page">
         <div className="page-head"><h1>Upload packs</h1></div>
-        <Empty title="Not set up yet">Apply the migration 20261224000004_owner_packs.sql to use this page.</Empty>
+        <Empty title="Not switched on yet">The database needs an update before packs can be uploaded here (file 20261224000004_owner_packs.sql).</Empty>
       </div>
     )
   }
@@ -339,8 +339,6 @@ export function UploadPacks() {
         Stickers are published exactly as you upload them, credited to StickerDock and never to a person. Each one is checked against
         the content rules first. A pack goes public when all its stickers are checked and at least 3 passed.
       </p>
-
-      <QueueCard waiting={list.data?.waiting ?? 0} readToday={list.data?.read_today ?? 0} />
 
       <section className="card upload">
         <label
@@ -369,6 +367,8 @@ export function UploadPacks() {
         <Problems items={loose} />
         {loose.length > 0 && <button className="btn btn-sm btn-ghost" onClick={() => setLoose([])}>Clear list</button>}
       </section>
+
+      <QueueCard waiting={list.data?.waiting ?? 0} readToday={list.data?.read_today ?? 0} />
 
       {drafts.length > 0 && (
         <div className="page-head">

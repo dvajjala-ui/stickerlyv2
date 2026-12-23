@@ -20,7 +20,7 @@ import {
   type StickerStatus,
   type Uuid,
 } from './types'
-import { captionBy } from '../lib/reasons'
+import { CAPTIONED_RECIPES, captionBy, stickerWords } from '../lib/reasons'
 import { chunk, friendlyMessage, matchesTerms, searchTerms, unwrap, unwrapCount } from './util'
 
 /**
@@ -107,6 +107,15 @@ export function supabaseStickers(sb: SupabaseClient): StickersApi {
       if (f.recipe) q = q.eq('recipe', f.recipe)
       if (f.excludeRecipe) q = q.neq('recipe', f.excludeRecipe)
       if (f.captionBy) q = q.eq('quality_signals->>caption_by', f.captionBy)
+      // The twin of lib/reasons stickerWords, in PostgREST terms.
+      const captioned = `(${CAPTIONED_RECIPES.join(',')})`
+      if (f.words === 'ours') {
+        q = q.or(`quality_signals->>caption_form.not.is.null,quality_signals->>caption_by.not.is.null,and(caption.not.is.null,recipe.in.${captioned}),and(caption.not.is.null,recipe.eq.motion,ai_generated.is.true)`)
+      } else if (f.words) {
+        q = q.is('quality_signals->>caption_form', null).is('quality_signals->>caption_by', null)
+        if (f.words === 'none') q = q.is('caption', null)
+        else q = q.not('caption', 'is', null).not('recipe', 'in', captioned).or('recipe.neq.motion,ai_generated.is.false')
+      }
       if (f.excludeIds?.length) q = q.not('id', 'in', `(${f.excludeIds.slice(0, MAX_IN).join(',')})`)
       for (const key of STICKER_DETAILS) for (const term of searchTerms(f.details?.[key])) q = q.ilike(key, `%${term}%`)
       if (f.filmSure === 'none') q = q.is('film', null)
@@ -284,6 +293,7 @@ export function demoStickers(db: DemoDb): StickersApi {
             (!f.recipe || s.recipe === f.recipe) &&
             s.recipe !== f.excludeRecipe &&
             (!f.captionBy || captionBy(s.quality_signals) === f.captionBy) &&
+            (!f.words || stickerWords(s) === f.words) &&
             !f.excludeIds?.includes(s.id) &&
             detailsMatch(s, f) &&
             (!terms.length || matchesTerms(stickerSearchText(s), terms)),

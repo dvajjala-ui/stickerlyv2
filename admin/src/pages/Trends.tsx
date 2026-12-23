@@ -42,7 +42,7 @@ function AddTopic({ day, onAdded }: { day: string; onAdded: (t: Trend) => void }
   return (
     <form className="card form" onSubmit={submit}>
       <h2>Add an owner topic</h2>
-      <p className="muted small">The worker makes stickers for active topics; owner topics are saved with source “owner”.</p>
+      <p className="muted small">StickerDock makes stickers for active topics; owner topics are saved with source “owner”.</p>
       <Field label="Topic">
         <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Diwali bonus kab aayega?" required maxLength={120} />
       </Field>
@@ -64,7 +64,7 @@ function AddTopic({ day, onAdded }: { day: string; onAdded: (t: Trend) => void }
           <input className="input input-num" type="number" min={0} max={1000} value={score} onChange={(e) => setScore(Number(e.target.value) || 0)} />
         </Field>
       </div>
-      <Field label="Notes for the worker">
+      <Field label="Notes for the sticker maker">
         <input className="input" value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="Angle, jokes to avoid, …" />
       </Field>
       <button className="btn btn-volt" disabled={busy || !title.trim()}>

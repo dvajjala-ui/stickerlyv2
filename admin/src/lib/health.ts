@@ -17,10 +17,10 @@ export interface Health {
 
 export function workerHealth(runs: readonly WorkerRun[], now: Date = new Date()): Health {
   const newest = [...runs].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))
-  if (!newest.length) return { tone: 'warn', title: 'No worker runs yet', detail: 'Pictures and stickers appear after the first run.' }
+  if (!newest.length) return { tone: 'warn', title: 'No automatic runs yet', detail: 'Pictures and stickers appear after the first run.' }
   const last = `Last activity ${timeAgo(newest[0].started_at, now)}.`
   if (now.getTime() - Date.parse(newest[0].started_at) > STALE_HOURS * 3_600_000) {
-    return { tone: 'danger', title: `The worker has not run for over ${STALE_HOURS} hours`, detail: `${last} Check the scheduled worker on GitHub Actions.` }
+    return { tone: 'danger', title: `StickerDock has not run for over ${STALE_HOURS} hours`, detail: `${last} Check the scheduled runs on GitHub Actions.` }
   }
   // Only the newest finished run of each step counts: a failure that has since succeeded is over.
   const seen = new Set<string>()
@@ -30,7 +30,7 @@ export function workerHealth(runs: readonly WorkerRun[], now: Date = new Date())
     seen.add(r.stage)
     if (!r.ok) failed.push(stageLabel(r.stage))
   }
-  if (failed.length) return { tone: 'danger', title: `Problem with: ${failed.join(', ')}`, detail: `${last} See the worker runs below for the reason.` }
+  if (failed.length) return { tone: 'danger', title: `Problem with: ${failed.join(', ')}`, detail: `${last} See the automatic runs below for the reason.` }
   return { tone: 'ok', title: 'Everything is working', detail: last }
 }
 

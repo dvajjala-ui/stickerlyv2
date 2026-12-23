@@ -29,7 +29,7 @@ function useCard<K extends 'harvest' | 'collect'>(key: K, initial: SettingValues
       setValue(clean)
       setSaved(clean)
       setAt(when)
-      toast('Saved. The worker picks this up on its next run')
+      toast('Saved. It counts from the next automatic run')
     } catch (e) {
       toast(toError(e).message, 'error')
     } finally {
@@ -98,7 +98,7 @@ function HarvestCard({ s }: { s: SettingsBundle }) {
   return (
     <Card
       title="Harvest"
-      sub="The worker's own collector: it searches Imgflip templates, Openverse and Wikimedia Commons (CC0, public domain, CC BY, CC BY-SA), ranks the candidates before downloading, and learns which searches turn into stickers. Everything is stored with its credit."
+      sub="StickerDock's own collector: it searches Imgflip templates, Openverse and Wikimedia Commons (CC0, public domain, CC BY, CC BY-SA), ranks the candidates before downloading, and learns which searches turn into stickers. Everything is stored with its credit."
       at={sec.at}
       dirty={sec.dirty}
       busy={sec.busy}
@@ -111,7 +111,7 @@ function HarvestCard({ s }: { s: SettingsBundle }) {
         <Field label="Images per day" hint="Hard daily cap (0 to 200), counted per IST day">
           <IntInput value={v.daily_images} min={0} max={200} onChange={(daily_images) => set({ daily_images })} />
         </Field>
-        <Field label="Images per run" hint="1 to 30 each time the worker runs the harvest stage">
+        <Field label="Images per run" hint="1 to 30 each time the collector runs">
           <IntInput value={v.per_run} min={1} max={30} onChange={(per_run) => set({ per_run })} />
         </Field>
       </div>

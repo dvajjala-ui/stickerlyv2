@@ -69,7 +69,7 @@ describe('building packs label', () => {
 
   it('shows "N of 12" and when it goes public only for a series draft', () => {
     expect(draftProgress({ pack_type: 'series', sticker_count: 9 }, at)).toEqual({ text: '9 of 12', percent: 75, ready: false, hint: 'Goes public at 12 stickers' })
-    expect(draftProgress({ pack_type: 'series', sticker_count: 12 }, at)).toMatchObject({ text: '12 of 12', ready: true, hint: 'Enough stickers: it goes public on the next worker run' })
+    expect(draftProgress({ pack_type: 'series', sticker_count: 12 }, at)).toMatchObject({ text: '12 of 12', ready: true, hint: 'Enough stickers: it goes public on the next automatic run' })
     expect(packNote({ status: 'draft', pack_type: 'series' })).toBeNull()
     expect(packPill({ status: 'draft', pack_type: 'series' })).toEqual({ label: 'Building', tone: 'warn' })
   })
@@ -79,7 +79,7 @@ describe('building packs label', () => {
     expect(others).toEqual(['daily', 'situation', 'trend', 'manual'])
     for (const pack_type of others) {
       expect(draftProgress({ pack_type, sticker_count: 14 }, at)).toBeNull()
-      expect(packNote({ status: 'draft', pack_type })).toBe('Publish it yourself: the worker only publishes series packs')
+      expect(packNote({ status: 'draft', pack_type })).toBe('Publish it yourself: only series packs go public by themselves')
       expect(packPill({ status: 'draft', pack_type })).toEqual({ label: 'Draft', tone: 'warn' })
     }
   })

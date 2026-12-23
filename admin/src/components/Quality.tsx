@@ -24,7 +24,7 @@ export function GateScorePill({ s, minScore }: { s: Scored; minScore: number }) 
 /** Drawer section: score, readable reasons, judge verdict, duplicate link and the raw signals (collapsed). */
 export function QualitySection({ s, minScore, onOpenSticker }: { s: StickerRow; minScore: number; onOpenSticker: (id: string) => void }) {
   if (s.quality_score === null && !s.quality_reasons.length && s.quality_signals === null) {
-    return <p className="muted small">Not scored: made before scoring started, or not made by the worker.</p>
+    return <p className="muted small">Not scored: made before scoring started, or not made by StickerDock.</p>
   }
   const reasons = s.quality_reasons.map(describeReason)
   const judge = judgeSummary(s.quality_signals)

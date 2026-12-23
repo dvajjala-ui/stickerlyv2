@@ -30,7 +30,7 @@ function useSection<K extends SettingKey>(key: K, initial: SettingValues[K], upd
       setAt(when)
       invalidateReference()
       // The database reads the moderation row itself; every other row is read by the worker.
-      toast(key === 'moderation' ? 'Saved. It counts from the next report' : 'Saved. The worker picks this up on its next run')
+      toast(key === 'moderation' ? 'Saved. It counts from the next report' : 'Saved. It counts from the next automatic run')
     } catch (e) {
       toast(toError(e).message, 'error')
     } finally {
@@ -102,7 +102,7 @@ function PolicyCard({ s }: { s: SettingsBundle }) {
   return (
     <Card
       title="Publishing"
-      sub="The worker publishes every sticker straight away. Its fixed rules still block explicit content, hate, graphic violence, court-protected people, sexualised real people and children in adult content."
+      sub="StickerDock publishes every sticker straight away. Its fixed rules still block explicit content, hate, graphic violence, court-protected people, sexualised real people and children in adult content."
       at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset}
     >
       <Toggle checked={v.adult_lane} onChange={(adult_lane) => set({ adult_lane })} label="18+ lane on (adult humour, clothed art, age-gated in the app)" />
@@ -147,7 +147,7 @@ function PacksCard({ s }: { s: SettingsBundle }) {
   return (
     <Card
       title="Packs"
-      sub="The worker builds packs from similar stickers. A building pack goes public once it has enough stickers."
+      sub="StickerDock builds packs from similar stickers. A building pack goes public once it has enough stickers."
       at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset}
       invalid={packsError(v)}
     >
@@ -176,7 +176,7 @@ function QualityCard({ s }: { s: SettingsBundle }) {
   return (
     <Card
       title="Quality score"
-      sub="The worker scores every sticker from 0 to 100 (blur, tiny subject, caption contrast, near duplicates, animation timing). The score never holds a sticker back; it shows on each sticker in Stickers."
+      sub="StickerDock scores every sticker from 0 to 100 (blur, tiny subject, caption contrast, near duplicates, animation timing). The score never holds a sticker back; it shows on each sticker in Stickers."
       at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset}
       invalid={qualityGateError(v)}
     >
@@ -214,11 +214,11 @@ function BudgetsCard({ s }: { s: SettingsBundle }) {
   const fields: { key: keyof Budgets; label: string; hint: string }[] = [
     { key: 'vision_per_day', label: 'Vision calls / day', hint: 'Image analysis (Groq vision)' },
     { key: 'text_per_day', label: 'Text calls / day', hint: 'Captions, judging, pack titles, trends' },
-    { key: 'max_new_stickers_per_day', label: 'New stickers / day', hint: 'Hard cap on what the worker makes' },
+    { key: 'max_new_stickers_per_day', label: 'New stickers / day', hint: 'Hard cap on new stickers' },
   ]
   const invalid = fields.some((f) => !Number.isInteger(v[f.key]) || v[f.key] < 0) ? 'Budgets must be whole numbers, 0 or more' : null
   return (
-    <Card title="Daily budgets" sub="Limits for the worker, reset at midnight IST. The Overview compares today's usage against these." at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset} invalid={invalid}>
+    <Card title="Daily budgets" sub="Daily limits, reset at midnight IST. The Overview compares today's usage against these." at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset} invalid={invalid}>
       <div className="form-grid">
         {fields.map((f) => (
           <Field key={f.key} label={f.label} hint={f.hint}>
@@ -245,7 +245,7 @@ function CategoriesCard({ s }: { s: SettingsBundle }) {
     setCustom('')
   }
   return (
-    <Card title="Categories" sub="What the worker may make and the app may show. Disabling one hides it from new stickers; existing stickers keep theirs." at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset} invalid={categoriesError(enabled)}>
+    <Card title="Categories" sub="What StickerDock may make and the app may show. Disabling one hides it from new stickers; existing stickers keep theirs." at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset} invalid={categoriesError(enabled)}>
       <p className="muted small">With “animals” off, plain animal pictures are rejected at creation.</p>
       <div className="check-grid">
         {known.map((c) => (
@@ -376,10 +376,10 @@ function FilmCard({ s }: { s: SettingsBundle }) {
   const set = (patch: Partial<FilmSetting>) => sec.setValue({ ...v, ...patch })
   return (
     <Card title="Films, songs and famous lines"
-      sub="What the worker reads off a picture and keeps with the sticker, so people can search for it. Actors are never named."
+      sub="What StickerDock reads off a picture and keeps with the sticker, so people can search for it. Actors are never named."
       at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset} invalid={filmError(v)}>
       <Toggle checked={v.fields} disabled={sec.busy || !sec.at} label="Keep film, song and line details on stickers" onChange={(fields) => set({ fields })} />
-      {!sec.at && <p className="note note-warn">Apply migration 20261224000005 before you switch these on.</p>}
+      {!sec.at && <p className="note note-warn">These cannot be switched on yet: the database needs an update (file 20261224000005).</p>}
       <Toggle checked={v.wikidata} disabled={sec.busy || !sec.at} label="Check film titles on Wikidata" onChange={(wikidata) => set({ wikidata })} />
       <Toggle checked={v.packs} disabled={sec.busy || !sec.at} label="Make packs of one film" onChange={(packs) => set({ packs })} />
       <Field label="How sure the reader must be (percent)" hint="50 to 100. Default 80. Less sure answers are left out.">
@@ -419,7 +419,7 @@ function AnimatedRecipesCard({ s }: { s: SettingsBundle }) {
   const set = (patch: Partial<RecipesSetting>) => sec.setValue({ ...v, ...patch })
   return (
     <Card title="Sticker recipes"
-      sub="Which kinds of sticker the worker makes. The fixed content rules apply either way."
+      sub="Which kinds of sticker StickerDock makes. The fixed content rules apply either way."
       at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset}>
       <Toggle checked={v.clip} disabled={sec.busy} label="Video stickers (GIF, MP4 and WebM sources)"
         onChange={(clip) => set({ clip })} />
@@ -475,7 +475,7 @@ function ProtectedCard({ initial }: { initial: ProtectedPerson[] }) {
       <h2>Protected people</h2>
       <p className="muted small">
         People with standing Indian court orders against unauthorised use of their persona (memes, GIFs, AI). Stickers that
-        depict or name them can't be published from this panel, and the worker skips them.
+        depict or name them can't be published from this panel, and StickerDock skips them.
       </p>
       <ul className="people">
         {people.map((p) => (

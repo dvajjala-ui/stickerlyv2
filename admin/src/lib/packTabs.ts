@@ -63,7 +63,7 @@ export function autoPublishes(packType: PackType): boolean {
   return packType === AUTO_PUBLISH_TYPE
 }
 
-export const PUBLISH_YOURSELF = 'Publish it yourself: the worker only publishes series packs'
+export const PUBLISH_YOURSELF = 'Publish it yourself: only series packs go public by themselves'
 
 /**
  * A draft's progress toward going public, with a hint for its tooltip. Only a series draft has one; any other type
@@ -72,7 +72,7 @@ export const PUBLISH_YOURSELF = 'Publish it yourself: the worker only publishes 
 export function draftProgress(p: Pick<Pack, 'pack_type' | 'sticker_count'>, publishAt: number): (BuildProgress & { hint: string }) | null {
   if (!autoPublishes(p.pack_type)) return null
   const progress = buildProgress(p.sticker_count, publishAt)
-  const hint = progress.ready ? 'Enough stickers: it goes public on the next worker run' : `Goes public at ${wholeCount(publishAt, 1)} stickers`
+  const hint = progress.ready ? 'Enough stickers: it goes public on the next automatic run' : `Goes public at ${wholeCount(publishAt, 1)} stickers`
   return { ...progress, hint }
 }
 

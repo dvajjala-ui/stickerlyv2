@@ -14,12 +14,12 @@ import { Empty, ErrorNote, Field, IssueList, Kv, Pager, Pill, Segmented, Spinner
 import { canOfferAllMatching, collectAll, needsConfirm, planTakeDown, runTakeDown, takeDownConfirmText, takeDownReport } from '../lib/bulk'
 import { planStickerPublish, planTotal, runStickerPublish, stickerConfirmText, stickerSummaryText, type StickerPublishPlan } from '../lib/bulkPublish'
 import { checkEmojis } from '../lib/emoji'
-import { fmtBytes, fmtDate, fmtDateTime, safeHref, timeAgo } from '../lib/format'
+import { fmtBytes, fmtDate, fmtDateTime, plural, safeHref, timeAgo } from '../lib/format'
 import { usePageFix } from '../lib/paging'
 import { useSelection, useUrlState } from '../lib/params'
 import { GradeBar } from '../components/GradeBar'
 import { recipeLabel, reportReasonLabel } from '../lib/labels'
-import { captionBy, hiddenForQuality, hiddenForSafety, reasonText } from '../lib/reasons'
+import { captionBy, hiddenForQuality, hiddenForSafety, reasonText, stickerWords, WORDS_LABEL, type StickerWords } from '../lib/reasons'
 import { announceReportsChanged, categoryOptions, useReference } from '../lib/reference'
 import { errorsOf, isPrivateClip, ratingBreaksPacks, stickerIssues, waBadge, type StickerLike } from '../lib/stickerRules'
 import { useToast } from '../lib/toast'
@@ -68,7 +68,7 @@ export function StickerBadges({ s }: { s: Pick<StickerRow, 'kind' | 'rating' | '
   return (
     <>
       <StatusPill status={s.status} />
-      {s.kind === 'animated' && <Pill tone="info">animated</Pill>}
+      {s.kind === 'animated' && <Pill tone="info">Moving</Pill>}
       {s.rating === 'adult' && <Pill tone="danger">18+</Pill>}
     </>
   )
@@ -362,7 +362,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
               </details>
             )}
             <Toggle checked={form.ai_generated ?? true} onChange={(ai_generated) => edit({ ai_generated })} label="Label as AI-generated (IT Rules: synthetic content must be labelled)" />
-            <Field label="Note" hint="The worker writes why it blocked a sticker here">
+            <Field label="Note" hint="Why a sticker was blocked is written here">
               <input className="input" value={form.review_note ?? ''} onChange={(e) => edit({ review_note: e.target.value || null })} />
             </Field>
           </fieldset>
@@ -444,6 +444,7 @@ export function Stickers() {
       kind: get('kind') as StickerKind | undefined,
       recipe: get('recipe') as Recipe | undefined,
       captionBy: (['gpt', 'ai'] as const).find((v) => v === get('by')),
+      words: (Object.keys(WORDS_LABEL) as StickerWords[]).find((v) => v === get('words')),
       details: Object.fromEntries(STICKER_DETAILS.map((key) => [key, get(key)])),
       filmSure: (['sure', 'unsure', 'none'] as const).find((v) => v === get('filmsure')),
       q: get('q'),
@@ -556,7 +557,7 @@ export function Stickers() {
   // The columns come with migration 20261224000005: without them there is nothing to filter on.
   const hasDetails = detailsOn || rows.some((r) => r.film !== undefined)
   const moreCount = ['cat', 'recipe', 'by', ...DETAIL_PARAMS].filter((k) => params.get(k)).length
-  const activeFilters = ['status', 'cat', 'rating', 'kind', 'recipe', 'by', 'q', ...DETAIL_PARAMS].filter((k) => params.get(k))
+  const activeFilters = ['status', 'cat', 'rating', 'kind', 'words', 'recipe', 'by', 'q', ...DETAIL_PARAMS].filter((k) => params.get(k))
   const plan = confirming === 'publish' ? publishPlan() : null
   const clearFilters = () => set(Object.fromEntries(activeFilters.map((k) => [k, null])))
 
@@ -564,7 +565,7 @@ export function Stickers() {
     <div className="page">
       <div className="page-head">
         <h1>Stickers</h1>
-        <span className="muted">{list.data ? `${list.data.total} shown` : ''}</span>
+        <span className="muted">{list.data ? plural(list.data.total, 'sticker') : ''}</span>
         <div className="spacer" />
         {list.loading && <Spinner />}
         <Link to="/grade" className="btn btn-sm">
@@ -578,10 +579,8 @@ export function Stickers() {
       </div>
 
       <p className="muted small">
-        Every sticker the worker made. It publishes them straight away; ones its fixed rules block stay rejected, with the reason.
+        Every sticker StickerDock made. They go live straight away; ones the content rules block stay rejected, with the reason.
       </p>
-
-      <StartFresh onDone={list.reload} />
 
       <div className="toolbar">
         <SearchBox value={filter.q ?? ''} onSearch={(q) => set({ q })} placeholder="Search captions, tags, emojis…" />
@@ -605,11 +604,20 @@ export function Stickers() {
           </select>
         </label>
         <label className="filter">
-          <span>Kind</span>
+          <span>Still or moving</span>
           <select className="select" value={filter.kind ?? ''} onChange={(e) => set({ kind: e.target.value })}>
             <option value="">Any</option>
-            <option value="static">Static</option>
-            <option value="animated">Animated</option>
+            <option value="static">Still</option>
+            <option value="animated">Moving</option>
+          </select>
+        </label>
+        <label className="filter">
+          <span>Words</span>
+          <select className="select" value={filter.words ?? ''} onChange={(e) => set({ words: e.target.value })}>
+            <option value="">Any</option>
+            {Object.entries(WORDS_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
           </select>
         </label>
         <label className="filter">
@@ -651,7 +659,7 @@ export function Stickers() {
             <select className="select" value={filter.captionBy ?? ''} onChange={(e) => set({ by: e.target.value })}>
               <option value="">Anyone</option>
               <option value="gpt">GPT</option>
-              <option value="ai">Worker AI</option>
+              <option value="ai">StickerDock AI</option>
             </select>
           </label>
           <label className="filter">
@@ -712,7 +720,7 @@ export function Stickers() {
       {list.loading && !list.data && <Spinner label="Loading stickers…" />}
       {list.data && rows.length === 0 && offset === 0 && (
         <Empty title="No stickers here">
-          {activeFilters.length > 0 ? <button className="btn btn-sm" onClick={clearFilters}>Clear filters</button> : 'Stickers appear after a worker run.'}
+          {activeFilters.length > 0 ? <button className="btn btn-sm" onClick={clearFilters}>Clear filters</button> : 'Stickers appear after the next automatic run.'}
         </Empty>
       )}
 
@@ -749,7 +757,8 @@ export function Stickers() {
                 </div>
                 <div className="tile-flags">
                   <span className={r.rating === 'adult' ? 'flag-danger' : undefined}>{r.rating === 'adult' ? '18+' : 'General'}</span>
-                  <span>{r.kind === 'animated' ? 'Animated' : 'Static'}</span>
+                  <span>{r.kind === 'animated' ? 'Moving' : 'Still'}</span>
+                  <span>{WORDS_LABEL[stickerWords(r)]}</span>
                   {captionBy(r.quality_signals) === 'gpt' && <span>GPT caption</span>}
                 </div>
                 {r.status === 'rejected' && <div className="tile-reasons" title={blockedReason(r)}>{blockedReason(r)}</div>}
@@ -763,6 +772,8 @@ export function Stickers() {
       </div>
 
       {list.data && <Pager offset={offset} limit={PAGE} total={list.data.total} onPage={(o) => set({ offset: o || null })} />}
+
+      <StartFresh onDone={list.reload} />
 
       {(sel.count > 0 || matchAll) && (
         <div className="bulkbar" role="region" aria-label="Selection actions">

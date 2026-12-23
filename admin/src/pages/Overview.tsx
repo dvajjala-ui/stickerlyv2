@@ -174,7 +174,7 @@ export function Overview() {
       {data && (
         <section className="card">
           <details>
-          <summary className="summary-head">Worker runs (technical detail)</summary>
+          <summary className="summary-head">Automatic runs (technical detail)</summary>
           {data.runs.length === 0 ? (
             <p className="muted">No runs recorded yet.</p>
           ) : (

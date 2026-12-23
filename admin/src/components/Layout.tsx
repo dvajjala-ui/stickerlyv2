@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { api } from '../api'
 import type { SessionUser } from '../api/types'
@@ -17,7 +17,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
   {
     group: 'Library',
     items: [
-      { to: '/sources', label: 'Sources', icon: 'sources' },
+      { to: '/sources', label: 'Pictures', icon: 'sources' },
       { to: '/stickers', label: 'Stickers', icon: 'stickers' },
       { to: '/packs', label: 'Packs', icon: 'packs' },
       { to: '/upload', label: 'Upload packs', icon: 'upload' },
@@ -90,21 +90,21 @@ export function Layout({ user }: { user: SessionUser }) {
   const openReports = useOpenReports()
   const toast = useToast()
   const { pathname } = useLocation()
-  const nav = useRef<HTMLElement>(null)
+  // On a phone the sections sit behind one Menu button; it closes again when a page is chosen.
+  const [menuAt, setMenuAt] = useState<string | null>(null)
+  const menu = menuAt === pathname
+  const current = NAV.flatMap((g) => g.items).find((i) => i.to === `/${pathname.split('/')[1] ?? ''}`)
 
   useEffect(() => {
-    const section = `/${pathname.split('/')[1] ?? ''}`
-    const label = NAV.flatMap((g) => g.items).find((i) => i.to === section)?.label
-    document.title = label ? `${label} · StickerDock admin` : 'StickerDock admin'
-    // On a phone the menu scrolls sideways: keep the current section in view.
-    const bar = nav.current
-    const active = bar?.querySelector('.is-active')
-    if (bar && active) {
-      const box = bar.getBoundingClientRect()
-      const item = active.getBoundingClientRect()
-      bar.scrollLeft += item.left - box.left - (box.width - item.width) / 2
-    }
-  }, [pathname])
+    document.title = current ? `${current.label} · StickerDock admin` : 'StickerDock admin'
+  }, [current])
+
+  useEffect(() => {
+    if (!menu) return
+    const close = (e: KeyboardEvent) => e.key === 'Escape' && setMenuAt(null)
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [menu])
 
   const signOut = () => api.auth.signOut().catch((e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error'))
   return (
@@ -117,12 +117,18 @@ export function Layout({ user }: { user: SessionUser }) {
           <Link to="/" className="side-brand" aria-label="Overview">
             <Brand />
           </Link>
-          <nav className="nav" aria-label="Main" ref={nav}>
+          <button type="button" className="nav-toggle" aria-expanded={menu} aria-controls="main-nav" onClick={() => setMenuAt(menu ? null : pathname)}>
+            <Icon name={menu ? 'x' : (current?.icon ?? 'overview')} />
+            <span>{menu ? 'Close menu' : (current?.label ?? 'Menu')}</span>
+            {!menu && openReports > 0 && <span className="nav-count" aria-label={`${openReports} open reports`}>{openReports}</span>}
+            {!menu && <Icon name="down" />}
+          </button>
+          <nav className={`nav ${menu ? 'is-open' : ''}`} id="main-nav" aria-label="Main">
             {NAV.map(({ group, items }) => (
               <div key={group} className="nav-group" role={group ? 'group' : undefined} aria-label={group || undefined}>
                 {group && <span className="nav-heading" aria-hidden="true">{group}</span>}
                 {items.map((item) => (
-                  <NavLink key={item.to} to={item.to} end={item.to === '/'} className={({ isActive }) => (isActive ? 'is-active' : '')}>
+                  <NavLink key={item.to} to={item.to} end={item.to === '/'} onClick={() => setMenuAt(null)} className={({ isActive }) => (isActive ? 'is-active' : '')}>
                     <Icon name={item.icon} />
                     <span className="nav-label">{item.label}</span>
                     {item.to === '/reports' && openReports > 0 && (

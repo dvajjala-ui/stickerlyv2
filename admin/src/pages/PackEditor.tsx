@@ -249,7 +249,7 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
             </div>
             <div className="form-row">
               <Field label="Kind" hint="WhatsApp packs are all static or all animated">
-                <Segmented<StickerKind> label="Kind" value={meta.kind} options={[{ value: 'static', label: 'Static' }, { value: 'animated', label: 'Animated' }]} onChange={(kind) => edit({ kind })} />
+                <Segmented<StickerKind> label="Kind" value={meta.kind} options={[{ value: 'static', label: 'Still' }, { value: 'animated', label: 'Moving' }]} onChange={(kind) => edit({ kind })} />
               </Field>
               <Field label="Rating">
                 <Segmented<Rating> label="Rating" value={meta.rating} options={[{ value: 'general', label: 'General' }, { value: 'adult', label: '18+' }]} onChange={(rating) => edit({ rating })} />

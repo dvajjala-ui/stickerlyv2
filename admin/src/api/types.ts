@@ -262,6 +262,8 @@ export interface StickerFilter {
   excludeRecipe?: Recipe
   /** Who wrote the caption: 'gpt' (the GPT editor) or 'ai' (the worker's own writer). */
   captionBy?: 'gpt' | 'ai'
+  /** Whose words are on the sticker (lib/reasons stickerWords). */
+  words?: 'ours' | 'picture' | 'none'
   /** Words each of these fields must hold (a decade for `era`). */
   details?: Partial<Record<StickerDetail, string>>
   /** Has a film that counts, one the reader was unsure of, or none. */

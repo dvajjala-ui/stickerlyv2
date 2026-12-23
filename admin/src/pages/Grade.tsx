@@ -158,7 +158,7 @@ function Grader({ stickers, initial }: { stickers: StickerRow[]; initial: Sticke
           </div>
         </section>
       ) : (
-        <Empty title="Nothing left to grade">Every sticker in this list has a grade. New ones appear after the next worker run.</Empty>
+        <Empty title="Nothing left to grade">Every sticker in this list has a grade. New ones appear after the next automatic run.</Empty>
       )}
 
       <div className="row">
@@ -198,7 +198,7 @@ export function GradePage() {
       </p>
       <Toggle checked={withHidden} onChange={setWithHidden} label="Include hidden stickers (handy for finding bad ones)" />
       {missing ? (
-        <div className="note note-warn">Grading is not switched on in the database yet (the sticker grades migration has not been applied).</div>
+        <div className="note note-warn">Grading is not switched on yet: the database needs an update.</div>
       ) : (
         load.error && <ErrorNote error={load.error} onRetry={load.reload} />
       )}
