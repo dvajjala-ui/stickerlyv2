@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -498,9 +500,11 @@ private fun HomeScreen(
                     AdultSwitch(app.adultEnabled, onTurnOn = { askAge = true }, onTurnOff = { app.setAdult(false) })
                     IconButton(onOpenSettings) { Icon(DockIcons.Settings, "Settings", tint = MaterialTheme.colorScheme.onSurface) }
                 }
+            } else if (tab == HomeTab.HOME) {
+                // Home draws its own name at the head of its list, so it scrolls away and leaves the room to the stickers.
+                Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars))
             } else {
                 DockTopBar(title = when {
-                    tab == HomeTab.HOME -> null
                     tab == HomeTab.MINE && app.vaultOpen -> "Private vault"
                     else -> tab.title
                 })

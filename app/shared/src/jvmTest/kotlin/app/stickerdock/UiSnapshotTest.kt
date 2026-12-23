@@ -212,7 +212,9 @@ class UiSnapshotTest {
             onAllNodes(hasContentDescription("Make a sticker") and hasClickAction()).onFirst().performClick()
             tap("Use pictures as they are")
             assertEquals(1, host.imageImports)
-            action(HomeText.REPLY_TITLE).performScrollTo().performClick()
+            // On a screen this short the start card fills Home and the reply button waits under it.
+            scrollHome("reply")
+            tap(HomeText.REPLY_TITLE)
             if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("reply-entry-320dp")
             action("Warm").assertIsDisplayed().performClick()
             waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("No warm stickers in your library yet.")).fetchSemanticsNodes().isNotEmpty() }
@@ -462,8 +464,11 @@ class UiSnapshotTest {
         }
     }
 
-    /** Stickers first (owner, 9 Dec, TODO 15), and big: Home's first screen shows nine of them, three rows of three. */
-    @Test fun homeShowsNineBigStickersInItsFirstScreen() {
+    /**
+     * Stickers first (owner, 9 Dec, TODO 15). Since 24 Dec the first screen opens with the big row, ready to send, and
+     * the grid of nine starts under it; until then all nine stood on the first screen.
+     */
+    @Test fun homeOpensWithTheBigRowAndTheGridStartsOnTheFirstScreen() {
         val library = libraryWith(emptyList())
         (1..10).forEach { i -> library.addSticker(TestWebp.vp8(salt = i), Origin.IMPORT, label = "Reaction $i") }
         val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
@@ -474,9 +479,12 @@ class UiSnapshotTest {
                 CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
             }
             awaitText("Just added")
+            awaitText(HomeText.HERO_TITLE)
             val tiles = onAllNodes(hasContentDescription("Reaction ", substring = true) and hasClickAction())
-            waitUntil(timeoutMillis = 5_000) { tiles.fetchSemanticsNodes().size == HOME_STICKERS }
-            repeat(HOME_STICKERS) { i -> tiles[i].assertIsDisplayed() }
+            // A grid tile is a third of the screen, 104 dp; the big row's are 152 dp and their Send buttons 48 dp.
+            fun grid() = tiles.fetchSemanticsNodes().filter { it.size.width in 200..216 }
+            waitUntil(timeoutMillis = 5_000) { grid().size == HOME_STICKERS }
+            assertTrue(grid().count { it.positionInRoot.y < 1400 - 120 } >= 3, "the first row starts above the dock")
         }
     }
 
@@ -617,6 +625,7 @@ class UiSnapshotTest {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
             }
+            scrollHome("week")   // under the grid, which starts lower since the big row (24 Dec)
             awaitText(WeeklyRecap.TITLE)
             awaitText(WeeklyRecap.line(3, 4))
             press(hasContentDescription(WeeklyRecap.CLOSE) and hasClickAction())
@@ -637,7 +646,7 @@ class UiSnapshotTest {
                 setContent {
                     CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
                 }
-                awaitText(HomeText.REPLY_TITLE)
+                homeSearch().assertIsDisplayed()   // the reply button is further down on a phone held sideways
                 val create = onNode(hasContentDescription("Make a sticker") and hasClickAction()).fetchSemanticsNode().boundsInRoot
                 if (side) assertTrue(create.right <= 160f, "Create ends at ${create.right}")
                 else assertTrue(create.top > height - 160f, "Create starts at ${create.top}")
@@ -764,7 +773,8 @@ class UiSnapshotTest {
                     }
                 }
                 // An empty library's Home points to Discover, which leads with a fresh pack.
-                action("Browse Discover").performScrollTo().performClick()
+                scrollHome("discover-link")
+                tap("Browse Discover")
                 waitUntil(timeoutMillis = 30_000) {
                     onAllNodes(hasText("Big feelings") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
                 }
@@ -1162,6 +1172,11 @@ class UiSnapshotTest {
 
     /** A bottom-bar tab, by its exact label ("WhatsApp" must not match the "Add from WhatsApp" button). */
     private fun ComposeUiTest.tab(label: String) = onAllNodes(hasText(label) and hasClickAction()).onFirst().performClick()
+
+    /** Scrolls Home to the item with [key]; waits for it, because some come with the library's answer. */
+    private fun ComposeUiTest.scrollHome(key: String) {
+        waitUntil(timeoutMillis = 5_000) { runCatching { onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToKey(key) }.isSuccess }
+    }
 
     private fun ComposeUiTest.homeSearch() = onAllNodes(hasText("Search your stickers", substring = true)).onFirst()
 
