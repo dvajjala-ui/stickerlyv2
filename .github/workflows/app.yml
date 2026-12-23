@@ -27,6 +27,19 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew :shared:jvmTest :shared:verifySqlDelightMigration :androidApp:testDebugUnitTest :androidApp:assembleDebug --console=plain
+      # The log needs a login; an annotation can be read by anyone who can see the run.
+      - name: Name the failed tests
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in glob.glob('*/build/test-results/*/*.xml'):
+              for case in ET.parse(path).getroot().iter('testcase'):
+                  for bad in [*case.findall('failure'), *case.findall('error')]:
+                      text = ((bad.get('message') or '') + '\n' + (bad.text or ''))[:1500]
+                      text = text.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+                      print(f"::error title={case.get('classname')}.{case.get('name')}::{text}".replace(',', ' '))
+          PY
       - uses: actions/upload-artifact@v7
         if: always()
         with:
