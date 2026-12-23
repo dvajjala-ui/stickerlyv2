@@ -67,6 +67,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import app.stickerdock.core.DeepLink
 import app.stickerdock.core.DeepLinkInbox
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.stickerdock.core.TelegramLinks
 import app.stickerdock.core.Rating
 import app.stickerdock.discover.DiscoverClient
 import app.stickerdock.discover.DiscoverSaver
@@ -191,6 +193,8 @@ fun StickerDockRoot(
     sync: SyncManager? = null,
 ) {
     val app = remember(host, library, discover, sync) { AppModel(host, library, discover, sync) }
+    // Outlives this screen, so turning the phone doesn't throw away a pack that is coming in.
+    val telegram = viewModel { TelegramUi(host, library, discover) }
     LaunchedEffect(sync) { sync?.watch() }
     LaunchedEffect(app) { ThemeModeState.mode = app.themeMode }
     val isDark = dark ?: app.themeMode.isDark(isSystemInDarkTheme())
@@ -241,12 +245,18 @@ fun StickerDockRoot(
         val openFindReply: () -> Unit = {
             if (nav.currentDestination?.hasRoute<FindReplyRoute>() != true) nav.navigate(FindReplyRoute)
         }
+        val leaveWelcome = {
+            val destination = nav.currentDestination
+            if (destination?.hasRoute<WelcomeRoute>() == true || destination?.hasRoute<OnboardingRoute>() == true) {
+                backToHome(HomeTab.HOME)
+            }
+        }
         LaunchedEffect(host, nav) {
             host.replyShares.collect { input ->
-                val destination = nav.currentDestination
-                if (destination?.hasRoute<WelcomeRoute>() == true || destination?.hasRoute<OnboardingRoute>() == true) {
-                    backToHome(HomeTab.HOME)
-                }
+                // A shared link to a Telegram pack is not a chat message to answer.
+                val pack = (input as? ReplyShare.Text)?.let { TelegramLinks.find(it.value) }
+                if (pack != null) { DeepLinkInbox.open(DeepLink.Telegram(pack)); return@collect }
+                leaveWelcome()
                 replyShare = input
                 openFindReply()
             }
@@ -295,7 +305,16 @@ fun StickerDockRoot(
         // fetched opened nothing.
         LaunchedEffect(app, nav) {
             DeepLinkInbox.pending.collect { link ->
-                val pack = link as? DeepLink.Pack ?: return@collect
+                val pack = when (link) {
+                    null -> return@collect
+                    is DeepLink.Telegram -> {
+                        DeepLinkInbox.consume(link)
+                        leaveWelcome()
+                        telegram.open(link.name)
+                        return@collect
+                    }
+                    is DeepLink.Pack -> link
+                }
                 DeepLinkInbox.consume(pack)
                 val fallback = if (discover.configured) HomeTab.DISCOVER else HomeTab.MINE
                 val local = library.packByRemote(pack.id)?.takeIf { it.rating != Rating.ADULT || app.adultEnabled }
@@ -318,6 +337,7 @@ fun StickerDockRoot(
         CompositionLocalProvider(LocalSnackbar provides snackbar, LocalReduceMotion provides app.reduceMotion,
             LocalHeldToShare provides heldToShare, LocalAppScope provides scope) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            TelegramSheet(telegram, onOpenPack = openPack, say = { scope.notify(snackbar, it) })
             NavHost(nav, startDestination = startDestination) {
                 composable<WelcomeRoute> {
                     PaperWelcome(

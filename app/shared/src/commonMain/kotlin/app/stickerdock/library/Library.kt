@@ -195,6 +195,8 @@ class Library(
         /** remoteId prefix of packs brought in from another sticker app: "app:<provider authority>/<pack identifier>". */
         const val APP_PACK_PREFIX = "app:"
         const val APP_ORIGIN = "APP"
+        /** More packs of 30 than any one pack from outside needs ([importWholePack]). */
+        private const val MAX_PARTS = 20
 
         /** Origin of packs an import made (archives, the WhatsApp folder, shared stickers). */
         const val IMPORT_ORIGIN = "IMPORT"
@@ -777,6 +779,37 @@ class Library(
         }
         addToPack(packId, items.map { it.id })
         return packId
+    }
+
+    /**
+     * A whole pack from outside that may hold any number of stickers, still and moving. It becomes as many packs as
+     * WhatsApp needs (one kind and rating each, at most 30), split and named like [autoPack]. [key] names the pack at
+     * its source: brought in again, only what its packs don't have yet is added, so an import that was cut short is
+     * completed. Private vault stickers stay where they are. Returns the packs that hold it.
+     */
+    fun importWholePack(key: String, name: String, publisher: String, stickerIds: List<String>): List<String> = q.transactionWithResult {
+        val items = stickerIds.distinct().mapNotNull { q.stickerById(it).executeAsOneOrNull() }.filter { it.deleted_at == null && !it.vault }
+        val groups = items.groupBy { it.kind to it.rating }
+        val base = PackNames.clean(name).ifBlank { "Sticker pack" }
+        groups.flatMap { (group, members) ->
+            val (kind, rating) = group
+            fun remoteId(part: Int) = "$APP_PACK_PREFIX$key/${kind.lowercase()}/${rating.lowercase()}/$part"
+            // One of the packs may have been deleted since, so all of them are looked up, not only up to a gap.
+            val known = (1..MAX_PARTS).mapNotNull { part -> q.packByRemoteId(remoteId(part)).executeAsOneOrNull()?.let { part to it.id } }.toMap()
+            val packs = known.values.toMutableList()
+            var left = members.map { it.id }.filter { id -> known.values.none { isInPack(it, id) } }
+            for (part in 1..MAX_PARTS) {
+                if (left.isEmpty()) break
+                val packId = known[part] ?: createPack(base + buildString {
+                    if (groups.size > 1 && kind == StickerKind.ANIMATED.name) append(" · Animated")
+                    if (rating == Rating.ADULT.name) append(" · 18+")
+                    if (part > 1) append(" $part")
+                }, StickerKind.valueOf(kind), Rating.valueOf(rating), origin = APP_ORIGIN, remoteId = remoteId(part), publisher = publisher)
+                    .also { packs += it }
+                left = left - addToPack(packId, left).added.toSet()
+            }
+            packs
+        }
     }
 
     /** Imported packs [PackTidy] may touch: not in WhatsApp, not followed or from another app, not in the vault. */

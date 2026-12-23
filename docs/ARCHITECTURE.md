@@ -49,6 +49,16 @@ GIFs → animated) → `Library.addSticker` (SHA-256 exact dedup + dHash near-du
 match frame count and duration) → `packImported` (original pack names with ≥4 stickers become packs; the rest merge
 into "From WhatsApp" packs of 30, static/animated apart).
 
+### Telegram packs
+A Telegram pack link (pasted in Discover's search or in "Add stickers", or shared to the app as text) goes through
+`DeepLinkInbox` to `TelegramSheet`. `TelegramImporter` (shared) asks the `telegram-pack` function for the list and the
+files, the host makes each one a WhatsApp sticker (`HostActions.readySticker`), and only then `Library.importWholePack`
+saves them as local packs of at most 30, still and moving apart. The same link again adds only what is missing.
+- Still WebP: the normal import path on both phones.
+- `.tgs` (Lottie): Android draws it with the Lottie library already used for WhatsApp's `.was`; iPhone leaves it out.
+- WebM video: Android's decoders drop the transparency, so only videos without any are converted (`WebmInfo`); see-through
+  ones are left out and counted, as are all videos on iPhone.
+
 ### Words for stickers that arrive without any (auto tags)
 Received WhatsApp stickers are named like `STK-20241027-WA0008` and carry at most three emojis. (On the owner's
 phone, 791 of 793 had no words at all, so search found nothing.) `AutoTagWorker` runs after imports and at app start.
@@ -68,6 +78,7 @@ name only when the sticker has none, or only a file name. File names never show 
 ## Backend (`backend/`)
 - `supabase/migrations` — schema, RLS, views, RPCs (see the SQL header for the data flow).
 - `supabase/functions/intake` — collector endpoint (token, magic bytes, dedup, takedown check).
+- `supabase/functions/telegram-pack` — reads a Telegram sticker pack with the owner's bot for the app (see below).
 - `worker/` — Python pipeline; `LocalStore` + fake AI for offline dry runs; budgets enforced from `settings`.
 - Storage budget: Supabase free = 1 GB files / 5 GB egress. Originals are pruned after use; stickers are ~30–80 KB.
   Move public stickers to Cloudflare R2 (free egress) when egress grows.

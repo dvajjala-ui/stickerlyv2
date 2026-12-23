@@ -97,6 +97,12 @@ data class ImportProgress(
     val paused: Boolean = false,
 )
 
+/** The formats a Telegram sticker comes in: a WebP picture, a short WebM video, or a Lottie drawing (`.tgs`). */
+enum class OutsideSticker { STILL, VIDEO, LOTTIE }
+
+/** A sticker that meets WhatsApp's rules, with the first frame's hash for the duplicate finder. */
+class ReadySticker(val bytes: ByteArray, val dhash: Long?)
+
 /** Simple persisted preferences (age gate, vault, view options). */
 interface Prefs {
     fun getBoolean(key: String, default: Boolean = false): Boolean
@@ -179,6 +185,10 @@ interface HostActions {
     /** Brings in the chosen [OtherAppPack.key]s as packs with their own names, in the background. */
     fun importOtherAppPacks(keys: List<String>) {}
     fun importArchives()
+    /** The formats [readySticker] can turn into stickers on this phone; others are not even downloaded. */
+    val outsideStickers: Set<OutsideSticker> get() = setOf(OutsideSticker.STILL)
+    /** Makes a WhatsApp-ready sticker from a file that came from elsewhere, or null when it can't be used. Off the main thread. */
+    suspend fun readySticker(bytes: ByteArray, format: OutsideSticker): ReadySticker? = null
     fun importImages()
     /** Opens the photo → sticker creator (background removal, outline, caption). */
     fun createFromPhoto()

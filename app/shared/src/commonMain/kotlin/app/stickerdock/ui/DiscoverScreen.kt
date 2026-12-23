@@ -38,6 +38,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
+import app.stickerdock.core.DeepLink
 import app.stickerdock.core.DeepLinkInbox
 import app.stickerdock.core.DeepLinks
 import app.stickerdock.discover.DiscoverRules
@@ -63,6 +64,8 @@ private const val PLACEHOLDER_BANDS = 4
 private const val LOAD_AHEAD = 6
 private const val LIST_MAX_AGE_MS = 10 * 60_000L
 private const val SUGGESTED_STICKERS = 12
+/** Room in the search field for a link; a search itself is cut to [SearchText.MAX]. */
+private const val LINK_MAX = 120
 
 private enum class DiscoverTab { BROWSE, PACKS }
 
@@ -273,8 +276,13 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
                     SearchPill(query, { typed ->
                         // A pasted pack link or pack code opens that pack instead of searching for it.
                         val link = DeepLinks.fromSearch(typed)
-                        if (link != null) { query = ""; DeepLinkInbox.open(link) } else query = typed.take(SearchText.MAX)
-                    }, "Search, or paste a pack code", onSearch = { runSearch(query) })
+                        // A Telegram link typed by hand is whole only when Search is pressed: any part of a name is a name.
+                        val pasted = link !is DeepLink.Telegram || typed.length > query.length + 1
+                        if (link != null && pasted) { query = ""; DeepLinkInbox.open(link) } else query = typed.take(LINK_MAX)
+                    }, "Search, or paste a pack code", onSearch = {
+                        val link = DeepLinks.fromSearch(query)
+                        if (link != null) { query = ""; DeepLinkInbox.open(link) } else runSearch(query)
+                    })
                     // In the field with nothing typed: what you searched before, or moods to try. Never a blank start.
                     if (focused && query.isBlank()) {
                         if (ui.history.isNotEmpty()) RecentSearches(ui.history, onPick = ::runSearch, onRemove = ui::forgetSearch,

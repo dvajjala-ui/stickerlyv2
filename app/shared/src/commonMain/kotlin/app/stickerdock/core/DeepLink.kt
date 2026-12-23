@@ -3,14 +3,16 @@ package app.stickerdock.core
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** A link into the app. Only packs for now. */
+/** A link the app opens. */
 sealed interface DeepLink {
     data class Pack(val id: String) : DeepLink
+    /** A Telegram sticker pack to bring in, by its name there ([TelegramLinks]). */
+    data class Telegram(val name: String) : DeepLink
 }
 
 /**
  * Parses share links: `stickerdock://pack/<id>`, `stickerdock:///pack/<id>`, `stickerdock://pack?id=<id>` and the
- * storefront's web link `https://host/path?pack=<id>`. Pure and strict: the id must look like an id (letters, digits,
+ * storefront's web link `https://host/path?pack=<id>`; and links to a Telegram sticker pack ([TelegramLinks]). Pure and strict: the id must look like an id (letters, digits,
  * `-` and `_`, up to 64), so a malformed link can never reach a query or a route.
  */
 object DeepLinks {
@@ -20,6 +22,7 @@ object DeepLinks {
     fun parse(uri: String?): DeepLink? {
         val raw = uri?.trim().orEmpty()
         if (raw.isEmpty()) return null
+        TelegramLinks.parse(raw)?.let { return DeepLink.Telegram(it) }
         val schemeEnd = raw.indexOf("://")
         if (schemeEnd <= 0) return null
         val scheme = raw.substring(0, schemeEnd).lowercase()
@@ -40,7 +43,7 @@ object DeepLinks {
     private val PACK_CODE = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
     /**
-     * What someone pasted into search: a share link, or a bare pack code (a Discover pack's id, shown on its sheet).
+     * What someone pasted into search: a share link, a Telegram pack link, or a bare pack code (a Discover pack's id, shown on its sheet).
      * Ordinary words return null and stay a search.
      */
     fun fromSearch(text: String?): DeepLink? {
