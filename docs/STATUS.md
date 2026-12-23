@@ -15,8 +15,8 @@ Only claims backed by a test run, build or device check appear here.
   opened on the S24 for a creator with no uploads ("Nothing submitted yet."), not yet with some.
 - **A pack download survives leaving the page.** It used to stop without a word when another page opened, leaving loose
   stickers. Now it runs on, saves nothing until everything has arrived, and says when stickers are missing; those are
-  tried again ([test](../app/shared/src/jvmTest/kotlin/app/stickerdock/DiscoverSaverTest.kt)). Leaving the page
-  mid-download is not covered by a test and not yet tried on the phone.
+  tried again ([test](../app/shared/src/jvmTest/kotlin/app/stickerdock/DiscoverSaverTest.kt)). On the S24 (qa
+  `20261227`) "Save only", then Back while it said Saving: the list kept its spinner and ended on Added.
 - **Unreadable text rule**, tried on 146 published stickers with Windows' text reader standing in for tesseract: it holds
   11 of 51 the GPT review scored 4 or less, and 1 of 41 it scored 7 or more. Those 11 are hidden
   (`not_a_sticker:small_text`) and can be restored. Not yet seen in a live worker run.
