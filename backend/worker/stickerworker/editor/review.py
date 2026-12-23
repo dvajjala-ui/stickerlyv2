@@ -14,6 +14,8 @@ from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from typing import Any
 
+from ..analysis import Caption
+from ..policy import own_caption
 from ..store.base import STICKERS_BUCKET, Row, StoreError
 from ..textutil import clean_text
 from ..timeutil import ist_day
@@ -31,7 +33,14 @@ WEAK = 4  # GPT's score at or below which a sticker is listed as weak
 LISTED = 25  # stickers per list in the run summary
 
 
-def verdict(item: Any, *, model: str, day: str) -> dict[str, Any] | None:
+def _better(item: Mapping[str, Any], gaali: str) -> str:
+    """GPT's better caption under the rules of any line we write (gaali masked or dropped), or ""."""
+    text = clean_text(item.get("better_caption"), 60)
+    ours, _ = own_caption(Caption(text), "off" if item.get("minor") is True else gaali)
+    return ours.text if ours is not None else ""
+
+
+def verdict(item: Any, *, model: str, day: str, gaali: str = "off") -> dict[str, Any] | None:
     if not isinstance(item, Mapping) or not isinstance(item.get("send"), bool):
         return None
     score = item.get("score")
@@ -40,7 +49,7 @@ def verdict(item: Any, *, model: str, day: str) -> dict[str, Any] | None:
     subject = item.get("subject") if item.get("subject") in SUBJECTS else "object_or_scene"
     return {"send": item["send"], "score": max(0, min(10, int(score))), "why": clean_text(item.get("why"), 120),
             "subject": subject, "minor": item.get("minor") is True, "wrong_lane": item.get("wrong_lane") is True,
-            "better_caption": clean_text(item.get("better_caption"), 60), "model": model, "day": day}
+            "better_caption": _better(item, gaali if subject != "real_person" else "off"), "model": model, "day": day}
 
 
 def _sheet_for(ctx: EditorContext, rows: Sequence[Row]) -> bytes:
@@ -74,7 +83,8 @@ def run(ctx: EditorContext, limit: int = LIMIT) -> dict[str, Any]:
         answers = result.data.get("stickers") if isinstance(result.data, Mapping) else None
         by_number = {item.get("n"): item for item in answers or [] if isinstance(item, Mapping)}
         for n, row in enumerate(batch, start=1):
-            found = verdict(by_number.get(n), model=ctx.model, day=day)
+            found = verdict(by_number.get(n), model=ctx.model, day=day,
+                            gaali=ctx.settings.publish.gaali_captions if row.get("rating") == "adult" else "off")
             if found is None:
                 continue
             reviewed.append((row, found))

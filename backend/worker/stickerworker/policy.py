@@ -13,12 +13,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
 
 from . import vocab
-from .analysis import Analysis, Caption
-from .lexicon import lexical_flags
+from .analysis import TWO_PART_JOIN, Analysis, Caption
+from .lexicon import aims_at_people, lexical_flags, mask_line, spelled_gaali
 from .settings import PublishPolicy
 from .textutil import normalize_name
 
@@ -228,6 +228,34 @@ def is_adult_caption(caption: Caption) -> bool:
     return caption.rating == "adult" or is_sexual_caption(caption) or bool(caption_flags(caption) & ADULT_SIGNALS)
 
 
+def gaali_mode(analysis: Analysis, policy: PublishPolicy) -> str:
+    """Which gaali forms our own caption may use on this picture (lexicon.GAALI_MODES): the owner's
+    `gaali_captions`, but none on a real person, a possible child, or while the 18+ lane is off."""
+    if not policy.adult_lane or analysis.real_person or analysis.public_figure or involves_minor(analysis):
+        return "off"
+    return policy.gaali_captions
+
+
+def own_caption(caption: Caption, mode: str) -> tuple[Caption | None, str]:
+    """A line somebody wrote for us (a model, stored ideas) with its gaali in the allowed form and rated 18+, or
+    (None, why) when it cannot be used. The result is what is drawn and what is stored (owner, 23 Dec 2026: gaali
+    masked or short, never spelled out; the rules are in docs/CONTENT_POLICY.md)."""
+    setup, line = caption.parts
+    top, bottom = mask_line(setup, mode), mask_line(line, mode)
+    problem = top.problem or bottom.problem
+    if not problem and spelled_gaali(f"{top.text} {bottom.text}"):
+        problem = "split_gaali"  # "madar / chod"
+    if not problem and top.gaali + bottom.gaali > 1:
+        problem = "more_than_one_gaali"
+    if not problem and top.gaali + bottom.gaali and aims_at_people(caption.text):
+        problem = "gaali_at_people"
+    if problem:
+        return None, problem
+    text = f"{top.text}{TWO_PART_JOIN}{bottom.text}" if setup else bottom.text
+    rating = "adult" if top.gaali + bottom.gaali else caption.rating
+    return replace(caption, text=text, setup=top.text if setup else caption.setup, rating=rating), ""
+
+
 def screen_caption(analysis: Analysis, caption: Caption, protected: Sequence[str],
                    policy: PublishPolicy) -> Verdict:
     """Caption-level hard rules; a rejected caption only drops that sticker variant.
@@ -241,6 +269,10 @@ def screen_caption(analysis: Analysis, caption: Caption, protected: Sequence[str
         reasons.append("explicit_caption")
     if "slur" in flags:
         reasons.append("slur_caption")
+    if spelled_gaali(caption.text):
+        reasons.append("unmasked_gaali")  # own_caption was skipped, or could not read it
+    if "profanity" in flags and (analysis.real_person or analysis.public_figure):
+        reasons.append("gaali_on_real_person")
     if mentions_protected(caption.text, protected):
         reasons.append("protected_person_caption")
     run_together = " ".join(caption.parts)

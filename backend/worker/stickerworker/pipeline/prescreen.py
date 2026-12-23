@@ -51,6 +51,9 @@ TEXT_BONUS_MAX = 2.0
 # vision queue (60 a day): with no words on them they got no text bonus. 1.5 puts a moving HandNavigate clip of
 # middling quality among the captioned HandNavigate stills (scores 10 to 12) instead of a day or more behind them.
 MOTION_BONUS = 1.5
+# A picture we drew ourselves (pipeline/art.py) is about today's trend and there are at most a few a day, so it is
+# read before the collected ones.
+ART_BONUS = 6.0
 HARVEST_BONUS_MAX = 1.0
 SIGNAL_BONUS_MIN = -1.0
 SIGNAL_BONUS_MAX = 1.5
@@ -146,7 +149,9 @@ def screen(ctx: Context, row: Row, known: list[tuple[str, str]],
     score = prescreen_score(metrics)
     phash = phash_hex(image)
     collected = row.get("prescreen") if isinstance(row.get("prescreen"), dict) else {}
-    carried = {"harvest": collected["harvest"]} if isinstance(collected.get("harvest"), dict) else {}
+    carried = {key: collected[key] for key in ("harvest", "art") if isinstance(collected.get(key), dict)}
+    if parent := carried.get("art", {}).get("from_source"):  # a restyle looks like the picture it was drawn from
+        known = [entry for entry in known if entry[0] != f"source:{parent}"]
     fields.update(phash=phash, width=image.width, height=image.height, prescreen_score=score,
                   prescreen={**metrics, "sha256_ok": hashlib.sha256(data).hexdigest() == row["sha256"],
                              "mime": mime, "raw_score": score, **carried})
@@ -175,7 +180,7 @@ def screen(ctx: Context, row: Row, known: list[tuple[str, str]],
         fields["ocr_text"] = text
     bonus = text_bonus(text)
     signal = signal_bonus(row, stats)
-    collector = ctx.settings.budgets.bonus_for(row.get("collector"))
+    collector = ART_BONUS if "art" in carried else ctx.settings.budgets.bonus_for(row.get("collector"))
     motion = MOTION_BONUS if animated and moving else 0.0
     if bonus or signal or collector or motion:
         # Ranking only: it orders the vision queue, and create records publish quality from prescreen.raw_score.

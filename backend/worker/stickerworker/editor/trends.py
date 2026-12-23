@@ -24,7 +24,7 @@ from typing import Any
 
 import httpx
 
-from ..lexicon import lexical_flags
+from ..lexicon import lexical_flags, spelled_gaali, unmask
 from ..pipeline.trends import GOOGLE_TRENDS_IN, WINDOW, FeedError, _published, fetch, is_sensitive, parse_xml
 from ..policy import mentions_protected
 from ..textutil import clean_text, unique
@@ -45,7 +45,7 @@ PER_FEED = 20
 TOP_SCORE = 5.0
 SCORE_STEP = 0.25
 CATEGORIES = {"movies": "movies", "music": "songs", "festival": "festivals", "meme": "memes"}
-_PUBLISHER = re.compile(r"\s+-\s+[^-]{2,60}$")  # Google News titles end in " - Publisher"
+_PUBLISHER = re.compile(r"\s+-\s+[^-]{1,60}$")  # Google News titles end in " - Publisher"
 
 
 def _https(value: Any) -> str | None:
@@ -112,7 +112,7 @@ def rows_from(data: Any, listed: Sequence[Mapping[str, Any]], *, day: date, allo
             dropped["sensitive"] += 1
         elif mentions_protected(text, protected):
             dropped["protected_person"] += 1
-        elif lexical_flags(text) & {"explicit", "slur"}:
+        elif lexical_flags(text) & {"explicit", "slur"} or spelled_gaali(unmask(text)):  # a topic names packs
             dropped["unsafe_words"] += 1
         else:
             seen.add(title.casefold())

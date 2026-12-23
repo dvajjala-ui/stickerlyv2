@@ -24,6 +24,11 @@
 - An editor can curate a theme by selecting published sticker IDs (settings.pack_themes). Each theme has a static
   and an animated pack at most (capped at `max_size`), and general stickers of its category stay out of building
   packs. Themes publish by the same counts.
+- `film.packs` (owner, 23 Dec 2026; off by default): a film with `publish_at` stickers of one kind and rating that are
+  free to move gets a pack of its own, "Hera Pheri reactions" (series "film:hera-pheri"), before the themes take them.
+  Free means not yet packed, or in a pack that never went public: a sticker in a public pack is never moved. A public
+  film pack takes that film's next stickers up to `max_size`; fewer than a full pack stay with their themes. The film
+  comes from `stickers.film` (pipeline/details.py) and never from an actor; the AI does not rename these packs.
 - Trend-of-the-day ("daily") packs are no longer made; existing ones are only pruned and never published from draft.
 - A published pack whose published stickers drop below WhatsApp's minimum of 3 goes back to draft.
 """
@@ -38,13 +43,14 @@ from ..ai.base import AIError, PackName, PackNameRequest
 from ..grouping import BUCKET_TITLES, TOPIC_PREFIX, intent_signature, keyword_bucket
 from ..imaging.decode import decode_image
 from ..imaging.encode import ANIMATED_LIMIT, STATIC_LIMIT, EncodeError, encode_tray
-from ..lexicon import lexical_flags
-from ..naming import fallback_pack_name, title_ok, topic_pack_name, volume_title
+from ..lexicon import lexical_flags, without_gaali
+from ..naming import fallback_pack_name, film_pack_name, title_ok, topic_pack_name, volume_title
 from ..policy import mentions_protected
 from ..settings import PACK_SIZE_RANGE, PackTheme
 from ..store.base import STICKERS_BUCKET, Row, StoreError
 from ..textutil import caption_key, slugify, tokens
 from ..timeutil import iso, ist_week_start
+from . import details
 from .context import Context
 
 MIN_PACK = PACK_SIZE_RANGE[0]  # WhatsApp: a pack needs at least 3 stickers
@@ -54,6 +60,8 @@ FROZEN_STATUSES = ("taken_down", "archived", "hidden")
 THEME_PREFIX = "theme:"
 MOOD_PREFIX = "mood:"
 CATEGORY_PREFIX = "category:"
+FILM_PREFIX = "film:"
+FILM_TITLE_CHARS = 40  # a longer title leaves no room for "reactions", "(Moving)" and the volume
 WEEKLY_STAGE = "packs_weekly"  # worker_runs entry of the weekly release
 # Moods that every meme shares say nothing about which pack a sticker belongs in.
 GENERIC_MOODS = frozenset({"funny", "fun", "humor", "humour", "humorous", "hilarious", "comedy", "comedic", "comic",
@@ -105,6 +113,8 @@ def safe_name(name: PackName, rating: str, protected: list[str]) -> bool:
     flags = lexical_flags(text)
     if flags & {"explicit", "slur"} or (rating == "general" and flags & {"suggestive", "profanity"}):
         return False
+    if without_gaali(text) != text:  # no gaali in a pack's name, masked or not, in any lane
+        return False
     return mentions_protected(text, protected) is None
 
 
@@ -119,7 +129,7 @@ def member_samples(members: Iterable[Row]) -> list[str]:
     """Real captions (or top tags) of a pack's stickers, for naming it from its members."""
     samples: list[str] = []
     for sticker in members:
-        text = sticker.get("caption") or " ".join((sticker.get("tags") or [])[:4])
+        text = without_gaali(sticker.get("caption") or " ".join((sticker.get("tags") or [])[:4]))
         if text and text not in samples:
             samples.append(text)
         if len(samples) == 10:
@@ -150,8 +160,8 @@ def theme_of(sticker: Row, meta: Row | None = None) -> str:
 
 
 def theme_series(series: str) -> bool:
-    """True for a series a building pack is filed under today: a situation or feeling, or a category."""
-    return series in BUCKET_TITLES or series.startswith(CATEGORY_PREFIX)
+    """True for a series a building pack is filed under today: a situation or feeling, a category, or a film."""
+    return series in BUCKET_TITLES or series.startswith((CATEGORY_PREFIX, FILM_PREFIX))
 
 
 def retired_series(series: str) -> bool:
@@ -159,6 +169,85 @@ def retired_series(series: str) -> bool:
     "topic:monday-office"). A key an editor types in the admin never has a colon (the pack editor keeps a-z, 0-9 and
     "-"), so an editor's series ("office-pain") is never retired."""
     return series.startswith((MOOD_PREFIX, TOPIC_PREFIX))
+
+
+@dataclass(frozen=True)
+class FilmPlan:
+    """Which stickers go to a film's pack in this run ({sticker id: series}) and each film's title ({series: film})."""
+    stickers: dict[str, str] = field(default_factory=dict)
+    titles: dict[str, str] = field(default_factory=dict)
+
+
+def film_series(film: str) -> str:
+    """"film:hera-pheri", or "" for a title without Latin letters or digits, or too long for a pack title."""
+    if len(film) > FILM_TITLE_CHARS or not any(c.isascii() and c.isalnum() for c in film):
+        return ""
+    return FILM_PREFIX + slugify(film)
+
+
+def plan_films(ctx: Context, packs: list[PackState], stickers: list[Row], info: dict[str, Row],
+               meta: dict[str, Row]) -> FilmPlan:
+    """The stickers that fill a film pack today. A film pack is only opened when it can go public at once, so a film
+    with a few stickers never keeps them out of a theme's pack."""
+    if not ctx.settings.film.packs:
+        return FilmPlan()
+    try:
+        rows = ctx.store.sticker_films()
+    except StoreError as error:
+        ctx.log(f"compose: no film packs this run ({error})")
+        return FilmPlan()
+    least = ctx.settings.film.min_confidence
+    films = {str(r["id"]): str(r["film"]) for r in rows
+             if r.get("film") and (r.get("film_confidence") is None or r["film_confidence"] >= least)}
+    taken: set[str] = set()   # in a pack that was ever public, a theme, an editor's draft or a frozen pack
+    latest: dict[tuple[str | None, str, str], PackState] = {}
+    for pack in packs:
+        series = str(pack.row.get("series") or "")
+        if pack.row.get("pack_type") != "series":
+            continue
+        ours = theme_series(series) or retired_series(series)
+        public = bool(pack.row.get("published_at")) or pack.row.get("status") != "draft"
+        if pack.themed or public or not ours:
+            taken.update(pack.items)
+        if series.startswith(FILM_PREFIX) and not pack.frozen and (
+                pack.key not in latest or int(pack.row.get("volume") or 1) > int(latest[pack.key].row["volume"] or 1)):
+            latest[pack.key] = pack
+    groups: dict[tuple[str, str, str], list[Row]] = defaultdict(list)
+    spellings: dict[str, Counter[str]] = defaultdict(Counter)
+    for sticker in stickers:
+        film = films.get(sticker["id"], "")
+        series = film_series(film) if film and sticker["id"] not in taken else ""
+        figures = details.people((meta.get(str(sticker.get("source_id"))) or {}).get("public_figure"))
+        if not series or details.names_a_person(film, figures) \
+                or not safe_name(film_pack_name(film), sticker["rating"], ctx.protected):
+            continue
+        groups[(series, sticker["kind"], sticker["rating"])].append(sticker)
+        spellings[series][film] += 1
+    plan: dict[str, str] = {}
+    size, least_size = ctx.settings.packs.max_size, ctx.settings.packs.publish_at
+    for key, members in groups.items():
+        queue = sorted(members, key=lambda s: -(s.get("quality") or 0))
+        open_pack = latest.get(key)
+        room, seen = 0, set()
+        if open_pack is not None and open_pack.row.get("published_at"):
+            room = max(0, size - len(open_pack.items))
+            seen = {k for sid in open_pack.items for k in sticker_keys(info.get(sid, {}))}
+        while queue:
+            chosen, rest = [], []
+            for sticker in queue:
+                keys = sticker_keys(sticker)
+                if len(chosen) < (room or size) and not seen & keys:
+                    chosen.append(sticker)
+                    seen |= keys
+                else:
+                    rest.append(sticker)
+            if not room and len(chosen) < least_size:
+                break
+            plan.update((s["id"], key[0]) for s in chosen)
+            if len(chosen) < room:
+                break  # the open volume still has room; what is left repeats its pictures
+            queue, room, seen = rest, 0, set()
+    return FilmPlan(plan, {series: names.most_common(1)[0][0] for series, names in spellings.items()})
 
 
 def _anchored(series: str, prefix: str) -> str | None:
@@ -174,12 +263,14 @@ def readable(series: str) -> str:
     return series
 
 
-def building_name(ctx: Context, series: str, kind: str, rating: str, category: str) -> PackName:
+def building_name(ctx: Context, series: str, kind: str, rating: str, category: str, film: str = "") -> PackName:
     """The deterministic title a building pack opens with (no AI call): its reaction's title, its mood or topic in
     the Hinglish topic style, else its category's title."""
     name: PackName | None = None
     if series in BUCKET_TITLES:
         name = PackName(*BUCKET_TITLES[series])
+    elif film:
+        name = film_pack_name(film)  # plan_films checked it
     else:
         words = _anchored(series, TOPIC_PREFIX) or _anchored(series, MOOD_PREFIX)
         candidate = topic_pack_name(TOPIC_PREFIX + words) if words else None
@@ -199,6 +290,8 @@ def publish_name(ctx: Context, row: Row, members: list[Row]) -> PackName | None:
     """Ask the AI namer for a title now that the pack goes public. None keeps the title the pack has."""
     if ctx.ai is None or ctx.ai.remaining("text") <= 0:
         return None
+    if str(row.get("series") or "").startswith(FILM_PREFIX):
+        return None  # a film pack is called after its film; the namer may not use film titles
     rating = str(row.get("rating") or "general")
     request = PackNameRequest(readable(str(row.get("series") or "")), str(row.get("kind") or "static"), rating,
                               tuple(member_samples(members)), "")
@@ -217,15 +310,15 @@ def publish_name(ctx: Context, row: Row, members: list[Row]) -> PackName | None:
 
 
 def create_pack(ctx: Context, packs: list[PackState], *, series: str, kind: str, rating: str, category: str,
-                volume: int, name: PackName | None = None) -> PackState:
-    name = name or building_name(ctx, series, kind, rating, category)
+                volume: int, name: PackName | None = None, film: str = "") -> PackState:
+    name = name or building_name(ctx, series, kind, rating, category, film)
     slug = slugify(f"{series}-{kind}-{rating}-v{volume}", 120)
     if series.startswith(THEME_PREFIX):
         slug = "theme--" + slug.removeprefix("theme-")
     row = ctx.store.insert_pack({
         "slug": slug, "title": volume_title(name.title, volume), "description": name.description, "kind": kind,
         "rating": rating, "category": category, "pack_type": "series", "series": series, "volume": volume,
-        "status": "draft"})
+        "status": "draft", **({"film": film} if film else {})})
     state = PackState(row, [])
     packs.append(state)
     return state
@@ -266,8 +359,8 @@ def prune(ctx: Context, packs: list[PackState], info: dict[str, Row]) -> int:
     return removed
 
 
-def refile_drafts(ctx: Context, packs: list[PackState], info: dict[str, Row],
-                  meta: dict[str, Row]) -> tuple[int, int]:
+def refile_drafts(ctx: Context, packs: list[PackState], info: dict[str, Row], meta: dict[str, Row],
+                  films: FilmPlan) -> tuple[int, int]:
     """Building packs that never went public follow today's themes. A sticker whose theme is not its pack's series
     leaves the pack to be sorted again; a pack filed under a retired series (a free mood or topic word, the scheme
     before 9 Dec) is archived once empty. A pack that was ever public keeps its series and its stickers, and so does
@@ -286,7 +379,8 @@ def refile_drafts(ctx: Context, packs: list[PackState], info: dict[str, Row],
         if not (current or old):
             continue  # an editor's series: theirs to fill and publish
         leaving = [sid for sid in pack.items if old or (
-            sid in info and theme_of(info[sid], meta.get(str(info[sid].get("source_id")))) != series)]
+            sid in info and (films.stickers.get(sid)
+                             or theme_of(info[sid], meta.get(str(info[sid].get("source_id"))))) != series)]
         if leaving:
             ctx.store.remove_pack_items(pack.id, leaving)
             pack.items = [sid for sid in pack.items if sid not in leaving]
@@ -312,8 +406,8 @@ def read_meta(ctx: Context, source_ids: set[str]) -> dict[str, Row] | None:
 
 
 def sort_into_packs(ctx: Context, packs: list[PackState], stickers: list[Row], info: dict[str, Row],
-                    meta: dict[str, Row]) -> tuple[int, int]:
-    """Every published sticker not yet in a series pack joins the building pack of its theme, or opens it.
+                    meta: dict[str, Row], films: FilmPlan) -> tuple[int, int]:
+    """Every published sticker not yet in a series pack joins the building pack of its film or theme, or opens it.
 
     Returns (stickers added, stickers waiting). A sticker waits only when its theme's building pack already holds its
     source picture, file or caption; it joins the theme's next volume once the current one is full.
@@ -335,7 +429,7 @@ def sort_into_packs(ctx: Context, packs: list[PackState], stickers: list[Row], i
     seen: dict[str, set[tuple[str, str]]] = {}
     added = waiting = 0
     for sticker in queue:
-        series = theme_of(sticker, meta.get(str(sticker.get("source_id"))))
+        series = films.stickers.get(sticker["id"]) or theme_of(sticker, meta.get(str(sticker.get("source_id"))))
         kind, rating = sticker["kind"], sticker["rating"]
         key = (series, kind, rating)
         identities = sticker_keys(sticker)
@@ -349,7 +443,8 @@ def sort_into_packs(ctx: Context, packs: list[PackState], stickers: list[Row], i
         else:
             volumes[key] += 1
             pack = create_pack(ctx, packs, series=series, kind=kind, rating=rating,
-                               category=str(sticker.get("category") or ""), volume=volumes[key])
+                               category=str(sticker.get("category") or ""), volume=volumes[key],
+                               film=films.titles.get(series, ""))
             latest[key] = pack
             seen[pack.id] = set()
         pack.items.append(sticker["id"])
@@ -530,6 +625,7 @@ def finalize(ctx: Context, packs: list[PackState], info: dict[str, Row], refresh
 
 
 def run(ctx: Context, limit: int = 0) -> dict[str, Any]:
+    filled = details.fill_quietly(ctx)
     stickers = list(reversed(ctx.store.published_stickers()))  # oldest first
     packs = load_packs(ctx)
     before = len(packs)
@@ -549,10 +645,11 @@ def run(ctx: Context, limit: int = 0) -> dict[str, Any]:
                and (p.frozen or p.themed or p.row.get("published_at") or p.row.get("status") == "published")
                for sid in p.items}
     meta = read_meta(ctx, {str(s["source_id"]) for s in stickers if s["id"] not in settled and s.get("source_id")})
-    retired, freed = refile_drafts(ctx, packs, info, meta) if meta is not None else (0, 0)
     curated = {theme.category for theme in ctx.settings.pack_themes}
     building = [s for s in stickers if s["rating"] != "general" or s["category"] not in curated]
-    added, waiting = sort_into_packs(ctx, packs, building, info, meta or {})
+    films = plan_films(ctx, packs, building, info, meta) if meta is not None else FilmPlan()
+    retired, freed = refile_drafts(ctx, packs, info, meta, films) if meta is not None else (0, 0)
+    added, waiting = sort_into_packs(ctx, packs, building, info, meta or {}, films)
     for pack in packs:
         if pack.added:
             ctx.store.add_pack_items([{"pack_id": pack.id, "sticker_id": sid, "position": pack.next_position + i}
@@ -564,6 +661,10 @@ def run(ctx: Context, limit: int = 0) -> dict[str, Any]:
         record_weekly(ctx, counts["packs_released_weekly"])
     summary: dict[str, Any] = {"pruned": pruned, "series_added": added, "themed_added": themed_added,
                                "packs_created": len(packs) - before, **counts}
+    if filled.get("looked_at"):
+        summary["stickers_detailed"] = filled["looked_at"]
+    if films.stickers:
+        summary["film_stickers"] = len(films.stickers)
     if theme_gaps:
         summary["theme_reaction_gaps"] = theme_gaps
     if retired or freed:

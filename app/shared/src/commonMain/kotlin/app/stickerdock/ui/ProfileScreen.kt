@@ -5,12 +5,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,11 +27,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +51,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.stickerdock.core.Rating
+import app.stickerdock.discover.ForYou
+import app.stickerdock.discover.RemoteSticker
+import app.stickerdock.discover.StickerTwins
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -66,6 +76,9 @@ internal fun ProfileScreen(
     onOpenMineView: (MineView) -> Unit,
     onOpenVault: () -> Unit,
     onFindReply: () -> Unit,
+    onOpenRemoteSticker: (RemoteSticker) -> Unit = {},
+    /** Opens the packs by month; null leaves the row out. */
+    onOpenPackHistory: (() -> Unit)? = null,
     creatorPanel: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -121,12 +134,83 @@ internal fun ProfileScreen(
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             ProfileRow("WhatsApp", whatsAppStatus(readyCount, whatsApp.targets.size), DockIcons.Chat, onOpenWhatsApp)
             ProfileRow(HomeText.REPLY_TITLE, "Find a sticker from a message or screenshot", DockIcons.Sparkle, onFindReply)
+            onOpenPackHistory?.let { ProfileRow("Pack history", "Your packs, month by month", DockIcons.Clock, it) }
             ProfileRow("Settings", "Theme, backup, 18+", DockIcons.Settings, onOpenSettings)
             creatorPanel?.invoke()
         }
+        if (app.discover.configured) TwinsSection(app, onOpenRemoteSticker,
+            Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md))
     }
 
     if (editingName) EditProfileDialog(app, onDismiss = { editingName = false })
+}
+
+/** The words of Profile's twins; tests read them from here. */
+internal object TwinText {
+    const val TITLE = "Your sticker twins"
+    const val LINE = "Discover stickers closest to the ones you send most"
+    const val NOTHING_SENT = "Send a few stickers first. The Discover stickers closest to them show up here."
+    const val NO_MATCH = "Nothing in Discover comes close to your stickers yet. New ones arrive every day."
+    const val OFFLINE = "Couldn't look for twins. Check your connection."
+}
+
+/**
+ * "Your sticker twins" (owner, 23 Dec): your most sent stickers, each beside the Discover sticker closest to it. A
+ * sticker meets a sticker here; it never says anything about other people.
+ */
+@Composable
+private fun TwinsSection(app: AppModel, onOpen: (RemoteSticker) -> Unit, modifier: Modifier) {
+    val ui = app.discoverUi
+    val adult = app.adultEnabled
+    val scope = rememberCoroutineScope()
+    val snackbar = LocalSnackbar.current
+    var attempt by remember { mutableIntStateOf(0) }
+    var sending by remember { mutableStateOf(false) }
+    LaunchedEffect(adult, attempt) {
+        val (mine, had) = withContext(Dispatchers.Default) {
+            app.library.week(0L, adult, StickerTwins.SEEDS).top to OnceSaved.read(app)
+        }
+        ui.loadTwins(mine, adult, ForYou.day(app.library.nowMillis())) { TasteSource.owns(app, it, had) }
+    }
+    // Filtered again when drawn: turning 18+ off must clear a pair before the new ones arrive.
+    val twins = ui.twins ?: return
+    val pairs = twins.pairs.filter { adult || (!it.twin.adult && it.mine.rating != Rating.ADULT) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        SectionRow(TwinText.TITLE)
+        if (pairs.isEmpty()) {
+            if (twins.failed) LoadFailed({ attempt++ }, text = TwinText.OFFLINE)
+            else Text(if (twins.nothingSent) TwinText.NOTHING_SENT else TwinText.NO_MATCH,
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            return@Column
+        }
+        Text(TwinText.LINE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyRow(Modifier.bleed(Spacing.lg).padding(top = Spacing.xs), contentPadding = PaddingValues(horizontal = Spacing.lg),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            items(pairs, key = { it.mine.id }) { (mine, twin) ->
+                Row(Modifier.clip(RoundedCornerShape(Radius.lg)).background(MaterialTheme.colorScheme.surfaceContainer).padding(Spacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    TwinHalf("Yours") {
+                        AsyncImage(app.model(mine), mine.title, Modifier.size(84.dp).padding(6.dp), contentScale = ContentScale.Fit)
+                    }
+                    TwinHalf("Twin") {
+                        StickerTile(app.discover.imageUrl(twin.filePath), twin.caption ?: "Sticker", Modifier.size(84.dp),
+                            animated = twin.animated, onClickLabel = StickerGestures.OPEN, onLongClickLabel = StickerGestures.SHARE,
+                            onSave = { SendFirst.saveRemote(app, twin, scope, snackbar) },
+                            onClick = { ui.keep(twin); onOpen(twin) },
+                            onLongClick = { if (!sending) SendFirst.sendRemote(app, twin, scope, snackbar) { sending = it } })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TwinHalf(label: String, sticker: @Composable () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        sticker()
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 /** Circular avatar: the chosen photo, or the name's first letter on volt. Tapping it (or the camera badge) picks one. */

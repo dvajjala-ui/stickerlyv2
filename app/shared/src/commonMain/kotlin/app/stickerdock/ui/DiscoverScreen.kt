@@ -169,14 +169,13 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
     val packList = rememberLazyListState()
     val list = if (tab == DiscoverTab.PACKS) packList else browseList
 
-    // "For you" (TODO 13): stickers for the moods picked on the first-run page and the words that keep coming back on
-    // what this person sends. Only on the unfiltered page.
+    // "For you" (TODO 13): stickers like the ones this person sends, likes and saves, and the moods picked on the
+    // first-run page, chosen on the phone. "Top this week" is the same for everyone. Both only on the unfiltered page.
     LaunchedEffect(adult, refreshKey) {
         val fresh = pulling
-        val (terms, have) = withContext(Dispatchers.Default) {
-            ForYou.terms(Onboarding.picks(app.host.prefs), app.library.recent(30, adult)) to app.library.discoverRefs()
-        }
-        ui.loadForYou(terms, have, adult, fresh)
+        launch { ui.loadTop(adult, app.library.nowMillis(), LIST_MAX_AGE_MS, fresh) }
+        val taste = withContext(Dispatchers.Default) { TasteSource.read(app, adult) }
+        ui.loadForYou(taste.chosen, adult, ForYou.day(app.library.nowMillis()), fresh, taste::signals, taste::owns)
     }
 
     LaunchedEffect(pager, packPager, refreshKey) {
@@ -247,8 +246,12 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
     val forYou = ui.forYou
     // Filtered again when drawn: turning 18+ off must clear the row before the new one arrives.
     val mine = if (category == null && motion == MotionFilter.ALL) DiscoverRules.stickers(forYou?.stickers.orEmpty(), adult) else emptyList()
-    val browse = remember(packFeed.items, feed.items, searching, featured, mine.isEmpty()) {
-        discoverItems(packFeed.items, feed.items, searching, featured, forYou = mine.isNotEmpty())
+    val top = ui.top?.takeIf { category == null && motion == MotionFilter.ALL }
+    val topStickers = DiscoverRules.stickers(top?.stickers?.rows.orEmpty(), adult).takeIf { it.size >= TOP_MIN }.orEmpty()
+    val topPacks = DiscoverRules.packs(top?.packs?.rows.orEmpty(), adult).takeIf { it.size >= TOP_MIN }.orEmpty()
+    val browse = remember(packFeed.items, feed.items, searching, featured, mine.isEmpty(), topStickers.isEmpty(), topPacks.isEmpty()) {
+        discoverItems(packFeed.items, feed.items, searching, featured, forYou = mine.isNotEmpty(),
+            topStickers = topStickers.isNotEmpty(), topPacks = topPacks.isNotEmpty())
     }
     val packsWaiting = packFeed.items.isEmpty() && packFeed.error == null && (packFeed.loading || !packFeed.loaded)
     val stickersWaiting = feed.items.isEmpty() && feed.error == null && (feed.loading || !feed.loaded)
@@ -331,8 +334,11 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
                         FeaturedPackCard(app, item.pack, scope) { openPack(item.pack) }
                     }
                     DiscoverItem.ForYou -> forYou?.let { pick ->
-                        ForYouRow(pick, mine, onSeeAll = { runSearch(pick.terms.first()) }) { sticker, size -> tile(sticker, size, true) }
+                        ForYouRow(pick, mine, onSeeAll = { pick.terms.firstOrNull()?.let(::runSearch) }) { sticker, size -> tile(sticker, size, true) }
                     }
+                    DiscoverItem.TopStickers -> TopStickersRow(top?.stickers?.days ?: 7, topStickers) { sticker, size -> tile(sticker, size, true) }
+                    DiscoverItem.TopPacks -> PackShelf(app, TopText.packs(top?.packs?.days ?: 7), topPacks, scope, onSeeAll = null,
+                        ranked = true, onOpen = ::openPack)
                     DiscoverItem.StickersTitle -> Column(Modifier.padding(top = Spacing.xs)) {
                         SectionRow(if (searching) "Stickers" else "Top stickers")
                         if (!app.heldToShare) Text(StickerGestures.HINT, style = MaterialTheme.typography.bodySmall,

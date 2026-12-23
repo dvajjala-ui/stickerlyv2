@@ -1,6 +1,8 @@
 package app.stickerdock.ios.imports
 
+import app.stickerdock.core.Sha256
 import app.stickerdock.library.AddResult
+import app.stickerdock.library.FileLabels
 import app.stickerdock.library.Library
 import app.stickerdock.library.Origin
 
@@ -45,7 +47,12 @@ class FolderImport(private val library: Library, private val check: StickerCheck
                 rejected++; reasons.add(why); done += path
                 continue
             }
-            when (val n = check.check(bytes)) {
+            // Byte-identical copies (most of a re-import) are found by hash before any decoding.
+            val known = library.liveStickerIdBySha(Sha256.hex(bytes))
+            if (known != null) {
+                library.recordImport(sessionId, path, AddResult.Duplicate(known), null, bytes.size)
+                duplicates++
+            } else when (val n = check.check(bytes)) {
                 is Checked.Fail -> {
                     library.recordRejected(sessionId, path, n.reason, bytes.size)
                     rejected++; reasons.add(n.reason)
@@ -53,7 +60,7 @@ class FolderImport(private val library: Library, private val check: StickerCheck
                 is Checked.Ok -> {
                     val group = n.exif?.packName.orEmpty()
                     val folder = path.substringBeforeLast('/', "").substringAfterLast('/').ifBlank { source.name }
-                    val result = library.addSticker(n.bytes, Origin.IMPORT, originRef = group.ifBlank { folder }, label = fileName,
+                    val result = library.addSticker(n.bytes, Origin.IMPORT, originRef = group.ifBlank { folder }, label = FileLabels.fromFileName(fileName),
                         emojis = n.exif?.emojis?.joinToString(",").orEmpty(), dhash = n.dhash)
                     library.recordImport(sessionId, path, result, group, bytes.size)
                     when (result) {
@@ -66,11 +73,22 @@ class FolderImport(private val library: Library, private val check: StickerCheck
             done += path
             if ((added + duplicates + rejected) % 20 == 0) tick(ImportTick(added + duplicates + rejected, added, duplicates, rejected, fileName))
         }
-        val fallback = if (source.name.contains("WhatsApp", ignoreCase = true)) "From WhatsApp" else source.name.take(60).ifBlank { "Imported" }
-        val packs = library.packImported(library.importedGroups(sessionId), fallback).size
+        val packs = buildPacks(sessionId, source.name)
         library.setImportState(sessionId, "DONE", "$added added")
         tick(ImportTick(added + duplicates + rejected, added, duplicates, rejected, null))
         return ImportSummary(packs, added, duplicates, rejected, reasons = reasons.toMap())
+    }
+
+    /** Ends a paused import without reading the rest: packs what arrived so far. Returns how many packs were made. */
+    fun finish(sessionId: String, folderName: String): Int {
+        val packs = buildPacks(sessionId, folderName)
+        library.setImportState(sessionId, "DONE", "stopped early")
+        return packs
+    }
+
+    private fun buildPacks(sessionId: String, folderName: String): Int {
+        val fallback = if (folderName.contains("WhatsApp", ignoreCase = true)) "From WhatsApp" else folderName.take(60).ifBlank { "Imported" }
+        return library.packImported(library.importedGroups(sessionId), fallback).size
     }
 
     companion object {

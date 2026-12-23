@@ -6,6 +6,7 @@ import app.stickerdock.ui.BlockShape
 import app.stickerdock.ui.DiscoverItem
 import app.stickerdock.ui.HomeSection
 import app.stickerdock.ui.HomeShelf
+import app.stickerdock.ui.LikeText
 import app.stickerdock.ui.creditLine
 import app.stickerdock.ui.discoverItems
 import app.stickerdock.ui.featuredPack
@@ -78,6 +79,21 @@ class HomeAndDiscoverModelTest {
         // Only packs, or only stickers, is still a page.
         assertEquals(listOf("featured", "packs"), discoverItems(packs, emptyList(), false, packs[0], false).map { it.key })
         assertEquals(listOf("stickers-title", "block-s1"), discoverItems(emptyList(), stickers(2), false, null, false).map { it.key })
+    }
+
+    @Test fun rankingsStandOnThePageOnlyWhenThereAreSome() {
+        val packs = listOf(pack("a"), pack("b"))
+        val items = discoverItems(packs, stickers(9), searching = false, featured = packs[0], forYou = true, topStickers = true, topPacks = true)
+        assertEquals(listOf("featured", "for-you", "top-stickers", "stickers-title", "block-s1", "block-s4", "packs", "top-packs", "block-s7"),
+            items.map { it.key })
+        assertFalse(discoverItems(packs, stickers(9), searching = true, featured = null, forYou = false, topStickers = true, topPacks = true)
+            .any { it.key.startsWith("top-") }, "a search answers the search")
+    }
+
+    @Test fun likeCountsAreShortAndHiddenWhileLow() {
+        assertNull(LikeText.count(null))
+        assertNull(LikeText.count(2))
+        assertEquals(listOf("3", "999", "1k", "1.2k", "9.9k", "12k"), listOf(3, 999, 1_050, 1_234, 9_999, 12_345).map(LikeText::count))
     }
 
     @Test fun aSearchListsFoundPacksThenStickersInEqualSizes() {

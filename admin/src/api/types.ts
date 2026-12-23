@@ -110,6 +110,11 @@ export interface SourceFilter {
   reaction?: string
   subject?: string
   label?: string
+  /** Words of the film's title, and what the Wikidata check said about it. */
+  film?: string
+  filmCheck?: string
+  filmYear?: string
+  filmId?: string
   nsfw?: Nsfw | 'unknown'
   minors?: TriState
   hasText?: TriState
@@ -181,8 +186,10 @@ export interface Credit {
   license?: string | null
 }
 
-export interface Sticker {
+export interface Sticker extends Partial<Record<StickerDetail, string | null>> {
   id: Uuid
+  /** How sure the reader was of the film, 0 to 1. Null with a film: an admin typed it, so it is certain. */
+  film_confidence?: number | null
   source_id: Uuid | null
   recipe: Recipe
   kind: StickerKind
@@ -225,12 +232,9 @@ export interface Sticker {
   uses_7d: number
 }
 
-export const STICKER_COLUMNS = [
-  'id', 'source_id', 'recipe', 'kind', 'rating', 'category', 'caption', 'language', 'tags', 'emojis', 'description',
-  'file_path', 'sha256', 'phash', 'bytes', 'ai_generated', 'credit', 'quality', 'trend_id', 'status', 'review_note',
-  'published_at', 'created_at', 'updated_at', 'quality_score', 'quality_reasons', 'quality_signals', 'render_phash',
-  'rank', 'uses_7d', 'hidden_reason',
-] as const satisfies readonly (keyof Sticker)[]
+/** What a sticker knows about its picture (20261224000005). Absent from a row while that migration is not applied. */
+export const STICKER_DETAILS = ['film', 'dialogue', 'song', 'era', 'occasion', 'reaction', 'situation', 'picture_text'] as const
+export type StickerDetail = (typeof STICKER_DETAILS)[number]
 
 /** Safety/provenance flags of a sticker's source, embedded with each sticker. */
 export type SourceFlags = Pick<
@@ -258,13 +262,17 @@ export interface StickerFilter {
   excludeRecipe?: Recipe
   /** Who wrote the caption: 'gpt' (the GPT editor) or 'ai' (the worker's own writer). */
   captionBy?: 'gpt' | 'ai'
+  /** Words each of these fields must hold (a decade for `era`). */
+  details?: Partial<Record<StickerDetail, string>>
+  /** Has a film that counts, one the reader was unsure of, or none. */
+  filmSure?: 'sure' | 'unsure' | 'none'
   q?: string
   excludeIds?: Uuid[]
   sort?: StickerSort
 }
 
 export type StickerPatch = Partial<
-  Pick<Sticker, 'caption' | 'tags' | 'emojis' | 'category' | 'rating' | 'ai_generated' | 'review_note' | 'description'>
+  Pick<Sticker, 'caption' | 'tags' | 'emojis' | 'category' | 'rating' | 'ai_generated' | 'review_note' | 'description' | 'film_confidence' | StickerDetail>
 >
 
 /** Review of held stickers: approve = publish (published_at is set on first publish), reject = rejected. */
@@ -301,6 +309,8 @@ export interface Pack {
   series: string | null
   volume: number
   cover_sticker_id: Uuid | null
+  /** The film of a film pack (20261224000005); absent while that migration is not applied. */
+  film?: string | null
   version: number
   sticker_count: number
   status: PackStatus
@@ -408,11 +418,15 @@ export interface PublishPolicy {
   celebrities: PolicyChoice
   /** Politicians, parties and elections, even when no face is recognised. */
   politics: PolicyChoice
+  /** Gaali in the captions the worker writes for the 18+ lane (worker lexicon.GAALI_MODES). */
+  gaali_captions: GaaliCaptions
 }
+export type GaaliCaptions = 'masked' | 'short' | 'off'
 
 export interface Budgets {
   vision_per_day: number
   text_per_day: number
+  /** Kept as stored; the worker does not read it any more (settings.art.per_day replaced it). */
   image_gen_per_day: number
   max_new_stickers_per_day: number
 }
@@ -531,6 +545,32 @@ export interface StickerFitSetting {
   min_letters: number
 }
 
+/** settings.owner_packs: packs uploaded on the Upload packs page (worker owner_intake.py). Off until switched on. */
+export interface OwnerPacksSetting {
+  enabled: boolean
+  /** Uploads read per day at most; the rest of the day's picture readings are for collected pictures. 0 to 1000. */
+  reads_per_day: number
+}
+
+/** settings.film (worker pipeline/details.py): film details on stickers, and packs of one film. */
+export interface FilmSetting {
+  fields: boolean
+  wikidata: boolean
+  packs: boolean
+  /** 0.5 to 1. */
+  min_confidence: number
+}
+
+/** settings.art (worker pipeline/art.py): pictures drawn by the image model. Both kinds are off by default. */
+export interface ArtSetting {
+  restyle: boolean
+  trending: boolean
+  /** 0 to 90. */
+  per_day: number
+  /** 0 to 10,000. */
+  neurons_per_day: number
+}
+
 export interface SettingValues {
   publish_policy: PublishPolicy
   budgets: Budgets
@@ -546,6 +586,9 @@ export interface SettingValues {
   moderation: ModerationSetting
   packs: PacksSetting
   sticker_fit: StickerFitSetting
+  owner_packs: OwnerPacksSetting
+  film: FilmSetting
+  art: ArtSetting
 }
 export type SettingKey = keyof SettingValues
 
@@ -560,7 +603,7 @@ export interface SettingsBundle extends SettingValues {
  * database's moderation_threshold() must use the same defaults.
  */
 export const DEFAULT_SETTINGS: SettingValues = {
-  publish_policy: { adult_lane: true, celebrities: 'publish', politics: 'publish' },
+  publish_policy: { adult_lane: true, celebrities: 'publish', politics: 'publish', gaali_captions: 'masked' },
   budgets: { vision_per_day: 60, text_per_day: 400, image_gen_per_day: 0, max_new_stickers_per_day: 120 },
   categories: {
     enabled: [
@@ -579,6 +622,9 @@ export const DEFAULT_SETTINGS: SettingValues = {
   moderation: { auto_hide_reports: 3 },
   packs: { publish_at: 12, max_size: 15, weekly: false, weekly_min: 6 },
   sticker_fit: { enabled: true, min_score: 5, max_words: 12, stock_min_score: 8, min_letters: 5 },
+  owner_packs: { enabled: false, reads_per_day: 20 },
+  film: { fields: false, wikidata: false, packs: false, min_confidence: 0.8 },
+  art: { restyle: false, trending: false, per_day: 10, neurons_per_day: 5000 },
 }
 
 export interface ProtectedPerson {

@@ -37,11 +37,31 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<!-- Add-only: "Save to gallery" puts stickers in Photos. Picking photos goes through the system picker, which needs
+	     no permission. -->
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>StickerDock adds the stickers you save to your Photos. It can't see your other photos.</string>
 	<!-- canOpenURL("whatsapp://") needs the scheme listed here. -->
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>whatsapp</string>
+	</array>
+	<!-- stickerdock://pack/<id> and stickerdock://reply. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>stickerdock</string>
+			</array>
+		</dict>
 	</array>
 	<!-- "Open in StickerDock" for .wastickers packs and ZIP archives/backups, read in place. -->
 	<key>LSSupportsOpeningDocumentsInPlace</key>

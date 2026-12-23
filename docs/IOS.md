@@ -4,22 +4,33 @@ The iPhone app is the same Kotlin Multiplatform library and Compose UI as Androi
 host (`app/shared/src/iosMain`) and a thin SwiftUI shell (`app/iosApp`). Nothing here is verified on an iPhone yet;
 `docs/STATUS.md` gets iOS entries only after a passing `ios.yml` run or a device check.
 
+**State on 23 Dec 2026.** The code covers what Android's app does, apart from
+"What stays impossible on iPhone" and "Known gaps" below.
+The Kotlin side (`iosMain`, `iosTest`) type-checks on Windows; the iosTest suite has not been run, because it needs a
+simulator. The Swift files (app shell, keyboard, Share extension), `project.yml` and the asset catalog have not been
+compiled: the first macOS CI run is their first real check.
+
 ## Files
 
 | Path | What |
 | --- | --- |
-| `app/shared/src/iosMain/kotlin/app/stickerdock/ios/MainViewController.kt` | `MainViewController()` (Compose UI + iOS host) and `openDocument(url)` for "Open in StickerDock"; toast-style message overlay |
+| `app/shared/src/iosMain/kotlin/app/stickerdock/ios/MainViewController.kt` | `MainViewController()` (Compose UI + iOS host) and `openUrl(url)` for everything iOS opens the app with: files, `stickerdock://pack/<id>`, `stickerdock://reply`; toast-style message overlay |
 | `.../ios/IosGraph.kt` | Database driver, `Library`, sticker files, prefs (NSUserDefaults), Discover client from Info.plist, event log |
-| `.../ios/IosHost.kt` | `HostActions` for iOS: WhatsApp, imports (queue + progress + cancel), share, backup, diagnostics, maintenance |
-| `.../ios/Presenter.kt` | Document pickers, share sheet, alerts |
-| `.../ios/NativeIo.kt`, `Images.kt` | NSData ↔ ByteArray, memory-mapped file reader, POSIX file writer, folders; tray PNG and dHash via UIKit/CoreGraphics |
+| `.../ios/IosHost.kt` | `HostActions` for iOS: WhatsApp, imports (queue, progress, pause, resume), send and save, creators, profile photo, reply finder, reading words, keyboard, backup, diagnostics, maintenance |
+| `.../ios/Presenter.kt` | File and photo pickers, share sheet, alerts, action sheet, the app's Settings page |
+| `.../ios/PhotoLibrary.kt`, `FolderBookmark.kt` | Saving to Photos (add-only); remembering the folder of a paused import |
+| `.../ios/create/` | Photo, video and text creators, and the WebP encoder (Skia's libwebp, already in the app for Compose) |
+| `.../ios/text/`, `.../ios/reply/` | Text recognition (Vision), the queue that reads words on stickers; the Share extension's inbox |
+| `.../ios/keyboard/` | Copies the library to the App Group folder for the keyboard |
+| `.../ios/NativeIo.kt`, `Images.kt` | NSData ↔ ByteArray, memory-mapped file reader, POSIX file writer, folders; tray PNG, dHash, PNG and GIF copies, downscaled photos |
 | `.../ios/whatsapp/` | Pasteboard payload builder + pre-flight checks (pure Kotlin), sender (UIPasteboard + `whatsapp://stickerPack`) |
 | `.../ios/imports/` | Archive import (all Android formats), folder import with the resumable journal, WebP checks (pure Kotlin) |
 | `.../ios/export/Archives.kt` | `.wastickers` pack share and library backup writers (pure Kotlin) |
 | `.../ios/zip/` | ZIP reader/writer (pure Kotlin) and raw-DEFLATE through the system zlib |
 | `app/shared/src/iosTest/` | Simulator tests: ZIP (incl. a `java.util.zip` fixture), imports, backup round trip, WhatsApp JSON, UIKit image work |
 | `app/iosApp/project.yml` | XcodeGen spec (`xcodegen generate` → `StickerDock.xcodeproj`, not committed) |
-| `app/iosApp/iosApp/` | `StickerDockApp.swift`, `ContentView.swift`, `Info.plist`, `PrivacyInfo.xcprivacy` |
+| `app/iosApp/iosApp/` | `StickerDockApp.swift`, `ContentView.swift`, `Info.plist`, `StickerDock.entitlements` (App Group), `Assets.xcassets` (app icon), `PrivacyInfo.xcprivacy` |
+| `app/iosApp/Keyboard/`, `app/iosApp/Share/` | Keyboard and Share extensions (Swift only) |
 | `.github/workflows/ios.yml` | macOS CI: framework link, unsigned simulator app build, simulator tests |
 
 ## How the iPhone host works
@@ -34,25 +45,46 @@ host (`app/shared/src/iosMain`) and a thin SwiftUI shell (`app/iosApp`). Nothing
   `xcodebuild` command line or in an untracked `*.local.xcconfig`; never commit keys. (In an xcconfig, `//` starts a
   comment: write `https:/$()/host`.)
 - **Messages**: `showMessage` shows a short overlay above the bottom bar (Android uses a Toast).
-- **Keyboard**: the three keyboard actions show "planned"; `keyboardEnabled` is always false on iPhone.
+- **Send and save**: one or more stickers through the share sheet (as WebP, or PNG for still ones), a Discover sticker,
+  a pack file to Files, stickers to Photos (PNG; moving ones as GIF, because Photos shows only the first picture of a
+  moving WebP). Vault stickers and packs are refused everywhere. A sticker counts as used only when the sheet reports it
+  was sent.
+- **Making stickers**: from a photo, a video or GIF, or text. The result goes to "My creations" or "My moving
+  creations", as on Android.
+- **Profile photo**: picked with the system photo picker (no permission), scaled to 640 px, kept in the app's own
+  folder; only its file name is remembered, because iOS moves the app folder on updates.
+- **Find a reply**: reads a screenshot with Vision on the phone. Text or a picture shared from another app arrives
+  through the Share extension: it writes one file to `reply-inbox/` in the App Group `group.app.stickerdock`, and the
+  app takes the newest when it opens or comes to the front, then deletes them. Shares older than a day are dropped.
+- **Words on stickers**: read with Vision in small batches while the app is open, not during an import, and not in Low
+  Power Mode unless "Read now" was tapped. English and other Latin text always; Hindi and Marathi only when this iOS
+  version lists them (checked at run time, shown in diagnostics). Pictures are not described on iPhone, only read.
+- **Keyboard**: a separate extension that shows the library copy in the App Group. Tapping a sticker copies it; the
+  person pastes it. It needs Allow Full Access for that. Vault stickers are never copied to it.
+- **Backup**: the same format as Android, with or without the private vault, and restoring either.
+- **Sync**: likes and the online copy use the shared `SyncManager` with the Discover address and key. Off until turned on
+  in Settings; vault stickers are left out.
+- **Wording**: `HostActions.whatsAppFollowsEdits`, `knowsKeyboardState` and `canOpenWhatsAppFolder` are false on iPhone;
+  the WhatsApp and pack screens use them to leave out what is only true on Android.
 
 ### Imports
 
 | Entry | Picker | Notes |
 | --- | --- | --- |
 | ZIP, .wastickers or backup | Files picker (ZIP and `.wastickers`), copies | Several files are imported one after another |
-| Photos and images | Files picker (images), copies | Up to 100; only already-valid WebP stickers (see gaps) |
-| From this phone's WhatsApp | Files picker (folder), in place | iPhone apps cannot open WhatsApp's own sticker folder: a one-time note explains this; pick a folder copied from an Android phone or a computer |
+| Photos and images | Photos picker or Files picker, copies | JPG, PNG, HEIC, GIF and WebP; anything that isn't a valid sticker yet is converted |
+| From this phone's WhatsApp | Files picker (folder), in place | iPhone apps cannot open WhatsApp's own sticker folder: a one-time note explains this; pick a folder copied from an Android phone or a computer. A paused import continues or finishes from the Home card |
 | Open in StickerDock | Files, Mail, share sheet | `.wastickers` and `.zip`; files are read in place (security-scoped) |
 
 Archive formats are the Android ones, unchanged: `manifest.json` with schema `stickerdock.library.v2` (backup),
 `stickerdock.pack.v2` (pack share), StickerDock v1 backups (`packs[]`, v1 MATURE packs become vault packs) and
-plain ZIPs of images (grouped by WhatsApp EXIF pack name, else folder). Same limits: 5 000 entries, 5 MB per file,
-300 MB per archive. Differences from Android: oversized or damaged entries are skipped instead of failing the whole
-archive, and a shared pack's `rating` (18+) is kept — Android currently imports shared 18+ packs as general.
+plain ZIPs of images (grouped by WhatsApp EXIF pack name, else folder). Limits: 5 000 files, 5 MB per file and 300 MB
+per archive; a StickerDock backup has no limit on count or total size. Oversized or damaged entries are skipped, and a
+shared pack's 18+ rating is kept. The cover of a pack is found again by its content.
 
 Folder imports use the same `import_session` / `import_item` journal as Android: cancelling (or iOS ending the
-background time) pauses the import, and picking the same folder again continues where it stopped. Hidden files and
+background time, or the app being closed) pauses the import. The folder is remembered with a security-scoped bookmark,
+so Resume continues where it stopped; if the folder has moved, iOS asks for it again. Hidden files and
 iCloud placeholders (files not downloaded to the iPhone) are skipped.
 
 Imports run on a background thread; the app asks iOS for extra background time so a short switch to another app
@@ -75,7 +107,7 @@ Exactly what WhatsApp's official iOS sample does (github.com/WhatsApp/stickers, 
    then `UIApplication.open("whatsapp://stickerPack")`. `canOpenURL("whatsapp://")` (needs
    `LSApplicationQueriesSchemes: whatsapp`) decides whether the single "WhatsApp" target is ready.
 
-## What WhatsApp on iPhone can't do
+## What stays impossible on iPhone
 
 - **No live updates.** WhatsApp stores its own copy of the pack. Edits in StickerDock don't reach it; send the pack
   again. Whether WhatsApp then replaces the old copy or adds another is WhatsApp's choice — check on a device.
@@ -88,22 +120,21 @@ Exactly what WhatsApp's official iOS sample does (github.com/WhatsApp/stickers, 
 - **No access to WhatsApp's files.** Received stickers can't be imported from WhatsApp on iPhone; use a backup,
   `.wastickers` files or a folder copied from Android.
 
-The shared screens still use Android wording in a few places ("updates automatically", "Refresh in WhatsApp",
-the Android folder path, the keyboard card) — see "Shared-code changes" below.
+- **Whether the keyboard is on.** iOS doesn't tell the app, so the app explains the steps and never claims it is on or off.
+- **Sending a sticker straight from the keyboard.** A keyboard can only insert text; pictures go through copy and paste.
+- **Choosing the keyboard for the person**, or opening the exact Settings page for it: the app opens its own page.
 
-## Known gaps in this pass
+## Known gaps
 
-- **No PNG/JPEG/GIF/HEIC → WebP conversion.** iOS has no WebP encoder (WhatsApp's own sample bundles libwebp for
-  this). Static WebP must already be 512 × 512 and under 100 KB; animated WebP is accepted as-is or after the shared
-  `AnimatedWebpFixer` container repair (no re-encoding). Skipped files are counted with the reason. Adding libwebp
-  (Swift package or cinterop) would close this.
-- Keyboard extension: not started (needs an App Group so the extension can read the library).
-- A folder import interrupted by the app being killed resumes only when the user picks the folder again (no
-  security-scoped bookmark is stored).
+- The creator panel that Android passes to the shared screens (`creatorPanel`) is not connected on iPhone.
+- Text recognition works only while the app is open; there is no background job as on Android.
 - ZIP writing is STORED only and without ZIP64: at most 65 535 files and 4 GB per archive. Reading supports STORED,
   DEFLATE, data descriptors and ZIP64; encrypted archives are rejected.
-- iPhone only (`TARGETED_DEVICE_FAMILY = 1`), portrait; no app icon yet; arm64 simulator only (no Intel Macs).
+- iPhone only (`TARGETED_DEVICE_FAMILY = 1`); arm64 simulator only (no Intel Macs).
 - Animated stickers in the grid depend on Coil's iOS decoder (not checked).
+- Installing with AltStore or Sideloadly re-signs the app and may drop the App Group. Then the keyboard has no stickers
+  and shared messages don't arrive; the app says the keyboard isn't part of this install. The rest works.
+- Some shared screens outside the WhatsApp and pack screens still use Android wording (Home, Library, Duplicates).
 
 ## Build
 
@@ -167,29 +198,32 @@ a device until someone does these steps, so treat it as a preview.
 ## Needs a Mac and an Apple developer account
 
 - Signing and provisioning (team id, the `app.stickerdock` bundle id), running on an iPhone.
-- TestFlight / App Store: app icon (`Assets.xcassets/AppIcon`), review of `PrivacyInfo.xcprivacy` (declares
+- TestFlight / App Store: review of `PrivacyInfo.xcprivacy` (declares
   UserDefaults, file timestamps, boot time and disk space; no tracking, no collected data), export compliance
   (`ITSAppUsesNonExemptEncryption = false`: HTTPS only), age rating and App Review rules for the 18+ lane and any
   user-generated content, the App Store link for `STICKERDOCK_APP_STORE_LINK`.
-- Keyboard extension (App Group entitlement).
+- The App Group `group.app.stickerdock` registered for the app and both extensions.
 
 ## Device checks before claiming anything
 
-1. First launch (Compose UI, no Info.plist errors), dark mode, rotation locked to portrait.
+1. First launch (Compose UI, no Info.plist errors), app icon, dark mode, turning the phone sideways.
 2. Import an Android backup, a `.wastickers` file (Files, and "Open in" from a WhatsApp chat or Mail), a ZIP of
-   WebP stickers, and a folder of WebP stickers (cancel halfway, pick it again → resumes).
+   WebP stickers, and a folder of WebP stickers (pause halfway, Resume, Finish; close the app halfway and open it again).
 3. Add a static pack and an animated 30-sticker pack (largest pasteboard payload) to WhatsApp; repeat with only
    WhatsApp Business installed and with both installed (which app opens?).
 4. Send the same pack again after editing it: replaced or duplicated in WhatsApp?
 5. Share a pack (AirDrop/Files) and import it on Android; export a backup to Files and restore it on Android.
 6. 18+ gate, vault, Discover (if configured), diagnostics text.
+7. Make a sticker from a photo, a video and text; import a JPG, a PNG, a HEIC and a GIF.
+8. Send one sticker to a chat; save a still and a moving one to Photos (does the GIF move?); save a pack file.
+9. Set, change and remove the profile photo; update the app and check the photo is still there.
+10. Find a reply from a screenshot in English and in Hindi; share a message and a picture from WhatsApp to StickerDock.
+11. Search for a word printed on a sticker. Does diagnostics say Hindi is read?
+12. Turn on the keyboard with Allow Full Access; copy and paste a still and a moving sticker in WhatsApp.
+13. Back up with the vault, restore on another phone, and check the vault pack is still private.
 
 ## Shared-code changes recommended (not made here)
 
-- Platform capabilities on `HostActions`/`WhatsAppState` (e.g. live updates, keyboard available, folder hint) so the
-  shared UI can drop "updates automatically", "Refresh in WhatsApp" and the Android-only folder/keyboard copy on iPhone.
 - A message flow on `HostActions` the shared Scaffold shows as a snackbar, instead of each platform drawing its own.
 - Move the pure-Kotlin ZIP, archive import/export and WhatsApp-JSON code from `iosMain` to `commonMain`, so Android
   and iOS share one implementation and `jvmTest` covers it.
-- Android `Exporters.libraryBackup` writes only stickers that are in a pack; loose stickers are missing from Android
-  backups (the iPhone backup includes them). Android `ArchiveImporter` ignores a shared pack's 18+ rating.

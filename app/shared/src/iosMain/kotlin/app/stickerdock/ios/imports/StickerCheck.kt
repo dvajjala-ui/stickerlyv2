@@ -22,29 +22,37 @@ sealed interface Checked {
 }
 
 /**
- * iPhone counterpart of Android's StickerNormalizer. iOS decodes WebP (iOS 14+) but has no WebP
- * encoder, so this keeps stickers that already meet WhatsApp's rules byte-for-byte, repairs animated
- * WebP containers with the shared [AnimatedWebpFixer] (no re-encoding), and rejects everything that
- * would need re-encoding (PNG/JPEG/GIF/HEIC, wrong-size static WebP) with a reason the user can act on.
+ * iPhone counterpart of Android's StickerNormalizer: keeps stickers that already meet WhatsApp's rules
+ * byte-for-byte, repairs animated WebP containers with the shared [AnimatedWebpFixer] (no re-encoding), and hands
+ * everything else (PNG, JPEG, GIF, HEIC, wrong-size WebP) to [convert], the app's WebP encoder. Whatever [convert]
+ * returns is checked again; null or an unusable result becomes a reason the user can read.
  */
-class StickerCheck(private val hasher: (ByteArray) -> Long?) {
+class StickerCheck(private val convert: (ByteArray) -> ByteArray? = { null }, private val hasher: (ByteArray) -> Long?) {
     fun check(input: ByteArray): Checked {
         if (input.size > MAX_INPUT_BYTES) return Checked.Fail("File is larger than 20 MB")
-        if (!Webp.isWebp(input)) return Checked.Fail(if (looksLikeImage(input)) NEEDS_CONVERSION else "Not an image")
+        if (!Webp.isWebp(input)) return if (looksLikeImage(input)) converted(input, null, NOT_CONVERTED) else Checked.Fail("Not an image")
         val info = Webp.inspect(input) ?: return Checked.Fail("Damaged WebP file")
         val exif = Webp.packExif(input)
         val kind = if (info.animated) StickerKind.ANIMATED else StickerKind.STATIC
         if (StickerRules.problem(kind, info, input.size) == null) return Checked.Ok(input, kind, exif, repaired = false, hasher)
-        if (!info.animated) return Checked.Fail(NEEDS_RESIZE)
-        val fixed = AnimatedWebpFixer.fix(input) ?: return Checked.Fail(NEEDS_REENCODE)
+        if (!info.animated) return converted(input, exif, NOT_RESIZED)
+        val fixed = AnimatedWebpFixer.fix(input) ?: return converted(input, exif, NOT_REENCODED)
         return Checked.Ok(fixed, kind, exif, repaired = true, hasher)
+    }
+
+    private fun converted(input: ByteArray, exif: StickerPackExif?, reason: String): Checked {
+        val bytes = runCatching { convert(input) }.getOrNull() ?: return Checked.Fail(reason)
+        val info = Webp.inspect(bytes) ?: return Checked.Fail(reason)
+        val kind = if (info.animated) StickerKind.ANIMATED else StickerKind.STATIC
+        if (StickerRules.problem(kind, info, bytes.size) != null) return Checked.Fail(reason)
+        return Checked.Ok(bytes, kind, exif, repaired = true, hasher)
     }
 
     companion object {
         const val MAX_INPUT_BYTES = 20_000_000
-        const val NEEDS_CONVERSION = "PNG, JPEG, GIF and HEIC need converting to WebP, which iPhone StickerDock can't do yet"
-        const val NEEDS_RESIZE = "Static WebP must already be 512 × 512 and under 100 KB (resizing isn't on iPhone yet)"
-        const val NEEDS_REENCODE = "Animated WebP needs re-encoding to fit WhatsApp (not on iPhone yet)"
+        const val NOT_CONVERTED = "Couldn't turn this picture into a sticker"
+        const val NOT_RESIZED = "Couldn't resize this sticker for WhatsApp"
+        const val NOT_REENCODED = "Couldn't make this moving sticker small enough for WhatsApp"
 
         private fun looksLikeImage(b: ByteArray): Boolean {
             if (b.size < 12) return false

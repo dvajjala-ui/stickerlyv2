@@ -272,7 +272,8 @@ class SupabaseStore:
     def recent_captions(self, since: datetime, limit: int) -> list[Row]:
         return self._select("stickers", {
             "select": "caption,category,source_id", "rating": "eq.general", "status": "in.(published,draft)",
-            "recipe": "in.(caption,cutout)", "caption": "not.is.null", "created_at": f"gte.{iso(since)}",
+            "recipe": "in.(caption,cutout,remake,original)", "caption": "not.is.null",
+            "created_at": f"gte.{iso(since)}",
             "order": "created_at.desc,id.desc", "limit": str(limit),
         })
 
@@ -421,6 +422,18 @@ class SupabaseStore:
                                              "purpose": "eq.metadata", "at": f"gte.{iso(since)}"})
         return sum(int(row.get("units") or 1) for row in rows)
 
+    def provider_calls_since(self, provider: str, since: datetime) -> list[Row]:
+        return self._select_all("ai_calls", {"select": "at,purpose,status,units,input_tokens,output_tokens",
+                                             "provider": f"eq.{provider}", "at": f"gte.{iso(since)}",
+                                             "order": "id.asc"})
+
+    def restyle_candidates(self, reasons: Sequence[str], collectors: Sequence[str], limit: int) -> list[Row]:
+        return self._select("source_images", {
+            "select": "*", "status": "eq.rejected", "last_error": _in(reasons), "collector": _in(collectors),
+            "analysis": "not.is.null", "real_person": "is.false", "minors": "is.false", "has_text": "is.false",
+            "nsfw": "eq.none", "frames": "lte.1", "mime": "not.like.video/*", "prescreen->restyled": "is.null",
+            "order": "sticker_score.desc.nullslast,collected_at.desc,id.asc", "limit": str(limit)})
+
     def planned_collection_images(self, plan_date: str) -> int:
         rows = self._select_all("collection_queue", {"select": "image_limit", "plan_date": f"eq.{plan_date}",
                                                     "status": "neq.CANCELLED", "cancel_requested": "is.false"})
@@ -491,6 +504,35 @@ class SupabaseStore:
     def set_sticker_tags(self, sticker_id: str, tags: Sequence[str]) -> None:
         # The database rebuilds stickers.search_text from tags, so metadata search words become searchable.
         self._update("stickers", {"id": f"eq.{sticker_id}"}, {"tags": list(tags)})
+
+    def stickers_missing_details(self, limit: int, *, columns: bool = True) -> list[Row]:
+        params = {"select": "id,rating,source_id", "status": "eq.published", "source_id": "not.is.null",
+                  "order": "published_at.asc,id.asc"}
+        if columns:
+            params["select"] += ",film,dialogue,song,era,occasion,reaction,situation,picture_text"
+            params["details_at"] = "is.null"
+        return self._select_all("stickers", params, cap=limit)
+
+    def source_analyses(self, ids: Sequence[str]) -> list[Row]:
+        rows: list[Row] = []
+        for batch in _batches([i for i in dict.fromkeys(ids) if i], 50):
+            rows += self._select("source_images", {"select": "id,analysis,public_figure", "id": _in(batch)})
+        return rows
+
+    def set_sticker_details(self, sticker_id: str, fields: Row) -> None:
+        self._update("stickers", {"id": f"eq.{sticker_id}"}, fields)
+
+    def sticker_films(self) -> list[Row]:
+        return self._select_all("stickers", {"select": "id,film,film_confidence", "status": "eq.published",
+                                             "film": "not.is.null", "order": "id.asc"})
+
+    def title_check(self, kind: str, name: str) -> Row | None:
+        rows = self._select("title_checks", {"select": "candidates,checked_at", "kind": f"eq.{kind}",
+                                             "name": f"eq.{name}", "limit": "1"})
+        return rows[0] if rows else None
+
+    def save_title_check(self, row: Row) -> None:
+        self._insert("title_checks", [row], returning=False, on_conflict="kind,name", merge=True)
 
     def hide_sticker(self, sticker_id: str, reason: str, note: str) -> None:
         self._update("stickers", {"id": f"eq.{sticker_id}", "status": "eq.published"},

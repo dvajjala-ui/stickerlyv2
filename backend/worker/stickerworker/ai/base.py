@@ -50,6 +50,10 @@ class CaptionRequest:
     examples: tuple[str, ...] = ()
     # Words recent captions keep leaning on (CaptionHistory.crutch_words): used only where a line cannot do without.
     avoid_words: tuple[str, ...] = ()
+    # 18+ lines on this picture: the ways to imply a joke that this picture should try (prompts.IMPLIED), and which
+    # gaali forms they may use (lexicon.GAALI_MODES).
+    implied: tuple[str, ...] = ()
+    gaali: str = "off"
 
 
 @dataclass(frozen=True)

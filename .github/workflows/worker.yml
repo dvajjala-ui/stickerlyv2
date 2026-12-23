@@ -9,7 +9,7 @@ on:
       stage:
         description: Stage to run
         type: choice
-        options: [all, trends, plan, harvest, library, prescreen, analyze, metadata, create, compose, uses, embed]
+        options: [all, trends, plan, harvest, library, art, prescreen, analyze, metadata, create, compose, uses, embed]
         default: all
       limit:
         description: Max sources per queue stage (blank = defaults)
@@ -102,6 +102,11 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_VISION_MODEL: ${{ vars.CLOUDFLARE_VISION_MODEL || '@cf/meta/llama-3.2-11b-vision-instruct' }}
+      # The `art` stage's image model (settings.art, off by default). An unset variable is an empty string, and the
+      # worker then uses its own default (config.py).
+      CLOUDFLARE_IMAGE_MODEL: ${{ vars.CLOUDFLARE_IMAGE_MODEL }}
+      # Optional contact, e.g. a website, for the User-Agent of the Wikidata title check (titles.py).
+      WIKIDATA_CONTACT: ${{ vars.WIKIDATA_CONTACT }}
       # rembg (2.0.90) keeps its models in $REMBG_HOME (it expands the ~); without it they land under
       # $XDG_DATA_HOME/rembg, which the cache step below did not save (run 170: "Path(s) ... do(es) not exist").
       REMBG_HOME: '~/.rembg'
@@ -180,6 +185,14 @@ jobs:
         if: steps.config.outputs.ready == 'true' && !inputs.dry_run && (inputs.stage || 'all') == 'all'
         continue-on-error: true
         run: python -m stickerworker creator-intake --limit 10
+
+      # Sticker packs the owner uploads in the admin (owner, 23 Dec). Read before the collected pictures, at most
+      # settings.owner_packs.reads_per_day a day, so collected pictures keep the rest of the day's readings. It does
+      # nothing while settings.owner_packs.enabled is false or the table is missing. Files not reached stay waiting.
+      - name: Take in the owner's sticker packs
+        if: steps.config.outputs.ready == 'true' && !inputs.dry_run && (inputs.stage || 'all') == 'all'
+        continue-on-error: true
+        run: python -m stickerworker owner-intake --limit 10
 
       - name: Run stages
         if: steps.config.outputs.ready == 'true'

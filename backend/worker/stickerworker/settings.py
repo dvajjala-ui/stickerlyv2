@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
+from .lexicon import GAALI_MODES
 from .textutil import clean_text, tokens
 
 DEFAULT_ROWS: dict[str, Any] = {
@@ -19,7 +20,11 @@ DEFAULT_ROWS: dict[str, Any] = {
     # (no minors, a humour category) whose caption run also asks for an 18+ humour variant. adult/dark/relationship
     # sources always do. Read from this default when the live row omits it.
     "publish_policy": {"adult_lane": True, "celebrities": "publish", "politics": "publish",
-                       "adult_caption_share": 0.5},
+                       "adult_caption_share": 0.5,
+                       # Gaali in our own 18+ captions (owner, 23 Dec 2026: "masked ... or short forms", never spelled
+                       # out): "masked" allows MC, BC, BSDK, MF and starred words (chu***a, f**k), "short" only the
+                       # short forms, "off" none. Collected pictures are not affected.
+                       "gaali_captions": "masked"},
     # `collector_bonus` (2026-12-08, owner: HandNavigate images first): analyze-queue ranking points per collector,
     # added by prescreen to the stored ranking score (never to publish quality). Read from this default when the live
     # row omits it. `creator` (23 Dec): somebody is waiting for their own upload, so it goes before collected pictures.
@@ -91,6 +96,17 @@ DEFAULT_ROWS: dict[str, Any] = {
     # the owner turns it on; `per_day` caps calls so a free tier is not blown; `backfill` enriches already-published
     # stickers' pictures first. Collected public pictures only; never a user's own upload or the 18+ vault.
     "metadata": {"enabled": False, "per_day": 60, "backfill": True},
+    # Film details and film packs (owner, 23 Dec 2026; pipeline/details.py, titles.py, pipeline/packs.py). `fields`
+    # writes the film, line, song, reaction and printed words to published stickers: migration 20261224000005 adds the
+    # columns and turns it on, so it stays off here. `wikidata` checks a title's name on Wikidata; `packs` makes packs
+    # of one film. `min_confidence`: how sure the reader must be before a value counts.
+    "film": {"fields": False, "wikidata": False, "packs": False, "min_confidence": 0.8},
+    # Sticker art from the image model (pipeline/art.py, worker `art` stage; needs the Cloudflare keys). `restyle`
+    # redraws kept-back collected pictures, `trending` draws invented characters for the day's trends and occasions.
+    # Both off until the owner has seen samples (`stickerworker art-samples`). `per_day`: pictures a day for both
+    # together. `neurons_per_day`: stop drawing once the Cloudflare account has used this many of its 10,000 free
+    # neurons that day; the metadata fallback uses the same ones, so half is left for it. One picture costs about 110.
+    "art": {"restyle": False, "trending": False, "per_day": 10, "neurons_per_day": 5000},
     # Caption embeddings (ai/embeddings.py; worker `embed` command). `enabled` runs the backfill; `dedupe` lets
     # create refuse a caption almost identical to one already published (off until the owner has seen samples);
     # `threshold` is the cosine score above which two captions count as the same.
@@ -144,6 +160,7 @@ class PublishPolicy:
     celebrities: str = "publish"
     politics: str = "publish"
     adult_caption_share: float = 0.5
+    gaali_captions: str = "masked"  # lexicon.GAALI_MODES: gaali in captions we write (policy.own_caption)
 
 
 COLLECTOR_BONUS_RANGE = (-5.0, 5.0)
@@ -319,6 +336,24 @@ class Metadata:
 
 
 @dataclass(frozen=True)
+class Film:
+    """Film details on stickers and packs of one film (DEFAULT_ROWS["film"])."""
+    fields: bool = False
+    wikidata: bool = False
+    packs: bool = False
+    min_confidence: float = 0.8
+
+
+@dataclass(frozen=True)
+class Art:
+    """Sticker art from the image model (DEFAULT_ROWS["art"], pipeline/art.py). Both kinds are off by default."""
+    restyle: bool = False
+    trending: bool = False
+    per_day: int = 10
+    neurons_per_day: int = 5000
+
+
+@dataclass(frozen=True)
 class Embeddings:
     """The caption-embeddings stage's switch (DEFAULT_ROWS["embeddings"])."""
     enabled: bool = False
@@ -377,7 +412,9 @@ class Settings:
     harvest: Harvest = Harvest()
     editor: Editor = field(default_factory=lambda: Editor())
     metadata: Metadata = Metadata()
+    film: Film = Film()
     embeddings: Embeddings = Embeddings()
+    art: Art = Art()
 
 
 def _int(value: Any, default: int, low: int = 0, high: int = 1_000_000) -> int:
@@ -483,6 +520,10 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
     editor = raw_editor if isinstance(raw_editor, Mapping) else {}
     raw_metadata = rows.get("metadata")
     metadata = raw_metadata if isinstance(raw_metadata, Mapping) else {}
+    raw_film = rows.get("film")
+    film = raw_film if isinstance(raw_film, Mapping) else {}
+    raw_art = rows.get("art")
+    art = raw_art if isinstance(raw_art, Mapping) else {}
     raw_embeddings = rows.get("embeddings")
     embeddings = raw_embeddings if isinstance(raw_embeddings, Mapping) else {}
     defaults = DEFAULT_ROWS
@@ -496,6 +537,8 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             politics=_choice(policy.get("politics"), CONTENT_MODES, defaults["publish_policy"]["politics"]),
             adult_caption_share=_share(policy.get("adult_caption_share"),
                                        defaults["publish_policy"]["adult_caption_share"]),
+            gaali_captions=_choice(policy.get("gaali_captions"), GAALI_MODES,
+                                   defaults["publish_policy"]["gaali_captions"]),
         ),
         budgets=Budgets(
             vision_per_day=_int(budgets.get("vision_per_day"), defaults["budgets"]["vision_per_day"]),
@@ -574,6 +617,18 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             enabled=_bool(metadata.get("enabled"), defaults["metadata"]["enabled"]),
             per_day=_int(metadata.get("per_day"), defaults["metadata"]["per_day"], 0, 5000),
             backfill=_bool(metadata.get("backfill"), defaults["metadata"]["backfill"]),
+        ),
+        film=Film(
+            fields=_bool(film.get("fields"), defaults["film"]["fields"]),
+            wikidata=_bool(film.get("wikidata"), defaults["film"]["wikidata"]),
+            packs=_bool(film.get("packs"), defaults["film"]["packs"]),
+            min_confidence=_float(film.get("min_confidence"), defaults["film"]["min_confidence"], 0.5, 1.0),
+        ),
+        art=Art(
+            restyle=_bool(art.get("restyle"), defaults["art"]["restyle"]),
+            trending=_bool(art.get("trending"), defaults["art"]["trending"]),
+            per_day=_int(art.get("per_day"), defaults["art"]["per_day"], 0, 90),
+            neurons_per_day=_int(art.get("neurons_per_day"), defaults["art"]["neurons_per_day"], 0, 10_000),
         ),
         embeddings=Embeddings(
             enabled=_bool(embeddings.get("enabled"), defaults["embeddings"]["enabled"]),

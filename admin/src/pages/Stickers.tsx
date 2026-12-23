@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
-import { RECIPES, REPORT_REASONS, STICKER_STATUSES, type Rating, type Recipe, type StickerFilter, type StickerKind, type StickerPatch, type StickerRow, type StickerSort, type StickerStatus } from '../api/types'
+import { RECIPES, REPORT_REASONS, STICKER_DETAILS, STICKER_STATUSES, type Rating, type Recipe, type Sticker, type StickerDetail, type StickerFilter, type StickerKind, type StickerPatch, type StickerRow, type StickerSort, type StickerStatus } from '../api/types'
 import { BulkConfirm } from '../components/BulkConfirm'
 import { EmojiInput, ChipsInput } from '../components/ChipsInput'
 import { Drawer } from '../components/Drawer'
@@ -81,6 +81,18 @@ function blockedReason(s: Pick<StickerRow, 'review_note'>): string {
 
 // ------------------------------------------------------------------ drawer
 
+const DETAIL_FIELDS: { key: StickerDetail; label: string; max: number; hint?: string }[] = [
+  { key: 'film', label: 'Film or show', max: 60, hint: "The title only, never an actor's name." },
+  { key: 'dialogue', label: 'Famous line', max: 100, hint: 'A short quote.' },
+  { key: 'song', label: 'Song', max: 60, hint: 'The name, never the lyrics.' },
+  { key: 'reaction', label: 'Reaction', max: 40 },
+  { key: 'occasion', label: 'Occasion', max: 40 },
+  { key: 'situation', label: 'When to send it', max: 160 },
+  { key: 'picture_text', label: 'Words on the picture', max: 240 },
+]
+const DECADES = Array.from({ length: 12 }, (_, i) => `${1910 + i * 10}s`)
+const DETAIL_PARAMS = [...STICKER_DETAILS, 'filmsure']
+
 function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; onClose: () => void; onChanged: () => void; onOpenSticker: (id: string) => void }) {
   const toast = useToast()
   const ref = useReference()
@@ -115,7 +127,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
     return { revision: clipRevision, url }
   }, [clipRevision])
   const previewUrl = preview.data?.revision === clipRevision && !preview.error ? preview.data?.url : undefined
-  const form = s ? { caption: s.caption, tags: s.tags, emojis: s.emojis, category: s.category, rating: s.rating, ai_generated: s.ai_generated, review_note: s.review_note, ...draft } : null
+  const form = s ? { caption: s.caption, tags: s.tags, emojis: s.emojis, category: s.category, rating: s.rating, ai_generated: s.ai_generated, review_note: s.review_note, ...Object.fromEntries(STICKER_DETAILS.map((key) => [key, s[key] ?? null])) as Pick<Sticker, StickerDetail>, ...draft } : null
   const dirty = !!draft && Object.keys(draft).length > 0
   const edit = (patch: StickerPatch) => setDraft((d) => ({ ...d, ...patch }))
   const merged: StickerLike | null = s && form ? { ...s, ...form, emojis: form.emojis ?? s.emojis, rating: form.rating ?? s.rating } : null
@@ -331,6 +343,24 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
               </Field>
             </div>
             {ratingChangeInPacks && <div className="note note-warn">This sticker is in a pack with the other rating; saving is blocked until it is moved out of that pack (packs never mix 18+ and general).</div>}
+            {s.film !== undefined && (
+              <details className="filters" open={STICKER_DETAILS.some((key) => !!s[key])}>
+                <summary>Film and search details</summary>
+                {DETAIL_FIELDS.map((f) => (
+                  <Field key={f.key} label={f.label}
+                    hint={f.key === 'film' && s.film && form.film === s.film && s.film_confidence != null ? `Read off the picture, ${Math.round(s.film_confidence * 100)}% sure. ${f.hint}` : f.hint}>
+                    <input className="input" value={form[f.key] ?? ''} maxLength={f.max}
+                      onChange={(e) => edit({ [f.key]: e.target.value || null, ...(f.key === 'film' ? { film_confidence: null } : {}) })} />
+                  </Field>
+                ))}
+                <Field label="Decade">
+                  <select className="select" value={form.era ?? ''} onChange={(e) => edit({ era: e.target.value || null })}>
+                    <option value="">Not known</option>
+                    {DECADES.map((d) => <option key={d} value={d}>{d}</option>)}
+                  </select>
+                </Field>
+              </details>
+            )}
             <Toggle checked={form.ai_generated ?? true} onChange={(ai_generated) => edit({ ai_generated })} label="Label as AI-generated (IT Rules: synthetic content must be labelled)" />
             <Field label="Note" hint="The worker writes why it blocked a sticker here">
               <input className="input" value={form.review_note ?? ''} onChange={(e) => edit({ review_note: e.target.value || null })} />
@@ -414,6 +444,8 @@ export function Stickers() {
       kind: get('kind') as StickerKind | undefined,
       recipe: get('recipe') as Recipe | undefined,
       captionBy: (['gpt', 'ai'] as const).find((v) => v === get('by')),
+      details: Object.fromEntries(STICKER_DETAILS.map((key) => [key, get(key)])),
+      filmSure: (['sure', 'unsure', 'none'] as const).find((v) => v === get('filmsure')),
       q: get('q'),
       sort: (get('sort') as StickerSort | undefined) ?? (status === 'published' ? 'published' : 'created'),
     }),
@@ -520,8 +552,11 @@ export function Stickers() {
       clearSelection()
     })
 
-  const moreCount = ['cat', 'recipe', 'by'].filter((k) => params.get(k)).length
-  const activeFilters = ['status', 'cat', 'rating', 'kind', 'recipe', 'by', 'q'].filter((k) => params.get(k))
+  const detailsOn = DETAIL_PARAMS.some((k) => params.get(k))
+  // The columns come with migration 20261224000005: without them there is nothing to filter on.
+  const hasDetails = detailsOn || rows.some((r) => r.film !== undefined)
+  const moreCount = ['cat', 'recipe', 'by', ...DETAIL_PARAMS].filter((k) => params.get(k)).length
+  const activeFilters = ['status', 'cat', 'rating', 'kind', 'recipe', 'by', 'q', ...DETAIL_PARAMS].filter((k) => params.get(k))
   const plan = confirming === 'publish' ? publishPlan() : null
   const clearFilters = () => set(Object.fromEntries(activeFilters.map((k) => [k, null])))
 
@@ -630,6 +665,29 @@ export function Stickers() {
               ))}
             </select>
           </label>
+          {hasDetails && (
+            <>
+              <label className="filter">
+                <span>Film</span>
+                <select className="select" value={filter.filmSure ?? ''} onChange={(e) => set({ filmsure: e.target.value })}>
+                  <option value="">Any</option>
+                  <option value="sure">Named and certain</option>
+                  <option value="unsure">Named but unsure</option>
+                  <option value="none">No film</option>
+                </select>
+              </label>
+              <label className="filter">
+                <span>Decade</span>
+                <select className="select" value={filter.details?.era ?? ''} onChange={(e) => set({ era: e.target.value })}>
+                  <option value="">Any</option>
+                  {DECADES.map((d) => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </label>
+              {DETAIL_FIELDS.map((f) => (
+                <SearchBox key={f.key} value={filter.details?.[f.key] ?? ''} onSearch={(v) => set({ [f.key]: v })} placeholder={f.label} />
+              ))}
+            </>
+          )}
         </div>
       </details>
 

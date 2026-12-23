@@ -15,7 +15,7 @@ describe('settings defaults (owner decisions of 9 Dec 2026)', () => {
   })
 
   it('publishes celebrities and politics by default and keeps only the switches that still do something', () => {
-    expect(DEFAULT_SETTINGS.publish_policy).toEqual({ adult_lane: true, celebrities: 'publish', politics: 'publish' })
+    expect(DEFAULT_SETTINGS.publish_policy).toEqual({ adult_lane: true, celebrities: 'publish', politics: 'publish', gaali_captions: 'masked' })
     expect(DEFAULT_SETTINGS.recipes).toEqual({ motion: false, clip: true })
   })
 
@@ -62,7 +62,7 @@ describe('stored rows from before 9 Dec', () => {
       { key: 'moderation', value: { auto_hide_reports: 5 }, updated_at: at },
     ])
     expect(merged.publish_policy).toEqual({
-      adult_lane: true, celebrities: 'publish', politics: 'publish', auto_publish: false, min_quality: 6, require_review_sites: ['pinterest'],
+      adult_lane: true, celebrities: 'publish', politics: 'publish', gaali_captions: 'masked', auto_publish: false, min_quality: 6, require_review_sites: ['pinterest'],
     })
     // The live packs row only had series_min: the new sizes come from the defaults, series_min rides along.
     expect(merged.packs).toEqual({ publish_at: 12, max_size: 15, weekly: false, weekly_min: 6, series_min: 8 })

@@ -17,6 +17,7 @@ import { SignIn } from './pages/SignIn'
 import { Sources } from './pages/Sources'
 import { Stickers } from './pages/Stickers'
 import { Trends } from './pages/Trends'
+import { UploadPacks } from './pages/UploadPacks'
 
 type Gate =
   | { state: 'loading' }
@@ -69,6 +70,7 @@ export default function App() {
         <Route path="grade" element={<GradePage />} />
         <Route path="packs" element={<Packs />} />
         <Route path="packs/:id" element={<PackEditor />} />
+        <Route path="upload" element={<UploadPacks />} />
         <Route path="reports" element={<Reports />} />
         <Route path="trends" element={<Trends />} />
         <Route path="settings" element={<Settings />} />

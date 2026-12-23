@@ -59,7 +59,8 @@ export interface PacksApi {
 const PACK_COLUMNS =
   'id,slug,title,description,kind,rating,category,pack_type,series,volume,cover_sticker_id,version,sticker_count,status,published_at,created_at,updated_at'
 // packs↔stickers has two paths (cover FK and pack_items), so the cover embed names its FK.
-const PACK_SELECT = `${PACK_COLUMNS},cover:stickers!packs_cover_sticker_id_fkey(id,file_path,kind)`
+// `*`, not the list above: `film` exists only once 20261224000005 is applied.
+const PACK_SELECT = `*,cover:stickers!packs_cover_sticker_id_fkey(id,file_path,kind)`
 
 function newSlug(title: string): string {
   return `${slugify(title) || 'pack'}-${randomSuffix()}`

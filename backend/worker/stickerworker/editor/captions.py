@@ -5,7 +5,8 @@ The worker leaves each request in the picture's mailbox (editor/mailbox.py) with
 get. This task takes the waiting pictures in batches, puts them on one numbered sheet with their requests, and asks
 GPT with the worker's own caption rules (editor/prompts.captions_prompt). Each picture's lines go back into its
 mailbox and its wait is lifted, so the next worker run publishes from them after its usual checks. Adult lines for a
-picture whose request wanted none are dropped here too, before the worker drops them again.
+picture whose request wanted none are dropped here too, before the worker drops them again, and gaali is masked here
+too (policy.own_caption), so the mailbox never holds it spelled out.
 """
 from __future__ import annotations
 
@@ -13,6 +14,8 @@ from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from typing import Any
 
+from ..analysis import normalize_caption
+from ..policy import own_caption
 from ..store.base import SOURCES_BUCKET, Row, StoreError
 from . import mailbox
 from .codex import CodexError
@@ -34,9 +37,17 @@ def _wanted_adult(request: Mapping[str, Any]) -> bool:
 
 def lines_for(request: Mapping[str, Any], written: Any) -> list[Any]:
     lines = [item for item in written if isinstance(item, Mapping)] if isinstance(written, list) else []
-    if not _wanted_adult(request):
-        lines = [item for item in lines if item.get("rating") != "adult"]
-    return lines
+    want = request.get("want")
+    mode = str(want.get("gaali") or "off") if isinstance(want, Mapping) and _wanted_adult(request) else "off"
+    kept: list[Any] = []
+    for item in lines:
+        caption = normalize_caption(item)
+        ours = own_caption(caption, mode)[0] if caption is not None else None
+        if ours is None or (ours.rating == "adult" and not _wanted_adult(request)):
+            continue
+        setup, text = ours.parts
+        kept.append({**item, "setup": setup, "text": text, "rating": ours.rating})
+    return kept
 
 
 def _sheet_for(ctx: EditorContext, rows: Sequence[Row]) -> bytes:

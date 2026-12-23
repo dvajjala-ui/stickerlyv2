@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeUIViewController
+import app.stickerdock.core.DeepLinkInbox
+import app.stickerdock.core.DeepLinks
 import app.stickerdock.ui.StickerDockRoot
 import app.stickerdock.ui.StickerDockTheme
 import kotlinx.coroutines.delay
@@ -32,7 +34,7 @@ fun MainViewController(): UIViewController {
     val host = IosHost(graph, presenter)
     val controller = ComposeUIViewController {
         Box(Modifier.fillMaxSize()) {
-            StickerDockRoot(host, graph.library, graph.discover)
+            StickerDockRoot(host, graph.library, graph.discover, sync = graph.sync)
             MessageOverlay(host)
         }
     }
@@ -47,6 +49,31 @@ fun MainViewController(): UIViewController {
  */
 fun openDocument(url: NSURL): Boolean = OpenedDocuments.open(url)
 
+/**
+ * Any URL iOS opens StickerDock with; Swift calls `MainViewControllerKt.openUrl(url:)` from `.onOpenURL`:
+ * `stickerdock://reply` (look for a shared chat message), a pack link (`stickerdock://pack/<id>`), else a
+ * file ([openDocument]). Returns true when the app acted on it.
+ */
+fun openUrl(url: NSURL): Boolean {
+    if (url.fileURL) return openDocument(url)
+    val raw = url.absoluteString ?: return false
+    if (AppUrls.isReply(raw)) {
+        OpenedDocuments.openReply()
+        return true
+    }
+    val link = DeepLinks.parse(raw) ?: return openDocument(url)
+    DeepLinkInbox.open(link) // kept there until the screens are ready
+    return true
+}
+
+internal object AppUrls {
+    fun isReply(url: String): Boolean {
+        val prefix = "${DeepLinks.SCHEME}://"
+        if (!url.startsWith(prefix, ignoreCase = true)) return false
+        return url.substring(prefix.length).substringBefore('?').substringBefore('#').trim('/').equals("reply", ignoreCase = true)
+    }
+}
+
 /** Holds files opened before the UI exists (cold start from "Open in"). Main thread only. */
 internal object OpenedDocuments {
     private var host: IosHost? = null
@@ -57,6 +84,11 @@ internal object OpenedDocuments {
         val queued = pending.toList()
         pending.clear()
         queued.forEach(target::openDocument)
+    }
+
+    /** Before the UI exists there is nothing to do: the host looks in the inbox when it starts. */
+    fun openReply() {
+        host?.openSharedReply()
     }
 
     fun open(url: NSURL): Boolean {

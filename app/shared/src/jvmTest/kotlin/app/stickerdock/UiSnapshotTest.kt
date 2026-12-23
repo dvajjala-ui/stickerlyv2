@@ -8,9 +8,10 @@ import app.stickerdock.ui.ForYouText
 import app.stickerdock.ui.HOME_STICKERS
 import app.stickerdock.ui.HomeShelf
 import app.stickerdock.ui.PackPageText
+import app.stickerdock.ui.TopText
+import app.stickerdock.ui.TwinText
 import app.stickerdock.ui.WeeklyRecap
 import app.stickerdock.ui.pickedWords
-import app.stickerdock.discover.DiscoverSearch
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -516,25 +517,38 @@ class UiSnapshotTest {
         }
     }
 
-    /** Owner, 9 Dec (TODO 13): the "For you" row searches Discover with the moods picked on the first-run page. */
-    @Test fun forYouShowsDiscoverStickersForThePickedMoodsAndSaysWhichWords() {
+    /** A Discover that answers every feed request with [rows] and notes what it was asked; other calls are "not found". */
+    private fun withFeed(rows: String, test: (discover: DiscoverClient, asked: List<String>) -> Unit) {
+        val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/rest/v1/") { request ->
+            asked += "${request.requestURI} ${request.requestBody.readBytes().decodeToString()}"
+            when {
+                request.requestURI.path.endsWith("/discover_stickers") -> request.respond("application/json", rows.encodeToByteArray())
+                request.requestURI.path.endsWith("/discover_packs") -> request.respond("application/json", "[]".encodeToByteArray())
+                else -> { request.sendResponseHeaders(404, -1); request.close() }
+            }
+        }
+        server.start()
+        try {
+            test(DiscoverClient.create("http://127.0.0.1:${server.address.port}", "dev"), asked)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    /** Owner, 9 and 23 Dec: "For you" is chosen on the phone from Discover's own list; no word of the taste is sent. */
+    @Test fun forYouShowsDiscoverStickersForThePickedMoodsAndSaysWhichWordsWithoutSendingThem() {
         val library = libraryWith(emptyList())
         library.addSticker(TestWebp.vp8(salt = 1), Origin.IMPORT, label = "Arre yaar")
         val host = FakeHost().apply {
             prefs.putBoolean(AppModel.KEY_WELCOME, true)
             prefs.putString(Onboarding.KEY_MOODS, "chai")
         }
-        val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/rest/v1/rpc/${DiscoverSearch.RPC_SEARCH}") { request ->
-            asked += request.requestBody.readBytes().decodeToString()
-            val json = """[{"id":"r1","caption":"Chai time","file_path":"r1.webp"},""" +
-                """{"id":"r2","caption":"Ek cutting chai","file_path":"r2.webp"}]"""
-            request.respond("application/json", json.encodeToByteArray())
-        }
-        server.start()
-        try {
-            val discover = DiscoverClient.create("http://127.0.0.1:${server.address.port}", "dev")
+        val rows = """[{"id":"r1","caption":"Chai time","tags":["chai"],"file_path":"r1.webp"},""" +
+            """{"id":"r2","caption":"Boss aa gaya","tags":["office"],"file_path":"r2.webp"},""" +
+            """{"id":"r3","caption":"Ek cutting chai","tags":["chai"],"file_path":"r3.webp"}]"""
+        withFeed(rows) { discover, asked ->
             clearLinkInbox()
             runDesktopComposeUiTest(720, 1400, testTimeout = 3.minutes) {
                 setContent {
@@ -548,10 +562,42 @@ class UiSnapshotTest {
                         onAllNodes(hasContentDescription(caption) and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
                     }
                 }
-                assertTrue(asked.isNotEmpty() && asked.all { "\"q\":\"chai\"" in it }, asked.toString())
+                assertTrue(asked.isNotEmpty() && asked.none { "chai" in it.lowercase() }, asked.toString())
+                onAllNodes(hasText(TopText.stickers(7))).assertCountEquals(0)
             }
-        } finally {
-            server.stop(0)
+        }
+    }
+
+    /** Owner, 23 Dec: Profile pairs the stickers you send most with the Discover sticker closest to each, by words. */
+    @Test fun profileShowsStickerTwinsOrSaysWhatIsMissing() {
+        val library = libraryWith(emptyList())
+        val mine = (library.addSticker(TestWebp.vp8(salt = 1), Origin.IMPORT, label = "Boss aa gaya", tags = "office boss") as AddResult.Added).id
+        val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
+        val rows = """[{"id":"r1","caption":"Match day","tags":["cricket"],"file_path":"r1.webp"},""" +
+            """{"id":"r2","caption":"Boss is here","tags":["office","boss"],"file_path":"r2.webp"},""" +
+            """{"id":"r3","caption":"Spicy boss","tags":["office","boss"],"rating":"adult","file_path":"r3.webp"}]"""
+        withFeed(rows) { discover, asked ->
+            clearLinkInbox()
+            runDesktopComposeUiTest(720, 2400, testTimeout = 3.minutes) {
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
+                }
+                tab("Profile")
+                awaitText(TwinText.TITLE)
+                awaitText(TwinText.NOTHING_SENT)
+                awaitText("Pack history")
+                library.markUsed(mine)
+                tab("Home")
+                tab("Profile")
+                awaitText(TwinText.LINE)
+                val twin = hasContentDescription("Boss is here") and hasClickAction()
+                waitUntil(timeoutMillis = 5_000) { onAllNodes(twin).fetchSemanticsNodes().isNotEmpty() }
+                onAllNodes(hasText("Yours")).assertCountEquals(1)
+                onAllNodes(hasContentDescription("Spicy boss")).assertCountEquals(0)
+                assertTrue(asked.none { "boss" in it.lowercase() || mine in it }, asked.toString())
+                onAllNodes(twin).onFirst().tapTile()
+                awaitText("Report this sticker")
+            }
         }
     }
 

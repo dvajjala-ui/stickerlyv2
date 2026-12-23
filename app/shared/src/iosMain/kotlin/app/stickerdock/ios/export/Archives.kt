@@ -34,7 +34,8 @@ object Archives {
                 val bytes = library.files.read(s.id) ?: return@forEachIndexed
                 val name = "${(index + 1).toString().padStart(2, '0')}_${s.sha256.take(12)}.webp"
                 zip.add(name, bytes)
-                add(buildJsonObject { put("file", name); put("label", s.label); put("tags", s.tags); put("emojis", s.emojis) })
+                add(buildJsonObject { put("file", name); put("label", s.label); put("tags", s.tags); put("emojis", s.emojis)
+                    put("rating", s.rating.name) })
             }
         }
         val manifest = buildJsonObject {
@@ -71,11 +72,14 @@ object Archives {
         }
         val packs = buildJsonArray {
             for (vault in vaults) for (pack in library.packs(includeAdult = true, vault = vault)) {
-                val members = library.packStickers(pack.id).map { it.sha256 }.filter { it in written }
+                val held = library.packStickers(pack.id)
+                val members = held.map { it.sha256 }.filter { it in written }
                 add(buildJsonObject {
                     put("id", pack.id); put("name", pack.name); put("kind", pack.kind.name); put("rating", pack.rating.name)
                     put("vault", pack.vault); put("on_shelf", pack.onShelf)
                     pack.trayStickerId?.let { put("tray", it) }
+                    // Sticker ids differ on another phone, so the cover is found again by content.
+                    held.firstOrNull { it.id == pack.trayStickerId }?.let { put("tray_sha", it.sha256) }
                     put("stickers", JsonArray(members.map { JsonPrimitive(it) }))
                 })
             }

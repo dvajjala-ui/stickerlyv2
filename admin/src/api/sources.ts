@@ -116,6 +116,10 @@ export function supabaseSources(sb: SupabaseClient): SourcesApi {
       if (f.reaction) q = q.eq('analysis->metadata->>reaction', facetWord(f.reaction))
       if (f.subject) q = q.filter('analysis->metadata->subject', 'cs', JSON.stringify([facetWord(f.subject)]))
       if (f.label) q = q.filter('analysis->metadata->content_labels', 'cs', JSON.stringify([f.label]))
+      for (const term of searchTerms(f.film)) q = q.ilike('analysis->metadata->>film', `%${term}%`)
+      if (f.filmCheck) q = q.eq('analysis->metadata->>film_check', f.filmCheck)
+      if (f.filmYear) q = q.eq('analysis->metadata->>film_year', f.filmYear.trim())
+      if (f.filmId) q = q.eq('analysis->metadata->>film_id', f.filmId.trim().toUpperCase())
       if (f.nsfw) q = f.nsfw === 'unknown' ? q.is('nsfw', null) : q.eq('nsfw', f.nsfw)
       if (f.minors && f.minors !== 'any') q = f.minors === 'unknown' ? q.is('minors', null) : q.eq('minors', f.minors === 'yes')
       if (f.hasText && f.hasText !== 'any') {

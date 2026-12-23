@@ -124,7 +124,7 @@ private data class PreviewRow(@SerialName("pack_id") val packId: String, @Serial
  * Discover's filtered lists, search and "more like this".
  *
  * The newer backend functions ([RPC_SEARCH], [RPC_SEARCH_PACKS], [RPC_RELATED_PACKS], [RPC_RELATED_STICKERS],
- * [RPC_PREVIEWS]) may be missing on a backend that has not had their migration, or may fail. Each call therefore
+ * [RPC_PREVIEWS], [RPC_TOP_STICKERS], [RPC_TOP_PACKS]) may be missing on a backend that has not had their migration, or may fail. Each call therefore
  * falls back to what the first backend already offers. A function that answers "not found" (HTTP 404, PostgREST
  * PGRST202) is not asked again this session, so typing doesn't pay for a failing request on every keystroke; any
  * other error answer counts, and [MAX_STRIKES] in a row retire the function for the session as well. No answer at
@@ -210,6 +210,21 @@ class DiscoverSearch(private val client: DiscoverClient) {
         }
         check(response.status.isSuccess()) { "Sticker didn't load (${response.status.value})" }
         return response.body<List<RemoteSticker>>().firstOrNull()
+    }
+
+    /**
+     * Stickers ranked by what people used and liked in the last [days] (7 or 30), number 1 first. Empty when the
+     * backend can't rank yet ([RPC_TOP_STICKERS]) or too little happened to call anything number 1.
+     */
+    suspend fun topStickers(days: Int, includeAdult: Boolean, limit: Int = TOP_ROWS): List<RemoteSticker> =
+        DiscoverRules.stickers(rpc<RemoteSticker>(RPC_TOP_STICKERS, topArgs(days, includeAdult, limit)).orEmpty(), includeAdult)
+
+    /** Packs ranked the same way, by the average of their stickers, so a big pack has no head start. */
+    suspend fun topPacks(days: Int, includeAdult: Boolean, limit: Int = TOP_ROWS): List<RemotePack> =
+        DiscoverRules.packs(rpc<RemotePack>(RPC_TOP_PACKS, topArgs(days, includeAdult, limit)).orEmpty(), includeAdult)
+
+    private fun topArgs(days: Int, includeAdult: Boolean, limit: Int) = buildJsonObject {
+        put("p_days", days); put("include_adult", includeAdult); put("max_rows", limit)
     }
 
     /** Refresh bookmarks from the published view so withdrawn stickers never appear from saved metadata. */
@@ -311,6 +326,9 @@ class DiscoverSearch(private val client: DiscoverClient) {
         const val RPC_RELATED_PACKS = "related_packs"
         const val RPC_RELATED_STICKERS = "related_stickers"
         const val RPC_PREVIEWS = "pack_previews"
+        const val RPC_TOP_STICKERS = "top_stickers"
+        const val RPC_TOP_PACKS = "top_packs"
+        const val TOP_ROWS = 10
         /** The first search function's own ceiling. */
         const val FALLBACK_ROWS = 200
         /** How many pack ids one [RPC_PREVIEWS] call reads. */

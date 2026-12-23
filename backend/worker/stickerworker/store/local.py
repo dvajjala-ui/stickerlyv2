@@ -41,13 +41,17 @@ create table if not exists stickers (
   sha256 text not null unique, phash text, bytes integer not null, ai_generated integer not null default 1,
   credit text, quality integer, trend_id text, status text not null default 'draft', review_note text,
   quality_score integer, quality_reasons text not null default '[]', quality_signals text, render_phash text,
-  topic text, search_text text, rank integer, published_at text, created_at text not null, updated_at text not null);
+  topic text, search_text text, rank integer, published_at text, created_at text not null, updated_at text not null,
+  film text, film_confidence real, dialogue text, song text, era text, occasion text, reaction text, situation text,
+  picture_text text, details_at text);
 create table if not exists packs (
   id text primary key, slug text unique, title text not null, description text, kind text not null,
   rating text not null, category text, pack_type text not null, series text, volume integer not null default 1,
   cover_sticker_id text, version integer not null default 1, sticker_count integer not null default 0,
   status text not null default 'draft', published_at text, created_at text not null, updated_at text not null,
-  unique (series, kind, rating, volume));
+  film text, unique (series, kind, rating, volume));
+create table if not exists title_checks (kind text not null, name text not null, candidates text not null default '[]',
+  checked_at text not null, primary key (kind, name));
 create table if not exists pack_items (pack_id text not null, sticker_id text not null, position integer not null,
   added_at text not null, primary key (pack_id, sticker_id));
 create table if not exists trends (
@@ -75,7 +79,11 @@ create table if not exists worker_runs (id integer primary key autoincrement, st
 # Columns added after the first release, applied to existing local databases (additive, like the SQL migrations).
 ADDED_COLUMNS: dict[str, dict[str, str]] = {
     "stickers": {"quality_score": "integer", "quality_reasons": "text not null default '[]'",
-                 "quality_signals": "text", "render_phash": "text", "topic": "text", "rank": "integer"},
+                 "quality_signals": "text", "render_phash": "text", "topic": "text", "rank": "integer",
+                 "film": "text", "film_confidence": "real", "dialogue": "text", "song": "text", "era": "text",
+                 "occasion": "text", "reaction": "text", "situation": "text", "picture_text": "text",
+                 "details_at": "text"},
+    "packs": {"film": "text"},
     "ai_calls": {"units": "integer not null default 1"},
 }
 
@@ -86,6 +94,7 @@ JSON_COLUMNS: dict[str, frozenset[str]] = {
     "trends": frozenset({"keywords", "source_urls"}),
     "collection_queue": frozenset({"topics", "sources"}),
     "worker_runs": frozenset({"summary"}),
+    "title_checks": frozenset({"candidates"}),
 }
 BOOL_COLUMNS: dict[str, frozenset[str]] = {
     "source_images": frozenset({"has_text", "minors", "real_person"}),
@@ -364,9 +373,7 @@ class LocalStore:
         if len(full["emojis"]) > 3 or not 0 < full["bytes"] <= 500_000:
             raise StoreError("sticker violates table checks")
         self._check_sticker(full)
-        full["search_text"] = " ".join(str(v) for v in (full.get("caption"), full.get("description"),
-                                                         " ".join(full["tags"]), " ".join(full["emojis"]),
-                                                         full["category"]) if v)
+        full["search_text"] = self._search_text(full)
         if full["status"] == "published" and not full.get("published_at"):
             full["published_at"] = stamp
         self._insert("stickers", full)
@@ -379,12 +386,49 @@ class LocalStore:
         return rows[0]
 
     def set_sticker_tags(self, sticker_id: str, tags: Sequence[str]) -> None:
-        cur = self.sticker(sticker_id)
-        tags = list(tags)
-        search_text = " ".join(str(v) for v in (cur.get("caption"), cur.get("description"), " ".join(tags),
-                                                " ".join(cur.get("emojis") or []), cur.get("category")) if v)
+        self.set_sticker_details(sticker_id, {"tags": list(tags)})
+
+    @staticmethod
+    def _search_text(row: Row) -> str:
+        """stickers.search_text as the trigger of migration 20261224000005 builds it."""
+        words = (row.get("caption"), row.get("description"), " ".join(row.get("tags") or []),
+                 " ".join(row.get("emojis") or []), row.get("category"), row.get("film"), row.get("song"),
+                 row.get("dialogue"), row.get("era"), row.get("reaction"), row.get("occasion"), row.get("situation"),
+                 row.get("picture_text"))
+        return " ".join(str(v) for v in words if v)
+
+    def stickers_missing_details(self, limit: int, *, columns: bool = True) -> list[Row]:
+        return self._select("stickers", "select * from stickers where status = 'published' and source_id is not null "
+                                        f"{'and details_at is null ' if columns else ''}"
+                                        "order by published_at asc, id asc limit ?", (limit,))
+
+    def source_analyses(self, ids: Sequence[str]) -> list[Row]:
+        values = [i for i in dict.fromkeys(ids) if i]
+        rows: list[Row] = []
+        for i in range(0, len(values), 200):
+            batch = values[i:i + 200]
+            rows += self._select("source_images", "select id, analysis, public_figure from source_images where id in "
+                                                  f"({','.join('?' for _ in batch)})", batch)
+        return rows
+
+    def set_sticker_details(self, sticker_id: str, fields: Row) -> None:
+        row = {**self.sticker(sticker_id), **fields}
         self._update("stickers", "id", sticker_id,
-                     {"tags": tags, "search_text": search_text, "updated_at": self._stamp()})
+                     {**fields, "search_text": self._search_text(row), "updated_at": self._stamp()})
+
+    def sticker_films(self) -> list[Row]:
+        return self._select("stickers", "select id, film, film_confidence from stickers where status = 'published' "
+                                        "and film is not null order by id asc")
+
+    def title_check(self, kind: str, name: str) -> Row | None:
+        rows = self._select("title_checks", "select candidates, checked_at from title_checks where kind = ? "
+                                            "and name = ?", (kind, name))
+        return rows[0] if rows else None
+
+    def save_title_check(self, row: Row) -> None:
+        with self.db:
+            self.db.execute("delete from title_checks where kind = ? and name = ?", (row["kind"], row["name"]))
+        self._insert("title_checks", row)
 
     def hide_sticker(self, sticker_id: str, reason: str, note: str) -> None:
         # This store has no hidden_reason column; the note says why.
@@ -446,7 +490,8 @@ class LocalStore:
 
     def recent_captions(self, since: datetime, limit: int) -> list[Row]:
         return self._select("stickers", "select caption, category, source_id from stickers where rating = 'general' "
-                            "and status in ('published','draft') and recipe in ('caption','cutout') "
+                            "and status in ('published','draft') "
+                            "and recipe in ('caption','cutout','remake','original') "
                             "and caption is not null and created_at >= ? order by created_at desc, id desc limit ?",
                             (iso(since), limit))
 
@@ -619,6 +664,19 @@ class LocalStore:
         n = self.db.execute("select coalesce(sum(units), 0) from ai_calls where status = 200 "
                             "and purpose = 'metadata' and at >= ?", (iso(since),)).fetchone()[0]
         return int(n)
+
+    def provider_calls_since(self, provider: str, since: datetime) -> list[Row]:
+        return self._select("ai_calls", "select at, purpose, status, units, input_tokens, output_tokens from ai_calls "
+                            "where provider = ? and at >= ? order by id", (provider, iso(since)))
+
+    def restyle_candidates(self, reasons: Sequence[str], collectors: Sequence[str], limit: int) -> list[Row]:
+        marks, who = ",".join("?" for _ in reasons), ",".join("?" for _ in collectors)
+        rows = self._select("source_images",
+                            "select * from source_images where status = 'rejected' and analysis is not null "
+                            f"and last_error in ({marks}) and collector in ({who}) and real_person = 0 and minors = 0 "
+                            "and has_text = 0 and nsfw = 'none' and frames <= 1 and mime not like 'video/%' "
+                            "order by sticker_score desc, collected_at desc, id asc", (*reasons, *collectors))
+        return [row for row in rows if not (row.get("prescreen") or {}).get("restyled")][:limit]
 
     def planned_collection_images(self, plan_date: str) -> int:
         row = self.db.execute("select coalesce(sum(image_limit), 0) from collection_queue where plan_date = ? and "

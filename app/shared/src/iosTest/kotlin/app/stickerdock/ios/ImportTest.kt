@@ -29,19 +29,100 @@ class ImportTest {
         return ZipReader(ArraySource(sink.toByteArray()), ZlibInflater)
     }
 
-    @Test fun keepsValidStickersByteExactAndExplainsWhatIphoneCantConvert() {
+    @Test fun keepsValidStickersByteExactAndExplainsWhatCouldNotBeConverted() {
         val valid = TestWebp.vp8(salt = 1)
         val ok = assertIs<Checked.Ok>(noHash.check(valid))
         assertContentEquals(valid, ok.bytes)
         assertFalse(ok.repaired)
-        assertEquals(StickerCheck.NEEDS_CONVERSION, assertIs<Checked.Fail>(noHash.check(TestWebp.pngHeader(300, 300))).reason)
-        assertEquals(StickerCheck.NEEDS_RESIZE, assertIs<Checked.Fail>(noHash.check(TestWebp.vp8(300, 300))).reason)
+        assertEquals(StickerCheck.NOT_CONVERTED, assertIs<Checked.Fail>(noHash.check(TestWebp.pngHeader(300, 300))).reason)
+        assertEquals(StickerCheck.NOT_RESIZED, assertIs<Checked.Fail>(noHash.check(TestWebp.vp8(300, 300))).reason)
         // A small animated canvas is centred on 512 × 512 without re-encoding.
         val repaired = assertIs<Checked.Ok>(noHash.check(TestWebp.animated(width = 256, height = 256)))
         assertTrue(repaired.repaired)
         assertEquals(StickerKind.ANIMATED, repaired.kind)
         assertEquals(512, Webp.inspect(repaired.bytes)?.width)
         assertTrue(StickerCheck.isTrayIcon(TestWebp.pngHeader(96, 96)))
+    }
+
+    @Test fun picturesGoThroughTheEncoderAndItsResultIsCheckedAgain() {
+        val sticker = TestWebp.vp8(salt = 5)
+        val asked = mutableListOf<Int>()
+        val good = StickerCheck(convert = { asked += it.size; sticker }) { null }
+        assertContentEquals(sticker, assertIs<Checked.Ok>(good.check(TestWebp.pngHeader(800, 600))).bytes)
+        assertContentEquals(sticker, assertIs<Checked.Ok>(good.check(TestWebp.vp8(300, 300))).bytes)
+        assertEquals(2, asked.size)
+        good.check(sticker) // already a sticker: kept as it is
+        assertEquals(2, asked.size)
+        val wrongSize = StickerCheck(convert = { TestWebp.vp8(100, 100) }) { null }
+        assertEquals(StickerCheck.NOT_CONVERTED, assertIs<Checked.Fail>(wrongSize.check(TestWebp.pngHeader(800, 600))).reason)
+        val broken = StickerCheck(convert = { error("no memory") }) { null }
+        assertEquals(StickerCheck.NOT_CONVERTED, assertIs<Checked.Fail>(broken.check(TestWebp.pngHeader(800, 600))).reason)
+        assertEquals("Not an image", assertIs<Checked.Fail>(good.check(ByteArray(40))).reason)
+    }
+
+    @Test fun theVaultIsBackedUpOnlyWhenAskedAndComesBackAsTheVault() {
+        val (source, _) = newTestLibrary()
+        source.addTestSticker(TestWebp.vp8(salt = 1))
+        val hidden = (2..4).map {
+            assertIs<app.stickerdock.library.AddResult.Added>(source.addSticker(TestWebp.vp8(salt = it), app.stickerdock.library.Origin.IMPORT, vault = true)).id
+        }
+        val pack = source.createPack("Mine only", StickerKind.STATIC, vault = true)
+        source.addToPack(pack, hidden)
+        source.setTray(pack, hidden[1])
+
+        val plain = ArraySink()
+        assertEquals(1, Archives.writeBackup(source, plain, now = 0L))
+        assertFalse("Mine only" in plain.toByteArray().decodeToString())
+
+        val full = ArraySink()
+        assertEquals(4, Archives.writeBackup(source, full, now = 0L, includeVault = true))
+        val (target, _) = newTestLibrary()
+        target.addTestSticker(TestWebp.vp8(salt = 50)) // so sticker ids don't match the old phone's
+        val zip = { ZipReader(ArraySource(full.toByteArray()), ZlibInflater) }
+        assertEquals(4, ArchiveImport(target, noHash).import(zip(), "backup.zip").added)
+        assertEquals(3, target.stickers(StickerFilter(vault = true)).size)
+        assertTrue(target.packs().isEmpty())
+        val restored = target.packs(vault = true).single()
+        assertEquals("Mine only", restored.name)
+        // The cover is found again by content.
+        assertEquals(source.sticker(hidden[1])?.sha256, restored.trayStickerId?.let(target::sticker)?.sha256)
+        // The same backup again adds no second pack.
+        assertEquals(0, ArchiveImport(target, noHash).import(zip(), "backup.zip").packs)
+        assertEquals(1, target.packs(vault = true).size)
+    }
+
+    @Test fun aPackFileOfKnownStickersStillBecomesThatPack() {
+        val (library, _) = newTestLibrary()
+        (1..3).forEach { library.addTestSticker(TestWebp.vp8(salt = it)) }
+        val zip = zipOf(
+            "title.txt" to "Chai replies".encodeToByteArray(),
+            "author.txt" to "Pack author".encodeToByteArray(),
+            "tray.png" to TestWebp.pngHeader(96, 96),
+            "a/1.webp" to TestWebp.vp8(salt = 1), "b/2.webp" to TestWebp.vp8(salt = 2), "3.webp" to TestWebp.vp8(salt = 3),
+        )
+        val summary = ArchiveImport(library, noHash).import(zip, "file.wastickers")
+        assertEquals(0, summary.added)
+        assertEquals(3, summary.duplicates)
+        val pack = library.packs().single()
+        assertEquals("Chai replies", pack.name)
+        assertEquals("Pack author", pack.publisher)
+        assertEquals(3, pack.count)
+    }
+
+    @Test fun finishingAPausedFolderPacksWhatArrived() {
+        val source = object : FolderSource {
+            override val name = "Funny"
+            override fun images(maxDepth: Int, maxEntries: Int) = (1..6).map { "$it.webp" }
+            override fun read(path: String, maxBytes: Int) = TestWebp.vp8(salt = path.substringBefore('.').toInt())
+        }
+        val (library, _) = newTestLibrary()
+        val importer = FolderImport(library, noHash)
+        val session = library.startOrResumeImport("/Files/Funny", FolderImport.MODE)
+        var reads = 0
+        assertTrue(importer.run(source, session, stopped = { reads++ >= 3 }) {}.paused)
+        assertEquals(1, importer.finish(session, "Funny"))
+        assertEquals(3, library.packs().single().count)
+        assertTrue(library.activeImports().isEmpty())
     }
 
     @Test fun backupRoundTripKeepsLooseStickersPacksAndFavourites() {
@@ -114,7 +195,7 @@ class ImportTest {
         val summary = ArchiveImport(library, noHash).import(zip, "Stickers.zip")
         assertEquals(3, summary.added)
         assertEquals(1, summary.rejected)
-        assertEquals(mapOf(StickerCheck.NEEDS_CONVERSION to 1), summary.reasons)
+        assertEquals(mapOf(StickerCheck.NOT_CONVERTED to 1), summary.reasons)
         assertEquals(listOf("Bollywood"), library.packs().map { it.name })
     }
 

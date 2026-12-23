@@ -1,34 +1,52 @@
-"""Cloudflare Workers AI image generation (owner, 10 Dec 2026: FLUX.2 klein for sticker art).
+"""Cloudflare Workers AI pictures: FLUX.2 klein 4B draws sticker art and redraws a picture (owner, 10 Dec 2026).
 
-Turns a text prompt into a picture through Cloudflare's REST `ai/run` endpoint. Used by the restyle flow to make a
-clean sticker-art version of a good-but-poor-quality moment, or to redraw a blurry meme template. The generated
-picture is never published straight away: it re-enters the normal pipeline as a new source and is analysed, safety
-checked and judged like any collected picture, and the owner reviews it (pipeline/restyle.py).
+Read on Cloudflare's pages on 23 Dec 2026:
+- https://developers.cloudflare.com/changelog/post/2026-01-15-flux-2-klein-4b-workers-ai/ : the request is multipart
+  form data even with only a prompt; `prompt`, `width` and `height` (256 to 1920), `guidance`, `seed`, and up to four
+  pictures to edit as `input_image_0` to `input_image_3`, each smaller than 512x512. `steps` is fixed at 4.
+- https://developers.cloudflare.com/workers-ai/models/flux-2-klein-4b/ : the answer's `image` is base64; no data is
+  retained; the terms are Black Forest Labs' (https://bfl.ai/legal/terms-of-service: whoever sends a picture needs
+  the rights to it and the consent of anyone recognisable in it; an output is never passed off as a real photo).
+- https://developers.cloudflare.com/workers-ai/platform/pricing/ : 26.05 neurons per 512x512 tile drawn and 5.37 per
+  tile sent; 10,000 neurons a day are free, reset at 00:00 UTC and shared with every other model of the account.
+- https://developers.cloudflare.com/workers-ai/platform/errors/ : 429 with code 3036 means the free day is used up,
+  429 with 3040 that the model is busy.
 
-Account-scoped REST, the API token is the key (the same CLOUDFLARE_* secrets as the metadata fallback). The free
-10,000 neurons a day are shared with metadata. Hard rules live in our own pipeline, not here: never a real person
-into anything sexual, never nudity, never remove a watermark or credit; restyled stickers keep the AI-generated
-label and the source credit.
-
-Failures never fabricate an image: a rate limit, timeout or server error raises FluxWaiting (try again next run); a
-wrong key, model or address raises FluxBroken (off for the run). Same split as the metadata client.
+The client only draws. What may be drawn, and every check of the result, is in pipeline/artrules.py and the normal
+pipeline. A failure never makes up a picture:
+- FluxSpent (a FluxWaiting): the free neurons are used up for today;
+- FluxWaiting: busy, a timeout or a server error, try again in a later run;
+- FluxRefused: this one request was refused (its words or its picture), the next one may work;
+- FluxBroken: the key, the model name or the plan is wrong, off until someone fixes it.
 """
 from __future__ import annotations
 
 import base64
+import binascii
 import contextlib
+import math
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
+
+from ..imaging.decode import DecodeError, open_image, sniff_mime
 
 PROVIDER = "cloudflare"
 PURPOSE = "image"
 DEFAULT_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"
 TIMEOUT_S = 90.0
 MAX_PROMPT = 1500
+TILE = 512
+NEURONS_PER_OUTPUT_TILE = 26.05
+NEURONS_PER_INPUT_TILE = 5.37
+SIDE_RANGE = (256, 1920)
+MAX_INPUT_SIDE = 511  # "all input images must be smaller than 512x512"
+QUOTA_CODE = 3036
+FIXABLE_CODES = frozenset({3003, 3039, 5007})  # a 400 that is about our request or model name, not this picture
+REFUSAL_WORDS = ("nsfw", "flagged", "safety", "moderation", "content policy")
 
 
 class FluxError(Exception):
@@ -36,21 +54,36 @@ class FluxError(Exception):
 
 
 class FluxWaiting(FluxError):
-    """Transient: rate limit, timeout or server error. Try again in a later run."""
+    """Transient: busy, timeout or server error. Try again in a later run."""
+
+
+class FluxSpent(FluxWaiting):
+    """Today's free neurons are used up."""
+
+
+class FluxRefused(FluxError):
+    """This prompt or picture was refused; another one may work."""
 
 
 class FluxBroken(FluxError):
-    """The key, the model name or the address is wrong: off until someone fixes it."""
+    """The key, the model name, the plan or the address is wrong: off until someone fixes it."""
+
+
+def _tiles(width: int, height: int) -> int:
+    return math.ceil(width / TILE) * math.ceil(height / TILE)
+
+
+def neurons_for(width: int, height: int, *, inputs: int = 0) -> int:
+    """What one request costs, rounded up: part of a tile counts as a whole one, and an input fits in one tile."""
+    return math.ceil(_tiles(width, height) * NEURONS_PER_OUTPUT_TILE + inputs * NEURONS_PER_INPUT_TILE)
 
 
 def _image_bytes(response: httpx.Response) -> bytes:
-    """Cloudflare returns either JSON {"result":{"image":"<base64>"}} or raw image bytes, depending on the model."""
-    ctype = response.headers.get("content-type", "")
-    if ctype.startswith("image/"):
-        data = response.content
-        if not data:
+    """The picture from {"result": {"image": "<base64>"}}, or from raw image bytes."""
+    if response.headers.get("content-type", "").startswith("image/"):
+        if not response.content:
             raise FluxWaiting("empty_image")
-        return data
+        return response.content
     try:
         body = response.json()
     except ValueError:
@@ -60,9 +93,34 @@ def _image_bytes(response: httpx.Response) -> bytes:
     if not isinstance(b64, str) or not b64:
         raise FluxWaiting("no_image_in_answer")
     try:
-        return base64.b64decode(b64)
-    except (ValueError, TypeError):
+        return base64.b64decode(b64, validate=True)
+    except (binascii.Error, ValueError):
         raise FluxWaiting("image_not_base64") from None
+
+
+def _error_of(response: httpx.Response) -> tuple[int | None, str]:
+    """Cloudflare's own error code and message, from {"errors": [{"code": 3036, "message": "..."}]}."""
+    try:
+        errors = response.json().get("errors")
+    except (ValueError, AttributeError):
+        return None, ""
+    first = errors[0] if isinstance(errors, list) and errors and isinstance(errors[0], dict) else {}
+    code = first.get("code")
+    return code if isinstance(code, int) else None, str(first.get("message") or "").lower()
+
+
+def _failure(response: httpx.Response) -> FluxError:
+    status = response.status_code
+    code, message = _error_of(response)
+    why = f"http_{status}" + (f":{code}" if code else "")  # never the message: it can repeat our request
+    if status == 429:
+        return FluxSpent(why) if code == QUOTA_CODE else FluxWaiting(why)
+    if status == 413 or (status == 400 and code not in FIXABLE_CODES
+                         and any(word in message for word in REFUSAL_WORDS)):
+        return FluxRefused(why)
+    if status in (400, 401, 403, 404, 405, 410):
+        return FluxBroken(why)
+    return FluxWaiting(why)
 
 
 @dataclass
@@ -86,45 +144,50 @@ class FluxClient:
     def close(self) -> None:
         self._http.close()
 
-    def _log(self, started: float, *, ok: bool, status: int | None, error: str | None) -> None:
+    def _log(self, started: float, *, status: int | None, error: str | None, neurons: int) -> None:
+        """One ai_calls row. `units` is the neurons it cost: a refused call costs none, a lost answer may have."""
         if self.ledger is None:
             return
-        row = {"provider": PROVIDER, "model": self.model, "key_slot": 0, "purpose": PURPOSE, "ok": ok,
-               "status": status, "units": 1, "latency_ms": int((self.clock() - started) * 1000), "error": error,
+        row = {"provider": PROVIDER, "model": self.model, "key_slot": 0, "purpose": PURPOSE, "ok": status == 200,
+               "status": status, "units": neurons if status in (200, None) else 0,
+               "latency_ms": int((self.clock() - started) * 1000), "error": error,
                "input_tokens": None, "output_tokens": None}
         with contextlib.suppress(Exception):
             self.ledger(row)
 
-    def generate(self, prompt: str, *, steps: int = 4, extra: Mapping[str, Any] | None = None) -> bytes:
-        """One prompt, one picture. Raises FluxWaiting or FluxBroken when there is no image."""
+    def generate(self, prompt: str, *, image: bytes | None = None, width: int = 1024, height: int = 1024,
+                 seed: int | None = None) -> bytes:
+        """One prompt, one picture; with `image` the prompt says how to redraw it ("image 0"). Raises a FluxError when
+        there is no picture."""
+        low, high = SIDE_RANGE
+        if not prompt.strip() or not (low <= width <= high and low <= height <= high):
+            raise ValueError("a prompt and sides of 256 to 1920 px are needed")
+        # Every field is a form part: httpx writes the multipart body and its boundary.
+        parts: dict[str, Any] = {"prompt": (None, prompt[:MAX_PROMPT]), "width": (None, str(width)),
+                                 "height": (None, str(height))}
+        if seed is not None:
+            parts["seed"] = (None, str(seed))
+        if image is not None:
+            try:
+                size = open_image(image).size
+            except DecodeError as error:
+                raise ValueError(f"the picture to redraw cannot be read ({error})") from None
+            if max(size) > MAX_INPUT_SIDE:
+                raise ValueError(f"the picture to redraw must be smaller than 512x512, not {size[0]}x{size[1]}")
+            parts["input_image_0"] = ("image", image, sniff_mime(image) or "application/octet-stream")
         if self.calls >= self.per_run:
             raise FluxWaiting("per_run_cap")
         self.calls += 1
-        payload: dict[str, Any] = {"prompt": prompt[:MAX_PROMPT], "steps": steps}
-        if extra:
-            payload.update(extra)
+        neurons = neurons_for(width, height, inputs=int(image is not None))
         started = self.clock()
         try:
-            response = self._http.post(self.url, json=payload, headers={"Authorization": f"Bearer {self.api_token}"})
+            response = self._http.post(self.url, files=parts, headers={"Authorization": f"Bearer {self.api_token}"})
         except httpx.HTTPError as error:
-            self._log(started, ok=False, status=None, error=type(error).__name__)
+            self._log(started, status=None, error=type(error).__name__, neurons=neurons)
             raise FluxWaiting(f"network:{type(error).__name__}") from None
-        status = response.status_code
-        self._log(started, ok=status == 200, status=status,
-                  error=None if status == 200 else f"http_{status}")
-        if status in (400, 401, 403, 404):
-            raise FluxBroken(f"http_{status}")
-        if status != 200:
-            raise FluxWaiting(f"http_{status}")
+        if response.status_code != 200:
+            failure = _failure(response)
+            self._log(started, status=response.status_code, error=str(failure), neurons=neurons)
+            raise failure
+        self._log(started, status=200, error=None, neurons=neurons)
         return _image_bytes(response)
-
-
-def sticker_art_prompt(description: str, tags: Sequence[str] = ()) -> str:
-    """A text-to-image prompt for a clean WhatsApp-style sticker from a picture's analysis. No real names, no text
-    baked in (captions are drawn later by the pipeline), plain background so cut-out is easy."""
-    subject = (description or "a funny expressive character").strip()[:300]
-    hint = ", ".join(t for t in tags if isinstance(t, str) and t.strip())[:120]
-    return (f"Flat vector sticker illustration of {subject}. "
-            f"{('Mood: ' + hint + '. ') if hint else ''}"
-            "Bold clean outline, bright flat colours, simple plain background, centered, no text, no watermark, "
-            "WhatsApp sticker style, expressive and funny.")

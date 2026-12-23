@@ -4,6 +4,7 @@ import {
   SOURCE_COLLECTIONS,
   activeCollection,
   collectionUpdate,
+  facetsMatch,
   type CollectionKey,
 } from './sourceCatalog'
 
@@ -80,5 +81,16 @@ describe('saved views', () => {
   it('the content-label views filter on the exact label', () => {
     const labelled = SOURCE_COLLECTIONS.filter((c) => ['innuendo', 'romantic', 'strong-language'].includes(c.id))
     expect(labelled.map((c) => c.params)).toEqual([{ label: 'innuendo' }, { label: 'romantic' }, { label: 'profanity' }])
+  })
+})
+
+describe('film filters', () => {
+  it('match the words of a title, and the exact check, year and id', () => {
+    const s = { analysis: { metadata: { film: 'Hera Pheri', film_check: 'found', film_year: 2000, film_id: 'Q1' } } }
+    expect(facetsMatch(s, { film: 'hera' })).toBe(true)
+    expect(facetsMatch(s, { film: 'sholay' })).toBe(false)
+    expect(facetsMatch(s, { filmCheck: 'found', filmYear: '2000', filmId: 'q1' })).toBe(true)
+    expect(facetsMatch(s, { filmCheck: 'missing' })).toBe(false)
+    expect(facetsMatch({ analysis: null }, { film: 'hera' })).toBe(false)
   })
 })

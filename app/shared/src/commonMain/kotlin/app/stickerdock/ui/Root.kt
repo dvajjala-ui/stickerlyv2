@@ -76,6 +76,8 @@ import app.stickerdock.host.HostActions
 import app.stickerdock.host.ReplyShare
 import app.stickerdock.library.Library
 import app.stickerdock.library.StickerItem
+import app.stickerdock.sync.LikeCounts
+import app.stickerdock.sync.SyncManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -92,14 +94,17 @@ import kotlinx.serialization.Serializable
 @Serializable object WhatsAppRoute
 @Serializable object DuplicatesRoute
 @Serializable object WhatsNewRoute
+@Serializable object SyncRoute
+/** What packs held each time they went to WhatsApp, by month. */
+@Serializable object PackHistoryRoute
 /** A Discover pack's page and a Discover sticker's page; each is pushed, so Back steps through what was opened. */
 @Serializable data class RemotePackRoute(val id: String)
 @Serializable data class RemoteStickerRoute(val id: String)
 
 /** UI-wide state and services. */
-class AppModel(val host: HostActions, val library: Library, val discover: DiscoverClient) {
+class AppModel(val host: HostActions, val library: Library, val discover: DiscoverClient, val sync: SyncManager? = null) {
     val saver = DiscoverSaver(library, discover)
-    val discoverUi = DiscoverUi(discover, host.prefs)
+    val discoverUi = DiscoverUi(discover, host.prefs).apply { likeCounts = LikeCounts(discover)::likeCounts }
     var adultEnabled by mutableStateOf(host.prefs.getBoolean(KEY_ADULT))
         private set
     var vaultOpen by mutableStateOf(false)
@@ -183,8 +188,10 @@ fun StickerDockRoot(
     discover: DiscoverClient,
     dark: Boolean? = null,
     creatorPanel: (@Composable () -> Unit)? = null,
+    sync: SyncManager? = null,
 ) {
-    val app = remember(host, library, discover) { AppModel(host, library, discover) }
+    val app = remember(host, library, discover, sync) { AppModel(host, library, discover, sync) }
+    LaunchedEffect(sync) { sync?.watch() }
     LaunchedEffect(app) { ThemeModeState.mode = app.themeMode }
     val isDark = dark ?: app.themeMode.isDark(isSystemInDarkTheme())
     LaunchedEffect(isDark) { host.applySystemBars(isDark) }
@@ -330,6 +337,7 @@ fun StickerDockRoot(
                         onOpenWhatsApp = openWhatsApp,
                         onFindReply = { replyShare = null; openFindReply() },
                         onOpenRemotePack = openRemotePack, onOpenRemoteSticker = openRemoteSticker,
+                        onOpenPackHistory = { nav.navigate(PackHistoryRoute) },
                         onOpenMineView = openMineView, onOpenVault = { askVault = true },
                         creatorPanel = creatorPanel,
                     )
@@ -367,7 +375,7 @@ fun StickerDockRoot(
                 }
                 composable<SettingsRoute> {
                     SettingsScreen(app, onBack = goBack, onOpenDuplicates = { nav.navigate(DuplicatesRoute) },
-                        onOpenWhatsApp = openWhatsApp, onOpenWhatsNew = { nav.navigate(WhatsNewRoute) }, onOpenVault = {
+                        onOpenWhatsApp = openWhatsApp, onOpenWhatsNew = { nav.navigate(WhatsNewRoute) }, onOpenSync = { nav.navigate(SyncRoute) }, onOpenVault = {
                             tab = HomeTab.MINE
                             nav.popBackStack<HomeRoute>(inclusive = false)
                         })
@@ -383,6 +391,8 @@ fun StickerDockRoot(
                 }
                 composable<DuplicatesRoute> { DuplicatesScreen(app, onBack = goBack) }
                 composable<WhatsNewRoute> { WhatsNewScreen(app, onBack = goBack) }
+                composable<SyncRoute> { SyncScreen(app, onBack = goBack) }
+                composable<PackHistoryRoute> { PackHistoryScreen(app, onBack = goBack, onOpenPack = openPack) }
                 composable<RemotePackRoute> { entry ->
                     // Only pop while this page is still on top: a double Back must not take Home with it.
                     val back = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack(); Unit }
@@ -394,7 +404,8 @@ fun StickerDockRoot(
                             else nav.popBackStack<HomeRoute>(inclusive = false)
                             packSaved(id)
                         },
-                        onCategory = { showInDiscover(DiscoverRequest(category = it)) })
+                        onCategory = { showInDiscover(DiscoverRequest(category = it)) },
+                        onSearch = { showInDiscover(DiscoverRequest(query = it)) })
                 }
                 composable<RemoteStickerRoute> { entry ->
                     DiscoverStickerPage(app, entry.toRoute<RemoteStickerRoute>().id,
@@ -437,6 +448,7 @@ private fun HomeScreen(
     onFindReply: () -> Unit,
     onOpenRemotePack: (RemotePack) -> Unit,
     onOpenRemoteSticker: (RemoteSticker) -> Unit,
+    onOpenPackHistory: () -> Unit,
     onOpenMineView: (MineView) -> Unit,
     onOpenVault: () -> Unit,
     creatorPanel: (@Composable () -> Unit)?,
@@ -502,6 +514,7 @@ private fun HomeScreen(
                     HomeTab.PROFILE -> ProfileScreen(
                         app, content, onOpenWhatsApp = onOpenWhatsApp, onOpenSettings = onOpenSettings,
                         onOpenMineView = onOpenMineView, onOpenVault = onOpenVault, onFindReply = onFindReply,
+                        onOpenRemoteSticker = onOpenRemoteSticker, onOpenPackHistory = onOpenPackHistory,
                         creatorPanel = creatorPanel,
                     )
                 }
@@ -510,6 +523,7 @@ private fun HomeScreen(
     }
     }
     if (createOpen) CreateSheet(
+        whatsAppFolder = app.host.canOpenWhatsAppFolder,
         onDismiss = { createOpen = false },
         onPhoto = { createOpen = false; app.host.createFromPhoto() },
         onVideo = { createOpen = false; app.host.createFromVideo() },
@@ -551,6 +565,7 @@ internal fun AdultSwitch(on: Boolean, onTurnOn: () -> Unit, onTurnOff: () -> Uni
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CreateSheet(
+    whatsAppFolder: Boolean,
     onDismiss: () -> Unit,
     onPhoto: () -> Unit,
     onVideo: () -> Unit,
@@ -574,7 +589,8 @@ private fun CreateSheet(
             CreateRow("Text sticker", "Type a line and pick a look. No photo needed", DockIcons.Lettering, onText)
             CreateRow(HomeText.REPLY_TITLE, "Find a sticker from a message or screenshot", DockIcons.Chat, onFindReply)
             CreateRow("Use pictures as they are", "Photos and memes from this phone", DockIcons.Picture, onImport)
-            CreateRow("Bring in WhatsApp stickers", "Pack names come along", DockIcons.BringIn, onWhatsAppFolder)
+            if (whatsAppFolder) CreateRow("Bring in WhatsApp stickers", "Pack names come along", DockIcons.BringIn, onWhatsAppFolder)
+            else CreateRow(HomeText.FOLDER, HomeText.FOLDER_LINE, DockIcons.BringIn, onWhatsAppFolder)
         }
     }
 }

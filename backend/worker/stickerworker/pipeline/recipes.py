@@ -21,7 +21,7 @@ class Plan:
 
 def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available: bool,
                  motion_enabled: bool = False, clip_enabled: bool = False, template: bool = False,
-                 cutout_default: bool = False, finished: bool = False) -> Plan:
+                 cutout_default: bool = False, finished: bool = False, drawn: bool = False) -> Plan:
     """direct for pictures that already carry text (never caption over text); caption for reactions;
     cutout when asked for and installed; clip for GIF/video; motion variants for strong stickers.
 
@@ -49,7 +49,14 @@ def plan_recipes(analysis: Analysis, *, animated_source: bool, cutout_available:
 
     `finished`: a sticker somebody made and submitted in the app. It is theirs, so it goes out as it is or not at all:
     no caption, cut-out or motion variant. The score and private-child rules above still apply.
+
+    `drawn`: a picture our image model made (pipeline/art.py). It always gets our own caption and never goes out with
+    words the model wrote (`model_wrote_words`): image models spell Hindi and Hinglish wrong.
     """
+    if drawn:
+        if analysis.has_text:
+            return Plan((), "model_wrote_words")
+        return Plan(("caption",)) if analysis.sticker_score >= MIN_SCORE else Plan((), "low_sticker_score")
     if animated_source:
         if not clip_enabled:
             return Plan((), "animated_paused")

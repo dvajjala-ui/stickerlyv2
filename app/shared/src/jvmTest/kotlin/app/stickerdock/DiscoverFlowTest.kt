@@ -1,6 +1,9 @@
 package app.stickerdock
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -28,6 +31,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.stickerdock.core.DeepLinkInbox
 import app.stickerdock.db.StickerDatabase
@@ -42,7 +48,10 @@ import app.stickerdock.host.WhatsAppTarget
 import app.stickerdock.library.Library
 import app.stickerdock.library.StickerFiles
 import app.stickerdock.ui.AppModel
+import app.stickerdock.ui.DiscoverPackPage
+import app.stickerdock.ui.DiscoverStickerPage
 import app.stickerdock.ui.StickerDockRoot
+import app.stickerdock.ui.StickerDockTheme
 import app.stickerdock.ui.StickerGestures
 import app.stickerdock.ui.TypeChipText
 import com.sun.net.httpserver.HttpExchange
@@ -72,6 +81,8 @@ class DiscoverFlowTest {
     /** The fake backend. [down] makes every data request fail; images still load. */
     private class Feed(private val modern: Boolean) : AutoCloseable {
         @Volatile var down = false
+        /** Whether enough happened to rank this week. */
+        @Volatile var ranked = false
         /** Every request, as `path?query`. */
         val seen = CopyOnWriteArrayList<String>()
         /** What was posted to each function: its path and the JSON arguments. */
@@ -84,7 +95,7 @@ class DiscoverFlowTest {
                 "tags":["office","monday"],"credit":{"site":"Imgflip","url":"https://imgflip.com/i/$i"}}"""
         }
         private val general = listOf(
-            """{"id":"$PACK","title":"Big feelings","category":"office","sticker_count":3}""",
+            """{"id":"$PACK","title":"Big feelings","category":"office","sticker_count":3,"film":"Hera Pheri"}""",
             """{"id":"$SECOND","title":"Office hours","category":"office","sticker_count":3}""")
         private val adult = """{"id":"$ADULT","title":"Savage replies","category":"dark","rating":"adult","sticker_count":3}"""
 
@@ -110,6 +121,9 @@ class DiscoverFlowTest {
             "/rest/v1/rpc/related_packs" -> "[${if (PACK in body) general[1] else general[0]}]"
             "/rest/v1/rpc/related_stickers" -> stickers
             "/rest/v1/rpc/pack_previews" -> previews(body)
+            // Two stickers are no ranking for a week; the month has all three.
+            "/rest/v1/rpc/top_stickers" -> if (!ranked) "[]" else if ("\"p_days\":7," in body) stickers.substringBefore(",{\"id\":\"${STICKER.replace('0', '3')}") + "]" else stickers
+            "/rest/v1/rpc/top_packs" -> if (ranked) "[${general[1]},${general[0]},$THIRD]" else "[]"
             else -> null
         }
 
@@ -546,7 +560,71 @@ class DiscoverFlowTest {
         assertEquals(1, feed.posted.count { it.first.endsWith("/pack_previews") }, "thumbnails already loaded are not asked for again")
     }
 
+    /** Owner, 23 Dec: what people use and like most, with a place number; nothing when there is too little to rank. */
+    @Test fun rankingsShowPlacesOnlyOnceThereIsEnoughToRank() = flow(modern = true, height = 2600) { feed, _, _ ->
+        openDiscover()
+        await("the ranking to be asked for") { feed.posted.count { it.first.endsWith("/top_stickers") } == 2 && feed.posted.any { it.first.endsWith("/top_packs") } }
+        waitFor("Top stickers", substring = false)
+        assertFalse(shows("Top this") || shows("Top packs this"), "no ranking is made up")
+        feed.ranked = true
+        // Another 18+ setting is another ranking, so it is asked for again; back on Discover it is there.
+        tap("Profile", substring = false)
+        tapDescribed("18+ humour")
+        tap("I'm 18 or older")
+        tap("Discover", substring = false)
+        waitFor("Top this month", substring = false)     // two stickers are too few for the week
+        waitFor("Top packs this week", substring = false)
+        listOf("Number 1", "Number 2").forEach { place ->   // the third pack's card is off the screen's edge
+            assertEquals(2, onAllNodes(hasContentDescription(place)).fetchSemanticsNodes().size, "$place of the stickers and of the packs")
+        }
+        assertTrue(feed.posted.last { it.first.endsWith("/top_packs") }.second.contains("\"include_adult\":true"))
+    }
+
+    @Test fun aFilmPackNamesItsFilmAndATapSearchesForIt() = flow(modern = true) { feed, _, _ ->
+        openDiscover()
+        openPack("Big feelings")
+        assertTrue(shows("Film: Hera Pheri"))
+        tap("Film: Hera Pheri")
+        await("the search for the film") { feed.posted.any { it.first.endsWith("/search_packs") && "Hera Pheri" in it.second } }
+    }
+
+    /** The counts come from the sync package; here a stand-in answers, so the page's own rules are what is checked. */
+    @Test fun likeCountsStandNextToTheHeartFromThreeOnAndOfflineShowsNone() {
+        val library = Library(StickerDatabase(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties()).also(StickerDatabase.Schema::create)),
+            MemoryFiles(), now = { 1_000L }, newId = { "id" })
+        Feed(modern = true).use { feed ->
+            current = feed
+            val app = AppModel(Host(), library, DiscoverClient.create(feed.url, "dev"))
+            val asked = CopyOnWriteArrayList<List<String>>()
+            app.discoverUi.likeCounts = { ids ->
+                asked += ids
+                mapOf(STICKER.replace('0', '1') to 12, STICKER.replace('0', '2') to 2)
+            }
+            var page by mutableStateOf("pack")
+            val owner = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
+            runDesktopComposeUiTest(640, 2000, testTimeout = 3.minutes) {
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(2f), LocalViewModelStoreOwner provides owner) {
+                        StickerDockTheme(false) {
+                            if (page == "pack") DiscoverPackPage(app, PACK, {}, {}, {}, {}, {}, {}, {})
+                            else DiscoverStickerPage(app, page, {}, {}, {}, {})
+                        }
+                    }
+                }
+                await("the count on the pack page") { onAllNodes(hasContentDescription("12 likes")).fetchSemanticsNodes().size == 1 }
+                assertEquals(3, asked.single().size, "one request for the whole pack")
+                assertTrue(onAllNodes(hasContentDescription("2 likes")).fetchSemanticsNodes().isEmpty(), "too few to show")
+                app.discoverUi.likeCounts = { error("offline") }
+                page = STICKER.replace('0', '1')
+                await("the count by the heart") { shows("Report this sticker") && onAllNodes(hasContentDescription("12 likes")).fetchSemanticsNodes().size == 1 }
+                page = STICKER.replace('0', '2')
+                await("the page without a count") { shows("Report this sticker") && onAllNodes(hasContentDescription("likes", substring = true)).fetchSemanticsNodes().isEmpty() }
+            }
+        }
+    }
+
     private companion object {
+        const val THIRD = """{"id":"55555555-5555-4555-8555-555555555555","title":"Chai break","category":"funny","sticker_count":3}"""
         const val PACK = "11111111-1111-4111-8111-111111111111"
         const val SECOND = "22222222-2222-4222-8222-222222222222"
         const val ADULT = "44444444-4444-4444-8444-444444444444"

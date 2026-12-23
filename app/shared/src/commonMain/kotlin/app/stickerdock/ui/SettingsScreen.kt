@@ -53,6 +53,7 @@ fun SettingsScreen(
     onOpenWhatsApp: () -> Unit,
     onOpenVault: () -> Unit,
     onOpenWhatsNew: () -> Unit = {},
+    onOpenSync: () -> Unit = {},
 ) {
     val host = app.host
     var askAge by remember { mutableStateOf(false) }
@@ -76,6 +77,7 @@ fun SettingsScreen(
                         section.rows.forEachIndexed { index, id ->
                             if (index > 0) HorizontalDivider(Modifier.padding(vertical = Spacing.xs))
                             when (id) {
+                                SettingId.SYNC -> ActionRow(id, onClick = onOpenSync)
                                 SettingId.BACKUP_EXPORT -> ActionRow(id, onClick = host::exportBackup)
                                 SettingId.BACKUP_RESTORE -> ActionRow(id, onClick = host::importArchives)
                                 SettingId.BACKUP_VAULT -> ActionRow(id) { askVaultBackup = true }

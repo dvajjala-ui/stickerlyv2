@@ -1,14 +1,23 @@
-"""Cloudflare Workers AI image generation (FLUX). No test reaches a real service: a mock transport stands in.
-The restyle flow that uses this (pipeline/restyle.py) sends the generated picture back through the normal safety
-pipeline; this file only covers the client: it returns image bytes, and fails safe on errors."""
+"""Cloudflare Workers AI pictures (FLUX.2 klein). No test reaches the real service: a mock transport stands in.
+This file covers the client only: the request it sends, what it costs, and how each failure is told apart."""
 from __future__ import annotations
 
 import base64
+import io
 
 import httpx
 import pytest
+from PIL import Image
 
-from stickerworker.ai.cloudflare_image import FluxBroken, FluxClient, FluxWaiting, sticker_art_prompt
+from stickerworker.ai.budget import FREE_NEURONS_PER_DAY, NeuronBudget, cloudflare_neurons
+from stickerworker.ai.cloudflare_image import (
+    FluxBroken,
+    FluxClient,
+    FluxRefused,
+    FluxSpent,
+    FluxWaiting,
+    neurons_for,
+)
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"fake-image-bytes"
 
@@ -70,6 +79,91 @@ def test_per_run_cap():
         c.generate("x")
 
 
-def test_sticker_art_prompt_has_no_text_and_names_the_subject():
-    p = sticker_art_prompt("a man looking shocked", ["gussa", "office"])
-    assert "shocked" in p and "no text" in p and "sticker" in p.lower()
+def jpeg(width: int, height: int) -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (width, height), "red").save(buffer, "JPEG")
+    return buffer.getvalue()
+
+
+def test_the_request_is_multipart_even_without_a_picture_and_never_sends_steps():
+    seen = {}
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        seen["type"], seen["body"] = r.headers["content-type"], r.read()
+        return json_image()
+
+    client(handler).generate("a red ball", width=512, height=768, seed=7)
+    assert seen["type"].startswith("multipart/form-data; boundary=")
+    for name, value in (("prompt", "a red ball"), ("width", "512"), ("height", "768"), ("seed", "7")):
+        assert f'name="{name}"\r\n\r\n{value}\r\n'.encode() in seen["body"]
+    assert b"steps" not in seen["body"] and b"input_image" not in seen["body"]
+
+
+def test_a_picture_to_redraw_is_sent_as_input_image_0():
+    seen = {}
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        seen["body"] = r.read()
+        return json_image()
+
+    picture = jpeg(511, 300)
+    client(handler).generate("redraw image 0", image=picture)
+    assert b'name="input_image_0"' in seen["body"] and b"image/jpeg" in seen["body"] and picture in seen["body"]
+
+
+@pytest.mark.parametrize("bad", [{"image": jpeg(512, 100)}, {"image": b"not a picture"}, {"width": 128},
+                                 {"height": 4096}])
+def test_what_the_api_would_refuse_is_never_sent(bad):
+    c = client(lambda r: pytest.fail("a request was sent"))
+    with pytest.raises(ValueError):
+        c.generate("x", **bad)
+    assert c.calls == 0
+
+
+def errors(status: int, code: int, message: str = "") -> httpx.Response:
+    return httpx.Response(status, json={"success": False, "errors": [{"code": code, "message": message}]})
+
+
+def test_the_used_up_free_day_is_told_apart_from_a_busy_model():
+    with pytest.raises(FluxSpent):
+        client(lambda r: errors(429, 3036)).generate("x")
+    with pytest.raises(FluxWaiting) as busy:
+        client(lambda r: errors(429, 3040)).generate("x")
+    assert not isinstance(busy.value, FluxSpent)
+
+
+def test_a_refused_picture_does_not_switch_the_model_off_and_costs_nothing():
+    calls = []
+    with pytest.raises(FluxRefused) as refused:
+        client(lambda r: errors(400, 3030, "Input was flagged: secret words"), ledger=calls.append).generate("x")
+    assert "secret" not in str(refused.value) and calls[0]["units"] == 0 and calls[0]["ok"] is False
+    with pytest.raises(FluxBroken):  # the model name is wrong, whatever its message says
+        client(lambda r: errors(400, 5007, "no such model; see the safety page")).generate("x")
+
+
+def test_neurons_are_logged_and_a_lost_answer_counts_as_paid():
+    assert neurons_for(1024, 1024) == 105 and neurons_for(1024, 1024, inputs=1) == 110
+    assert neurons_for(513, 512) == 53  # part of a tile is a tile
+    calls = []
+
+    def lost(r: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow")
+
+    client(lambda r: json_image(), ledger=calls.append).generate("x")
+    with pytest.raises(FluxWaiting):
+        client(lost, ledger=calls.append).generate("x")
+    assert [(c["status"], c["units"]) for c in calls] == [(200, 105), (None, 105)]
+    assert cloudflare_neurons(calls) == 210
+
+
+def test_the_metadata_fallback_shares_the_same_neurons():
+    rows = [{"purpose": "metadata", "status": 200, "units": 1, "input_tokens": 1_000_000, "output_tokens": 0},
+            {"purpose": "metadata", "status": 200, "units": 1, "input_tokens": None, "output_tokens": None},
+            {"purpose": "metadata", "status": 429, "units": 1, "input_tokens": None, "output_tokens": None}]
+    assert cloudflare_neurons(rows) == 4410 + 50
+    budget = NeuronBudget(50_000, used=FREE_NEURONS_PER_DAY - 100)  # never more than the free day
+    assert not budget.take(101) and budget.take(100) and budget.remaining == 0
+
+
+def test_the_token_is_not_in_the_repr():
+    assert "tok" not in repr(client(lambda r: json_image()))

@@ -61,6 +61,11 @@ def topic_pack_name(bucket: str) -> PackName | None:
     return PackName(title, f"Jab baat {' '.join(words)} ki ho, yahi bhejo"[:120])
 
 
+def film_pack_name(film: str) -> PackName:
+    """A film pack's title and description. It names the film, never an actor, and says it is made by fans."""
+    return PackName(f"{film} reactions", f"Reactions from {film}. Made by fans, not an official pack."[:120])
+
+
 def fallback_pack_name(category: str, kind: str, rating: str, trend: str = "") -> PackName:
     if trend:
         base = f"Trending: {trend}"[:40]

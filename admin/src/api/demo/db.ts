@@ -17,6 +17,7 @@ import {
 } from '../types'
 import type { CreatorProposal } from '../creatorPacks'
 import type { StickerGrade } from '../grades'
+import type { OwnerPack } from '../ownerPacks'
 import { ApiError } from '../util'
 
 export interface DemoPackItem {
@@ -49,6 +50,8 @@ export interface DemoDb {
   workerRuns: WorkerRun[]
   sourceCollections: SavedSourceCollection[]
   creatorProposals: CreatorProposal[]
+  /** owner_packs with their items nested, newest first. */
+  ownerPacks: OwnerPack[]
   grades: StickerGrade[]
   /** Storage objects: `<bucket>/<path>` → displayable URL (data: or blob:). */
   objects: Map<string, string>
@@ -86,12 +89,16 @@ export function emptyDemoDb(latencyMs = 0): DemoDb {
       moderation: { value: structuredClone(DEFAULT_SETTINGS.moderation), updated_at: at },
       packs: { value: structuredClone(DEFAULT_SETTINGS.packs), updated_at: at },
       sticker_fit: { value: structuredClone(DEFAULT_SETTINGS.sticker_fit), updated_at: at },
+      owner_packs: { value: structuredClone(DEFAULT_SETTINGS.owner_packs), updated_at: at },
+      film: { value: structuredClone(DEFAULT_SETTINGS.film), updated_at: at },
+      art: { value: structuredClone(DEFAULT_SETTINGS.art), updated_at: at },
     },
     protectedPeople: [],
     aiCalls: [],
     workerRuns: [],
     sourceCollections: [],
     creatorProposals: [],
+    ownerPacks: [],
     grades: [],
     objects: new Map(),
   }

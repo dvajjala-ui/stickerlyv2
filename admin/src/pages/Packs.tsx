@@ -39,6 +39,7 @@ function PackLine({ p, tab, publishAt }: { p: PackRow; tab: PackTab; publishAt: 
         {p.rating === 'adult' ? <Pill tone="danger">18+</Pill> : <Pill>General</Pill>}
         <Pill tone={p.kind === 'animated' ? 'info' : 'neutral'}>{p.kind === 'animated' ? 'Animated' : 'Static'}</Pill>
         <Pill>{p.pack_type}</Pill>
+        {p.film && <Pill>{p.film}</Pill>}
       </span>
       {progress ? (
         <span className="pack-count" title={progress.hint}>

@@ -484,6 +484,24 @@ class DiscoverSearchTest {
         assertNull(s.sticker(OTHER))
     }
 
+    @Test fun rankingsAskForAWindowDropAdultRowsAndAreEmptyWithoutTheFunctions() = runBlocking {
+        val s = search { call ->
+            when (call.path) {
+                "rpc/top_stickers" -> rows(sticker("first"), sticker("spicy", rating = "adult"), sticker("second"))
+                else -> notFound
+            }
+        }
+        assertEquals(listOf("first", "second"), s.topStickers(7, includeAdult = false).map { it.id })
+        val body = callsTo("rpc/top_stickers").single().body!!
+        assertEquals(JsonPrimitive(7), body["p_days"])
+        assertEquals(JsonPrimitive(false), body["include_adult"])
+        assertEquals(3, s.topStickers(30, includeAdult = true).size)
+        // An older backend: nothing is shown, and it is not asked twice.
+        assertEquals(emptyList(), s.topPacks(7, includeAdult = false))
+        assertEquals(emptyList(), s.topPacks(30, includeAdult = false))
+        assertEquals(1, callsTo("rpc/top_packs").size)
+    }
+
     private companion object {
         const val PACK = "11111111-1111-4111-8111-111111111111"
         const val OTHER = "22222222-2222-4222-8222-222222222222"

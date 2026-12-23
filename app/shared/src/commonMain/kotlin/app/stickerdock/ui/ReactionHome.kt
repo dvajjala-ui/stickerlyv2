@@ -243,7 +243,7 @@ internal fun ReactionHome(
                     }
                 }
                 HomeSection.WHATSAPP -> item("whatsapp") {
-                    WhatsAppStrip(whatsApp, onWhatsApp, onClose = ::closeWhatsApp, Modifier.padding(gutter))
+                    WhatsAppStrip(app.host, whatsApp, onWhatsApp, onClose = ::closeWhatsApp, Modifier.padding(gutter))
                 }
             }
         }
@@ -319,7 +319,7 @@ private fun StartCard(app: AppModel, modifier: Modifier) {
             StickerFace(52.dp)
             Column(Modifier.weight(1f)) {
                 Text(HomeText.START_TITLE, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.sd.onVolt)
-                Text(HomeText.START_LINE,
+                Text(if (app.host.canOpenWhatsAppFolder) HomeText.START_LINE else HomeText.START_LINE_FILES,
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.sd.onVolt.copy(alpha = 0.8f))
             }
         }
@@ -329,7 +329,7 @@ private fun StartCard(app: AppModel, modifier: Modifier) {
             Button(app.host::importPhoneFolder, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.sd.onVolt, contentColor = MaterialTheme.sd.volt),
                 contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs)) {
-                Text("Add from WhatsApp", textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(if (app.host.canOpenWhatsAppFolder) "Add from WhatsApp" else HomeText.FOLDER, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             OutlinedButton(app.host::createFromPhoto, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.sd.onVolt),
@@ -350,6 +350,12 @@ internal object HomeText {
     const val FIRST_PACK = "Add your first pack to WhatsApp"
     const val KEYBOARD_ON = "Keyboard on: stickers work in every WhatsApp"
     const val KEYBOARD_OFF = "Turn on the keyboard for every WhatsApp"
+    /** The iPhone's lines: it can't tell what WhatsApp holds or whether the keyboard is on, so they ask for nothing. */
+    const val SEND_PACK = "Send a pack to WhatsApp"
+    const val KEYBOARD_COPIES = "Or copy a sticker with the keyboard and paste it in a chat"
+    const val START_LINE_FILES = "Add sticker files or pictures, or make one."
+    const val FOLDER = "Choose a folder"
+    const val FOLDER_LINE = "Pick a folder in Files that holds stickers or pictures"
     const val START_TITLE = "Start your collection"
     const val START_LINE = "Add the stickers on this phone, or make one."
     const val NO_RESULTS = "Try a mood above or another word."
@@ -394,10 +400,12 @@ private fun WeekCard(app: AppModel, week: StickerWeek, onClose: () -> Unit, modi
 
 /** Where your packs are in WhatsApp, in one line; tap for the WhatsApp tab. */
 @Composable
-private fun WhatsAppStrip(state: app.stickerdock.host.WhatsAppState, onClick: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
+private fun WhatsAppStrip(host: app.stickerdock.host.HostActions, state: app.stickerdock.host.WhatsAppState,
+                          onClick: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
     val ready = state.targets.filter { it.ready }
     val packsIn = state.added.count { it.value.isNotEmpty() }
-    val good = ready.isNotEmpty() && (packsIn > 0 || state.keyboardEnabled)
+    // Where the phone can't say what WhatsApp holds (iPhone), finding WhatsApp is all there is to check.
+    val good = ready.isNotEmpty() && (packsIn > 0 || state.keyboardEnabled || !host.whatsAppFollowsEdits)
     val sd = MaterialTheme.sd
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
@@ -410,10 +418,15 @@ private fun WhatsAppStrip(state: app.stickerdock.host.WhatsAppState, onClick: ()
                 state.loading -> "Checking WhatsApp…"
                 ready.isEmpty() -> "WhatsApp not found"
                 packsIn > 0 -> "$packsIn ${if (packsIn == 1) "pack" else "packs"} in ${ready.joinToString(" · ") { it.label.substringBefore(" ·") }}"
-                else -> HomeText.FIRST_PACK
+                host.whatsAppFollowsEdits -> HomeText.FIRST_PACK
+                else -> HomeText.SEND_PACK
             }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             // Wraps instead of ending in "…": on the phone the line was cut at "every acco…" (phone check 8 Dec).
-            Text(if (state.keyboardEnabled) HomeText.KEYBOARD_ON else HomeText.KEYBOARD_OFF,
+            Text(when {
+                !host.knowsKeyboardState -> HomeText.KEYBOARD_COPIES
+                state.keyboardEnabled -> HomeText.KEYBOARD_ON
+                else -> HomeText.KEYBOARD_OFF
+            },
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         CloseCardButton(HomeCards.CLOSE_WHATSAPP, MaterialTheme.colorScheme.onSurfaceVariant, onClose)

@@ -7,6 +7,9 @@ into `source_images.analysis.metadata`. The search words and mood extend the pic
 `search_text` from them), and any published sticker of that picture gets the same words, so live search improves.
 Status is never changed here: the create stage still turns the picture into a sticker. Safety is merged
 stricter-only (ai/metadata.merge_into_analysis), so this can hold or re-rate a picture as unsafe but never clear one.
+The film, line and song it reads are checked like the rest: a protected person named in them (a court order covers
+catchphrases too) is recorded as the picture's public figure, so the usual rules reject it. The actor is taken out of
+the search words. pipeline/details.py then puts what is sure enough on the stickers (`settings.film`).
 A sticker that is already public and breaks a safety rule under the stricter reading is hidden (23 Dec 2026: ten sexual
 jokes on real people had stayed public); an admin can restore it.
 
@@ -17,6 +20,7 @@ only: a user's own upload or the 18+ vault is never sent to a free tier that may
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import replace
 from typing import Any
 
 from ..ai.metadata import Metadata, MetadataBroken, MetadataClient, MetadataWaiting, merge_into_analysis, new_tags
@@ -26,6 +30,7 @@ from ..imaging.decode import VIDEO_MIMES, DecodeError, decode_image, sniff_mime,
 from ..policy import screen_source
 from ..store.base import SOURCES_BUCKET, StoreError
 from ..timeutil import iso, ist_day_start
+from . import details
 from .context import Context
 
 PER_RUN = 60
@@ -43,6 +48,22 @@ def unsafe_now(ctx: Context, row: dict[str, Any], merged: dict[str, Any]) -> str
     except InvalidAnalysis:
         return ""
     return ",".join(r for r in verdict.reasons if r.startswith(SAFETY_REASONS))
+
+
+def check_titles(ctx: Context, meta: Metadata) -> Metadata:
+    """The optional Wikidata look-up (titles.py) of a film or song the picture is sure enough about. No answer changes
+    nothing; "missing" keeps the title in the catalog and off the stickers."""
+    if ctx.titles is None:
+        return meta
+    for kind in ("film", "song"):
+        name = getattr(meta, kind)
+        if not name or getattr(meta, f"{kind}_confidence") < ctx.settings.film.min_confidence:
+            continue
+        found = ctx.titles.check(kind, name, meta.era)
+        if found.status:
+            meta = replace(meta, **{kind: found.title or name, f"{kind}_check": found.status,
+                                    f"{kind}_year": found.year, f"{kind}_id": found.id})
+    return meta
 
 
 def _still_jpeg(data: bytes, mime: str) -> bytes:
@@ -100,11 +121,19 @@ def run(ctx: Context, limit: int = PER_RUN) -> dict[str, Any]:
         if ctx.dry_run:
             summary["would_enrich"] += 1
             continue
-        merged = merge_into_analysis(row.get("analysis") or {}, meta)
+        analysis = row.get("analysis") or {}
+        # Before anything else sees them: who the words name, then no actor in the film fields or search words.
+        named = details.protected_in(meta, ctx.protected)
+        meta = check_titles(ctx, details.without_people(meta, analysis.get("public_figure")))
+        merged = merge_into_analysis(analysis, meta)
+        if named and named not in details.people(merged.get("public_figure")):
+            merged["public_figure"] = ", ".join([named, *details.people(merged.get("public_figure"))])[:80]
         merged["metadata"]["at"] = iso(ctx.now())  # the marker that this picture has been enriched
         # The safety second opinion may have tightened these denormalised columns; keep them in step with analysis.
         fields: dict[str, Any] = {"analysis": merged, "tags": merged.get("tags"),
                                   "nsfw": merged.get("nsfw"), "minors": merged.get("minors_likely")}
+        if merged.get("public_figure") != analysis.get("public_figure"):
+            fields["public_figure"] = merged["public_figure"]
         try:
             ctx.store.update_source(row["id"], fields)
         except StoreError as error:
@@ -113,7 +142,9 @@ def run(ctx: Context, limit: int = PER_RUN) -> dict[str, Any]:
             continue
         summary["enriched"] += 1
         unsafe = unsafe_now(ctx, row, merged)
-        for sticker in ctx.store.stickers_of_source(row["id"]):
+        stickers = ctx.store.stickers_of_source(row["id"])
+        details.reopen(ctx, (s["id"] for s in stickers))
+        for sticker in stickers:
             # 18+ humour is never public in the general lane; an admin may re-rate it 18+ and restore it.
             broken = unsafe or ("adult_in_general" if sticker.get("rating") == "general"
                                 and merged.get("nsfw") == "suggestive" else "")

@@ -88,7 +88,7 @@ fun DuplicatesScreen(app: AppModel, onBack: () -> Unit) {
             val removed = results.sumOf { it.removed.size }
             val thin = results.flatMap { it.thinPacks }.toSet().size
             scope.notify(snackbar, "Merged $removed cop${if (removed == 1) "y" else "ies"}" +
-                if (thin > 0) " · $thin ${if (thin == 1) "pack" else "packs"} now have under 3 stickers, so WhatsApp hides them" else "") {
+                if (thin > 0) " · $thin ${if (thin == 1) "pack" else "packs"} now have under 3 stickers, so WhatsApp ${if (app.host.whatsAppFollowsEdits) "hides them" else "won't take them"}" else "") {
                 scope.launch { withContext(Dispatchers.Default) { results.asReversed().forEach(library::undoMerge) }; scan++ }
             }
         }
@@ -114,7 +114,8 @@ fun DuplicatesScreen(app: AppModel, onBack: () -> Unit) {
                         Text("${list.size} ${if (list.size == 1) "set" else "sets"} to review · ${list.sumOf { it.others.size }} extra copies",
                             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("Merging keeps the highlighted sticker. Tap another to keep that one instead. It takes the " +
-                            "copies' places in your packs (WhatsApp updates by itself), their favourite and their words.",
+                            "copies' places in your packs${if (app.host.whatsAppFollowsEdits) " (WhatsApp updates by itself)" else ""}, their favourite and their words." +
+                            if (app.host.whatsAppFollowsEdits) "" else " Add a changed pack to WhatsApp again to update its copy.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Button({ merge(list) }, enabled = !working) { Text("Merge all") }
                     }

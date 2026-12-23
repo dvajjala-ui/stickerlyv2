@@ -9,6 +9,7 @@ import app.stickerdock.db.StickerDatabase
 import app.stickerdock.library.Library
 import app.stickerdock.library.PackChangeListener
 import app.stickerdock.library.StickerFiles
+import app.stickerdock.sync.SyncManager
 import androidx.sqlite.db.SupportSQLiteDatabase
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -56,6 +57,11 @@ class AppGraph private constructor(val context: Context) {
     val library: Library by lazy {
         Library(StickerDatabase(driver), files, System::currentTimeMillis, { UUID.randomUUID().toString() },
             ProviderNotifier(context))
+    }
+
+    /** Off until turned on in Settings; one per process, because its sign-in token works only once. */
+    val sync: SyncManager? by lazy {
+        SyncManager.create(BuildConfig.DISCOVER_URL, BuildConfig.DISCOVER_ANON_KEY, library, AndroidPrefs(context))
     }
 
     val stickerAuthority: String get() = "${context.packageName}.stickers"

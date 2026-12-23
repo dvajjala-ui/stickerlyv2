@@ -329,6 +329,11 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
               ['Region', analysis.region ? analysis.region.replace(/_/g, ' ') : null],
               ['Content labels', analysis.contentLabels],
               ['Meme template', analysis.template],
+              ['Film', analysis.film],
+              ['Film check', analysis.filmCheck],
+              ['Famous line', analysis.dialogue],
+              ['Song', analysis.song],
+              ['Decade', analysis.era],
               ['Tags', s.tags.length ? s.tags.join(', ') : null],
               ['Search words from metadata', analysis.searchWords],
               ['Mood', s.mood.length ? s.mood.join(', ') : null],
@@ -410,6 +415,10 @@ export function Sources() {
       reaction: get('reaction'),
       subject: get('subject'),
       label: get('label'),
+      film: get('film'),
+      filmCheck: get('film_check'),
+      filmYear: get('film_year'),
+      filmId: get('film_id'),
       nsfw: get('nsfw') as SourceFilter['nsfw'],
       minors: get('minors') as SourceFilter['minors'],
       hasText: get('text') as SourceFilter['hasText'],
@@ -467,7 +476,7 @@ export function Sources() {
   const activeFilters = COLLECTION_KEYS.filter((k) => params.get(k))
   const uploadsView = get('collector') === 'creator'
   // The filters behind "More filters": how many of them are set, so a closed panel never hides an active one.
-  const moreCount = ['site', 'topic', 'category', 'format', 'language', 'region', 'label', 'reaction', 'subject', 'text', 'minors', 'collector']
+  const moreCount = ['site', 'topic', 'category', 'format', 'language', 'region', 'label', 'reaction', 'subject', 'text', 'minors', 'film', 'film_check', 'film_year', 'film_id', 'collector']
     .filter((k) => params.get(k) && !(k === 'collector' && uploadsView)).length
   const clearFilters = () => set(Object.fromEntries(activeFilters.map((k) => [k, null])))
   const saved = useAsync(() => api.sources.savedCollections(), [])
@@ -588,6 +597,10 @@ export function Sources() {
           <SearchBox value={filter.topicHint ?? ''} onSearch={(topic) => set({ topic })} placeholder="Exact collection topic" />
           <SearchBox value={filter.reaction ?? ''} onSearch={(reaction) => set({ reaction })} placeholder="Exact reaction (facepalm)" />
           <SearchBox value={filter.subject ?? ''} onSearch={(subject) => set({ subject })} placeholder="Exact subject (baby, dog)" />
+          <SearchBox value={filter.film ?? ''} onSearch={(film) => set({ film })} placeholder="Film or show" />
+          <SearchBox value={filter.filmYear ?? ''} onSearch={(v) => set({ film_year: v })} placeholder="Film year (1994)" />
+          <SearchBox value={filter.filmId ?? ''} onSearch={(v) => set({ film_id: v })} placeholder="Film's Wikidata id (Q123)" />
+          <Select label="Film check" value={filter.filmCheck ?? ''} options={[{ value: 'found', label: 'On Wikidata' }, { value: 'missing', label: 'Not on Wikidata' }]} onChange={(v) => set({ film_check: v })} />
           <Select label="Site" value={filter.site ?? ''} options={sites.data ?? []} onChange={(v) => set({ site: v })} />
           <Select label="Category" value={filter.category ?? ''} options={categoryOptions(ref.categories, filter.category)} onChange={(v) => set({ category: v })} />
           <Select label="Format" value={filter.format ?? ''} options={SOURCE_FORMATS.map((value) => ({ value, label: SOURCE_FORMAT_LABELS[value] }))} onChange={(v) => set({ format: v })} />

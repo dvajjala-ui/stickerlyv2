@@ -75,6 +75,8 @@ class Env:
     cloudflare_api_token: str = field(default="", repr=False)
     cloudflare_vision_model: str = "@cf/meta/llama-3.2-11b-vision-instruct"
     cloudflare_image_model: str = "@cf/black-forest-labs/flux-2-klein-4b"
+    # A contact for the User-Agent of the Wikidata check (titles.py), e.g. a website. Empty: none is sent.
+    wikidata_contact: str = ""
     out_dir: Path = field(default_factory=default_out_dir)
 
     @property
@@ -137,5 +139,6 @@ class Env:
             cloudflare_vision_model=text("CLOUDFLARE_VISION_MODEL", "") or cls.cloudflare_vision_model,
             cloudflare_image_model=text("CLOUDFLARE_IMAGE_MODEL", "") or cls.cloudflare_image_model,
             gemini_embed_model=text("GEMINI_EMBED_MODEL", "") or cls.gemini_embed_model,
+            wikidata_contact=text("WIKIDATA_CONTACT", ""),
             out_dir=Path(out) if out else default_out_dir(),
         )

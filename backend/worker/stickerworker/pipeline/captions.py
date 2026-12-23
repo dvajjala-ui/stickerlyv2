@@ -8,6 +8,11 @@ publish_policy.adult_lane is on, a source asks the writer for 18+ humour variant
 Never when minors may appear, and real people only get the non-sexual styles (savage, dark). Every adult caption
 still passes policy.screen_caption, the craft gate and the safety judge; at most one adult variant is kept.
 
+Implied humour and gaali (owner, 23 Dec 2026): an 18+ request names three of the seven ways films imply a joke
+(implied_ways, by a hash of the source) and says whether a line may carry a gaali (policy.gaali_mode, from
+publish_policy.gaali_captions). Whatever any writer returns, own_lines rewrites its gaali to the masked or short form
+or drops the line, before every other check, so the drawn and the stored caption are the same masked text.
+
 Two-part jokes (owner, 9 Dec 2026): the writer may give a line a setup (top text) when a setup and a payoff both fit
 the picture. Caption.text holds both halves ("setup / punchline"), so the hard rules, the judge, history and search
 all read the whole joke; the craft gate checks each half and both together.
@@ -40,10 +45,10 @@ from dataclasses import dataclass, replace
 
 from .. import vocab
 from ..ai.base import AIError, AIUnavailable, CaptionRequest, Ranking, TrendBrief
-from ..ai.prompts import MAX_EXAMPLES, PROMPT_LINES
+from ..ai.prompts import ADULT_PROMPT_LINES, IMPLIED, MAX_EXAMPLES, PROMPT_LINES
 from ..analysis import Analysis, Caption, normalize_caption
 from ..imaging.text import complex_shaping_available
-from ..policy import involves_minor, rate, screen_caption
+from ..policy import gaali_mode, involves_minor, own_caption, rate, screen_caption
 from ..store.base import Row, StoreError
 from ..textutil import caption_key, has_devanagari, tokens
 from .context import Context
@@ -86,11 +91,14 @@ PICTURE_WORDS = frozenset({"ullu", "owl", "dog", "doggo", "kutta", "kutte", "bil
 # ("Yeh baat samajh le, warna... *wink*", 8 Dec; seen in Discover on the S24, 10 Dec). A lone asterisk, as in a
 # censored swear, is not an action.
 STAGE_DIRECTION = re.compile(r"\*[^*\s][^*]*\*")
+# The stars inside a masked word ("chu***a"): one word, not two, and no stage direction.
+MASK_STARS = re.compile(r"(?<=[0-9A-Za-z\u0900-\u097f])\*+(?=[0-9A-Za-z\u0900-\u097f])")
 
 
 def weak_caption(text: str) -> str | None:
     """Why a caption is not a sendable reply ("too_long", "weak_opener", "filler", "describes_picture",
     "stage_direction"), or None."""
+    text = MASK_STARS.sub("", text)
     words = tokens(text)
     key = " ".join(words)
     if len(words) > MAX_CAPTION_WORDS:
@@ -112,7 +120,7 @@ def craft_problem(caption: Caption) -> str | None:
     setup, punchline = caption.parts
     if not setup:
         return weak_caption(punchline)
-    if len(tokens(setup)) + len(tokens(punchline)) > TWO_PART_MAX_WORDS:
+    if len(tokens(MASK_STARS.sub("", f"{setup} {punchline}"))) > TWO_PART_MAX_WORDS:
         return "too_long"
     return weak_caption(setup) or weak_caption(punchline)
 
@@ -351,12 +359,40 @@ def copies_reference(caption: Caption, copied: set[str]) -> bool:
     return caption_key(caption.text) in copied or caption_key(caption.parts[1]) in copied
 
 
-PROMPT_KEYS = frozenset(caption_key(line) for line in PROMPT_LINES)
+PROMPT_KEYS = frozenset(caption_key(line) for line in (*PROMPT_LINES, *ADULT_PROMPT_LINES))
 
 
 def copies_prompt(caption: Caption) -> bool:
     """The line, or one half of a two-part joke, is one of the caption prompt's own example lines."""
     return any(caption_key(part) in PROMPT_KEYS for part in (caption.text, *caption.parts) if part)
+
+
+IMPLIED_WAYS = 3  # ways to imply a joke named to the writer for one picture
+
+
+def implied_ways(key: str, gaali: str) -> tuple[str, ...]:
+    """Three of prompts.IMPLIED for this source, the same ones every time; "minced_oath" plays on a short gaali, so
+    only where one is allowed."""
+    ways = [way for way in IMPLIED if gaali != "off" or way != "minced_oath"]
+    ways.sort(key=lambda way: hashlib.sha256(f"implied|{key}|{way}".encode()).hexdigest())
+    return tuple(ways[:IMPLIED_WAYS])
+
+
+def own_lines(ctx: Context, analysis: Analysis, captions: Sequence[Caption], allow_adult: bool) -> list[Caption]:
+    """What a writer returned, with every gaali in the allowed form (policy.own_caption); the lines that cannot be
+    used are dropped and counted in the log, without their words."""
+    mode = gaali_mode(analysis, ctx.settings.publish) if allow_adult else "off"
+    kept: list[Caption] = []
+    dropped: Counter[str] = Counter()
+    for caption in captions:
+        ours, problem = own_caption(caption, mode)
+        if ours is None:
+            dropped[problem] += 1
+        else:
+            kept.append(ours)
+    if dropped:
+        ctx.log("captions: dropped " + ", ".join(f"{n} {why}" for why, n in sorted(dropped.items())))
+    return kept
 
 
 def caption_request(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
@@ -366,11 +402,15 @@ def caption_request(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrie
     """The writer's input for this picture: what get_captions asks its own writer, and what the GPT editor gets
     (editor/mailbox.ask)."""
     allow_adult = adult_wanted(ctx, analysis, source_key=source_key, adult_floor=adult_floor)
+    gaali = gaali_mode(analysis, ctx.settings.publish) if allow_adult else "off"
+    # A real person gets savage and dark lines only, so no way of implying something either.
+    real = analysis.real_person or analysis.public_figure
+    implied = implied_ways(source_key, gaali) if allow_adult and not real else ()
     return CaptionRequest(
         analysis, tuple(trends), general=3, adult=ADULT_VARIANTS if allow_adult else 0,
         adult_styles=adult_styles(analysis) if allow_adult else (), avoid=tuple(avoid),
         avoid_endings=tuple(worn), examples=template_examples(ctx, analysis, references, allow_adult),
-        avoid_words=tuple(crutch))
+        avoid_words=tuple(crutch), implied=implied, gaali=gaali)
 
 
 class CaptionSafetyWaiting(RuntimeError):
@@ -422,6 +462,7 @@ def get_captions(ctx: Context, analysis: Analysis, trends: Sequence[TrendBrief],
             ctx.log(f"captions: falling back to caption ideas ({error})")
     if captions is None:
         captions, origin = _ideas(analysis), "ideas" if analysis.caption_ideas else "none"
+    captions = own_lines(ctx, analysis, captions, allow_adult)
     blocked = {caption_key(text) for text in avoid}
     copied = {key for ref in references for key in (caption_key(ref.text), caption_key(ref.parts[1]))}
     seen: set[str] = set()

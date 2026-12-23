@@ -48,17 +48,20 @@ internal sealed interface DiscoverItem {
 
     data class Featured(val pack: RemotePack) : DiscoverItem { override val key get() = "featured" }
     data object ForYou : DiscoverItem { override val key get() = "for-you" }
+    data object TopStickers : DiscoverItem { override val key get() = "top-stickers" }
+    data object TopPacks : DiscoverItem { override val key get() = "top-packs" }
     data object StickersTitle : DiscoverItem { override val key get() = "stickers-title" }
     data class Wall(val block: StickerBlock) : DiscoverItem { override val key get() = block.key }
     data class Packs(val packs: List<RemotePack>) : DiscoverItem { override val key get() = "packs" }
 }
 
 /**
- * Browse: one featured pack, "For you" when something is known, the sticker wall, and a row of packs inside it.
+ * Browse: one featured pack, "For you" when something is known, what is ranked this week when enough happened to rank,
+ * the sticker wall, and rows of packs inside it (ranked ones after the newest).
  * A search leads with the packs it found and then lists the stickers in equal sizes.
  */
 internal fun discoverItems(packs: List<RemotePack>, stickers: List<RemoteSticker>, searching: Boolean, featured: RemotePack?,
-                           forYou: Boolean): List<DiscoverItem> = buildList {
+                           forYou: Boolean, topStickers: Boolean = false, topPacks: Boolean = false): List<DiscoverItem> = buildList {
     val shelf = packs.filter { searching || it.id != featured?.id }.take(SHELF_PACKS)
     val blocks = stickerBlocks(stickers, mixed = !searching).map { DiscoverItem.Wall(it) }
     if (searching) {
@@ -69,9 +72,11 @@ internal fun discoverItems(packs: List<RemotePack>, stickers: List<RemoteSticker
     }
     if (featured != null) add(DiscoverItem.Featured(featured))
     if (forYou) add(DiscoverItem.ForYou)
+    if (topStickers) add(DiscoverItem.TopStickers)
     if (blocks.isNotEmpty()) add(DiscoverItem.StickersTitle)
     addAll(blocks.take(BLOCKS_BEFORE_PACKS))
     if (shelf.isNotEmpty()) add(DiscoverItem.Packs(shelf))
+    if (topPacks) add(DiscoverItem.TopPacks)
     addAll(blocks.drop(BLOCKS_BEFORE_PACKS))
 }
 

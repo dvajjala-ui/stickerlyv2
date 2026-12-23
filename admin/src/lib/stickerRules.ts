@@ -24,6 +24,11 @@ export interface StickerLike {
   caption?: string | null
   description?: string | null
   tags?: string[]
+  film?: string | null
+  dialogue?: string | null
+  song?: string | null
+  situation?: string | null
+  picture_text?: string | null
   source?: Pick<SourceFlags, 'nsfw' | 'minors' | 'real_person' | 'public_figure'> | null
 }
 
@@ -64,7 +69,7 @@ function norm(text: string): string {
 /** Name of a protected person this sticker depicts or names, if any. */
 export function protectedMatch(s: StickerLike, names: readonly string[]): string | null {
   const figure = s.source?.public_figure ? norm(s.source.public_figure) : ''
-  const text = norm([s.caption, s.description, ...(s.tags ?? [])].filter(Boolean).join(' '))
+  const text = norm([s.caption, s.description, ...(s.tags ?? []), s.film, s.dialogue, s.song, s.situation, s.picture_text].filter(Boolean).join(' '))
   for (const name of names) {
     const n = norm(name)
     if (!n) continue

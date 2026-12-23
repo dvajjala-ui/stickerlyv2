@@ -48,6 +48,11 @@ data class RemoteSticker(
     val credit: JsonObject? = null,
     @SerialName("ai_generated") val aiGenerated: Boolean = false,
     @SerialName("published_at") val publishedAt: String? = null,
+    /** The film or show it is from. A backend without the column (before 20261224000005) sends nothing. */
+    val film: String? = null,
+    /** What it says without words, and when it is sent ("facepalm", "exam result"); as optional as [film]. */
+    val reaction: String? = null,
+    val occasion: String? = null,
 ) {
     val animated get() = kind.equals("animated", true)
     val adult get() = rating.equals("adult", true)
@@ -66,6 +71,8 @@ data class RemotePack(
     @SerialName("sticker_count") val stickerCount: Int = 0,
     @SerialName("cover_path") val coverPath: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
+    /** The film or show the pack is made from, when it is about one. Optional, as on [RemoteSticker]. */
+    val film: String? = null,
 ) {
     val animated get() = kind.equals("animated", true)
     val adult get() = rating.equals("adult", true)

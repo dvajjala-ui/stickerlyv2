@@ -17,9 +17,12 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.useContents
 import platform.Foundation.NSTemporaryDirectory
 
 /** Platform behaviour the app relies on: UIImage decodes WebP, the renderer makes WhatsApp's tray PNG, files map. */
+@OptIn(ExperimentalForeignApi::class)
 class ImagesTest {
     @Test fun fixtureIsAValidStaticSticker() {
         val info = assertNotNull(Webp.inspect(realWebp))
@@ -37,9 +40,20 @@ class ImagesTest {
     @Test fun perceptualHashIsStableAndUsedByTheCheck() {
         val hash = assertNotNull(Images.dhash(realWebp))
         assertEquals(hash, Images.dhash(realWebp.copyOf()))
-        val checked = assertIs<Checked.Ok>(StickerCheck(Images::dhash).check(realWebp))
+        val checked = assertIs<Checked.Ok>(StickerCheck(hasher = Images::dhash).check(realWebp))
         assertEquals(hash, checked.dhash)
         assertTrue(Dhash.distance(hash, hash) == 0)
+    }
+
+    @Test fun stillStickersBecomePngAndPhotosAreScaledDown() {
+        assertEquals(512 to 512, StickerCheck.pngSize(assertNotNull(Images.png(realWebp))))
+        assertNull(Images.gif(realWebp, fallbackFrameMs = 100)) // one frame: not a moving sticker
+        val small = assertNotNull(Images.thumbnail(realWebp.toNSData(), 64))
+        assertEquals(64.0 to 64.0, small.size.useContents { width to height })
+        assertNull(Images.thumbnail(ByteArray(64) { 1 }.toNSData(), 64))
+        assertNotNull(Images.avatarJpeg(realWebp.toNSData()))
+        assertEquals("seen", Images.withFlatFrame(realWebp) { "seen" })
+        assertNull(Images.withFlatFrame(ByteArray(64) { 1 }) { "seen" })
     }
 
     @Test fun mappedFileAndFileSinkRoundTrip() {

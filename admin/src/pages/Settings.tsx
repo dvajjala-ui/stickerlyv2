@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '../api'
-import { type Budgets, type CategoriesSetting, type Iso, type PacksSetting, type PolicyChoice, type ProtectedPerson, type PublishPolicy, type QualityGate, type RecipesSetting, type ScreeningSetting, type SettingKey, type SettingValues, type SettingsBundle, type StickerFitSetting } from '../api/types'
+import { type ArtSetting, type Budgets, type CategoriesSetting, type FilmSetting, type GaaliCaptions, type Iso, type PacksSetting, type PolicyChoice, type ProtectedPerson, type PublishPolicy, type QualityGate, type RecipesSetting, type ScreeningSetting, type SettingKey, type SettingValues, type SettingsBundle, type StickerFitSetting } from '../api/types'
 import { Icon } from '../components/Icon'
 import { PackThemesEditor } from '../components/PackThemesEditor'
 import { ErrorNote, Field, Segmented, Spinner, Toggle } from '../components/ui'
@@ -9,7 +9,7 @@ import { categoriesError, categoriesPayload, categoryRows } from '../lib/generat
 import { PACK_MAX, PACK_MIN } from '../lib/packRules'
 import { judgeRange, qualityGateError } from '../lib/quality'
 import { invalidateReference } from '../lib/reference'
-import { AUTO_HIDE_MAX, WEEKLY_MIN_FLOOR, moderationError, packsError, stickerFitError } from '../lib/settingsRules'
+import { AUTO_HIDE_MAX, WEEKLY_MIN_FLOOR, artError, filmError, moderationError, packsError, stickerFitError } from '../lib/settingsRules'
 import { useToast } from '../lib/toast'
 import { toError, useAsync } from '../lib/useAsync'
 
@@ -23,7 +23,7 @@ function useSection<K extends SettingKey>(key: K, initial: SettingValues[K], upd
   const save = async (next = value) => {
     setBusy(true)
     try {
-      const version = key === 'pack_themes' || key === 'recipes' || key === 'create_focus' || key === 'sticker_fit' ? at ?? null : undefined
+      const version = key === 'pack_themes' || key === 'recipes' || key === 'create_focus' || key === 'sticker_fit' || key === 'film' || key === 'art' ? at ?? null : undefined
       const when = await api.settings.save(key, next, version)
       if (next !== value) setValue(next)
       setSaved(next)
@@ -106,6 +106,13 @@ function PolicyCard({ s }: { s: SettingsBundle }) {
       at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset}
     >
       <Toggle checked={v.adult_lane} onChange={(adult_lane) => set({ adult_lane })} label="18+ lane on (adult humour, clothed art, age-gated in the app)" />
+      <Field label="Gaali in our own 18+ captions" hint="Does not change collected pictures.">
+        <select className="select" value={v.gaali_captions} onChange={(e) => set({ gaali_captions: e.target.value as GaaliCaptions })}>
+          <option value="masked">Masked and short (chu***a, MC)</option>
+          <option value="short">Short forms only (MC, BC)</option>
+          <option value="off">None</option>
+        </select>
+      </Field>
       <Field label="Celebrities" hint="Famous people who are not on the protected list. Never blocks every sticker with one.">
         <Segmented<PolicyChoice> label="Celebrities" value={v.celebrities} onChange={(celebrities) => set({ celebrities })} options={POLICY_OPTIONS} />
       </Field>
@@ -207,7 +214,6 @@ function BudgetsCard({ s }: { s: SettingsBundle }) {
   const fields: { key: keyof Budgets; label: string; hint: string }[] = [
     { key: 'vision_per_day', label: 'Vision calls / day', hint: 'Image analysis (Groq vision)' },
     { key: 'text_per_day', label: 'Text calls / day', hint: 'Captions, judging, pack titles, trends' },
-    { key: 'image_gen_per_day', label: 'Image generations / day', hint: '0 turns generation off' },
     { key: 'max_new_stickers_per_day', label: 'New stickers / day', hint: 'Hard cap on what the worker makes' },
   ]
   const invalid = fields.some((f) => !Number.isInteger(v[f.key]) || v[f.key] < 0) ? 'Budgets must be whole numbers, 0 or more' : null
@@ -364,6 +370,48 @@ function StickerFitCard({ s }: { s: SettingsBundle }) {
   )
 }
 
+function FilmCard({ s }: { s: SettingsBundle }) {
+  const sec = useSection('film', s.film, s.updated_at.film)
+  const v = sec.value
+  const set = (patch: Partial<FilmSetting>) => sec.setValue({ ...v, ...patch })
+  return (
+    <Card title="Films, songs and famous lines"
+      sub="What the worker reads off a picture and keeps with the sticker, so people can search for it. Actors are never named."
+      at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset} invalid={filmError(v)}>
+      <Toggle checked={v.fields} disabled={sec.busy || !sec.at} label="Keep film, song and line details on stickers" onChange={(fields) => set({ fields })} />
+      {!sec.at && <p className="note note-warn">Apply migration 20261224000005 before you switch these on.</p>}
+      <Toggle checked={v.wikidata} disabled={sec.busy || !sec.at} label="Check film titles on Wikidata" onChange={(wikidata) => set({ wikidata })} />
+      <Toggle checked={v.packs} disabled={sec.busy || !sec.at} label="Make packs of one film" onChange={(packs) => set({ packs })} />
+      <Field label="How sure the reader must be (percent)" hint="50 to 100. Default 80. Less sure answers are left out.">
+        <WholeInput value={Math.round(v.min_confidence * 100)} min={50} max={100} onChange={(n) => set({ min_confidence: n / 100 })} />
+      </Field>
+    </Card>
+  )
+}
+
+function ArtCard({ s }: { s: SettingsBundle }) {
+  const sec = useSection('art', s.art, s.updated_at.art)
+  const v = sec.value
+  const set = (patch: Partial<ArtSetting>) => sec.setValue({ ...v, ...patch })
+  return (
+    <Card title="Drawn stickers"
+      sub="Sticker art from the image model. Needs the Cloudflare keys. Drawn stickers are labelled as made with AI."
+      at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset} invalid={artError(v)}>
+      <Toggle checked={v.restyle} disabled={sec.busy} label="Redraw collected pictures as sticker art" onChange={(restyle) => set({ restyle })} />
+      <p className={v.restyle ? 'note note-warn' : 'muted small'}>Only for pictures you hold the rights to. The image model&apos;s terms ask for that.</p>
+      <Toggle checked={v.trending} disabled={sec.busy} label="Draw invented characters for trends and occasions" onChange={(trending) => set({ trending })} />
+      <div className="form-grid">
+        <Field label="Pictures drawn per day" hint="Both kinds together, 0 to 90. Default 10.">
+          <WholeInput value={v.per_day} min={0} max={90} onChange={(per_day) => set({ per_day })} />
+        </Field>
+        <Field label="Cloudflare neurons per day" hint="Stop drawing at this many of the 10000 free ones. Default 5000. One picture takes about 110.">
+          <WholeInput value={v.neurons_per_day} min={0} max={10_000} onChange={(neurons_per_day) => set({ neurons_per_day })} />
+        </Field>
+      </div>
+    </Card>
+  )
+}
+
 function AnimatedRecipesCard({ s }: { s: SettingsBundle }) {
   const sec = useSection('recipes', s.recipes, s.updated_at.recipes)
   const v = sec.value
@@ -486,6 +534,8 @@ export function Settings() {
           <QualityCard s={loaded.data[0]} />
           <ScreeningCard s={loaded.data[0]} />
           <StickerFitCard s={loaded.data[0]} />
+          <FilmCard s={loaded.data[0]} />
+          <ArtCard s={loaded.data[0]} />
           <BudgetsCard s={loaded.data[0]} />
           <CategoriesCard s={loaded.data[0]} />
           <CreateFocusCard s={loaded.data[0]} />

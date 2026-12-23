@@ -149,7 +149,7 @@ export function Overview() {
             <h2>AI use today against the daily limit</h2>
             <Meter label="Reading pictures" used={data.usage.vision} limit={budgets.vision_per_day} />
             <Meter label="Writing (captions, checks, titles, trends)" used={data.usage.text} limit={budgets.text_per_day} />
-            <Meter label="Drawing pictures" used={data.usage.image} limit={budgets.image_gen_per_day} />
+            <Meter label="Drawing pictures" used={data.usage.image} limit={data.settings.art.restyle || data.settings.art.trending ? data.settings.art.per_day : 0} />
             <Meter label="New stickers" used={data.created} limit={budgets.max_new_stickers_per_day} />
             <p className="muted small">
               {data.usage.total} calls today, {data.usage.failed} failed. Change the limits in{' '}

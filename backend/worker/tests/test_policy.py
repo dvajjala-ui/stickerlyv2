@@ -329,9 +329,13 @@ def test_strong_gaali_goes_to_the_18plus_lane_only():
                               text="Ye kya bak rhe ho madharchod")
     found = verdict(subtitled)
     assert (found.status, found.rating) == ("published", "adult")
-    gaali = Caption("Bhosdike, aukaat mein reh", "hinglish", "savage", "adult")
+    gaali = Caption("BSDK, aukaat mein reh", "hinglish", "savage", "adult")
     written = verdict(make_analysis(kind="cartoon"), gaali)
     assert (written.status, written.rating) == ("published", "adult")
+    # Owner, 23 Dec 2026: our own caption never spells it out, and has none on a real person's picture.
+    spelled = Caption("Bhosdike, aukaat mein reh", "hinglish", "savage", "adult")
+    assert "unmasked_gaali" in verdict(make_analysis(kind="cartoon"), spelled).reasons
+    assert "gaali_on_real_person" in verdict(make_analysis(real_person=True), gaali).reasons
     # Never with a child, and nowhere while the owner has the 18+ lane off.
     child = verdict(make_analysis(kind="reaction", minors_likely=True, has_text=True, text="madarchod"))
     assert child.status == "rejected" and "minor_unsafe" in child.reasons

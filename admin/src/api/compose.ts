@@ -6,6 +6,7 @@ import { demoCreatorPacks, supabaseCreatorPacks, type CreatorPacksApi } from './
 import { demoGrades, supabaseGrades, type GradesApi } from './grades'
 import { demoAuth, supabaseAuth, type AuthApi } from './auth'
 import type { DemoDb } from './demo/db'
+import { demoOwnerPacks, supabaseOwnerPacks, type OwnerPacksApi } from './ownerPacks'
 import { demoPacks, supabasePacks, type PacksApi } from './packs'
 import { demoProtectedPeople, supabaseProtectedPeople, type ProtectedPeopleApi } from './protectedPeople'
 import { demoReports, supabaseReports, type ReportsApi } from './reports'
@@ -23,6 +24,7 @@ export interface Api {
   stickers: StickersApi
   packs: PacksApi
   creatorPacks: CreatorPacksApi
+  ownerPacks: OwnerPacksApi
   grades: GradesApi
   reports: ReportsApi
   takedowns: TakedownsApi
@@ -41,6 +43,7 @@ export function createSupabaseApi(sb: SupabaseClient): Api {
     stickers: supabaseStickers(sb),
     packs: supabasePacks(sb),
     creatorPacks: supabaseCreatorPacks(sb),
+    ownerPacks: supabaseOwnerPacks(sb),
     grades: supabaseGrades(sb),
     reports: supabaseReports(sb),
     takedowns: supabaseTakedowns(sb),
@@ -60,6 +63,7 @@ export function createDemoApi(db: DemoDb): Api {
     stickers: demoStickers(db),
     packs: demoPacks(db),
     creatorPacks: demoCreatorPacks(db),
+    ownerPacks: demoOwnerPacks(db),
     grades: demoGrades(db),
     reports: demoReports(db),
     takedowns: demoTakedowns(db),

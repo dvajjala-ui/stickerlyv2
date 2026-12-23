@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .ai import AI, Budget, FakeAI, make_groq
+from .ai.cloudflare_image import FluxClient
 from .ai.embeddings import EmbeddingsClient
 from .ai.metadata import MetadataClient, cloudflare_client
 from .ai.sticker_judge import StickerJudge
@@ -23,6 +24,7 @@ from .settings import parse_settings
 from .store import DryRunStore, LocalStore, Store, StoreError, SupabaseStore
 from .textutil import clean_text
 from .timeutil import ist_day_start, utcnow
+from .titles import TitleChecker
 
 
 def _utf8_stdout() -> None:
@@ -72,6 +74,9 @@ def build_parser() -> argparse.ArgumentParser:
     intake.add_argument("--dry-run", action="store_true")
     creators = sub.add_parser("creator-intake", help="stage verified creator WebPs for the worker (service role)")
     creators.add_argument("--limit", type=int, default=10, metavar="1..50")
+    owner = sub.add_parser("owner-intake", help="check and publish sticker packs uploaded in the admin (service role); "
+                           "off until settings.owner_packs.enabled")
+    owner.add_argument("--limit", type=int, default=10, metavar="1..100", help="most files this run")
     search = sub.add_parser("source-search", help="find public media candidates for editorial review")
     search.add_argument("topic")
     search.add_argument("--media", choices=("image", "video"), default="image")
@@ -92,6 +97,18 @@ def build_parser() -> argparse.ArgumentParser:
                           "and settings.metadata.enabled")
     meta.add_argument("--limit", type=int, help="most pictures this run (capped by settings.metadata.per_day)")
     meta.add_argument("--dry-run", action="store_true", help="ask the model and count, write nothing")
+    film = sub.add_parser("film-backfill", help="show what published stickers would get from metadata already stored: "
+                          "film, line, song, reaction, printed words (no AI calls)")
+    film.add_argument("--dry-run", action="store_true", help="count only, write nothing (the default)")
+    film.add_argument("--apply", action="store_true", help="write it; needs migration 20261224000005")
+    film.add_argument("--limit", type=int, default=5000, help="most stickers this run")
+    film.add_argument("--local", type=Path, metavar="DIR", help="an offline run's output folder instead of live")
+    art = sub.add_parser("art-samples", help="draw AI sticker samples into a folder for the owner to judge; publishes "
+                         "nothing; needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN")
+    art.add_argument("--count", type=int, default=5, metavar="1..20", help="how many pictures (about 110 neurons each)")
+    art.add_argument("--out", type=Path, required=True, metavar="DIR", help="where the pictures and index.html go")
+    art.add_argument("--kind", choices=("both", "trend", "restyle"), default="both")
+    art.add_argument("--local", type=Path, metavar="DIR", help="an offline run's output folder instead of live")
     emb = sub.add_parser("embed", help="embed published captions via Gemini for near-duplicate search; "
                          "needs GEMINI_API_KEY and settings.embeddings.enabled")
     emb.add_argument("--limit", type=int, help="most captions this run (capped by settings.embeddings.per_day)")
@@ -154,6 +171,25 @@ def _metadata_fallback(env: Env, store: Store, settings: Any, *, offline: bool) 
                              per_run=settings.metadata.per_day, ledger=store.log_ai_call)
 
 
+def _artist(env: Env, store: Store, settings: Any, *, offline: bool) -> FluxClient | None:
+    """The image model of the art stage (pipeline/art.py), when its keys are set and the owner turned a kind on."""
+    if offline or not env.has_cloudflare or not (settings.art.restyle or settings.art.trending):
+        return None
+    return _flux(env, store)
+
+
+def _flux(env: Env, store: Store) -> FluxClient:
+    return FluxClient(env.cloudflare_account_id, env.cloudflare_api_token, model=env.cloudflare_image_model,
+                      ledger=store.log_ai_call)
+
+
+def _titles(env: Env, store: Store, settings: Any, *, offline: bool) -> TitleChecker | None:
+    """The Wikidata title check (titles.py), when the owner turned it on. Free, no key."""
+    if offline or not settings.film.wikidata:
+        return None
+    return TitleChecker(store, contact=env.wikidata_contact, log=lambda message: print(message, file=sys.stderr))
+
+
 def cmd_run(args: argparse.Namespace, env: Env) -> int:
     out = Path(args.out or env.out_dir)
     base: Store | None
@@ -174,6 +210,8 @@ def cmd_run(args: argparse.Namespace, env: Env) -> int:
                   judge=_judge(env, base, settings.quality.judge_per_run, offline=bool(args.local) or args.dry_run),
                   metadata=_metadata(env, base, settings, offline=bool(args.local) or args.dry_run),
                   metadata_fallback=_metadata_fallback(env, base, settings, offline=bool(args.local) or args.dry_run),
+                  titles=_titles(env, base, settings, offline=bool(args.local) or args.dry_run),
+                  artist=_artist(env, base, settings, offline=bool(args.local) or args.dry_run),
                   embedder=_embedder(env, base, settings, offline=bool(args.local) or args.dry_run))
     report: dict[str, Any] = {"store": store.kind, "ai": getattr(ctx.ai, "provider", None)}
     if args.local:
@@ -286,7 +324,8 @@ def cmd_metadata(args: argparse.Namespace, env: Env) -> int:
         return 2
     ctx = Context(store=store, settings=settings, env=env,
                   metadata=_metadata(env, store, settings, offline=False),
-                  metadata_fallback=_metadata_fallback(env, store, settings, offline=False), dry_run=args.dry_run)
+                  metadata_fallback=_metadata_fallback(env, store, settings, offline=False),
+                  titles=_titles(env, store, settings, offline=args.dry_run), dry_run=args.dry_run)
     run_id = None if args.dry_run else store.start_run("metadata")
     summary = metadata_stage.run(ctx, args.limit or metadata_stage.PER_RUN)
     ok = "stopped" not in summary
@@ -294,6 +333,28 @@ def cmd_metadata(args: argparse.Namespace, env: Env) -> int:
         store.finish_run(run_id, ok, summary)
     _print(summary)
     return 0 if ok else 1
+
+
+def cmd_film_backfill(args: argparse.Namespace, env: Env) -> int:
+    """Fill published stickers from metadata already stored (pipeline/details.py). Counts only unless --apply."""
+    from .pipeline import details
+
+    if args.apply and args.dry_run:
+        print("film-backfill: choose --dry-run or --apply", file=sys.stderr)
+        return 2
+    if args.limit < 1:
+        print("film-backfill: --limit must be 1 or more", file=sys.stderr)
+        return 2
+    store: Store | None = LocalStore(args.local) if args.local else _supabase(env)
+    if store is None:
+        return 2
+    settings = parse_settings(store.load_settings())
+    if args.apply and not settings.film.fields:
+        print("error: settings.film.fields is off; apply migration 20261224000005 first", file=sys.stderr)
+        return 2
+    ctx = Context(store=store, settings=settings, env=env, dry_run=not args.apply)
+    _print({"dry_run": not args.apply, **details.fill(ctx, args.limit, dry_run=not args.apply)})
+    return 0
 
 
 def _embedder(env: Env, store: Store, settings: Any, *, offline: bool) -> EmbeddingsClient | None:
@@ -326,6 +387,47 @@ def cmd_embed(args: argparse.Namespace, env: Env) -> int:
         store.finish_run(run_id, ok, summary)
     _print(summary)
     return 0 if ok else 1
+
+
+def cmd_art_samples(args: argparse.Namespace, env: Env) -> int:
+    """Pictures for the owner to judge before settings.art is switched on (pipeline/art.samples). The only thing
+    written outside --out is the usage ledger, so the samples count against the free neurons of the day."""
+    from .pipeline import art, artrules
+
+    if not 1 <= args.count <= art.SAMPLES_MAX:
+        print(f"art-samples: --count must be between 1 and {art.SAMPLES_MAX}", file=sys.stderr)
+        return 2
+    if not env.has_cloudflare:
+        print("error: set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN", file=sys.stderr)
+        return 2
+    store: Store | None = LocalStore(args.local) if args.local else _supabase(env)
+    if store is None:
+        return 2
+    rows = store.load_settings()
+    ctx = Context(store=store, settings=parse_settings(rows), env=env, artist=_flux(env, store),
+                  ai=_ai(env, store, rows, local=False, dry_run=False))
+    kinds = (artrules.TREND, artrules.RESTYLE) if args.kind == "both" else (args.kind,)
+    summary = art.samples(ctx, args.count, args.out, kinds)
+    _print(summary)
+    return 0 if summary.get("made") else 1
+
+
+def cmd_owner_intake(args: argparse.Namespace, env: Env) -> int:
+    """Read, judge and publish the owner's uploaded packs (owner_intake.py), before the pipeline stages."""
+    from .owner_intake import ingest_owner_packs
+
+    if not 1 <= args.limit <= 100:
+        print("owner-intake: --limit must be between 1 and 100", file=sys.stderr)
+        return 2
+    store = _supabase(env)
+    if store is None:
+        return 2
+    rows = store.load_settings()
+    ai = _ai(env, store, rows, local=False, dry_run=False)
+    ctx = Context(store=store, settings=parse_settings(rows), env=env, ai=ai)
+    summary = ingest_owner_packs(ctx, rows.get("owner_packs"), args.limit)
+    _print(summary)
+    return 1 if summary.get("errors") else 0
 
 
 def cmd_theme_gaps(args: argparse.Namespace, env: Env) -> int:
@@ -421,6 +523,8 @@ def main(argv: list[str] | None = None) -> int:
             result = ingest_submissions(store, limit=args.limit)
             _print(result)
             return 1 if result["errors"] else 0
+        if args.command == "owner-intake":
+            return cmd_owner_intake(args, env)
         if args.command == "source-search":
             return cmd_source_search(args)
         if args.command == "stage-commons":
@@ -439,6 +543,10 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_editor(args, env)
         if args.command == "metadata":
             return cmd_metadata(args, env)
+        if args.command == "film-backfill":
+            return cmd_film_backfill(args, env)
+        if args.command == "art-samples":
+            return cmd_art_samples(args, env)
         if args.command == "embed":
             return cmd_embed(args, env)
         if args.command == "theme-gaps":

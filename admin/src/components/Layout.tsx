@@ -20,6 +20,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { to: '/sources', label: 'Sources', icon: 'sources' },
       { to: '/stickers', label: 'Stickers', icon: 'stickers' },
       { to: '/packs', label: 'Packs', icon: 'packs' },
+      { to: '/upload', label: 'Upload packs', icon: 'upload' },
     ],
   },
   {

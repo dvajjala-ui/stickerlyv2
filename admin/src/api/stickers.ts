@@ -6,6 +6,7 @@ import { isPrivateClip } from '../lib/stickerRules'
 import { delay, demoError, demoUuid, touchPackCounts, type DemoDb } from './demo/db'
 import { STICKER_SELECT, demoStickerRow, refreshPackCounts, refreshPackCountsDemo } from './shared'
 import {
+  STICKER_DETAILS,
   HELD_DECISION_STATUS,
   type HeldDecision,
   type HeldReviewOutcome,
@@ -78,6 +79,8 @@ export interface StickersApi {
 }
 
 const MAX_IN = 200
+/** settings.film.min_confidence as shipped: from here a film the reader named counts. */
+const FILM_SURE = 0.8
 const clipChanged = () => new Error('This clip changed elsewhere. Reopen and review the latest draft.')
 
 function checkClipDraft(sticker: Parameters<StickersApi['approveClip']>[0]) {
@@ -105,6 +108,11 @@ export function supabaseStickers(sb: SupabaseClient): StickersApi {
       if (f.excludeRecipe) q = q.neq('recipe', f.excludeRecipe)
       if (f.captionBy) q = q.eq('quality_signals->>caption_by', f.captionBy)
       if (f.excludeIds?.length) q = q.not('id', 'in', `(${f.excludeIds.slice(0, MAX_IN).join(',')})`)
+      for (const key of STICKER_DETAILS) for (const term of searchTerms(f.details?.[key])) q = q.ilike(key, `%${term}%`)
+      if (f.filmSure === 'none') q = q.is('film', null)
+      else if (f.filmSure) q = q.not('film', 'is', null)
+      if (f.filmSure === 'sure') q = q.or(`film_confidence.is.null,film_confidence.gte.${FILM_SURE}`)
+      if (f.filmSure === 'unsure') q = q.lt('film_confidence', FILM_SURE)
       for (const term of searchTerms(f.q)) q = q.ilike('search_text', `%${term}%`)
       if (f.sort === 'published') q = q.order('published_at', { ascending: false, nullsFirst: false })
       else if (f.sort === 'rank') q = q.order('rank', { ascending: false, nullsFirst: false })
@@ -223,7 +231,16 @@ export function supabaseStickers(sb: SupabaseClient): StickersApi {
 // ------------------------------------------------------------------ demo
 
 export function stickerSearchText(s: Sticker): string {
-  return [s.caption, s.description, s.tags.join(' '), s.emojis.join(' '), s.category].filter(Boolean).join(' ')
+  return [s.caption, s.description, s.tags.join(' '), s.emojis.join(' '), s.category, ...STICKER_DETAILS.map((key) => s[key])]
+    .filter(Boolean).join(' ')
+}
+
+/** The demo equivalent of the film and detail filters in supabaseStickers.list. */
+function detailsMatch(s: Sticker, f: StickerFilter): boolean {
+  if (STICKER_DETAILS.some((key) => !matchesTerms(s[key] ?? '', searchTerms(f.details?.[key])))) return false
+  if (!f.filmSure) return true
+  if (!s.film) return f.filmSure === 'none'
+  return f.filmSure === ((s.film_confidence ?? 1) >= FILM_SURE ? 'sure' : 'unsure')
 }
 
 /** Same order as the Supabase query: the sort key (nulls last), then newest first. */
@@ -268,6 +285,7 @@ export function demoStickers(db: DemoDb): StickersApi {
             s.recipe !== f.excludeRecipe &&
             (!f.captionBy || captionBy(s.quality_signals) === f.captionBy) &&
             !f.excludeIds?.includes(s.id) &&
+            detailsMatch(s, f) &&
             (!terms.length || matchesTerms(stickerSearchText(s), terms)),
         ),
         f.sort,

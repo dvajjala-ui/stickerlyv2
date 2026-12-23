@@ -86,7 +86,7 @@ internal fun DiscoverPage(title: String, onBack: () -> Unit, actions: @Composabl
 @Composable
 internal fun DiscoverPackPage(app: AppModel, packId: String, onBack: () -> Unit, onOpenPack: (RemotePack) -> Unit,
                               onOpenSticker: (RemoteSticker) -> Unit, onOpenLocal: (String) -> Unit, onSaved: (String) -> Unit,
-                              onCategory: (String) -> Unit) {
+                              onCategory: (String) -> Unit, onSearch: (String) -> Unit) {
     val client = app.discover
     val ui = app.discoverUi
     val snackbar = LocalSnackbar.current
@@ -142,6 +142,7 @@ internal fun DiscoverPackPage(app: AppModel, packId: String, onBack: () -> Unit,
             stickersFailed = true
         }
     }
+    LaunchedEffect(stickers) { stickers?.let { list -> ui.loadLikes(list.map { it.id }) } }
     LaunchedEffect(packId, adult) {
         val found = try {
             ui.search.relatedPacks(current, adult, RELATED_PACKS)
@@ -225,6 +226,7 @@ internal fun DiscoverPackPage(app: AppModel, packId: String, onBack: () -> Unit,
                         append(packMeta(current, shown?.size ?: current.stickerCount))
                         Formats.ago(current.updatedAt, app.library.nowMillis())?.let { append(" · updated ").append(if (it == "now") "just now" else "$it ago") }
                     }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FilmLine(current.film, onSearch)
                     current.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                     if (credits.isNotEmpty()) {
                         SourceCreditLine(credits.first())
@@ -247,11 +249,14 @@ internal fun DiscoverPackPage(app: AppModel, packId: String, onBack: () -> Unit,
                 items(current.stickerCount.coerceIn(3, MAX_PLACEHOLDERS), key = { "wait-$it" }) { StickerTilePlaceholder() }
             }
             items(shown.orEmpty(), key = { it.id }) { s ->
-                StickerTile(client.imageUrl(s.filePath), s.caption ?: "Sticker", animated = s.animated,
-                    onClickLabel = StickerGestures.OPEN, onLongClickLabel = StickerGestures.SHARE,
-                    onSave = { SendFirst.saveRemote(app, s, scope, snackbar) },
-                    onClick = { ui.keep(s); onOpenSticker(s) },
-                    onLongClick = { if (!sharing) SendFirst.sendRemote(app, s, scope, snackbar) { sharing = it } })
+                Box {
+                    StickerTile(client.imageUrl(s.filePath), s.caption ?: "Sticker", animated = s.animated,
+                        onClickLabel = StickerGestures.OPEN, onLongClickLabel = StickerGestures.SHARE,
+                        onSave = { SendFirst.saveRemote(app, s, scope, snackbar) },
+                        onClick = { ui.keep(s); onOpenSticker(s) },
+                        onLongClick = { if (!sharing) SendFirst.sendRemote(app, s, scope, snackbar) { sharing = it } })
+                    LikeCount(ui.likes[s.id], Modifier.align(Alignment.BottomStart).padding(Spacing.xs))
+                }
             }
             if (related.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "related-title") {

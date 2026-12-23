@@ -24,14 +24,16 @@ from ..editor import mailbox
 from ..imaging import clip, compose, cutout, motion, ocr
 from ..imaging.decode import DecodeError, decode_image, open_image, sniff_mime
 from ..imaging.encode import EncodeError, encode_animated, encode_static
+from ..imaging.layout import lift_from_paper
 from ..imaging.quality import ChatFacts
 from ..imaging.text import letter_height
 from ..imaging.validate import InvalidSticker, require_valid
+from ..lexicon import without_gaali
 from ..policy import decide, private_child_photo, screen_source
 from ..store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
 from ..textutil import unique
 from ..timeutil import iso
-from . import stickerfit, taste, theme_gaps
+from . import artrules, stickerfit, taste, theme_gaps
 from .analyze import hints, is_animated_source
 from .captions import (
     CaptionHistory,
@@ -51,6 +53,7 @@ from .trends import matches_trend, trend_phrases
 LEASE_SECONDS = 900
 MAX_ATTEMPTS = 3
 STICKER_CACHE_SECONDS = 31_536_000
+CAPTIONED_RECIPES = ("caption", "cutout", "remake", "original")
 CREATED = ("published",)  # the only status create makes since 2026-12-09 (no drafts, nothing held)
 CAPTION_LOOKBACK = timedelta(days=2)
 CAPTION_HISTORY_LIMIT = 250
@@ -234,8 +237,9 @@ def _composed(image: Image.Image, subject: Image.Image | None, crop: Crop,
 def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Image.Image,
              trends: Sequence[TrendBrief], avoid: Sequence[str],
              worn: Sequence[str] = (), references: Sequence[Caption] = (), *,
-             crutch: Sequence[str] = (),
-             written: Sequence[Caption] | None = None) -> list[tuple[Draft, compose.Composed]]:
+             crutch: Sequence[str] = (), written: Sequence[Caption] | None = None,
+             subject: Image.Image | None = None) -> list[tuple[Draft, compose.Composed]]:
+    """`subject`: the picture's subject when it is already off its background (art_subject)."""
     base = plan.recipes[0]
     if base == "direct":
         composed = compose.direct(image, analysis.crop, analysis.has_text, lift=ctx.settings.recipes.cutout_default)
@@ -243,8 +247,7 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
                        facts=_picture_facts(analysis, composed)), composed)]
     found = get_captions(ctx, analysis, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row),
                          worn=worn, references=references, crutch=crutch, written=written)
-    subject = None
-    if base == "cutout":
+    if base == "cutout" and subject is None:
         try:
             subject = cutout.cut_subject(image, ctx.env.rembg_model)
         except cutout.CutoutUnavailable as error:
@@ -279,8 +282,34 @@ def is_template(row: Row) -> bool:
 
 
 def is_submitted(row: Row) -> bool:
-    """A finished sticker somebody submitted in the app (creator_intake.py), not a picture to make stickers from."""
-    return str(row.get("collector") or "").lower() == "creator"
+    """A finished sticker that arrived ready-made, not a picture to make stickers from: a creator's own submission
+    (creator_intake.py) or an owner upload (owner_intake.py). Re-analysing a refused one must not re-render it."""
+    return str(row.get("collector") or "").lower() in ("creator", "owner")
+
+
+def art_subject(ctx: Context, image: Image.Image) -> Image.Image | None:
+    """The subject of a picture our image model drew on plain white, on transparency: the white is lifted off, or
+    rembg cuts it out. None when neither gives a clean subject; the drawing then goes on a white card."""
+    lifted = lift_from_paper(image)
+    if lifted is not None or not cutout.available():
+        return lifted
+    try:
+        return cutout.cut_subject(image, ctx.env.rembg_model)
+    except cutout.CutoutUnavailable as error:
+        ctx.log(f"create: no cut-out of a drawn picture ({error})")
+        return None
+
+
+def art_trends(ctx: Context, row: Row) -> list[TrendBrief]:
+    """What a drawn picture is about, for its caption: our own label ("cricket match"), never the headline, so no
+    name from the news reaches the caption writer. The id is kept only while the trend is still listed."""
+    made = artrules.art_of(row)
+    label = str(made.get("label") or "")
+    if not label:
+        return []
+    wanted = made.get("trend_id")
+    listed = wanted and any(t["id"] == wanted for t in ctx.store.active_trends(ctx.now() - timedelta(hours=48)))
+    return [TrendBrief(str(wanted) if listed else "", label)]
 
 
 def writes_captions(plan: Plan, analysis: Analysis) -> bool:
@@ -302,9 +331,13 @@ def render(ctx: Context, row: Row, analysis: Analysis, plan: Plan, data: bytes,
     if is_submitted(row):  # intake already re-encoded it as a WhatsApp sticker: rendering again would add an outline
         return [Draft("direct", "static", data, ai_generated=False, text=analysis.text,
                       facts=ChatFacts(stickerfit.words_on_picture(analysis)))]
-    statics = _statics(ctx, row, analysis, plan, decode_image(data).image, trends, avoid, worn, references,
-                       crutch=crutch, written=written)
+    image = decode_image(data).image
+    drawn = artrules.is_art(row)
+    statics = _statics(ctx, row, analysis, plan, image, trends, avoid, worn, references,
+                       crutch=crutch, written=written, subject=art_subject(ctx, image) if drawn else None)
     drafts = [draft for draft, _ in statics]
+    if drawn:  # always labelled as AI-made, with or without a caption
+        drafts = [replace(draft, ai_generated=True, recipe=artrules.recipe_of(row)) for draft in drafts]
     if "motion" in plan.recipes and statics:
         drafts.append(_motion(*statics[0], seed=row["id"]))
     return drafts
@@ -344,7 +377,9 @@ def metadata_words(row: Row) -> list[str]:
     analysis = row.get("analysis")
     meta = analysis.get("metadata") if isinstance(analysis, dict) else None
     words = meta.get("search_words") if isinstance(meta, dict) else None
-    return [w for w in words if isinstance(w, str) and w.strip()] if isinstance(words, list) else []
+    if not isinstance(words, list):
+        return []
+    return [kept for w in words if isinstance(w, str) and (kept := without_gaali(w).strip())]
 
 
 def generation_analysis(row: Row, analysis: Analysis) -> Analysis:
@@ -415,20 +450,30 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
             # for a filmstrip) publishes on that one frame's safety verdict. Multi-frame analysis of every clip
             # before it publishes is planned; until then this flag shows which clips were checked frame by frame.
             signals["clip_fully_analyzed"] = clip_fully_analyzed(row)
+    if artrules.is_art(row):  # the record behind the AI label: which model drew it, from what, and its own id
+        made = artrules.art_of(row)
+        signals["art"] = {key: made[key] for key in ("id", "kind", "model", "label", "occasion", "from_source", "at")
+                          if made.get(key)}
+    # Gaali printed on a collected picture stays on the picture (18+ lane); the public caption, which search reads, has
+    # none. Every check above saw the full words. Our own captions are masked already (policy.own_caption).
+    public_caption = caption_text if draft.caption else (without_gaali(caption_text or "") or None)
     sticker_id = str(uuid.uuid4())
     path = f"{sticker_id}.webp"
     trend_id = next((t.id for t in trends if draft.caption and draft.caption.trend
                      and t.title.casefold() == draft.caption.trend.casefold()), None)
+    if artrules.is_art(row):  # drawn for this trend, whether or not the line names it
+        trend_id = next((t.id for t in trends if t.id), None)
     language = draft.caption.language if draft.caption else (analysis.language if analysis.has_text else None)
     ctx.store.upload(STICKERS_BUCKET, path, draft.data, "image/webp", cache_seconds=STICKER_CACHE_SECONDS)
     ctx.store.insert_sticker({
         "id": sticker_id, "source_id": row["id"], "recipe": draft.recipe, "kind": draft.kind,
-        "rating": decision.rating, "category": analysis.category, "caption": caption_text, "language": language,
+        "rating": decision.rating, "category": analysis.category, "caption": public_caption, "language": language,
         "tags": list(unique([*analysis.tags, *analysis.mood, *metadata_words(row)], 20)),
         "emojis": list((draft.caption.emojis if draft.caption and draft.caption.emojis else analysis.emojis)[:3]),
         "description": analysis.description or None, "topic": analysis.topic or None,
         "file_path": path, "sha256": sha, "phash": row.get("phash"),
-        "bytes": len(draft.data), "ai_generated": draft.ai_generated, "credit": credit(row), "quality": quality,
+        "bytes": len(draft.data), "ai_generated": draft.ai_generated or artrules.is_art(row), "credit": credit(row),
+        "quality": quality,
         "rank": feed_rank(analysis, draft.caption.text if draft.caption else None),  # Discover's order (rank.py)
         "trend_id": trend_id, "status": "published", "review_note": None,
         "quality_score": report.score, "quality_reasons": list(report.reasons), "quality_signals": signals,
@@ -440,7 +485,7 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
             ctx.store.set_sticker_embedding(sticker_id, ctx.embedder.model, embedding)
         except StoreError as error:
             ctx.log(f"create: could not store embedding for {sticker_id} ({error})")
-    if (history is not None and draft.caption is not None and draft.recipe in ("caption", "cutout")
+    if (history is not None and draft.caption is not None and draft.recipe in CAPTIONED_RECIPES
             and decision.rating == "general"):
         history.remember(analysis.category, row["id"], draft.caption.text)
     return "published"
@@ -482,6 +527,11 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
     our published lines on this picture's meme template."""
     gate = gate or QualityGate(ctx)
     done: dict[str, Any] = {"locked_until": None}
+    drawn = artrules.is_art(row)  # pipeline/art.py: stricter rules, and never the 18+ lane
+    if drawn:
+        ctx = replace(ctx, settings=artrules.strict(ctx.settings))
+        if artrules.is_stale(row, ctx.now()):
+            return {**done, "status": "rejected", "last_error": "art:trend_is_over"}, Counter(rejected=1, art_dropped=1)
     try:
         analysis = generation_analysis(row, analysis_from_row(row, ctx.settings.categories))
     except InvalidAnalysis as error:
@@ -495,22 +545,25 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
     if not verdict.allowed:
         return {**done, "status": "rejected", "last_error": "policy:" + ",".join(verdict.reasons)}, \
             Counter(rejected=1)
+    if drawn and (problem := artrules.finished_problem(analysis, ctx.protected)):
+        return {**done, "status": "rejected", "last_error": f"art:{problem}"}, Counter(rejected=1, art_dropped=1)
     plan = plan_recipes(analysis, animated_source=is_animated_source(row), cutout_available=cutout.available(),
                         motion_enabled=ctx.settings.recipes.motion and ctx.settings.create_format != "static",
                         clip_enabled=ctx.settings.recipes.clip,
                         template=is_template(row), cutout_default=ctx.settings.recipes.cutout_default,
-                        finished=is_submitted(row))
+                        finished=is_submitted(row), drawn=drawn)
     if not plan.recipes:
         return {**done, "status": "rejected", "last_error": plan.reason}, Counter(rejected=1)
     # "Is it a sticker?" (owner, 10 Dec 2026): a comic strip, a text post, a stock photo or a picture the model scores
     # low is kept with its analysis and not published. The searches and topics that brought it lose yield (taste.py).
     # Asked after the planner, so a source it already keeps (a private child's photo) keeps that reason.
-    unfit = stickerfit.problem(analysis, site=str(row.get("site") or ""), template=is_template(row),
+    # A redrawn stock photo is no stock photo any more, so its original's site is not held against it.
+    unfit = stickerfit.problem(analysis, site="" if drawn else str(row.get("site") or ""), template=is_template(row),
                                rules=ctx.settings.sticker_fit)
     if unfit:
         return {**done, "status": "rejected", "last_error": stickerfit.PREFIX + unfit}, \
             Counter(rejected=1, not_a_sticker=1)
-    compatible_trends = source_trends(analysis, trends)
+    compatible_trends = art_trends(ctx, row) if drawn else source_trends(analysis, trends)
     avoid = history.avoid_for(analysis.category, row["id"]) if history is not None else ()
     worn = history.worn_endings() if history is not None else ()
     crutch = history.crutch_words() if history is not None else ()

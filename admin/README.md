@@ -194,6 +194,14 @@ unless its series key is changed. A series key typed in the editor (for example 
   last three are disabled while there are unsaved changes;
 - asks before leaving with unsaved changes. A taken-down pack is read-only.
 
+### Upload packs
+
+Finished stickers, published exactly as uploaded: `.wastickers` and `.zip` packs, folders, WebP files, and PNG or JPG
+pictures (converted in the browser). Each archive or folder becomes a pack; still and moving stickers are split, and more
+than 30 become volumes. Everything about a file that WhatsApp would refuse is listed before sending. The files wait in the
+private `sources` bucket until the worker (`owner-intake`) has read them against the content rules. Needs migration
+`20261224000004` and `settings.owner_packs.enabled` (off by default). Nothing records which admin uploaded a pack.
+
 ### Collect
 
 Two settings cards and a yield table. A card refuses values outside the worker's ranges and won't save over a change
@@ -254,8 +262,11 @@ overwrite their row. The worker picks up a change on its next run; the Reports n
   judge never runs), the low score line (0 to 100, default 60), the vision judge for borderline stickers (it spends
   the daily Groq vision budget) and the judge band (0 to 100, default 20; 0 means the judge never runs). The card
   shows the score range the band covers.
-- **Daily budgets** (`budgets`): vision calls, text calls, image generations (0 turns generation off) and new
+- **Daily budgets** (`budgets`): vision calls, text calls and new
   stickers per day, whole numbers from 0. They reset at midnight IST, and Overview compares today's use against them.
+- **Films, songs and famous lines** (`film`, needs migration `20261224000005`): keep the details, check titles on Wikidata,
+  make packs of one film, and how sure the reader must be.
+- **Drawn stickers** (`art`): redraw collected pictures, draw trends, and the two daily limits. Both kinds are off by default.
 - **Categories** (`categories` = `{"enabled": [...]}`): a checklist of trending, reactions, funny, hinglish, movies,
   old_movies, songs, memes, dark, relationship, office, festivals, baby, adult, animals, plus custom ones. Saving
   writes the checked ones in catalog order, custom ones last. At least one must stay checked. With animals off, plain

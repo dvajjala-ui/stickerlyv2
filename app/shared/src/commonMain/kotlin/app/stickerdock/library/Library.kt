@@ -15,6 +15,8 @@ import app.stickerdock.db.PackSummaries
 import app.stickerdock.db.ShelfPacks
 import app.stickerdock.db.Sticker
 import app.stickerdock.db.StickerDatabase
+import app.stickerdock.sync.AccountLike
+import app.stickerdock.sync.LikeChange
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
@@ -178,6 +180,7 @@ class Library(
     var listener: PackChangeListener? = null,
 ) {
     private val q get() = db.libraryQueries
+    private val history = PackHistoryLog(db.libraryQueries, now, newId)
 
     companion object {
         /** [addSticker] reason when `undelete = false` meets a sticker the user deleted. */
@@ -340,8 +343,14 @@ class Library(
 
     fun setFavorite(id: String, favorite: Boolean) = q.transaction {
         q.setFavorite(favorite, now(), id)
-        if (!favorite) q.stickerById(id).executeAsOneOrNull()?.takeUnless { it.vault }?.let {
-            q.deleteDiscoverLikesMatchingLocal(it.rating, discoverId(it.origin, it.origin_ref), it.sha256)
+        q.stickerById(id).executeAsOneOrNull()?.takeUnless { it.vault }?.let {
+            val remoteId = discoverId(it.origin, it.origin_ref)
+            val changed = linkedSetOf(remoteId)
+            if (!favorite) {
+                changed += q.discoverLikesMatchingLocal(it.rating, remoteId, it.sha256).executeAsList()
+                q.deleteDiscoverLikesMatchingLocal(it.rating, remoteId, it.sha256)
+            }
+            changed.filter(String::isNotEmpty).forEach { liked -> q.queueLikeChange(liked, favorite, false, now()) }
         }
     }
 
@@ -363,6 +372,51 @@ class Library(
         val time = now()
         if (liked) q.deleteDiscoverLike(remoteId) else q.insertDiscoverLike(remoteId, sha, rating.name, time)
         q.setLocalDiscoverFavorite(!liked, time, rating.name, sha, remoteId)
+        q.queueLikeChange(remoteId, !liked, false, time)
+    }
+
+    // ---------------- likes across phones (sync/SyncManager sends and fetches; this phone's likes stay the truth) ----------------
+
+    /** Sync was turned on: every like on this phone waits to be merged in. Vault stickers never count. */
+    fun queueAllLikes() = q.transaction {
+        q.clearLikeChanges()
+        q.queueAllLikes()
+    }
+
+    fun likeChanges(): List<LikeChange> = q.likeChanges().executeAsList().map { LikeChange(it.remote_id, it.liked, it.first_merge, it.changed_at) }
+
+    fun likeChangeCountFlow(): Flow<Long> = q.likeChangeCount().asFlow().mapToOneOrNull(Dispatchers.Default).map { it ?: 0L }
+
+    fun clearLikeChanges() { q.clearLikeChanges() }
+
+    /** [sent] reached the server. A sticker liked or unliked again meanwhile keeps its newer change in the queue. */
+    fun likesSent(sent: List<LikeChange>) = q.transaction {
+        sent.forEach { q.deleteLikeChange(it.stickerId, it.liked, it.changedAt) }
+    }
+
+    /**
+     * Brings this phone in line with the account's list. Stickers with a change still waiting here are skipped: that
+     * change is newer. A sticker in neither list is left alone, because the server only names what it knows, and one
+     * that is in the vault here does not come back into the open likes.
+     */
+    fun applyAccountLikes(liked: List<AccountLike>, unliked: List<AccountLike>) = q.transaction {
+        val waiting = q.likeChanges().executeAsList().mapTo(HashSet()) { it.remote_id }
+        liked.filter {
+            it.stickerId !in waiting && q.discoverLike(it.stickerId).executeAsOneOrNull() == null &&
+                q.vaultHolds(it.sha256, it.stickerId).executeAsOneOrNull() == null
+        }.forEach {
+            q.insertDiscoverLike(it.stickerId, it.sha256, it.rating.name, it.likedAt)
+            q.setLocalDiscoverFavorite(true, now(), it.rating.name, it.sha256, it.stickerId)
+        }
+        unliked.filter { it.stickerId !in waiting }.forEach {
+            // Without a Discover like here, only a copy saved from this very sticker follows: the same picture that the
+            // person imported and starred on this phone is theirs.
+            val sha = q.discoverLike(it.stickerId).executeAsOneOrNull().orEmpty()
+            if (q.isDiscoverLiked(it.stickerId, it.rating.name, sha).executeAsOneOrNull() != null) {
+                q.deleteDiscoverLike(it.stickerId)
+                q.setLocalDiscoverFavorite(false, now(), it.rating.name, sha, it.stickerId)
+            }
+        }
     }
 
     /** A download may have been repaired or deduplicated against an older local import with a different origin. */
@@ -817,6 +871,7 @@ class Library(
     fun setShelf(packId: String, onShelf: Boolean) {
         if (onShelf && q.packById(packId).executeAsOneOrNull()?.vault == true) return
         q.setPackShelf(onShelf, now(), packId)
+        if (onShelf) history.record(packId, sent = true)
         notify(listOf(packId))
     }
 
@@ -894,6 +949,46 @@ class Library(
         notify(ids)
         return PackMerge(target, added, others.size)
     }
+
+    // ---------------- pack history (what a pack held when it went to WhatsApp, and after later changes) ----------------
+
+    /** Newest first. Never holds a vault pack. */
+    fun packHistory(includeAdult: Boolean): List<PackVersion> =
+        q.packHistory(if (includeAdult) 1L else 0L).executeAsList().map(PackHistoryLog::version)
+
+    fun packHistoryFlow(includeAdult: Boolean): Flow<List<PackVersion>> =
+        q.packHistory(if (includeAdult) 1L else 0L).asFlow().settled().mapToList(Dispatchers.Default)
+            .map { rows -> rows.map(PackHistoryLog::version) }
+
+    /** The stickers of [version] that are still in the library, in pack order. One moved to the vault since stays out. */
+    fun versionStickers(version: PackVersion): List<StickerItem> = version.stickerShas
+        .mapNotNull { q.stickerBySha(it).executeAsOneOrNull() }.filter { it.deleted_at == null && !it.vault }.map { it.toItem() }
+
+    /**
+     * Makes a new pack from an old version; the pack it came from is not touched. A sticker deleted in the last days
+     * whose file is still here comes back. Null when none of its stickers are left.
+     */
+    fun restoreVersion(versionId: String): RestoredVersion? {
+        val version = q.packHistoryById(versionId).executeAsOneOrNull()?.let(PackHistoryLog::version) ?: return null
+        val rows = version.stickerShas.mapNotNull { q.stickerBySha(it).executeAsOneOrNull() }.filter { !it.vault }
+        if (rows.isEmpty()) return null
+        val packId = q.transactionWithResult {
+            rows.filter { it.deleted_at != null }.forEach {
+                q.removeStickerFromPacks(it.id)   // as in addSticker: back in the library, not in its old packs
+                q.undeleteSticker(now(), it.id)
+            }
+            val taken = packs(includeAdult = true).any { it.name == version.name }
+            val name = if (taken) version.name.take(StickerRules.MAX_NAME - 11) + " (restored)" else version.name
+            val id = createPack(name, version.kind, version.rating, publisher = version.publisher)
+            addToPack(id, rows.map { it.id })
+            rows.firstOrNull { it.sha256 == version.coverSha }?.let { if (isInPack(id, it.id)) setTray(id, it.id) }
+            id
+        }
+        return RestoredVersion(packId, version.stickerShas.size - countOf(packId))
+    }
+
+    /** Pack history from a cloud backup; what this phone already has stays as it is. */
+    fun addPackHistory(versions: List<PackVersion>) = q.transaction { history.add(versions) }
 
     // ---------------- auto tags ----------------
 
@@ -1095,6 +1190,7 @@ class Library(
     private fun packsOf(stickerId: String) = q.packsContaining(stickerId).executeAsList().map { it.id }
 
     private fun notify(packIds: Collection<String>) {
+        packIds.forEach { history.record(it, sent = false) }
         if (packIds.isNotEmpty()) listener?.onPacksChanged(packIds)
     }
 

@@ -231,16 +231,22 @@ class CreatorClient internal constructor(private val base: String, private val a
 
     companion object {
         fun create(url: String, apiKey: String): CreatorClient? {
-            val base = url.trim().trimEnd('/')
-            val endpoint = runCatching { Url(base) }.getOrNull() ?: return null
-            if (endpoint.protocol != URLProtocol.HTTPS || endpoint.host.isBlank() ||
-                !base.startsWith("https://") || base.removePrefix("https://").any { it in "/?#@\\" } ||
-                !isPublicApiKey(apiKey)) return null
+            val base = accountEndpoint(url, apiKey) ?: return null
             val http = HttpClient {
                 followRedirects = false
                 install(HttpTimeout) { requestTimeoutMillis = 30_000; connectTimeoutMillis = 10_000 }
             }
             return CreatorClient(base, apiKey, http)
+        }
+
+        /** The project's address when accounts may be used with it: plain https, and a key that is public. Sync uses it too. */
+        internal fun accountEndpoint(url: String, apiKey: String): String? {
+            val base = url.trim().trimEnd('/')
+            val endpoint = runCatching { Url(base) }.getOrNull() ?: return null
+            if (endpoint.protocol != URLProtocol.HTTPS || endpoint.host.isBlank() ||
+                !base.startsWith("https://") || base.removePrefix("https://").any { it in "/?#@\\" } ||
+                !isPublicApiKey(apiKey)) return null
+            return base
         }
 
         fun stickerProblem(bytes: ByteArray): String? {

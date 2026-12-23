@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from ..ai.base import AI
+from ..ai.cloudflare_image import FluxClient
 from ..ai.embeddings import EmbeddingsClient
 from ..ai.metadata import MetadataClient
 from ..ai.sticker_judge import StickerJudge
@@ -15,6 +16,7 @@ from ..config import Env
 from ..settings import Settings
 from ..store.base import Store
 from ..timeutil import ist_day_start, utcnow
+from ..titles import TitleChecker
 from .fingerprints import TakedownIndex
 
 
@@ -35,6 +37,11 @@ class Context:
     metadata_fallback: MetadataClient | None = None
     # Caption embeddings (ai/embeddings.py); None without GEMINI_API_KEY, offline, in a dry run, or when off.
     embedder: EmbeddingsClient | None = None
+    # The image model (ai/cloudflare_image.py) for the art stage; None without Cloudflare keys, offline, in a dry run,
+    # or while settings.art is off.
+    artist: FluxClient | None = None
+    # The Wikidata title check (titles.py); None unless settings.film.wikidata, and never offline or in a dry run.
+    titles: TitleChecker | None = None
     dry_run: bool = False
     now: Callable[[], datetime] = utcnow
     log: Callable[[str], None] = _stderr

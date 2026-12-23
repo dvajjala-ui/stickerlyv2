@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+@file:OptIn(ExperimentalForeignApi::class)
 
 package app.stickerdock.ios
 
@@ -8,24 +8,16 @@ import app.stickerdock.discover.DiscoverClient
 import app.stickerdock.host.Prefs
 import app.stickerdock.library.Library
 import app.stickerdock.library.StickerFiles
+import app.stickerdock.sync.SyncManager
 import co.touchlab.sqliter.DatabaseConfiguration
-import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.ObjCObjectVar
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.ptr
-import kotlinx.cinterop.value
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import platform.Foundation.NSBundle
-import platform.Foundation.NSDataWritingAtomic
-import platform.Foundation.NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication
-import platform.Foundation.NSError
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSUUID
 import platform.Foundation.NSUserDefaults
-import platform.Foundation.writeToFile
 
 /**
  * Process-wide dependencies on iPhone (the counterpart of Android's AppGraph). Created once, on first use.
@@ -33,7 +25,7 @@ import platform.Foundation.writeToFile
  */
 internal class IosGraph private constructor() {
     val files = IosStickerFiles(Dirs.support + "/stickers")
-    val prefs: Prefs = IosPrefs(NSUserDefaults.standardUserDefaults)
+    val prefs = IosPrefs(NSUserDefaults.standardUserDefaults)
     val events = EventLog()
 
     private val driver = NativeSqliteDriver(StickerDatabase.Schema, "library.db", onConfiguration = { config ->
@@ -44,6 +36,11 @@ internal class IosGraph private constructor() {
 
     /** Discover is optional: empty Info.plist values (the default) keep the app fully offline. */
     val discover: DiscoverClient = DiscoverClient.create(info("StickerDockDiscoverURL"), info("StickerDockDiscoverKey"))
+
+    /** Shared likes and the online copy, on the same server as Discover; null without one. Off until turned on in Settings. */
+    val sync: SyncManager? by lazy {
+        SyncManager.create(info("StickerDockDiscoverURL"), info("StickerDockDiscoverKey"), library, prefs)
+    }
 
     val appVersion: String = run {
         val short = info("CFBundleShortVersionString").ifBlank { "2.0" }
@@ -72,14 +69,14 @@ internal class IosStickerFiles(private val dir: String) : StickerFiles {
     }
 
     override fun write(id: String, bytes: ByteArray) {
-        memScoped {
-            val error = alloc<ObjCObjectVar<NSError?>>()
-            val ok = bytes.toNSData().writeToFile(path(id), NSDataWritingAtomic or NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication, error.ptr)
-            check(ok) { "Could not store sticker: ${error.value?.localizedDescription ?: "unknown error"}" }
+        try {
+            Dirs.writeAtomically(path(id), bytes)
+        } catch (e: IllegalStateException) {
+            throw IllegalStateException("Could not store sticker: ${e.message}")
         }
     }
 
-    override fun read(id: String): ByteArray? = NSFileManager.defaultManager.contentsAtPath(path(id))?.toByteArray()
+    override fun read(id: String): ByteArray? = Dirs.read(path(id))
 
     override fun delete(id: String) {
         NSFileManager.defaultManager.removeItemAtPath(path(id), null)
@@ -93,10 +90,17 @@ internal class IosStickerFiles(private val dir: String) : StickerFiles {
 internal class IosPrefs(private val defaults: NSUserDefaults) : Prefs {
     private fun scoped(name: String) = "settings.$name"
 
+    private val _changes = MutableStateFlow(0)
+    /** Goes up on every change of a yes/no setting (18+ off must reach the keyboard's copy of the library at once). */
+    val changes: StateFlow<Int> = _changes
+
     override fun getBoolean(key: String, default: Boolean): Boolean =
         if (defaults.objectForKey(scoped(key)) == null) default else defaults.boolForKey(scoped(key))
 
-    override fun putBoolean(key: String, value: Boolean) = defaults.setBool(value, forKey = scoped(key))
+    override fun putBoolean(key: String, value: Boolean) {
+        defaults.setBool(value, forKey = scoped(key))
+        _changes.update { it + 1 }
+    }
 
     override fun getString(key: String): String? = defaults.stringForKey(scoped(key))
 

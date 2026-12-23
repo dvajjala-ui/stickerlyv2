@@ -51,6 +51,7 @@ PUBLISHED_WEIGHT = 1.5     # a published sticker is stronger evidence than a use
 MIN_TAG_ITEMS = 3          # a tag must recur on this many stickers/sources before it becomes a search
 MAX_STILL, MAX_MOTION, MAX_ADULT, MAX_ADULT_MOTION = 16, 8, 10, 5
 MAX_QUERY_WORDS = 7
+DRAWN_COLLECTOR = "worker-art"  # pictures our image model drew (artrules.py): no search brought them
 TEMPLATE_ARM = "meme templates"  # imgflip's single arm, not a search
 
 CHILD_WORDS = frozenset({"baby", "babies", "kid", "kids", "child", "children", "toddler", "infant", "boy", "girl",
@@ -503,7 +504,8 @@ def build(ctx: Context) -> Profile:
     """Read the evidence and build the profile. Never raises on a store failure: the seeds still apply."""
     now = ctx.now()
     try:
-        signals = ctx.store.source_signals(now - WINDOW, SIGNAL_LIMIT)
+        signals = [row for row in ctx.store.source_signals(now - WINDOW, SIGNAL_LIMIT)
+                   if row.get("collector") != DRAWN_COLLECTOR]
     except (StoreError, AttributeError) as error:
         ctx.log(f"taste: no source signals ({error})")
         signals = []

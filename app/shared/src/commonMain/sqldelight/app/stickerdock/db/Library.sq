@@ -41,6 +41,14 @@ CREATE TABLE discover_like (
 );
 CREATE INDEX discover_like_sha ON discover_like(sha256);
 
+-- Like changes waiting to go to the person's other phones: the last one per sticker. Never a vault sticker.
+CREATE TABLE like_change (
+    remote_id TEXT NOT NULL PRIMARY KEY,
+    liked INTEGER AS Boolean NOT NULL,
+    first_merge INTEGER AS Boolean NOT NULL DEFAULT 0, -- queued when sync was turned on: kept even if unliked elsewhere
+    changed_at INTEGER NOT NULL
+);
+
 CREATE TABLE pack (
     id TEXT NOT NULL PRIMARY KEY,       -- also the WhatsApp sticker_pack_identifier
     name TEXT NOT NULL,
@@ -76,6 +84,24 @@ CREATE TABLE remote_offer (
     remote_sticker_id TEXT NOT NULL,
     PRIMARY KEY (pack_id, remote_sticker_id)
 );
+
+-- What a pack held each time it went to WhatsApp or changed after that. Hashes, not references: the pack or a sticker
+-- may be gone by now. Vault packs are never recorded. Bounded by prunePackHistory.
+CREATE TABLE pack_history (
+    id TEXT NOT NULL PRIMARY KEY,
+    pack_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    publisher TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    rating TEXT NOT NULL,
+    reason TEXT NOT NULL,               -- SENT | CHANGED
+    cover_sha TEXT,
+    sticker_shas TEXT NOT NULL,         -- in pack order, space separated
+    made_at INTEGER NOT NULL
+);
+
+CREATE INDEX pack_history_made ON pack_history(made_at);
+CREATE INDEX pack_history_pack ON pack_history(pack_id, made_at);
 
 -- Resumable imports (folder scans survive process death).
 CREATE TABLE import_session (
@@ -115,6 +141,11 @@ stickerBySha:
 SELECT * FROM sticker WHERE sha256 = ?;
 
 -- A saved copy may predate the like, or already be in the library from another import.
+-- A Discover sticker the person moved to the vault: a like that comes back from sync must not show it outside.
+vaultHolds:
+SELECT id FROM sticker WHERE vault = 1 AND deleted_at IS NULL
+  AND (sha256 = :sha256 OR (origin = 'DISCOVER' AND origin_ref = :remoteId)) LIMIT 1;
+
 discoverLike:
 SELECT sha256 FROM discover_like WHERE remote_id = :remoteId;
 
@@ -147,6 +178,9 @@ UPDATE discover_like SET sha256 = :sha256 WHERE remote_id = :remoteId;
 deleteDiscoverLike:
 DELETE FROM discover_like WHERE remote_id = ?;
 
+discoverLikesMatchingLocal:
+SELECT remote_id FROM discover_like WHERE rating = :rating AND (remote_id = :remoteId OR sha256 = :sha256);
+
 deleteDiscoverLikesMatchingLocal:
 DELETE FROM discover_like WHERE rating = :rating AND (remote_id = :remoteId OR sha256 = :sha256);
 
@@ -154,6 +188,32 @@ setLocalDiscoverFavorite:
 UPDATE sticker SET favorite = :favorite, updated_at = :now
 WHERE deleted_at IS NULL AND vault = 0 AND rating = :rating
   AND (sha256 = :sha256 OR (origin = 'DISCOVER' AND origin_ref = :remoteId));
+
+-- ---------- likes on their way to the other phones ----------
+queueLikeChange:
+INSERT OR REPLACE INTO like_change(remote_id, liked, first_merge, changed_at) VALUES (?, ?, ?, ?);
+
+-- Everything liked now, as a first merge: Discover likes, and favourites that came from Discover. No vault stickers.
+queueAllLikes:
+INSERT OR REPLACE INTO like_change(remote_id, liked, first_merge, changed_at)
+SELECT remote_id, 1, 1, liked_at FROM discover_like
+UNION
+SELECT s.origin_ref, 1, 1, s.updated_at FROM sticker s
+WHERE s.favorite = 1 AND s.deleted_at IS NULL AND s.vault = 0 AND s.origin = 'DISCOVER' AND s.origin_ref IS NOT NULL
+  AND s.origin_ref NOT IN (SELECT remote_id FROM discover_like);
+
+likeChanges:
+SELECT * FROM like_change ORDER BY changed_at, remote_id;
+
+likeChangeCount:
+SELECT COUNT(*) FROM like_change;
+
+-- Only the change that was sent: a newer one made meanwhile stays queued.
+deleteLikeChange:
+DELETE FROM like_change WHERE remote_id = :remoteId AND liked = :liked AND changed_at = :changedAt;
+
+clearLikeChanges:
+DELETE FROM like_change;
 
 undeleteSticker:
 UPDATE sticker SET deleted_at = NULL, updated_at = :now WHERE id = :id;
@@ -389,6 +449,28 @@ SELECT remote_sticker_id FROM remote_offer WHERE pack_id = ?;
 
 insertRemoteOffer:
 INSERT OR IGNORE INTO remote_offer(pack_id, remote_sticker_id) VALUES (?, ?);
+
+-- ---------- pack history ----------
+insertPackHistory:
+INSERT OR IGNORE INTO pack_history(id, pack_id, name, publisher, kind, rating, reason, cover_sha, sticker_shas, made_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+lastPackHistory:
+SELECT * FROM pack_history WHERE pack_id = ? ORDER BY made_at DESC, rowid DESC LIMIT 1;
+
+packHistory:
+SELECT * FROM pack_history WHERE (:includeAdult = 1 OR rating = 'GENERAL') ORDER BY made_at DESC, rowid DESC;
+
+packHistoryById:
+SELECT * FROM pack_history WHERE id = ?;
+
+deletePackHistory:
+DELETE FROM pack_history WHERE id = ?;
+
+prunePackHistory:
+DELETE FROM pack_history
+WHERE id IN (SELECT id FROM pack_history WHERE pack_id = :packId ORDER BY made_at DESC, rowid DESC LIMIT -1 OFFSET :perPack)
+   OR id IN (SELECT id FROM pack_history ORDER BY made_at DESC, rowid DESC LIMIT -1 OFFSET :total);
 
 -- ---------- imports ----------
 insertImportSession:

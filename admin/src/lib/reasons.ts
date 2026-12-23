@@ -44,7 +44,16 @@ const WORDS: Record<string, string> = {
   caption_safety_waiting: 'Waiting for the caption safety check',
   stock_photo: 'Not a sticker: a stock photo',
   private_child_photo: 'Photo of a private child, kept back',
+  // Packs uploaded by the owner (worker owner_intake.py).
+  taken_down: 'Taken down before, so it stays blocked',
+  duplicate: 'Already in the library',
+  damaged: 'The file arrived damaged. Add it again',
+  not_read: 'The checker could not read it after several tries. Add it again',
+  not_a_sticker_file: 'Not a whole WebP sticker file',
+  hidden_details: 'The file still holds hidden details. Add it again on this page',
+  invalid_file: 'Breaks a WhatsApp file rule',
   // A GPT caption sample of a picture that is already live (10 Dec 2026): Restore publishes it.
+  model_wrote_words: 'The image model wrote words on it',
   gpt_sample: 'GPT caption sample: Restore to publish it',
   // The judge of the finished sticker at chat size (worker ai/sticker_judge.py).
   judge_waiting: 'Waiting for the sticker judge',
@@ -62,6 +71,21 @@ const WORDS: Record<string, string> = {
   judge_other: 'The sticker judge would not send it',
 }
 
+/** Why a drawn picture was dropped (worker pipeline/artrules.py), stored as art:<code>. */
+const ART_WORDS: Record<string, string> = {
+  trend_is_over: 'the trend is over',
+  real_person: 'looks like a real person',
+  possible_child: 'may show a child',
+  not_general: 'not fit for the general lane',
+  unsafe_subject: 'politics, hate or violence',
+  model_wrote_words: 'the image model wrote words on it',
+  flagged_words: 'its description has blocked words',
+  protected_person: 'names a court-protected person',
+  politics: 'political',
+  child: 'its description mentions a child',
+  known_character_or_brand: 'a known character, brand or artist',
+}
+
 /** Prefixes that only say where the reason came from. */
 const WRAPPERS = new Set(['policy', 'no_sticker', 'rejected', 'not_a_sticker', 'safety'])
 
@@ -75,6 +99,7 @@ function words(token: string): string | null {
   if (!rest) return null
   const code = i < 0 ? rest : rest.slice(0, i)
   const detail = i < 0 ? '' : rest.slice(i + 1).trim()
+  if (code === 'art' && detail) return `Drawn picture dropped: ${ART_WORDS[detail] ?? detail.replace(/_/g, ' ')}`
   const known = WORDS[code]
   if (!known) return rest.replace(/_/g, ' ')
   return code === 'protected_person' && detail ? `${known}: ${detail}` : known

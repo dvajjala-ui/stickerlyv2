@@ -12,6 +12,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from . import vocab
+from .lexicon import without_gaali
 from .textutil import caption_key, clean_tag, clean_text, emoji_list, strip_emoji, tidy_caption, tokens, unique
 
 _FILLER_STOP = frozenset({"the", "and", "with", "for", "from", "this", "that", "his", "her", "are", "picture",
@@ -199,8 +200,15 @@ def normalize_template(value: Any) -> str:
     return " ".join(words[:6])
 
 
+def _no_gaali(value: Any) -> Any:
+    return without_gaali(value) if isinstance(value, str) else value
+
+
 def normalize_analysis(item: Any, categories: Sequence[str]) -> Analysis:
-    """Validate one analysis object. Raises InvalidAnalysis on safety-field problems."""
+    """Validate one analysis object. Raises InvalidAnalysis on safety-field problems.
+
+    `text` keeps the picture's own words, gaali included: the policy rates by them. The fields that become tags, topics
+    and descriptions carry none (owner, 23 Dec 2026)."""
     if not isinstance(item, Mapping):
         raise InvalidAnalysis("analysis must be an object")
     nsfw = _enum(item.get("nsfw"), vocab.NSFW_LEVELS)
@@ -221,9 +229,9 @@ def normalize_analysis(item: Any, categories: Sequence[str]) -> Analysis:
     except (TypeError, ValueError):
         score = 0
     best = _enum(item.get("best_recipe"), vocab.BEST_RECIPES) or ("direct" if has_text else "caption")
-    mood = unique((clean_tag(m) for m in _strings(item.get("mood"), 5, 30)), 5)
-    description = clean_text(strip_emoji(clean_text(item.get("description"), 300)), 200)
-    tags = list(unique((clean_tag(t) for t in _strings(item.get("tags"), 15, 40)), 15))
+    mood = unique((clean_tag(without_gaali(m)) for m in _strings(item.get("mood"), 5, 30)), 5)
+    description = clean_text(without_gaali(strip_emoji(clean_text(item.get("description"), 300))), 200)
+    tags = list(unique((clean_tag(without_gaali(t)) for t in _strings(item.get("tags"), 15, 40)), 15))
     if len(tags) < 5:  # keep search useful even when the model is terse
         filler = [*mood, kind.replace("_", " "), category.replace("_", " "), *tokens(description)]
         tags = list(unique([*tags, *(clean_tag(f) for f in filler if len(f) > 2 and f not in _FILLER_STOP)], 15))
@@ -251,8 +259,8 @@ def normalize_analysis(item: Any, categories: Sequence[str]) -> Analysis:
         crop=Crop.parse(item.get("crop")),
         caption_ideas=tuple(i for i in ideas if i),
         reply_context=clean_text(item.get("reply_context"), 120) if isinstance(item.get("reply_context"), str) else "",
-        topic=normalize_topic(item.get("topic")),
-        template=normalize_template(item.get("template")),
+        topic=normalize_topic(_no_gaali(item.get("topic"))),
+        template=normalize_template(_no_gaali(item.get("template"))),
     )
 
 

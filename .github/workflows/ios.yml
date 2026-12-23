@@ -72,6 +72,19 @@ jobs:
             ARCHS=arm64 \
             CODE_SIGNING_ALLOWED=NO
 
+      # iOS ignores an extension that isn't inside the app, has another version, or has a foreign bundle id.
+      - name: Check the keyboard and share extensions
+        run: |
+          app="$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/StickerDock.app"
+          value() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Info.plist"; }
+          for pair in StickerDockKeyboard:keyboard StickerDockShare:share; do
+            extension="$app/PlugIns/${pair%%:*}.appex"
+            test -x "$extension/${pair%%:*}"
+            test "$(value "$extension" CFBundleIdentifier)" = "app.stickerdock.${pair##*:}"
+            test "$(value "$extension" CFBundleVersion)" = "$(value "$app" CFBundleVersion)"
+            test "$(value "$extension" CFBundleShortVersionString)" = "$(value "$app" CFBundleShortVersionString)"
+          done
+
       # Runs even when the app build failed, so both results show up in one run.
       - name: Shared iOS tests (simulator)
         if: ${{ !cancelled() }}

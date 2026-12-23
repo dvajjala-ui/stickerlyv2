@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,6 +60,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -76,11 +79,16 @@ import app.stickerdock.discover.RemotePack
 import app.stickerdock.discover.RemoteSticker
 import app.stickerdock.discover.SearchHistory
 import app.stickerdock.discover.SourceCredit
+import app.stickerdock.discover.StickerTwins
 import app.stickerdock.host.Prefs
+import app.stickerdock.library.Origin
+import app.stickerdock.library.StickerItem
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -172,39 +180,136 @@ class DiscoverUi(private val client: DiscoverClient, private val prefs: Prefs) {
     /** Packs being saved right now, by id, so every place that shows one says so. */
     internal val adding = mutableStateMapOf<String, Boolean>()
 
-    /** The "For you" row as last built; kept, so coming back to Discover does not search again. */
+    /** The "For you" row as last built; kept, so coming back to Discover shows it at once. */
     internal var forYou by mutableStateOf<ForYouPick?>(null)
         private set
 
-    /**
-     * Builds "For you": Discover stickers for [terms], none of them in [owned]. The same words again keep the row there
-     * is unless [fresh] is asked for. With no words there is no row: "for you" built on nothing would be false.
-     */
-    suspend fun loadForYou(terms: List<String>, owned: Set<String>, includeAdult: Boolean, fresh: Boolean) {
-        val kept = forYou
-        if (!fresh && kept != null && kept.terms == terms && kept.adult == includeAdult) return
-        var failed = false
-        val answers = terms.map { word ->
-            try {
-                search.searchStickers(word, includeAdult, limit = 10)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                failed = true
-                emptyList()
-            }
+    // Discover's best stickers, which "For you" and the sticker twins choose from on the phone: with the 18+ setting
+    // they were asked for with, and the day.
+    private var pool: Triple<Boolean, Long, List<RemoteSticker>>? = null
+
+    /** The same request from every phone, so it says nothing about who asks. Null when Discover can't be reached. */
+    internal suspend fun pool(includeAdult: Boolean, day: Long, fresh: Boolean = false): List<RemoteSticker>? {
+        pool?.takeIf { !fresh && it.first == includeAdult && it.second == day }?.let { return it.third }
+        return try {
+            search.feed(includeAdult, limit = ForYou.POOL).also { pool = Triple(includeAdult, day, it) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
         }
-        val picked = ForYou.pick(answers, owned, includeAdult)
-        // Offline: nothing is remembered, so the next visit asks again; a row that is there stays.
-        if (picked.isEmpty() && failed) return
-        forYou = ForYouPick(terms, includeAdult, picked)
+    }
+
+    /**
+     * Builds "For you" from Discover's best stickers, on the phone ([ForYou.pick]). [signals] gets those stickers, to
+     * find the liked ones among them. Someone who has chosen nothing yet has no row, and nothing is asked for.
+     */
+    internal suspend fun loadForYou(chosen: Boolean, includeAdult: Boolean, day: Long, fresh: Boolean,
+                                    signals: (List<RemoteSticker>) -> ForYou.Signals, owned: (RemoteSticker) -> Boolean) {
+        if (!chosen) { forYou = null; return }
+        val offered = pool(includeAdult, day, fresh) ?: return   // offline: a row that is there stays
+        val row = withContext(Dispatchers.Default) {
+            ForYou.pick(offered, ForYou.taste(signals(offered)), includeAdult, day, owned = owned)
+        }
+        forYou = ForYouPick(row.terms, includeAdult, row.stickers)
+    }
+
+    /** "Top this week", or the month while a week holds too little; null until Discover has answered. */
+    internal var top by mutableStateOf<TopPicks?>(null)
+        private set
+
+    private var topLoadedAt = 0L
+
+    /** Keeps the ranking there is while it is recent ([maxAge] at [now]), unless 18+ changed or [fresh] is asked for. */
+    internal suspend fun loadTop(includeAdult: Boolean, now: Long, maxAge: Long, fresh: Boolean) {
+        if (!fresh && top?.adult == includeAdult && now - topLoadedAt < maxAge) return
+        val next = coroutineScope {
+            val stickers = async { ranked { days -> search.topStickers(days, includeAdult) } }
+            val packs = async { ranked { days -> search.topPacks(days, includeAdult) } }
+            TopPicks(includeAdult, stickers.await(), packs.await())
+        }
+        top = next
+        topLoadedAt = now
+        loadPreviews(next.packs.rows, includeAdult)
+    }
+
+    private suspend fun <T> ranked(ask: suspend (days: Int) -> List<T>): Ranked<T> {
+        for (days in listOf(7, 30)) ask(days).let { if (it.size >= TOP_MIN) return Ranked(days, it) }
+        return Ranked(7, emptyList())
+    }
+
+    /** How many people like a sticker, by its id; only what has been asked for ([loadLikes]) is here. */
+    internal val likes = mutableStateMapOf<String, Int>()
+
+    /** Where the counts come from; null in a build without them. Set once, by [AppModel]. */
+    internal var likeCounts: (suspend (List<String>) -> Map<String, Int>)? = null
+
+    /** The counts for a page of stickers in one request. Offline, or without counts, nothing is shown. */
+    internal suspend fun loadLikes(ids: List<String>) {
+        val ask = likeCounts ?: return
+        val wanted = ids.filter(DiscoverRules::isId).distinct()
+        if (wanted.isEmpty()) return
+        val found = try {
+            ask(wanted)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return
+        }
+        if (likes.size > KEPT * 5) likes.clear()
+        if (found.isEmpty()) return   // no connection looks the same as no likes, so what is known stays
+        // A sticker nobody likes any more has no answer, so its old count goes.
+        wanted.forEach { id -> found[id]?.let { likes[id] = it } ?: likes.remove(id) }
+    }
+
+    /** The sticker twins as last worked out, for the stickers and 18+ setting in [Twins.key]. */
+    internal var twins by mutableStateOf<Twins?>(null)
+        private set
+
+    /**
+     * Finds the twin of each sticker in [mine] (most used first). One that came from Discover is looked up by its
+     * Discover id, the call its page makes for "More like this"; for any other, its words are compared on the phone.
+     */
+    internal suspend fun loadTwins(mine: List<StickerItem>, includeAdult: Boolean, day: Long, owned: (RemoteSticker) -> Boolean) {
+        val key = Triple(mine.map { it.id }, includeAdult, day)
+        if (twins?.let { it.key == key && !it.failed } == true) return
+        if (mine.isEmpty()) { twins = Twins(key, emptyList(), nothingSent = true); return }
+        val offered = pool(includeAdult, day)
+        if (offered == null) { twins = Twins(key, emptyList(), failed = true); return }
+        val near = mine.filter { it.origin == Origin.DISCOVER.name && it.originRef?.let(DiscoverRules::isId) == true }
+            .take(TWIN_LOOKUPS).mapNotNull { own ->
+                val id = own.originRef.orEmpty()
+                val seed = sticker(id) ?: RemoteSticker(id, sha256 = own.sha256, filePath = "")
+                try {
+                    search.relatedStickers(seed, includeAdult).takeIf { it.isNotEmpty() }?.let { own.id to it }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null   // the stickers already here are compared instead
+                }
+            }.toMap()
+        val pairs = withContext(Dispatchers.Default) { StickerTwins.pairs(mine, offered, near, includeAdult, owned = owned) }
+        twins = Twins(key, pairs)
     }
 
     private companion object {
         const val KEPT = 200
         const val THUMBS = 5
+        /** Requests the twins may cost: one for each of the most used stickers that came from Discover. */
+        const val TWIN_LOOKUPS = 4
     }
 }
+
+/** A ranking shorter than this is not shown: three is the least that reads as one. */
+internal const val TOP_MIN = 3
+
+/** A ranking over the last [days] days, number 1 first. */
+internal data class Ranked<T>(val days: Int, val rows: List<T>)
+
+internal data class TopPicks(val adult: Boolean, val stickers: Ranked<RemoteSticker>, val packs: Ranked<RemotePack>)
+
+/** [failed]: Discover could not be reached, so there is no answer yet. [nothingSent]: no sticker to find a twin for. */
+internal data class Twins(val key: Any, val pairs: List<StickerTwins.Match>, val failed: Boolean = false, val nothingSent: Boolean = false)
 
 /** Lets a full-width child (chips, pack rows) run under the grid's side padding to the screen edge. */
 internal fun Modifier.bleed(side: Dp) = layout { measurable, constraints ->
@@ -340,11 +445,11 @@ internal fun RecentSearches(history: List<String>, onPick: (String) -> Unit, onR
 internal object ForYouText {
     const val TITLE = "For you"
 
-    /** The line under the title: the words the row was searched with, so it is never a mystery why a sticker is there. */
+    /** The line under the title: the words that decided the row, so it is never a mystery why a sticker is there. */
     fun from(terms: List<String>) = "Based on " + terms.joinToString(" · ")
 }
 
-/** A "For you" row: the words it was made from, whether 18+ was on, and its stickers. */
+/** A "For you" row: the words that decided it, whether 18+ was on, and its stickers. */
 internal data class ForYouPick(val terms: List<String>, val adult: Boolean, val stickers: List<RemoteSticker>)
 
 /** Discover stickers for your words in one swipeable row; [tile] draws each one with its gestures. */
@@ -358,6 +463,82 @@ internal fun ForYouRow(pick: ForYouPick, stickers: List<RemoteSticker>, onSeeAll
         LazyRow(Modifier.bleed(Spacing.lg).padding(top = Spacing.xs), contentPadding = PaddingValues(horizontal = Spacing.lg),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             items(stickers, key = { it.id }) { sticker -> tile(sticker, Modifier.size(96.dp)) }
+        }
+    }
+}
+
+/** The words of the ranking rows; tests read them from here. */
+internal object TopText {
+    fun stickers(days: Int) = if (days > 7) "Top this month" else "Top this week"
+    fun packs(days: Int) = if (days > 7) "Top packs this month" else "Top packs this week"
+
+    /** What a screen reader says for the number on a ranked sticker or pack. */
+    fun place(place: Int) = "Number $place"
+}
+
+/** How many people like a sticker, as its pages show it. */
+internal object LikeText {
+    /** Below this a count says more about how few there are, and could point at one person. */
+    const val MIN = 3
+
+    /** "12", or "1.2k" from a thousand on; null while it is too low to show or not known. */
+    fun count(likes: Int?): String? = when {
+        likes == null || likes < MIN -> null
+        likes < 1000 -> "$likes"
+        likes < 10_000 && likes % 1000 >= 100 -> "${likes / 1000}.${likes % 1000 / 100}k"
+        else -> "${likes / 1000}k"
+    }
+
+    fun spoken(count: String) = "$count likes"
+}
+
+/** A heart and how many people like the sticker; nothing while the count is low, unknown or offline. */
+@Composable
+internal fun LikeCount(likes: Int?, modifier: Modifier = Modifier) {
+    val count = LikeText.count(likes) ?: return
+    Row(modifier.clip(RoundedCornerShape(Radius.pill)).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
+        .clearAndSetSemantics { contentDescription = LikeText.spoken(count) }.padding(horizontal = 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Icon(DockIcons.HeartFilled, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(count, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+    }
+}
+
+/** The film a pack or sticker is from, as a line that searches Discover for more of it. */
+@Composable
+internal fun FilmLine(film: String?, onSearch: (String) -> Unit, modifier: Modifier = Modifier) {
+    val name = film?.trim()?.takeIf { it.isNotEmpty() } ?: return
+    Row(modifier.clip(RoundedCornerShape(Radius.sm)).clickable(role = Role.Button, onClickLabel = "Find more from this film") { onSearch(name) }
+        .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(filmText(name), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Icon(DockIcons.ChevronRight, null, Modifier.padding(start = Spacing.xs).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+internal fun filmText(name: String) = "Film: $name"
+
+/** The number on a ranked sticker or pack. */
+@Composable
+internal fun PlaceBadge(place: Int, modifier: Modifier = Modifier) {
+    Text("$place", modifier.clip(CircleShape).background(MaterialTheme.sd.ink)
+        .defaultMinSize(minWidth = 26.dp).padding(horizontal = 6.dp, vertical = 3.dp)
+        .semantics { contentDescription = TopText.place(place) },
+        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.sd.onInk, textAlign = TextAlign.Center, maxLines = 1)
+}
+
+/** The stickers people used and liked most, each with its number; [tile] draws them with their gestures. */
+@Composable
+internal fun TopStickersRow(days: Int, stickers: List<RemoteSticker>, tile: @Composable (RemoteSticker, Modifier) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        SectionRow(TopText.stickers(days))
+        LazyRow(Modifier.bleed(Spacing.lg), contentPadding = PaddingValues(horizontal = Spacing.lg),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            itemsIndexed(stickers, key = { _, sticker -> sticker.id }) { index, sticker ->
+                Box(Modifier.size(112.dp)) {
+                    tile(sticker, Modifier.fillMaxSize())
+                    PlaceBadge(index + 1, Modifier.align(Alignment.BottomStart).padding(Spacing.xs))
+                }
+            }
         }
     }
 }
@@ -498,15 +679,20 @@ internal fun addSpoken(add: PackAdd, pack: RemotePack) = when (add.state) {
     else -> "${add.label} ${pack.title}"
 }
 
-/** Discover's row of packs: covers to swipe, each with its own +. The full list is one tap away. */
+/** Discover's row of packs: covers to swipe, each with its own +. The full list is one tap away. [ranked] numbers them. */
 @Composable
-internal fun PackShelf(app: AppModel, title: String, packs: List<RemotePack>, scope: CoroutineScope, onSeeAll: () -> Unit,
-                       onOpen: (RemotePack) -> Unit) {
+internal fun PackShelf(app: AppModel, title: String, packs: List<RemotePack>, scope: CoroutineScope, onSeeAll: (() -> Unit)?,
+                       ranked: Boolean = false, onOpen: (RemotePack) -> Unit) {
     Column(Modifier.padding(vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        SectionRow(title, action = "See all", onAction = onSeeAll)
+        SectionRow(title, action = "See all".takeIf { onSeeAll != null }, onAction = onSeeAll)
         LazyRow(Modifier.bleed(Spacing.lg), contentPadding = PaddingValues(horizontal = Spacing.lg),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            items(packs, key = { it.id }) { pack -> PackShelfCard(app, pack, scope) { onOpen(pack) } }
+            itemsIndexed(packs, key = { _, pack -> pack.id }) { index, pack ->
+                Box {
+                    PackShelfCard(app, pack, scope) { onOpen(pack) }
+                    if (ranked) PlaceBadge(index + 1, Modifier.align(Alignment.TopStart).padding(Spacing.xs))
+                }
+            }
         }
     }
 }

@@ -2,6 +2,26 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-23 (evening) — iPhone parity + new features, built in parallel, code-only
+
+- Owner: un-pause iPhone and build a batch of features, "no testing still through just keep update it code wise ... use
+  multiple sub agents". Then: "ignore the testing part in localhost ... no localhost test everything in prod test or
+  app test". So: finish + compile only; device/live checks come later.
+- Ten subagents on one shared checkout, coordinated by the lead: iPhone host, iPhone sticker maker, iPhone
+  keyboard/share, likes sync + cloud backup + pack history, rankings/suggestions/twins, smoother animations, owner
+  uploads, movie details/packs, AI art, masked gaali. All ten reported done.
+- Lead's own edits: stripped gaali from public captions/tags/pack names/film fields and owner-intake caption
+  (`without_gaali`); extended shared-item inbox wait from 10 min to 1 day (iPhone); `is_submitted` now accepts the
+  `owner` collector so a re-analysed owner upload is not re-rendered.
+- Verified: combined `:shared:compileKotlinJvm` + `:androidApp:compileDebugKotlin` + `:shared:compileKotlinIosArm64`
+  BUILD SUCCESSFUL; worker suite 1276 passed / 6 skipped / 0 failed after the gaali edits; ruff clean. NOT verified:
+  any device/simulator run, any Swift compile, any migration applied, any CI run. Nothing committed, pushed or live.
+- New migrations 20261224000001–000005 (likes, cloud backup, rankings, owner packs, film). All read as additive.
+  Off-by-default: cloud backup, AI restyle, trending AI, owner packs, film packs, sync.
+- Next: connect the S24 and install a build to check over USB; get the `.env` for the live Supabase; decide the push.
+  Open owner choices are listed in STATUS.md and TODO.md. Known push risk: `app.yml` jvmTest has two never-run creator
+  tests and one `@Ignore`d screen test.
+
 ## 2026-12-23 (early morning) — new Home and Discover, better stickers, creator remembered
 
 - Owner asleep, asked for unattended work through the night with the phone connected.

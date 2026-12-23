@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
         val creatorPanel: (@Composable () -> Unit)? = if (creator == null) null else { { CreatorPanel(creator) } }
         setContent {
             if (companion) CompanionScreen(host)
-            else StickerDockRoot(host, graph.library, discover, creatorPanel = creatorPanel)
+            else StickerDockRoot(host, graph.library, discover, creatorPanel = creatorPanel, sync = graph.sync)
         }
     }
 

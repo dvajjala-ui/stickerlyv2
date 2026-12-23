@@ -77,7 +77,8 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
         verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Add a pack once per WhatsApp. After that, edits here update WhatsApp by themselves.",
+                Text(if (host.whatsAppFollowsEdits) "Add a pack once per WhatsApp. After that, edits here update WhatsApp by themselves."
+                    else "WhatsApp keeps its own copy of each pack. After you change a pack here, add it again.",
                     Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(host::refreshWhatsApp) { Text("Refresh") }
             }
@@ -86,14 +87,20 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
             // The keyboard is the hero: one enable, then every sticker sends from inside any chat.
             PaperCard(featured = true, spacing = Spacing.sm) {
                 Text("StickerDock keyboard", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("Send any sticker from your whole library in every WhatsApp account, Business, Dual Messenger and other apps. " +
-                    "No packs to add, and it always shows your latest edits.", style = MaterialTheme.typography.bodyMedium)
+                Text(if (host.knowsKeyboardState) "Send any sticker from your whole library in every WhatsApp account, Business, " +
+                        "Dual Messenger and other apps. No packs to add, and it always shows your latest edits."
+                    else "Use your stickers in any chat, in every app. Tap one on the keyboard to copy it, then paste it in the chat.",
+                    style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                    if (!state.keyboardEnabled) Button(host::openKeyboardSettings, Modifier.heightIn(min = 48.dp)) { Text("Turn on") }
+                    if (!host.knowsKeyboardState || !state.keyboardEnabled) {
+                        Button(host::openKeyboardSettings, Modifier.heightIn(min = 48.dp)) { Text("Turn on") }
+                    }
                     // Outline and label in the card's own ink: the default grey outline was near-invisible on volt.
                     else CardOutlinedButton(host::pickKeyboard) { Text(if (state.keyboardSelected) "In use ✓" else "Switch to it") }
                     TextButton(host::openKeyboardTest, Modifier.heightIn(min = 48.dp),
-                        colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) { Text("Try it") }
+                        colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) {
+                        Text(if (host.knowsKeyboardState) "Try it" else "How to use it")
+                    }
                 }
             }
         }
@@ -110,7 +117,11 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(target.label, fontWeight = FontWeight.SemiBold)
-                            Text(if (target.ready) "$count ${if (count == 1) "pack" else "packs"} added" else target.setupHint ?: "Setup needed",
+                            Text(when {
+                                !target.ready -> target.setupHint ?: "Setup needed"
+                                host.whatsAppFollowsEdits -> "$count ${if (count == 1) "pack" else "packs"} added"
+                                else -> "Takes one pack at a time"
+                            },
                                 style = MaterialTheme.typography.bodySmall)
                         }
                         if (target.ready) StatusPill("Ready", MaterialTheme.sd.successSoft, MaterialTheme.sd.onSuccessSoft)
@@ -152,7 +163,7 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
         val limit = host.shelfGuideline
         if (shelf.isNotEmpty()) item {
             Row(Modifier.padding(top = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("Offered to WhatsApp", Modifier.weight(1f))
+                SectionTitle(if (host.whatsAppFollowsEdits) "Offered to WhatsApp" else "Sent to WhatsApp", Modifier.weight(1f))
                 if (limit != null) Text("$offered of $limit", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
                     color = if (offered > limit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -167,7 +178,8 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
         items(shelf.filter(shown), key = { "shelf-${it.id}" }) { pack ->
             PackTargetsRow(app, pack, state, onOpenPack, onRemove = {
                 app.library.setShelf(pack.id, false)
-                scope.notify(snackbar, "“${pack.name}” removed from WhatsApp. If it still shows in WhatsApp, delete it there.") {
+                scope.notify(snackbar, if (host.whatsAppFollowsEdits) "“${pack.name}” removed from WhatsApp. If it still shows in WhatsApp, delete it there."
+                    else "“${pack.name}” is off this list. To take it out of WhatsApp, delete it there.") {
                     app.library.setShelf(pack.id, true)
                 }
             })
@@ -185,16 +197,16 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
             PaperCard(spacing = Spacing.sm) {
                 Text("No packs for WhatsApp yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(if (packs.isEmpty()) "A pack needs 3 to 30 stickers. Make one in Mine: tap a sticker and choose Add to a pack, " +
-                        "or bring in the stickers already on this phone."
+                        (if (host.canOpenWhatsAppFolder) "or bring in the stickers already on this phone." else "or bring in sticker files and pictures.")
                     else "Your packs need 3 to 30 stickers before WhatsApp takes them. Open one in Mine and add a few more.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     if (onOpenLibrary != null) Button(onOpenLibrary, Modifier.heightIn(min = 48.dp)) { Text("Open my packs") }
-                    if (packs.isEmpty()) OutlinedButton(host::importPhoneFolder, Modifier.heightIn(min = 48.dp)) { Text("Bring in stickers") }
+                    if (packs.isEmpty()) OutlinedButton(host::importPhoneFolder, Modifier.heightIn(min = 48.dp)) { Text(if (host.canOpenWhatsAppFolder) "Bring in stickers" else "Choose a folder") }
                 }
             }
         }
-        item("remove-help") { RemoveInWhatsAppHelp() }
+        item("remove-help") { RemoveInWhatsAppHelp(if (host.whatsAppFollowsEdits) RemoveInWhatsApp.STEPS else RemoveInWhatsApp.IPHONE_STEPS) }
         item {
             TextButton(onOpenSettings) { Text("Open settings") }
         }
@@ -211,6 +223,12 @@ object RemoveInWhatsApp {
         "2. Tap + at the end of your packs, then My stickers.",
         "3. Tap the bin next to the pack, then Remove.",
     )
+    /** WhatsApp on iPhone names its buttons differently from version to version, so these say what to look for. */
+    val IPHONE_STEPS = listOf(
+        "1. In any chat, tap the sticker button, then the button that adds packs.",
+        "2. Open My stickers.",
+        "3. Tap Edit, or open the pack, and remove it.",
+    )
     const val AFTER = "Stickers you already sent stay in your chats."
 }
 
@@ -219,7 +237,7 @@ object RemoveInWhatsApp {
  * says how to do it in WhatsApp. The steps follow WhatsApp's own help page for Android ("How to use stickers").
  */
 @Composable
-private fun RemoveInWhatsAppHelp() {
+private fun RemoveInWhatsAppHelp(steps: List<String>) {
     var open by rememberSaveable { mutableStateOf(false) }
     PaperCard(spacing = Spacing.sm) {
         Row(
@@ -232,7 +250,7 @@ private fun RemoveInWhatsAppHelp() {
         }
         if (open) {
             Text(RemoveInWhatsApp.WHY, style = MaterialTheme.typography.bodyMedium)
-            RemoveInWhatsApp.STEPS.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            steps.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
             Text(RemoveInWhatsApp.AFTER, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -269,7 +287,9 @@ private fun PackTargetsRow(app: AppModel, pack: PackInfo, state: WhatsAppState, 
                     }
                 }
             }
-            if (onRemove != null) IconButton(onRemove) { Icon(Icons.Filled.Close, "Remove from WhatsApp") }
+            if (onRemove != null) IconButton(onRemove) {
+                Icon(Icons.Filled.Close, if (app.host.whatsAppFollowsEdits) "Remove from WhatsApp" else "Take off this list")
+            }
         }
     }
 }

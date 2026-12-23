@@ -2,11 +2,14 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { touchPackCounts, type DemoDb } from './demo/db'
-import { SOURCE_FLAG_COLUMNS, STICKER_COLUMNS, type SourceFlags, type Sticker, type StickerRow } from './types'
+import { SOURCE_FLAG_COLUMNS, type SourceFlags, type Sticker, type StickerRow } from './types'
 import { unwrap } from './util'
 
-/** Sticker columns plus the safety/provenance flags of its source (FK stickers.source_id). */
-export const STICKER_SELECT = `${STICKER_COLUMNS.join(',')},source:source_images(${SOURCE_FLAG_COLUMNS.join(',')})`
+/**
+ * Every sticker column plus the safety/provenance flags of its source (FK stickers.source_id). `*`, not a list: naming a
+ * column of a migration that is not applied yet would fail the whole page.
+ */
+export const STICKER_SELECT = `*,source:source_images(${SOURCE_FLAG_COLUMNS.join(',')})`
 
 /**
  * The schema's pack_items trigger recounts packs.sticker_count (published stickers only) but

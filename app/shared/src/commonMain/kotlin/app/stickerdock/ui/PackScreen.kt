@@ -193,7 +193,8 @@ fun PackScreen(app: AppModel, packId: String, onBack: () -> Unit) {
             contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xl),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                PackHeader(app, current, readyTargets, added)
+                // Where the pack is can't be known when WhatsApp keeps its own copy, so nothing is claimed there.
+                PackHeader(app, current, if (host.whatsAppFollowsEdits) readyTargets else emptyList(), added)
             }
             // An empty pack says what to do and offers the button that does it (phone check 8 Dec).
             if (current.count == 0) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -414,7 +415,10 @@ private fun WhatsAppAddCard(app: AppModel, packId: String, count: Int, ready: Bo
             "WhatsApp already has $overLimit packs from StickerDock, about as many as it will show. This one may not " +
                 "appear. Remove one you rarely use from the WhatsApp tab first.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        if (targets.any { it.kind == TargetKind.WHATSAPP }) Text(
+        if (!host.whatsAppFollowsEdits) Text(
+            "WhatsApp keeps its own copy of the pack. After you change the pack here, add it again.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else if (targets.any { it.kind == TargetKind.WHATSAPP }) Text(
             "Two accounts inside one WhatsApp? Switch account in WhatsApp, then tap Add again." +
                 if (!keyboardReady) " Or turn on the StickerDock keyboard to send any sticker in any account." else "",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -49,6 +49,7 @@ export function mergeSettings(rows: { key: string; value: unknown; updated_at: I
   }
   out.publish_policy.celebrities = policyChoice(out.publish_policy.celebrities)
   out.publish_policy.politics = policyChoice(out.publish_policy.politics)
+  if (!['masked', 'short', 'off'].includes(out.publish_policy.gaali_captions)) out.publish_policy.gaali_captions = 'masked'
   if (typeof out.create_focus.topic !== 'string') out.create_focus.topic = ''
   if (out.create_focus.format !== 'static' && out.create_focus.format !== 'animated') delete out.create_focus.format
   if (out.create_focus.gaps !== true) delete out.create_focus.gaps

@@ -1,4 +1,5 @@
-import type { Json, SavedSourceCollection, SourceFormat, SourceImage } from '../api/types'
+import type { Json, SavedSourceCollection, SourceFilter, SourceFormat, SourceImage } from '../api/types'
+import { matchesTerms, searchTerms } from '../api/util'
 
 // ------------------------------------------------------------------ virtual collections (#4/#11/#17/#18)
 //
@@ -10,7 +11,7 @@ import type { Json, SavedSourceCollection, SourceFormat, SourceImage } from '../
 /** The Sources-page URL params a collection owns. `sort` is a view preference, not part of a collection. */
 export const COLLECTION_KEYS = [
   'status', 'site', 'collector', 'kind', 'format', 'language', 'category', 'topic', 'region', 'reaction', 'subject',
-  'label', 'text', 'nsfw', 'minors', 'q',
+  'label', 'text', 'nsfw', 'minors', 'film', 'film_check', 'film_year', 'film_id', 'q',
 ] as const
 export type CollectionKey = (typeof COLLECTION_KEYS)[number]
 
@@ -104,16 +105,20 @@ function stringList(value: Json | undefined): string[] {
 /** The demo equivalent of the exact facet filters in supabaseSources.list. */
 export function facetsMatch(
   s: Pick<SourceImage, 'analysis'>,
-  f: { region?: string; reaction?: string; subject?: string; label?: string },
+  f: Pick<SourceFilter, 'region' | 'reaction' | 'subject' | 'label' | 'film' | 'filmCheck' | 'filmYear' | 'filmId'>,
 ): boolean {
-  if (!f.region && !f.reaction && !f.subject && !f.label) return true
+  if (![f.region, f.reaction, f.subject, f.label, f.film, f.filmCheck, f.filmYear, f.filmId].some(Boolean)) return true
   const metadata = record(record(s.analysis)?.metadata)
   if (!metadata) return false
   return (
     (!f.region || metadata.region === f.region) &&
     (!f.reaction || metadata.reaction === facetWord(f.reaction)) &&
     (!f.subject || stringList(metadata.subject).includes(facetWord(f.subject))) &&
-    (!f.label || stringList(metadata.content_labels).includes(f.label))
+    (!f.label || stringList(metadata.content_labels).includes(f.label)) &&
+    matchesTerms(nonempty(metadata.film) ?? '', searchTerms(f.film)) &&
+    (!f.filmCheck || metadata.film_check === f.filmCheck) &&
+    (!f.filmYear || String(metadata.film_year ?? '') === f.filmYear.trim()) &&
+    (!f.filmId || metadata.film_id === f.filmId.trim().toUpperCase())
   )
 }
 
@@ -174,11 +179,19 @@ export function sourceSearchText(s: SourceImage): string {
     indexedText(metadata?.template, 300), indexedText(metadata?.search_words, 1500),
     indexedText(metadata?.reaction, 60), indexedText(metadata?.region, 40),
     indexedText(metadata?.subject, 300), indexedText(metadata?.content_labels, 300),
+    indexedText(metadata?.film, 60), indexedText(metadata?.song, 60), indexedText(metadata?.dialogue, 100), indexedText(metadata?.era, 10),
   ].filter(Boolean).join(' ')
 }
 
 function joinList(value: Json | undefined): string | null {
   return Array.isArray(value) ? value.map(nonempty).filter(Boolean).join(', ') || null : null
+}
+
+/** "Hera Pheri (90% sure)", or null when the picture gave none. */
+function withSureness(metadata: ReturnType<typeof record> | undefined, key: string): string | null {
+  const value = nonempty(metadata?.[key])
+  const sure = metadata?.[`${key}_confidence`]
+  return value && typeof sure === 'number' ? `${value} (${Math.round(sure * 100)}% sure)` : value
 }
 
 /** Keep validation of stored analysis and publication decisions in the worker. */
@@ -200,5 +213,13 @@ export function sourceAnalysis(value: Json) {
     subject: joinList(metadata?.subject),
     region: nonempty(metadata?.region),
     contentLabels: joinList(metadata?.content_labels),
+    film: withSureness(metadata, 'film'),
+    // What Wikidata said about the title: "found" or "missing"; nothing when it was not asked.
+    filmCheck: metadata?.film_check === 'found'
+      ? ['Found on Wikidata', metadata.film_year, metadata.film_id].filter(Boolean).join(', ')
+      : metadata?.film_check === 'missing' ? 'No such title on Wikidata' : null,
+    dialogue: withSureness(metadata, 'dialogue'),
+    song: withSureness(metadata, 'song'),
+    era: withSureness(metadata, 'era'),
   }
 }

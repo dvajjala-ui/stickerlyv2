@@ -84,9 +84,11 @@ export function collectorBadge(collector: string): { label: string; tone: Collec
   if (collector === 'harvest') return { label: 'harvest', tone: 'volt', title: 'Collected by the worker\'s own harvest (Imgflip, Openverse, Wikimedia Commons)' }
   if (collector === 'handnavigate') return { label: 'handnavigate', tone: 'info', title: 'Collected by HandNavigate on the owner\'s PC' }
   if (collector === 'creator') return { label: 'user upload', tone: 'volt', title: 'Sent in by an app user, credited to their creator name' }
+  if (collector === 'owner') return { label: 'pack upload', tone: 'info', title: 'Came in with a pack on the Upload packs page' }
+  if (collector === 'worker-art') return { label: 'drawn', tone: 'volt', title: 'Drawn by the image model' }
   if (collector === 'admin') return { label: 'admin', tone: 'neutral', title: 'Uploaded in this panel' }
   return { label: collector || 'unknown', tone: 'neutral', title: 'Collector as reported' }
 }
 
 /** Collector filter options in the Sources page. */
-export const COLLECTORS = ['creator', 'harvest', 'handnavigate', 'admin'] as const
+export const COLLECTORS = ['creator', 'harvest', 'handnavigate', 'worker-art', 'owner', 'admin'] as const

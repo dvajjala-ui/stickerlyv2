@@ -2,6 +2,7 @@
 // times relative to "now" so the Overview's "today" numbers are populated.
 // Every image is a generated SVG; no third-party content ships with the panel.
 
+import type { OwnerPack } from '../ownerPacks'
 import { DEMO_ADMIN_EMAIL } from '../auth'
 import { addDays, istDate, istDayStart } from '../../lib/format'
 import { sourceObjectPath } from '../../lib/media'
@@ -23,7 +24,7 @@ import type {
   Trend,
   WorkerRun,
 } from '../types'
-import { DEFAULT_SETTINGS } from '../types'
+import { DEFAULT_SETTINGS, STICKER_DETAILS } from '../types'
 import { CATEGORY_CATALOG } from '../../lib/generationScope'
 import { mulberry32, sourceArt, stickerArt, type ArtFlaw } from './art'
 import { emptyDemoDb, touchPackCounts, type DemoDb } from './db'
@@ -267,6 +268,9 @@ export function seedDemoDb(opts: SeedOptions = {}): DemoDb {
     moderation: { value: structuredClone(DEFAULT_SETTINGS.moderation), updated_at: iso(when(30)) },
     packs: { value: structuredClone(DEFAULT_SETTINGS.packs), updated_at: iso(when(30)) },
     sticker_fit: { value: structuredClone(DEFAULT_SETTINGS.sticker_fit), updated_at: iso(when(30)) },
+    owner_packs: { value: structuredClone(DEFAULT_SETTINGS.owner_packs), updated_at: iso(when(30)) },
+    film: { value: structuredClone(DEFAULT_SETTINGS.film), updated_at: iso(when(30)) },
+    art: { value: structuredClone(DEFAULT_SETTINGS.art), updated_at: iso(when(30)) },
   }
   db.protectedPeople = [
     ['Amitabh Bachchan', 'Delhi HC 2022 order'], ['Anil Kapoor', 'Delhi HC 2023 order (incl. GIFs, jhakaas)'],
@@ -472,6 +476,11 @@ export function seedDemoDb(opts: SeedOptions = {}): DemoDb {
     copy.render_phash = original.render_phash.slice(0, -1) + last
     Object.assign(copy.quality_signals, { duplicate_of: original.id, duplicate_distance: 1 })
   })
+  stickers.forEach((s, i) => {
+    for (const key of STICKER_DETAILS) s[key] = null
+    s.film_confidence = null
+    if (s.category === 'movies' || s.category === 'old_movies') Object.assign(s, { film: 'Demo Film', film_confidence: i % 2 ? 0.93 : 0.62, era: '1990s', reaction: 'laughing' })
+  })
   db.stickers = stickers
 
   for (const e of EXTRA_SOURCES) {
@@ -655,6 +664,22 @@ export function seedDemoDb(opts: SeedOptions = {}): DemoDb {
     const started = new Date(now.getTime() - minutesAgo * 60_000)
     return { id, stage, started_at: iso(started), finished_at: durS === null ? null : iso(new Date(started.getTime() + durS * 1000)), ok, summary }
   }
+  // Upload packs page: one pack finished with a file refused, one being checked.
+  const shown = db.stickers.filter((x) => x.status === 'published' && x.kind === 'static' && x.rating === 'general').slice(0, 5)
+  const uploaded = (title: string, state: 'open' | 'public', hoursAgo: number, items: OwnerPack['items']): OwnerPack => ({
+    id: uuid(rand), title, volume: 1, kind: 'static', rating: 'general', category: 'reactions', source_url: null, ai_generated: false,
+    state, note: null, pack_id: state === 'public' ? (db.packs.find((x) => x.status === 'published')?.id ?? null) : null, created_at: iso(when(hoursAgo)), items,
+  })
+  const file = (label: string, more: Partial<OwnerPack['items'][number]> = {}): OwnerPack['items'][number] => ({
+    id: uuid(rand), label, sha256: hex(rand, 64), state: 'pending', reason: null, sent: true, file_path: null, ...more,
+  })
+  db.ownerPacks = [
+    uploaded('Chai break', 'open', 2, [file('01.webp', { state: 'public', file_path: shown[4].file_path }), ...['02.webp', '03.webp', '04.webp', '05.webp'].map((l) => file(l))]),
+    uploaded('Monday faces', 'public', 30, [
+      ...shown.slice(0, 4).map((x, i) => file(`face-${i + 1}.webp`, { state: 'public', file_path: x.file_path })),
+      file('face-5.webp', { state: 'refused', reason: 'policy:slur_text' }),
+    ]),
+  ]
   db.workerRuns = [
     run('analyze', 4, null, null, { claimed: 12 }, 210),
     run('collect', 12, 48, true, { adapter: 'reddit', fetched: 120, new: 34, duplicates: 86 }, 209),

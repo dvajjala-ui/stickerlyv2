@@ -25,7 +25,7 @@ test('every migration applies in order to a fresh project', async () => {
   const { rows } = await db.query(`select count(*)::int as n from information_schema.tables where table_schema = 'public'`)
   assert.ok(rows[0].n >= 12, `public tables: ${rows[0].n}`)
   const buckets = await db.query('select id, public from storage.buckets order by id')
-  assert.deepEqual(buckets.rows, [{ id: 'sources', public: false }, { id: 'stickers', public: true }, { id: 'submissions', public: false }])
+  assert.deepEqual(buckets.rows, [{ id: 'backups', public: false }, { id: 'sources', public: false }, { id: 'stickers', public: true }, { id: 'submissions', public: false }])
   const gate = await db.query(`select value from public.settings where key = 'quality_gate'`)
   assert.equal(gate.rows[0].value.min_score, 60)
 })

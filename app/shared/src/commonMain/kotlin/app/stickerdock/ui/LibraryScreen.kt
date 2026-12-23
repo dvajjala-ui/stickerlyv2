@@ -316,8 +316,9 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                 mode == LibraryMode.STICKERS && stickers.isEmpty() && query.isBlank() && kindFilter == KindFilter.ALL ->
                     EmptyState(
                         "Your stickers will live here",
-                        "Browse Discover to save some, or bring in stickers you already have on this phone.",
-                        "Add from this phone" to host::importPhoneFolder,
+                        if (host.canOpenWhatsAppFolder) "Browse Discover to save some, or bring in stickers you already have on this phone."
+                        else "Browse Discover to save some, or bring in sticker files and pictures.",
+                        (if (host.canOpenWhatsAppFolder) "Add from this phone" else HomeText.FOLDER) to host::importPhoneFolder,
                         "Open a sticker file" to host::importArchives,
                     )
                 mode == LibraryMode.STICKERS && stickers.isEmpty() && !hasRemoteResults -> Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -375,7 +376,8 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                 visiblePacks.isEmpty() -> EmptyState("No packs yet",
                     "A pack is a set of 3 to 30 stickers that goes to WhatsApp in one tap. Start one and pick its stickers.",
                     "Start a pack" to { newPack = true },
-                    if (app.vaultOpen) null else "Bring in my WhatsApp stickers" to host::importPhoneFolder)
+                    if (app.vaultOpen) null
+                    else (if (host.canOpenWhatsAppFolder) "Bring in my WhatsApp stickers" else HomeText.FOLDER) to host::importPhoneFolder)
                 else -> LazyColumn(contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.xs, bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     tidy?.takeIf { !it.isEmpty && it.key != dismissedTidy && query.isBlank() && !app.vaultOpen && !pickingPacks }?.let { summary ->
                         item(key = "tidy") {
@@ -428,8 +430,8 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
             if (otherPacks.isNotEmpty()) ListItem(headlineContent = { Text("Packs in your other sticker apps") },
                 supportingContent = { Text(otherAppsSummary(otherPacks) + ". Bring them in whole, names and all") },
                 modifier = Modifier.clickableRow { showImport = false; showOtherPacks = true })
-            ListItem(headlineContent = { Text("Bring in your WhatsApp stickers") },
-                supportingContent = { Text("Pick your WhatsApp stickers folder to import stickers saved from chats") },
+            ListItem(headlineContent = { Text(if (host.canOpenWhatsAppFolder) "Bring in your WhatsApp stickers" else HomeText.FOLDER) },
+                supportingContent = { Text(if (host.canOpenWhatsAppFolder) "Pick your WhatsApp stickers folder to import stickers saved from chats" else HomeText.FOLDER_LINE) },
                 modifier = Modifier.clickableRow { showImport = false; host.importPhoneFolder() })
             ListItem(headlineContent = { Text("Open a sticker file") },
                 supportingContent = { Text("Pick a complete .wastickers pack or a ZIP you have on this phone") },
@@ -650,7 +652,7 @@ private fun SavedTrayBar(app: AppModel, packs: List<PackInfo>, whatsApp: WhatsAp
         val lane = ready.firstOrNull { l -> targets.any { it.id !in whatsApp.added[packIds.getValue(l)].orEmpty() } }
         when {
             targets.isEmpty() -> scope.notify(snackbar, "Pack made from your liked stickers. No WhatsApp was found on this phone, see the WhatsApp tab.")
-            lane == null -> scope.notify(snackbar, "Updated. WhatsApp reloads the pack by itself.")
+            lane == null -> scope.notify(snackbar, if (app.host.whatsAppFollowsEdits) "Updated. WhatsApp reloads the pack by itself." else "Updated. Add the pack again to update WhatsApp.")
             else -> {
                 val packId = packIds.getValue(lane)
                 val missing = targets.filter { it.id !in whatsApp.added[packId].orEmpty() }
@@ -876,7 +878,8 @@ internal fun StickerMoreMenu(
                     append(if (toVault) "Vault stickers stay on this phone, never sync and only show while the vault is open."
                         else "These stickers return to your normal library.")
                     if (leaving.isNotEmpty()) append(" They leave ${leaving.joinToString { "“${it.name}”" }}" +
-                        (if (toVault) ", because vault stickers only go in vault packs" else "") + ". WhatsApp updates those packs.")
+                        (if (toVault) ", because vault stickers only go in vault packs" else "") + if (app.host.whatsAppFollowsEdits) ". WhatsApp updates those packs."
+                        else ". If WhatsApp has those packs, add them again to update its copy.")
                 })
             },
             confirmButton = {

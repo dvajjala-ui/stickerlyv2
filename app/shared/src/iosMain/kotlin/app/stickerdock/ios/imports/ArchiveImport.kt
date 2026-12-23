@@ -6,6 +6,7 @@ import app.stickerdock.ios.zip.ZipEntry
 import app.stickerdock.ios.zip.ZipException
 import app.stickerdock.ios.zip.ZipReader
 import app.stickerdock.library.AddResult
+import app.stickerdock.library.FileLabels
 import app.stickerdock.library.Library
 import app.stickerdock.library.Origin
 import kotlinx.serialization.json.Json
@@ -27,9 +28,9 @@ class ArchiveImport(private val library: Library, private val check: StickerChec
     private val reasons = Reasons()
 
     fun import(zip: ZipReader, displayName: String): ImportSummary {
-        if (zip.entries.size > MAX_ENTRIES) throw ZipException("Archive has too many files")
         var manifest: JsonObject? = null
         var title: String? = null
+        var author: String? = null
         val images = mutableListOf<ZipEntry>()
         var total = 0L
         for (entry in zip.entries) {
@@ -41,21 +42,27 @@ class ArchiveImport(private val library: Library, private val check: StickerChec
                     manifest = runCatching { Json.parseToJsonElement(zip.read(entry, MAX_MANIFEST).decodeToString()) as? JsonObject }.getOrNull()
                 path.equals("title.txt", ignoreCase = true) ->
                     title = runCatching { zip.read(entry, 4_096).decodeToString().trim().take(60) }.getOrNull()?.ifBlank { null }
+                path.equals("author.txt", ignoreCase = true) ->
+                    author = runCatching { zip.read(entry, 4_096).decodeToString().trim().take(60) }.getOrNull()?.ifBlank { null }
                 extensionOf(path) in IMAGE_EXTENSIONS -> {
                     if (entry.size > MAX_ENTRY) { reasons.add("Larger than 5 MB"); continue }
                     total += entry.size
-                    if (total > MAX_TOTAL) throw ZipException("Archive is larger than 300 MB")
                     images += entry
                 }
             }
         }
         val schema = manifest?.str("schema").orEmpty()
+        // A whole library may be any size (each file is read on its own); packs from elsewhere are capped, as on Android.
+        if (schema != LIBRARY_SCHEMA) {
+            if (zip.entries.size > MAX_ENTRIES) throw ZipException("Archive has too many files")
+            if (total > MAX_TOTAL) throw ZipException("Archive is larger than 300 MB")
+        }
         val v1Packs = manifest?.get("packs") as? JsonArray
         val summary = when {
             schema == LIBRARY_SCHEMA -> importLibraryV2(zip, images, requireNotNull(manifest))
-            schema == PACK_SCHEMA -> importPackV2(zip, images, requireNotNull(manifest))
+            schema == PACK_SCHEMA -> importPackV2(zip, images, requireNotNull(manifest), author)
             v1Packs != null -> importV1(zip, images, v1Packs)
-            else -> importLoose(zip, images, title ?: displayName.substringBeforeLast('.').ifBlank { "Imported" })
+            else -> importLoose(zip, images, LooseArchiveLayout(displayName, title, author))
         }
         return summary.copy(rejected = reasons.total, reasons = reasons.toMap())
     }
@@ -90,26 +97,31 @@ class ArchiveImport(private val library: Library, private val check: StickerChec
             val ids = (p["stickers"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { v -> v.isString }?.content }
                 .mapNotNull(idBySha::get)
             if (ids.isEmpty()) continue
-            val packId = library.createPack(p.str("name", "Restored"), p.enumOf("kind", StickerKind.STATIC), p.enumOf("rating", Rating.GENERAL),
-                p.bool("vault"), origin = "IMPORT")
-            library.addToPack(packId, ids)
-            if (p.bool("on_shelf")) library.setShelf(packId, true)
-            created++
+            // Older backups saved the cover's id, which only means something on the phone that made the backup.
+            val tray = p.str("tray_sha").takeIf { it.isNotEmpty() }?.let(idBySha::get) ?: p.str("tray").takeIf { it in ids }
+            // A pack that is already here (same id, or same name holding all of these) is reused, not doubled.
+            val restored = library.restorePack(p.str("id"), p.str("name", "Restored"), p.enumOf("kind", StickerKind.STATIC),
+                p.enumOf("rating", Rating.GENERAL), p.bool("vault"), ids, tray)
+            if (restored.created) {
+                created++
+                if (p.bool("on_shelf")) library.setShelf(restored.packId, true)
+            }
         }
         return ImportSummary(created, added, duplicates, 0)
     }
 
-    private fun importPackV2(zip: ZipReader, images: List<ZipEntry>, manifest: JsonObject): ImportSummary {
+    private fun importPackV2(zip: ZipReader, images: List<ZipEntry>, manifest: JsonObject, author: String?): ImportSummary {
         val byName = images.associateBy { it.name.substringAfterLast('/') }
         val packName = manifest.str("name", "Imported").take(60).ifBlank { "Imported" }
-        // A shared 18+ pack stays 18+ (age-gated) on this phone.
-        val rating = manifest.enumOf("rating", Rating.GENERAL)
+        val packRating = manifest.enumOf("rating", Rating.GENERAL)
         val ids = mutableListOf<String>()
         var duplicates = 0
         for (s in manifest.objects("stickers")) {
             val entry = byName[s.str("file")]
             if (entry == null) { reasons.add("Missing from archive"); continue }
             val bytes = bytes(zip, entry) ?: continue
+            // An 18+ pack stays 18+ even if an older sender didn't write per-sticker ratings.
+            val rating = if (packRating == Rating.ADULT) Rating.ADULT else s.enumOf("rating", packRating)
             when (val n = check.check(bytes)) {
                 is Checked.Fail -> reasons.add(n.reason)
                 is Checked.Ok -> when (val r = library.addSticker(n.bytes, Origin.SHARE, originRef = packName, label = s.str("label"),
@@ -120,11 +132,11 @@ class ArchiveImport(private val library: Library, private val check: StickerChec
                 }
             }
         }
-        val packs = if (ids.isNotEmpty()) library.autoPack(ids, packName, origin = "IMPORT").size else 0
+        val packs = if (ids.isNotEmpty()) library.autoPack(ids, packName, publisher = author ?: "StickerDock").size else 0
         return ImportSummary(packs, ids.size - duplicates, duplicates, 0)
     }
 
-    private fun importLoose(zip: ZipReader, images: List<ZipEntry>, title: String): ImportSummary {
+    private fun importLoose(zip: ZipReader, images: List<ZipEntry>, layout: LooseArchiveLayout): ImportSummary {
         val groups = linkedMapOf<String, MutableList<String>>()
         var duplicates = 0
         for (entry in images) {
@@ -136,19 +148,20 @@ class ArchiveImport(private val library: Library, private val check: StickerChec
             when (val n = check.check(bytes)) {
                 is Checked.Fail -> reasons.add(n.reason)
                 is Checked.Ok -> {
-                    val folder = entry.name.substringBeforeLast('/', "").substringAfterLast('/')
-                    val group = n.exif?.packName ?: folder.ifBlank { title }
-                    when (val r = library.addSticker(n.bytes, Origin.IMPORT, originRef = group, label = fileName,
+                    val group = layout.group(entry.name, n.exif?.packName)
+                    when (val r = library.addSticker(n.bytes, Origin.IMPORT, originRef = group, label = FileLabels.fromFileName(fileName),
                         emojis = n.exif?.emojis?.joinToString(",").orEmpty(), dhash = n.dhash)) {
                         is AddResult.Added -> groups.getOrPut(group) { mutableListOf() } += r.id
-                        is AddResult.Duplicate -> duplicates++
+                        // Someone opens a pack file to get that pack: stickers already here still belong in it.
+                        is AddResult.Duplicate -> { groups.getOrPut(group) { mutableListOf() } += r.id; duplicates++ }
                         is AddResult.Rejected -> reasons.add(r.reason)
                     }
                 }
             }
         }
-        val packs = library.packImported(groups, title, minGroup = 3).size
-        return ImportSummary(packs, groups.values.sumOf { it.size }, duplicates, 0)
+        val packs = if (layout.singlePack) library.autoPack(groups.values.flatten(), layout.title, publisher = layout.publisher).size
+            else library.packImported(groups, layout.title, minGroup = 3).size
+        return ImportSummary(packs, groups.values.sumOf { it.size } - duplicates, duplicates, 0)
     }
 
     private fun importV1(zip: ZipReader, images: List<ZipEntry>, packs: JsonArray): ImportSummary {
@@ -184,7 +197,7 @@ class ArchiveImport(private val library: Library, private val check: StickerChec
         const val MAX_ENTRIES = 5_000
         const val MAX_ENTRY = 5_000_000
         const val MAX_TOTAL = 300_000_000L
-        private const val MAX_MANIFEST = 8_000_000
+        private const val MAX_MANIFEST = 50_000_000
     }
 }
 

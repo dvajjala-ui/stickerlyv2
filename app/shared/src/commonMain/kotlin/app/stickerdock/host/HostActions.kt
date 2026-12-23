@@ -146,6 +146,19 @@ interface HostActions {
      */
     val shelfGuideline: Int? get() = StickerRules.SHELF_GUIDELINE
 
+    /**
+     * True where WhatsApp reads packs from the app (Android): edits arrive by themselves and [WhatsAppState.added] is
+     * known. False where WhatsApp keeps its own copy (iPhone), so screens ask for another send and never say "added".
+     */
+    val whatsAppFollowsEdits: Boolean get() = true
+    /**
+     * True where the system says whether our keyboard is on, and it puts stickers straight into a chat (Android).
+     * False on iPhone: [WhatsAppState.keyboardEnabled] means nothing there, and a tapped sticker is copied to paste.
+     */
+    val knowsKeyboardState: Boolean get() = true
+    /** True where the person can pick WhatsApp's own sticker folder on this phone (Android, not iPhone). */
+    val canOpenWhatsAppFolder: Boolean get() = true
+
     fun refreshWhatsApp()
 
     /** True where this phone has Wireless debugging (Android 11+) for the on-phone Dual Messenger setup. */
@@ -225,7 +238,8 @@ data class AddOutcome(val packId: String, val targetId: String, val added: Boole
  * Unknown errors get a general line; the raw text stays in the event log for support.
  */
 object AddErrors {
-    fun plain(error: String?): String {
+    /** [keyboardSends] is [HostActions.knowsKeyboardState]: on iPhone the keyboard copies a sticker for the person to paste. */
+    fun plain(error: String?, keyboardSends: Boolean = true): String {
         val e = error?.lowercase().orEmpty()
         return when {
             e.isBlank() -> "WhatsApp didn't add the pack. Try again."
@@ -238,7 +252,8 @@ object AddErrors {
                 "WhatsApp needs 3 to 30 stickers in a pack."
             "permission" in e || "provider" in e || "authority" in e ->
                 "WhatsApp couldn't open StickerDock's stickers. Open StickerDock once more, then try again."
-            else -> "WhatsApp didn't accept this pack. Try again, or send these stickers with the StickerDock keyboard."
+            keyboardSends -> "WhatsApp didn't accept this pack. Try again, or send these stickers with the StickerDock keyboard."
+            else -> "WhatsApp didn't accept this pack. Try again, or tap a sticker on the StickerDock keyboard to copy it, then paste it in the chat."
         }
     }
 }

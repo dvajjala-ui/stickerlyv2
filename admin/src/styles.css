@@ -2524,6 +2524,80 @@ fieldset.form {
   font-variant-numeric: tabular-nums;
 }
 
+/* Upload packs page */
+.owner-queue,
+.owner-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 18px;
+}
+.owner-queue {
+  align-items: center;
+}
+.owner-fields {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.owner-fields > .field {
+  flex: 1 1 200px;
+}
+.owner-draft {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.owner-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.owner-thumb {
+  position: relative;
+  width: 64px;
+  height: 64px;
+}
+.owner-thumb-x {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  background: var(--card);
+  cursor: pointer;
+}
+.owner-problems {
+  font-size: 13px;
+}
+.owner-problems ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+.owner-pack {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.owner-pack p {
+  margin: 0;
+}
+.owner-rename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
 /* Creator pack proposals (Packs page) */
 .proposal-row {
   display: grid;

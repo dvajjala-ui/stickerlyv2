@@ -1,7 +1,7 @@
 // The owner switches left in Settings after the decisions of 9 Dec 2026 (no review rounds): how a stored value reads,
 // and when an edit can be saved. Pure, so the defaults and limits are unit-tested.
 
-import { DEFAULT_SETTINGS, type ModerationSetting, type PacksSetting, type PolicyChoice } from '../api/types'
+import { DEFAULT_SETTINGS, type ArtSetting, type FilmSetting, type ModerationSetting, type OwnerPacksSetting, type PacksSetting, type PolicyChoice } from '../api/types'
 import { PACK_MAX, PACK_MIN } from './packRules'
 
 /** A stored "review" (or anything unknown) reads as "publish": nothing waits for a person any more. */
@@ -33,6 +33,22 @@ export function packsError(v: PacksSetting): string | null {
     return `Smallest weekly pack must be a whole number from ${WEEKLY_MIN_FLOOR} to ${v.publish_at}`
   }
   return null
+}
+
+/** The range the worker accepts (owner_intake.parse_owner_settings); outside it, it would use 20. */
+export function ownerPacksError(v: OwnerPacksSetting): string | null {
+  return whole(v.reads_per_day, 0, 1000) ? null : 'Uploads per day must be a whole number from 0 to 1000'
+}
+
+/** The range the worker accepts (settings.Film); outside it, it would use 0.8. */
+export function filmError(v: FilmSetting): string | null {
+  return v.min_confidence >= 0.5 && v.min_confidence <= 1 ? null : 'How sure must be from 50 to 100 percent'
+}
+
+/** The ranges the worker accepts (settings.Art). */
+export function artError(v: ArtSetting): string | null {
+  if (!whole(v.per_day, 0, 90)) return 'Pictures drawn per day must be a whole number from 0 to 90'
+  return whole(v.neurons_per_day, 0, 10_000) ? null : 'The Cloudflare limit must be a whole number from 0 to 10000'
 }
 
 /** The size that makes a pack public, as the Packs page shows it; a stored value out of range reads as the default. */

@@ -19,6 +19,8 @@ import kotlinx.cinterop.value
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSData
 import platform.Foundation.NSDataReadingMappedIfSafe
+import platform.Foundation.NSDataWritingAtomic
+import platform.Foundation.NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication
 import platform.Foundation.NSDate
 import platform.Foundation.NSError
 import platform.Foundation.NSFileManager
@@ -29,11 +31,13 @@ import platform.Foundation.NSMakeRange
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
+import platform.Foundation.NSUUID
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.create
 import platform.Foundation.dataWithContentsOfFile
 import platform.Foundation.getBytes
 import platform.Foundation.timeIntervalSince1970
+import platform.Foundation.writeToFile
 import platform.posix.FILE
 import platform.posix.fclose
 import platform.posix.fopen
@@ -108,6 +112,23 @@ internal object Dirs {
         val attributes: Map<Any?, Any?>? =
             if (protect) mapOf<Any?, Any?>(NSFileProtectionKey to NSFileProtectionCompleteUntilFirstUserAuthentication) else null
         NSFileManager.defaultManager.createDirectoryAtPath(path, true, attributes, null)
+    }
+
+    /** The whole file, or null when it isn't there. */
+    fun read(path: String): ByteArray? = NSFileManager.defaultManager.contentsAtPath(path)?.toByteArray()
+
+    /** Written completely or not at all, and unreadable until the phone's first unlock. */
+    fun writeAtomically(path: String, bytes: ByteArray) = memScoped {
+        val error = alloc<ObjCObjectVar<NSError?>>()
+        val ok = bytes.toNSData().writeToFile(path, NSDataWritingAtomic or NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication, error.ptr)
+        check(ok) { error.value?.localizedDescription ?: "Couldn't write the file" }
+    }
+
+    /** A new folder for photos picked from the library; its "-Inbox" name marks them as copies ([isOurInboxCopy]). */
+    fun photoInbox(): String {
+        val path = NSTemporaryDirectory().trimEnd('/') + "/photos-${NSUUID().UUIDString}-Inbox"
+        ensure(path, protect = false)
+        return path
     }
 
     fun remove(path: String) {

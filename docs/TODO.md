@@ -8,10 +8,29 @@ Live numbers are from read-only queries of the live project around 00:30 IST on 
 Android sharing) landed in `02c5a29`. See [STATUS.md](STATUS.md) for verification. The requests and original plans
 are preserved below. TODO 26 still tracks the Profile redesign.
 
+## Current priorities (owner update, 23 Dec)
+
+- **iPhone is un-paused (23 Dec).** All iPhone parity plus a batch of new features were built in parallel, code-only,
+  no device testing yet (owner: "update all stuff for iphone no testing still through just keep update it code wise").
+  Built and compiling (Android + shared + iOS Kotlin), nothing on a phone, nothing applied or pushed. See
+  [STATUS.md](STATUS.md) for the exact verified state and the per-feature list.
+  - **Done, code-only:** iPhone — photo/video/text sticker maker, WebP + JPG/PNG/HEIC/GIF import, send/save, sticker
+    keyboard, profile photo, reply finder, search by words, vault-aware backup, app icon, sideways layout, Android
+    wording removed. Features — sticker/pack rankings + "Top this week", on-phone "For you" + sticker twins, like sync
+    + Discover like counts, cloud backup (off) + pack history by month, movie/song/dialogue details + film packs, AI
+    restyle (off) + trending AI stickers (off), smoother long animated stickers, masked gaali in the 18+ lane, owner
+    bulk pack uploads in the admin.
+  - **Owner choices waiting:** Apple Developer account (needed for the iPhone keyboard + share extension to work when
+    installed); match iPhone video length (3 s) to Android (5 s); the gaali-word choices in CONTENT_POLICY; whether to
+    turn on cloud backup (stores users' own stickers on the server); start AI art with trending only (restyle's image
+    terms need picture rights). Migrations 20261224000001–000005 are written but not applied.
+- **Still paused:** second-WhatsApp functionality and testing (Dual Messenger / WhatsApp's in-app second account).
+
 ## Current priorities (owner update, 20 Dec)
 
-- **Paused:** iPhone and second-WhatsApp functionality and testing, including Dual Messenger and WhatsApp's in-app
-  second account. Defer the pending pack-add verification and the older device/reference tasks from the prior plan.
+- **Paused (superseded 23 Dec for iPhone; clone work stays paused):** iPhone and second-WhatsApp functionality and
+  testing, including Dual Messenger and WhatsApp's in-app second account. Defer the pending pack-add verification and
+  the older device/reference tasks from the prior plan.
 - **First priority — sourcing and the image catalog (#4, #11, #17, #18):** improve how we find and select useful
   source material. Use Sticker.ly as a reference for pack structure and use authorized imports for actual assets.
   Persist intake records and private storage references, then analyze and index each item. Index source, credit and

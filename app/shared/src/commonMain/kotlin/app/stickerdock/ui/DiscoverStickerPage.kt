@@ -46,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -127,6 +129,7 @@ internal fun DiscoverStickerPage(app: AppModel, stickerId: String, onBack: () ->
             relatedFailed = related == null
         }
     }
+    LaunchedEffect(stickerId) { ui.loadLikes(listOf(stickerId)) }
     // Filtered again when drawn: turning 18+ off must clear the row before the new list arrives.
     val more = related?.let { DiscoverRules.stickers(it, adult) }
     var sending by remember { mutableStateOf(false) }
@@ -165,6 +168,10 @@ internal fun DiscoverStickerPage(app: AppModel, stickerId: String, onBack: () ->
                     OutlinedButton({ SendFirst.saveRemote(app, current, scope, snackbar) },
                         Modifier.weight(1f).height(48.dp)) { Text("Save", maxLines = 1) }
                     RemoteLikeButton(app, current)
+                    LikeText.count(ui.likes[stickerId])?.let { count ->
+                        Text(count, Modifier.clearAndSetSemantics { contentDescription = LikeText.spoken(count) },
+                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
                 }
             }
         },
@@ -191,6 +198,7 @@ internal fun DiscoverStickerPage(app: AppModel, stickerId: String, onBack: () ->
                     Text(listOfNotNull(if (current.animated) "Moving" else "Still", current.category?.let(::categoryLabel),
                         "AI-generated".takeIf { current.aiGenerated }, "18+".takeIf { current.adult }).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FilmLine(current.film, onSearch)
                     SourceCreditLine(credit)
                     // Each tag is a search: Discover opens on the stickers that carry it.
                     if (tags.isNotEmpty()) ChipRow(tags, selected = { false }, label = { "#$it" }, onClick = onSearch,

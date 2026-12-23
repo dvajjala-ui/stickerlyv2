@@ -6,6 +6,11 @@ description, emoji, and a meme-template name. It also gives a second opinion on 
 child, real person); the metadata stage keeps the stricter of the two opinions, never the looser, so this can only
 tighten safety, never loosen it (pipeline/metadata.py).
 
+Since 23 Dec 2026 it also reads the film, the famous line, the song's name and the decade, each with a confidence and
+"unknown" when the picture itself does not say (FILM_RULES; pipeline/details.py decides what reaches a sticker). The
+actor is never asked for: Indian personality-rights orders protect an actor, not a film's title
+(docs/research/image-metadata-movies-and-songs.md).
+
 Any OpenAI-compatible chat-completions endpoint works, so the model is a setting, not code. The defaults are
 Google's Gemini (free tier; the free tier uses the data to improve Google's products, so never send a user's own
 upload or the 18+ vault here, only collected public pictures). Three values, from CI secrets or the local `.env`,
@@ -23,6 +28,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import json
+import re
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -31,7 +37,8 @@ from typing import Any
 import httpx
 
 from .. import vocab
-from ..textutil import clean_text
+from ..lexicon import without_gaali
+from ..textutil import clean_text, tokens
 from .prompts import METADATA_SYSTEM
 
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
@@ -39,7 +46,7 @@ DEFAULT_MODEL = "gemini-flash-lite-latest"
 PROVIDER = "gemini"
 CF_VISION_MODEL = "@cf/meta/llama-3.2-11b-vision-instruct"  # Cloudflare Workers AI fallback (zero data retention)
 PURPOSE = "metadata"
-MAX_TOKENS = 500
+MAX_TOKENS = 700
 TIMEOUT_S = 40.0
 NSFW_VALUES = ("none", "suggestive", "explicit")
 # Descriptive catalog facets (owner, 20 Dec: index region, reaction and subject; keep content tags separate from
@@ -48,6 +55,25 @@ NSFW_VALUES = ("none", "suggestive", "explicit")
 # tones acceptable humour can carry (innuendo, romantic, flirty, strong language, savage, dark); explicit stays in nsfw.
 REGIONS = ("north_india", "south_india", "east_india", "west_india", "pan_india", "global")
 CONTENT_LABELS = vocab.CONTENT_LABELS
+
+# Added after METADATA_SYSTEM in the same call, so it costs a few tokens and no extra request.
+FILM_RULES = """Also return these keys in the same JSON. Use ONLY what is in the picture: printed words, a title or channel watermark, or a scene you recognise without doubt. When unsure answer "unknown" with confidence 0. Never guess.
+- film: the title of the film or show the picture is from, in English letters. Never an actor's name.
+- dialogue: a famous film line written on the picture, at most 12 words, as written; else "unknown".
+- song: the NAME of the song the picture points to. Never copy lyrics.
+- era: the decade the film or scene is from ("1990s"), else "unknown".
+- confidence: {"film": 0 to 1, "dialogue": 0 to 1, "song": 0 to 1, "era": 0 to 1}.
+Never write an actor's or singer's name in any key."""  # noqa: E501
+TITLE_CHARS = 60
+SONG_WORDS = 8          # a song's name; a longer answer is lyrics and is dropped
+DIALOGUE_WORDS = 12     # a short quote (docs/CONTENT_POLICY.md)
+DIALOGUE_CHARS = 100
+FILM_KEYS = ("film", "dialogue", "song", "era")
+_UNKNOWN = frozenset({"unknown", "none", "no", "na", "n a", "nil", "null", "not sure", "not known", "unsure", "unclear",
+                      "other", "untitled", "film", "movie", "a film", "a movie", "show", "tv show", "song", "a song",
+                      "bollywood", "bollywood film", "bollywood movie", "hindi film", "hindi movie", "hindi song",
+                      "bollywood song", "indian film", "indian movie", "tv serial", "web series"})
+_DECADE = re.compile(r"(?:(19|20)?(\d)\d)(?:'?s)?")
 
 
 class MetadataError(Exception):
@@ -81,6 +107,30 @@ class Metadata:
     nsfw: str = "none"                        # none | suggestive | explicit (second opinion)
     minors_likely: bool = False               # second opinion
     real_person: bool = False                 # second opinion
+    # Read off the picture only, "" when unknown; each confidence is 0 to 1 and 0 when the value is empty.
+    film: str = ""                            # a film's or show's title, never an actor
+    film_confidence: float = 0.0
+    dialogue: str = ""                        # a short quote
+    dialogue_confidence: float = 0.0
+    song: str = ""                            # the song's name, never its lyrics
+    song_confidence: float = 0.0
+    era: str = ""                             # a decade, "1990s"
+    era_confidence: float = 0.0
+    # The optional Wikidata check (titles.py): "found", "missing", or "" when it was not asked or gave no answer.
+    film_check: str = ""
+    film_year: int | None = None
+    film_id: str = ""
+    song_check: str = ""
+    song_year: int | None = None
+    song_id: str = ""
+
+    def film_json(self) -> dict[str, Any]:
+        return {"film": self.film, "film_confidence": self.film_confidence, "film_check": self.film_check,
+                "film_year": self.film_year, "film_id": self.film_id,
+                "dialogue": self.dialogue, "dialogue_confidence": self.dialogue_confidence,
+                "song": self.song, "song_confidence": self.song_confidence, "song_check": self.song_check,
+                "song_year": self.song_year, "song_id": self.song_id,
+                "era": self.era, "era_confidence": self.era_confidence}
 
     def to_json(self) -> dict[str, Any]:
         return {"search_words": list(self.search_words), "mood": list(self.mood), "occasion": self.occasion,
@@ -88,7 +138,56 @@ class Metadata:
                 "description": self.description, "emojis": list(self.emojis), "template": self.template,
                 "reaction": self.reaction, "subject": list(self.subject), "region": self.region,
                 "content_labels": list(self.content_labels),
-                "nsfw": self.nsfw, "minors_likely": self.minors_likely, "real_person": self.real_person}
+                "nsfw": self.nsfw, "minors_likely": self.minors_likely, "real_person": self.real_person,
+                **self.film_json()}
+
+
+def known(value: Any, limit: int) -> str:
+    """A cleaned one-line value, or "" when the model says it does not know or only names the kind of thing."""
+    text = clean_text(value, limit * 4).strip(" \"'.,-:") if isinstance(value, str) else ""
+    return "" if " ".join(tokens(text)) in _UNKNOWN or not tokens(text) else text
+
+
+def film_title(value: Any) -> str:
+    text = known(value, TITLE_CHARS)
+    return text if len(text) <= TITLE_CHARS else ""
+
+
+def song_title(value: Any) -> str:
+    """The song's name. An answer longer than a name is lyrics: dropped, not cut."""
+    text = known(value, TITLE_CHARS)
+    return text if len(text) <= TITLE_CHARS and len(text.split()) <= SONG_WORDS else ""
+
+
+def short_quote(value: Any, words: int = DIALOGUE_WORDS, chars: int = DIALOGUE_CHARS) -> str:
+    """At most `words` whole words and `chars` characters of a line."""
+    text = ""
+    for word in known(value, DIALOGUE_CHARS * 4).split()[:words]:
+        longer = f"{text} {word}".strip()
+        if len(longer) > chars:
+            break
+        text = longer
+    return text
+
+
+def decade(value: Any) -> str:
+    """"1990s" from "1990s", "90s", "1994" or 1994; "" for anything else or a decade without films."""
+    match = _DECADE.fullmatch(clean_text(value, 20).lower()) if not isinstance(value, bool) else None
+    if match is None:
+        return ""
+    century, tens = match.group(1), match.group(2)
+    if century is None:
+        century = "19" if tens in "3456789" else "20"
+    found = f"{century}{tens}0s"
+    return found if "1910s" <= found <= "2020s" else ""
+
+
+def _confidence(data: Mapping[str, Any], key: str, value: str) -> float:
+    given = data.get("confidence")
+    number = given.get(key) if isinstance(given, Mapping) else None
+    if not value or isinstance(number, bool) or not isinstance(number, (int, float)) or not 0 <= number <= 1:
+        return 0.0  # no usable number: not confident
+    return round(float(number), 2)
 
 
 def _words(value: Any, limit: int, each: int = 40) -> tuple[str, ...]:
@@ -102,6 +201,11 @@ def _words(value: Any, limit: int, each: int = 40) -> tuple[str, ...]:
         if len(out) >= limit:
             break
     return tuple(out)
+
+
+def _clean_words(value: Any, limit: int) -> tuple[str, ...]:
+    """`_words` for words that become public tags: no gaali, spelled, masked or short (docs/CONTENT_POLICY.md)."""
+    return tuple(dict.fromkeys(kept for word in _words(value, limit) if (kept := without_gaali(word))))
 
 
 def parse_metadata(text: Any) -> Metadata:
@@ -121,14 +225,16 @@ def parse_metadata(text: Any) -> Metadata:
     nsfw = data.get("nsfw")
     script = data.get("text_script")
     region = data.get("region")
+    film, song = film_title(data.get("film")), song_title(data.get("song"))
+    dialogue, era = short_quote(data.get("dialogue")), decade(data.get("era"))
     return Metadata(
-        search_words=_words(data.get("search_words"), 24),
-        mood=_words(data.get("mood"), 8),
+        search_words=_clean_words(data.get("search_words"), 24),
+        mood=_clean_words(data.get("mood"), 8),
         occasion=clean_text(data.get("occasion"), 40).lower(),
         situation=clean_text(data.get("situation"), 160),
         text=clean_text(data.get("text"), 240),
         text_script=script if script in ("latin", "devanagari", "mixed", "none") else "none",
-        description=clean_text(data.get("description"), 240),
+        description=without_gaali(clean_text(data.get("description"), 240)),
         emojis=tuple(e for e in (data.get("emojis") or []) if isinstance(e, str) and e.strip())[:5],
         template=clean_text(data.get("template"), 60),
         reaction=clean_text(data.get("reaction"), 40).lower(),
@@ -138,12 +244,16 @@ def parse_metadata(text: Any) -> Metadata:
         nsfw=nsfw if nsfw in NSFW_VALUES else "none",
         minors_likely=data.get("minors_likely") is True,
         real_person=data.get("real_person") is True,
+        film=film, film_confidence=_confidence(data, "film", film),
+        dialogue=dialogue, dialogue_confidence=_confidence(data, "dialogue", dialogue),
+        song=song, song_confidence=_confidence(data, "song", song),
+        era=era, era_confidence=_confidence(data, "era", era),
     )
 
 
 def messages(jpeg: bytes, context: Mapping[str, Any]) -> list[dict[str, Any]]:
     url = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii")
-    return [{"role": "system", "content": METADATA_SYSTEM},
+    return [{"role": "system", "content": METADATA_SYSTEM + "\n" + FILM_RULES},
             {"role": "user", "content": [
                 {"type": "text", "text": json.dumps(dict(context), ensure_ascii=False)},
                 {"type": "image_url", "image_url": {"url": url}}]}]
@@ -256,7 +366,7 @@ def merge_into_analysis(analysis: Mapping[str, Any], meta: Metadata) -> dict[str
 
 def new_tags(existing: Sequence[str], meta: Metadata, cap: int = 24) -> list[str]:
     """`existing` sticker tags plus the picture's search words and mood, deduped and capped."""
-    out = [t for t in existing if isinstance(t, str) and t.strip()]
+    out = [kept for t in existing if isinstance(t, str) and (kept := without_gaali(t)).strip()]
     for word in (*meta.search_words, *meta.mood):
         if word and word not in out:
             out.append(word)

@@ -6,9 +6,9 @@ struct StickerDockApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
-                // .wastickers / .zip opened with StickerDock (Files, Mail, a WhatsApp chat's share sheet).
+                // Files opened with StickerDock (.wastickers, .zip), pack links and the Share extension's messages.
                 .onOpenURL { url in
-                    _ = MainViewControllerKt.openDocument(url: url)
+                    _ = MainViewControllerKt.openUrl(url: url)
                 }
         }
     }

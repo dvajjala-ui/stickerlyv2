@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STICKER_SELECT } from '../api/shared'
-import { DEFAULT_SETTINGS, HELD_DECISION_STATUS, STICKER_COLUMNS, STICKER_STATUSES, type QualityGate } from '../api/types'
+import { DEFAULT_SETTINGS, HELD_DECISION_STATUS, STICKER_STATUSES, type QualityGate } from '../api/types'
 import {
   captionSummary,
   describeReason,
@@ -21,19 +21,8 @@ describe('held status constants', () => {
     expect(HELD_DECISION_STATUS).toEqual({ approve: 'published', reject: 'rejected' })
   })
 
-  it("select Discover's rank and the week's uses everywhere stickers are loaded", () => {
-    // 20261209000002_discover_rank.sql and 20261209000003_discover_trending.sql
-    for (const col of ['rank', 'uses_7d'] as const) {
-      expect(STICKER_COLUMNS).toContain(col)
-      expect(STICKER_SELECT.split(',')).toContain(col)
-    }
-  })
-
-  it('select the four quality columns everywhere stickers are loaded', () => {
-    for (const col of ['quality_score', 'quality_reasons', 'quality_signals', 'render_phash'] as const) {
-      expect(STICKER_COLUMNS).toContain(col)
-      expect(STICKER_SELECT.split(',')).toContain(col)
-    }
+  it('selects every sticker column, so a column of a migration not applied yet never breaks a page', () => {
+    expect(STICKER_SELECT.startsWith('*,source:source_images(')).toBe(true)
   })
 })
 

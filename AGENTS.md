@@ -29,6 +29,18 @@ Two core capabilities, nothing else until they work end to end:
   check for nudity, genitals and sex acts is unchanged.
 - (2026-12-10) GPT through the owner's ChatGPT login (Codex CLI) runs only on the Oracle VPS, never on GitHub
   Actions; the login file never leaves the VPS (docs/GPT_EDITOR.md).
+- (2026-12-23) iPhone is no longer paused. Build iPhone parity and the new features code-only, no device testing for
+  now; checking happens later on a real phone and on the live system. The second-WhatsApp (clone/Dual Messenger) work
+  stays paused. (Supersedes the 20 Dec "paused: iPhone" line in docs/TODO.md.)
+- (2026-12-23) The AI may write masked or short-form gaali in the 18+ lane only (chu***a, MC/BC/BSDK/MF), never
+  spelled out, never aimed at a woman/relative/group, never on a real person or possible child, and implied "R-rated"
+  humour in the style of certified films (`publish_policy.gaali_captions`: masked/short/off, default masked;
+  docs/CONTENT_POLICY.md). The hard check for nudity, genitals, sex acts and slurs is unchanged. Open owner choices:
+  whether Devanagari `चूतिया` should match Latin `chutiya`, whether `gandu`/`gaand` are kept, and lawyer/Play-policy
+  review before public release.
+- (2026-12-23) The owner can upload whole sticker packs and many loose stickers in the admin (`/upload`), published to
+  the public catalogue under the editorial pseudonym after the same hard safety rules as any upload
+  (`settings.owner_packs`, off by default; migration 20261224000004). This replaces TODO 21 ("owners never upload").
 
 ## Hard rules (not owner-adjustable)
 - Never publish sexually explicit material (nudity, sex acts). Never sexualise a real,

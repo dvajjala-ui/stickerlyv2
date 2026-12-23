@@ -196,6 +196,7 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
         </Link>
         <h1>{isNew ? 'New pack' : meta.title || 'Untitled pack'}</h1>
         {pack && <StatusPill status={pack.status} />}
+        {pack?.film && <Pill>{pack.film}</Pill>}
         {pack && (
           <span className="muted small" title="Phones re-sync a pack when its version changes">
             v{pack.version} · {pack.sticker_count} live
