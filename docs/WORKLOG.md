@@ -14,7 +14,7 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
 - UX study: docs/research/ux-study-2026-12-24.md. From it: Discover is a wall of stickers (`DiscoverWall.kt`), Home opens
   with big moving stickers and your own faces for the moods (`HomeParts.kt`, `LiveSticker.kt`). Changed on purpose: holding a
   sticker on Discover's wall opens a quick look instead of sharing at once, and Home no longer shows nine on the first screen.
-- Next: a plain and a captioned version of one picture often stand side by side on the wall; keep them apart.
+- Known: 6 of the 335 general stickers are a plain and a captioned version of one picture; two such pairs stand side by side.
 
 ## 2026-12-24 (late night): the worker finds copies, printed checkerboards and marks by itself (code only)
 
