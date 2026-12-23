@@ -79,8 +79,9 @@ class CaptionLayer(
 
     fun draw(scope: DrawScope) = with(scope) {
         if (text.isEmpty()) return@with
-        // The label's box reaches PAD / 2 past the text, so the text moves in by that much to keep it inside the margin.
-        val inset = if (look == CaptionLook.LABEL) PAD / 2f else 0f
+        // The label's box reaches PAD / 2 past the text and the letters' outline half its width, so the text moves in by
+        // that much to keep both inside the margin.
+        val inset = if (look == CaptionLook.LABEL) PAD / 2f else stroke / 2f
         val height = layout.size.height.toFloat()
         val top = when {
             band != null -> band.start + (band.endInclusive - band.start - height) / 2f

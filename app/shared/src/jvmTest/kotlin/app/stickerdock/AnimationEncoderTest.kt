@@ -309,7 +309,8 @@ class AnimationEncoderTest {
         }
     }
 
-    private fun meanDifference(a: IntArray, b: IntArray): Double = a.indices.sumOf { i ->
+    /** Over what can be seen: the colour stored under a fully clear pixel is the encoder's own business. */
+    private fun meanDifference(a: IntArray, b: IntArray): Double = a.indices.filter { a[it] ushr 24 != 0 || b[it] ushr 24 != 0 }.sumOf { i ->
         (0..24 step 8).sumOf { abs(((a[i] ushr it) and 255) - ((b[i] ushr it) and 255)) }
     } / (a.size * 4.0)
 

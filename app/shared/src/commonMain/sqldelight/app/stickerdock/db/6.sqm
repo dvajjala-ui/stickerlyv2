@@ -20,13 +20,14 @@ CREATE TABLE pack_history (
 );
 CREATE INDEX pack_history_made ON pack_history(made_at);
 CREATE INDEX pack_history_pack ON pack_history(pack_id, made_at);
--- The LIMIT keeps SQLite from merging the inner query into the outer one, which would lose the pack's order.
+-- The LIMIT keeps SQLite from merging the inner query into the outer one, and the + from building an index on it by
+-- itself; either would lose the pack's order.
 INSERT INTO pack_history(id, pack_id, name, publisher, kind, rating, reason, cover_sha, sticker_shas, made_at)
 SELECT 'start-' || p.id, p.id, p.name, p.publisher, p.kind, p.rating, 'SENT',
     (SELECT s.sha256 FROM sticker s WHERE s.id = p.tray_sticker_id),
     (SELECT group_concat(o.sha256, ' ') FROM (
         SELECT s.sha256, i.pack_id FROM pack_item i JOIN sticker s ON s.id = i.sticker_id
-        WHERE s.deleted_at IS NULL AND s.vault = 0 ORDER BY i.pack_id, i.position LIMIT 1000000) o WHERE o.pack_id = p.id),
+        WHERE s.deleted_at IS NULL AND s.vault = 0 ORDER BY i.pack_id, i.position LIMIT 1000000) o WHERE +o.pack_id = p.id),
     p.updated_at
 FROM pack p
 WHERE p.on_shelf = 1 AND p.vault = 0 AND p.origin <> 'STARRED' AND EXISTS (
