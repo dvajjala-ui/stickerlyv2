@@ -59,7 +59,8 @@ _SUGGESTIVE_DEVANAGARI = ("सेक्स", "सुहागरात", "ठर
 # Non-sexual profanity: allowed only in the adult lane.
 _PROFANITY = {
     "bc", "mc", "bsdk", "bkl", "chutiya", "chutiye", "chutia", "chutya", "chutiyo", "chutiyapa",
-    "gaandu", "gandu", "harami", "haramkhor", "kamina", "kamine", "jhaat", "jhatu", "lodu",
+    "gaandu", "gandu", "gand", "gaand", "lode", "chode",
+    "harami", "haramkhor", "kamina", "kamine", "jhaat", "jhatu", "lodu",
     "fuck", "fucking", "fck", "wtf", "shit", "bitch", "bastard", "asshole", "motherfucker",
 }
 # A word with one of these inside is the same gaali with an ending on it ("fucked", "chutiyapanti").

@@ -2,6 +2,22 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-24 (night) — reactions without words, clean clips, swipe in Discover, easier admin
+
+- Owner: some pictures are a reaction and need no text; judge it by the memes in Sticker.ly; some clips show a video
+  player; Discover like Instagram; check on live and on the phone, not on localhost.
+- Studied Sticker.ly on the S24 ("hindi memes" and two packs). "Hindi Movies Memes" (65.8K downloads): film stills with
+  the film's own line, 2-6 words. "Toofan Exp" (2K in two weeks): faces, most cut out, no words. Not invented jokes.
+- Worker: `pipeline/words.py` decides words or none, `imaging/player.py` finds a player's buttons, one crop per clip,
+  `remake` replaces live stickers. The caption writer quotes the real line of a known scene. "gand", "lode" are 18+ only;
+  Shin-chan, Nobita and other cartoon children count as children.
+- Live: migrations 20261224000001-5 applied; 48 stickers remade (42 without words, 4 bars, 2 player controls), the old
+  ones hidden as `replaced:*`. 12 more hidden after looking at all 332 stills: 4 `safety:*`, 1 `bad_crop`, 7 `duplicate`.
+  `2df2636c` moved to 18+, as the owner decided on 10 Dec.
+- App: a sticker's page swipes on to the next (on the S24, build 20261231). Fixed: a caption's outline reached into
+  WhatsApp's margin, pack history could lose its order. Admin: one Menu on phones, a Words filter, plainer words (live).
+- Next: `remake` for captioned cut-outs on a machine with rembg; Telegram pack links; Sticker.ly-to-app import check.
+
 ## 2026-12-23 (evening) — iPhone parity + new features, built in parallel, code-only
 
 - Owner: un-pause iPhone and build a batch of features, "no testing still through just keep update it code wise ... use

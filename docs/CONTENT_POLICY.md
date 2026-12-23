@@ -42,6 +42,10 @@ the adult part and its innocent reading is complete.
   holds for a clip of a private child: it goes out only with our caption on it.
 
 ## Captions
+A reaction whose face or gesture says it alone gets no words of ours (owner, 24 Dec 2026; `recipes.bare_reactions`, worker
+`pipeline/words.py`). A private child's picture still never goes out without our caption. Cartoon children (Shin-chan,
+Nobita) are children for every rule here.
+
 Hinglish/Indian context first, short (≤ 8 words ideal), readable at 512 px, never over existing text. No verbatim
 song lyrics beyond a short phrase; famous film dialogue lines are fine as short quotes.
 

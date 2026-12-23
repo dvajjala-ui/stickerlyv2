@@ -207,7 +207,8 @@ def test_a_plain_kept_back_picture_may_be_redrawn():
     ({"category": "dark"}, "adult_lane"), ({"politics": True}, "unsafe_subject"),
     ({"violence_or_gore": "mild"}, "unsafe_subject"), ({"category": "movies"}, "film_or_template"),
     ({"template": "Hera Pheri"}, "film_or_template"), ({"has_text": True}, "has_words"),
-    ({"description": "Shin Chan dancing"}, "known_character_or_brand"),
+    ({"description": "Pikachu dancing"}, "known_character_or_brand"),
+    ({"description": "Shin Chan dancing"}, "possible_child"),
     ({"description": "a girl in a uniform"}, "child"),
     ({"description": "a pot with a watermark"}, "watermark_or_credit"), ({"mood": (), "tags": ()}, "no_clear_moment"),
     ({"sticker_score": 2}, "no_clear_moment")])

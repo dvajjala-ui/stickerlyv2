@@ -27,7 +27,7 @@ Return JSON only: {"images":[...]} with one object per picture, in order; "image
 - description: one factual line naming the gesture, expression or object that carries the reaction, never the grid. Never guess who an ordinary person is.
 - reply_context: the chat message someone else sent that this picture answers, max 12 words, written as that message (e.g. "Kal se gym pakka"), or "" if unclear.
 - nsfw: explicit = nudity, genitals or sex acts; suggestive = lingerie, sexualised pose or focus on the body; else none.
-- minors_likely: true if anyone could be under 18 (babies, children, school uniforms); if unsure, true.
+- minors_likely: true if anyone could be under 18 (babies, children, school uniforms, cartoon children like Shin-chan or Nobita); if unsure, true.
 - real_person: true for photos or video stills of real people (not drawings or cartoons).
 - public_figure: full name of a famous person you clearly recognise, else "". If it is one of protected_people, use exactly that spelling.
 - violence_or_gore: graphic = blood, wounds or corpses; mild = slapstick; else none.
@@ -49,6 +49,7 @@ Bad, then better:
 "Kya hua, boss? Mood off hai?" asks the picture a question -> "Aaj mujhse baat mat karna"
 "Chai ki thandi, dog ki nind" describes the picture -> "Chai ke bina system down"
 "Kuch bhi nahi, bas dekho." says nothing -> "Main kuch nahi bolunga"
+known_scene names a famous film, show or meme moment. If you are sure of the line people quote from it, the first reply is that real line, 2-6 words, as they type it; never make up a line and pass it off as a quote.
 Never start with "Me when" or "When you", never describe the picture or name what is in it (animals, objects, colours), no questions to the picture, no actions in asterisks (*wink*), no hashtags, no filler like "lol" or "so true", no invented facts.
 Offer distinct replies up to the requested counts, best first; vary the intent, not just the spelling. Skip anything in avoid_repeating, never end a line with a phrase in avoid_endings (they are worn out), and use a word in overused_words only where the line cannot do without it (recent stickers lean on it). Return {"captions":[]} if the picture is funnier on its own.
 Before writing, settle the moment from the picture's mood, description and topic: who sends this, in which chat, right after what message. Every line must belong to that moment and to this picture's exact expression or action.
@@ -192,6 +193,8 @@ def caption_messages(request: CaptionRequest) -> list[dict[str, Any]]:
         "avoid_endings": list(request.avoid_endings[:8]),
         "overused_words": list(request.avoid_words[:8]),
     }
+    if request.analysis.template:
+        data["known_scene"] = request.analysis.template
     if request.implied:
         data["implied_ways"] = list(request.implied)
     if request.examples:

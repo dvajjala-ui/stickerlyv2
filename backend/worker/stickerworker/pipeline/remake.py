@@ -25,7 +25,7 @@ import numpy as np
 from PIL import Image
 
 from ..analysis import Analysis, Caption, InvalidAnalysis, analysis_from_row, normalize_caption
-from ..imaging import clip, player
+from ..imaging import clip, cutout, player
 from ..imaging.decode import DecodeError, flatten
 from ..imaging.encode import EncodeError
 from ..imaging.layout import CARD_BORDER, CARD_RADIUS, clip_bars, trim_shared_borders
@@ -168,6 +168,8 @@ class Remaker:
         verdict = screen_source(analysis, ctx.protected, ctx.settings.publish, ctx.settings.categories)
         if not verdict.allowed:
             raise Kept("policy:" + ",".join(verdict.reasons))
+        if sticker["recipe"] == "cutout" and not cutout.available():
+            raise Kept("cutout_unavailable")  # it would lose its shape and come back as a card
         plan = create.plan_for(ctx, row, analysis, try_caption=False)
         if not plan.recipes:
             raise Kept(plan.reason)

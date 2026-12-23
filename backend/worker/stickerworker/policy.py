@@ -117,8 +117,16 @@ def find_protected(analysis: Analysis, protected: Sequence[str], extra: Iterable
 
 
 # ------------------------------------------------------------------ image level
+# Children in cartoons this audience knows. 24 Dec 2026: Shin-chan (five years old) was live under "Nikal bsdk", because
+# the vision model did not call a drawing a possible minor.
+CARTOON_CHILD_RE = re.compile(r"\b(?:shin[\s-]?chan|nobita|shizuka|suneo|gian|doraemon|"
+                              r"chh?ota\s+bheem|chutki|bart\s+simpson|lisa\s+simpson|dora\s+the\s+explorer)\b", re.IGNORECASE)
+
+
 def involves_minor(analysis: Analysis) -> bool:
-    return analysis.minors_likely or analysis.kind == "baby" or analysis.category == "baby"
+    return (analysis.minors_likely or analysis.kind == "baby" or analysis.category == "baby"
+            or bool(CARTOON_CHILD_RE.search(" ".join((analysis.description, analysis.template, analysis.public_figure,
+                                                      *analysis.tags)))))
 
 
 # An adult-content label is a common joke on an adult's picture (the "Parental Advisory" album-cover look), but on a

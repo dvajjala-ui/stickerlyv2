@@ -393,3 +393,15 @@ def test_politics_modes():
 ])
 def test_politics_setting_defaults_to_publish(rows, mode):
     assert parse_settings(rows).publish.politics == mode
+
+
+def test_a_cartoon_child_is_a_child_whatever_the_model_says():
+    """24 Dec 2026: Shin-chan was live under "Nikal bsdk"."""
+    drawn = {"kind": "cartoon", "minors_likely": False, "has_text": True, "text": "Nikal bsdk"}
+    assert "minor_unsafe" in verdict(make_analysis(**drawn, tags=("shin chan", "angry"))).reasons
+    assert verdict(make_analysis(**drawn, tags=("tom", "jerry"))).rating == "adult"
+
+
+@pytest.mark.parametrize("text", ["Gand tod dungi", "Ye le lode"])
+def test_these_words_are_18plus_only(text):
+    assert verdict(make_analysis(has_text=True, text=text)).rating == "adult"
