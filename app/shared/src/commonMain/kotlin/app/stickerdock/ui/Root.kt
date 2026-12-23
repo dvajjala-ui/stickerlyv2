@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -351,6 +353,8 @@ fun StickerDockRoot(
                     HomeScreen(
                         app, tab, onSelectTab = {
                             if (it != HomeTab.MINE) app.vaultOpen = false
+                            // Discover tapped while it is open: back to the top of the wall.
+                            if (it == HomeTab.DISCOVER && tab == it) app.discoverUi.toTop++
                             tab = it
                         }, packsRequest = packsRequest, mineRequestView = mineRequestView,
                         onOpenPack = openPack, onOpenSettings = openSettings,
@@ -498,6 +502,9 @@ private fun HomeScreen(
                     AdultSwitch(app.adultEnabled, onTurnOn = { askAge = true }, onTurnOff = { app.setAdult(false) })
                     IconButton(onOpenSettings) { Icon(DockIcons.Settings, "Settings", tint = MaterialTheme.colorScheme.onSurface) }
                 }
+            } else if (tab == HomeTab.DISCOVER && app.discover.configured) {
+                // Discover starts with its search field: a title over it only pushed the stickers down.
+                Spacer(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars))
             } else {
                 DockTopBar(title = when {
                     tab == HomeTab.HOME -> null
