@@ -17,6 +17,8 @@ Only claims backed by a test run, build or device check appear here.
   stickers. Now it runs on, saves nothing until everything has arrived, and says when stickers are missing; those are
   tried again ([test](../app/shared/src/jvmTest/kotlin/app/stickerdock/DiscoverSaverTest.kt)). On the S24 (qa
   `20261227`) "Save only", then Back while it said Saving: the list kept its spinner and ended on Added.
+- **Sideways layout.** On a phone held sideways the tabs stand at the left and nothing lies under Android's buttons
+  (test `sidewaysTheTabsStandAtTheLeft`, which also checks upright; seen on the S24, qa `20261228`, all four tabs).
 - **Unreadable text rule**, tried on 146 published stickers with Windows' text reader standing in for tesseract: it holds
   11 of 51 the GPT review scored 4 or less, and 1 of 41 it scored 7 or more. Those 11 are hidden
   (`not_a_sticker:small_text`) and can be restored. Not yet seen in a live worker run.

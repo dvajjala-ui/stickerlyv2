@@ -11,6 +11,7 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
   chat size; pictures whose words are too small to read are kept back (`sticker_fit.min_letters`, 0 turns it off).
 - Groq 429s now log which limit was hit. It is the daily one: 198,761 of 200,000 tokens (docs/MODELS_AND_SOURCING.md).
 - App: "Your stickers" for creators; pack downloads run in the app's scope (`LocalAppScope`).
+- App: tabs at the left when the phone is sideways. Admin: Settings > What makes a good sticker.
 - CI: the App job for 4fb848a failed after 26 s, before any test; the same code passed here and in the next push.
 - Not reachable from this PC: Railway (login expired) and the VPS (its SSH key is not here).
 

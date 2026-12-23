@@ -580,6 +580,28 @@ class UiSnapshotTest {
         }
     }
 
+    /** Sideways the tabs stand at the left and nothing sits under the stickers; upright they are back at the bottom. */
+    @Test fun sidewaysTheTabsStandAtTheLeft() {
+        val library = libraryWith(emptyList())
+        val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
+        val discover = DiscoverClient.create("", "")
+        clearLinkInbox()
+        for ((width, height, side) in listOf(Triple(1560, 720, true), Triple(720, 1400, false))) {
+            runDesktopComposeUiTest(width, height, testTimeout = 3.minutes) {
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
+                }
+                awaitText(HomeText.REPLY_TITLE)
+                val create = onNode(hasContentDescription("Make a sticker") and hasClickAction()).fetchSemanticsNode().boundsInRoot
+                if (side) assertTrue(create.right <= 160f, "Create ends at ${create.right}")
+                else assertTrue(create.top > height - 160f, "Create starts at ${create.top}")
+                tab("Mine")
+                tab("Profile")
+                press(hasContentDescription("Settings") and hasClickAction())
+            }
+        }
+    }
+
     @Test fun replyIsAvailableFromHomeAndCreateEvenAfterClosingTheWhatsAppCard() {
         val library = libraryWith(emptyList())
         library.addSticker(TestWebp.vp8(salt = 1), Origin.IMPORT, label = "Arre yaar")

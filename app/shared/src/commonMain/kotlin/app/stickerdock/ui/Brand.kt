@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -76,6 +80,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -359,18 +364,40 @@ fun DockBar(items: List<DockItem>, selected: String, onSelect: (String) -> Unit,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val half = items.size / 2
-            items.take(half).forEach { DockTab(it, it.key == selected) { onSelect(it.key) } }
+            items.take(half).forEach { DockTab(it, it.key == selected, Modifier.weight(1f).fillMaxSize()) { onSelect(it.key) } }
             Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) { CreateButton(onCreate) }
-            items.drop(half).forEach { DockTab(it, it.key == selected) { onSelect(it.key) } }
+            items.drop(half).forEach { DockTab(it, it.key == selected, Modifier.weight(1f).fillMaxSize()) { onSelect(it.key) } }
         }
     }
 }
 
+/** True on a phone held sideways: too low for a bar at the bottom, wide enough for one at the side. */
 @Composable
-private fun RowScope.DockTab(item: DockItem, selected: Boolean, onClick: () -> Unit) {
+fun isLowAndWide(): Boolean {
+    val size = LocalWindowInfo.current.containerSize
+    return size.width > size.height && with(LocalDensity.current) { size.height.toDp() } < 480.dp
+}
+
+/** [DockBar] standing at the left edge, for [isLowAndWide]: the same tabs in the same order, Create in the middle. */
+@Composable
+fun DockRail(items: List<DockItem>, selected: String, onSelect: (String) -> Unit, onCreate: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxHeight().background(colors.surface)
+            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical)).width(72.dp),
+    ) {
+        val half = items.size / 2
+        items.take(half).forEach { DockTab(it, it.key == selected, Modifier.weight(1f).fillMaxWidth()) { onSelect(it.key) } }
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CreateButton(onCreate, raise = 0.dp) }
+        items.drop(half).forEach { DockTab(it, it.key == selected, Modifier.weight(1f).fillMaxWidth()) { onSelect(it.key) } }
+    }
+}
+
+@Composable
+private fun DockTab(item: DockItem, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     Column(
-        Modifier.weight(1f).fillMaxSize().clickable(interaction, indication = null, role = Role.Tab, onClick = onClick)
+        modifier.clickable(interaction, indication = null, role = Role.Tab, onClick = onClick)
             .pressScale(interaction),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
@@ -398,10 +425,10 @@ private fun RowScope.DockTab(item: DockItem, selected: Boolean, onClick: () -> U
 }
 
 @Composable
-private fun CreateButton(onClick: () -> Unit) {
+private fun CreateButton(onClick: () -> Unit, raise: Dp = 6.dp) {
     val interaction = remember { MutableInteractionSource() }
     Box(
-        Modifier.offset(y = (-6).dp).size(50.dp).pressScale(interaction).shadow(6.dp, CircleShape)
+        Modifier.offset(y = -raise).size(50.dp).pressScale(interaction).shadow(6.dp, CircleShape)
             .clip(CircleShape).background(MaterialTheme.sd.ink)
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = "Make a sticker" },

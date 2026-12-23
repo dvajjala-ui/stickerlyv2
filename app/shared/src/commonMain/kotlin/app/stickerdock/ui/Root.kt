@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -446,7 +450,14 @@ private fun HomeScreen(
     val dockItems = remember(avatar) {
         HomeTab.entries.map { DockItem(it.name, it.label, it.icon, avatarPath = if (it == HomeTab.PROFILE) avatar else null) }
     }
+    // Sideways the bar stands at the left, so the stickers get the height; the outer padding keeps everything clear of
+    // the camera hole and of Android's own buttons, which move to a side as well.
+    val side = isLowAndWide()
+    Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+    if (side) DockRail(dockItems, selected = tab.name, onSelect = { key -> onSelectTab(HomeTab.valueOf(key)) },
+        onCreate = { createOpen = true })
     Scaffold(
+        modifier = Modifier.weight(1f),
         topBar = {
             // The 18+ switch and the Settings gear live only on Profile now (owner, 12 Dec): the other tabs get a clean
             // title bar, Sticker.ly-style.
@@ -465,7 +476,7 @@ private fun HomeScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            DockBar(dockItems, selected = tab.name, onSelect = { key -> onSelectTab(HomeTab.valueOf(key)) },
+            if (!side) DockBar(dockItems, selected = tab.name, onSelect = { key -> onSelectTab(HomeTab.valueOf(key)) },
                 onCreate = { createOpen = true })
         },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -496,6 +507,7 @@ private fun HomeScreen(
                 }
             }
         }
+    }
     }
     if (createOpen) CreateSheet(
         onDismiss = { createOpen = false },
