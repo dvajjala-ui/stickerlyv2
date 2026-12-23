@@ -19,14 +19,20 @@ from .intake import MAX_BYTES, clean_site
 
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
 OPENVERSE_API = "https://api.openverse.org/v1/images/"
-USER_AGENT = "StickerDock/0.1 (https://github.com/dvajjala-ui/stickerlyv2) httpx"
+# No contact in it: the owner has not chosen one to send (config.wikidata_contact is the same rule for Wikidata).
+USER_AGENT = "StickerDockWorker/0.1 (sticker source search) httpx"
 COMMONS_LICENSE = re.compile(r"public domain|cc0(?: 1\.0)?|cc by(?:-sa)? [1-4]\.\d", re.IGNORECASE)
 OPENVERSE_LICENSES = ("cc0", "pdm", "by", "by-sa")
+BUSY_CODES = frozenset({"cirrussearch-too-busy-error", "maxlag", "ratelimited", "readonly"})
 MIMES = {"image": IMAGE_MIMES, "video": VIDEO_MIMES}
 
 
 class SourceSearchError(RuntimeError):
     pass
+
+
+class SourceBusy(SourceSearchError):
+    """The provider says it is overloaded: ask it nothing more in this run."""
 
 
 @dataclass(frozen=True)
@@ -68,8 +74,14 @@ def _json(http: httpx.Client, url: str, params: dict[str, str]) -> dict[str, Any
         raise SourceSearchError(f"HTTP {error.response.status_code}") from None
     except (httpx.RequestError, ValueError) as error:
         raise SourceSearchError(type(error).__name__) from None
-    if not isinstance(data, dict) or "error" in data:
-        raise SourceSearchError("provider returned an error or an unexpected response")
+    if not isinstance(data, dict):
+        raise SourceSearchError("provider returned an unexpected response")
+    if "error" in data:
+        # MediaWiki answers 200 with an error code. Commons' search was "cirrussearch-too-busy-error" on every run of
+        # 22 and 23 Dec 2026, and each run went on asking 4 to 8 more times.
+        code = data["error"].get("code") if isinstance(data["error"], dict) else data["error"]
+        reason = clean_text(code, 60) if isinstance(code, str) else "no reason given"
+        raise (SourceBusy if reason in BUSY_CODES else SourceSearchError)(f"provider error: {reason}")
     return data
 
 

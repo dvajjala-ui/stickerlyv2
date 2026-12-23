@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 
 import httpx
+import pytest
 from samples import encode, photo
 
 from stickerworker.cli import main
@@ -97,6 +98,15 @@ def test_a_slow_provider_gets_one_slower_retry():
     client = httpx.Client(transport=httpx.MockTransport(handler), timeout=15)
     assert source_search._json(client, "https://api.openverse.org/v1/images/", {"q": "x"}) == {"results": []}
     assert calls == [15, 35.0]
+
+
+@pytest.mark.parametrize("code, busy", [("cirrussearch-too-busy-error", True), ("maxlag", True), ("badvalue", False)])
+def test_an_error_answer_keeps_its_reason(code, busy):
+    answer = httpx.Response(200, json={"error": {"code": code}})
+    http = httpx.Client(transport=httpx.MockTransport(lambda request: answer))
+    with pytest.raises(source_search.SourceSearchError, match=code) as caught:
+        source_search.search_commons(http, "facepalm", "video", 5)
+    assert isinstance(caught.value, source_search.SourceBusy) is busy
 
 
 def test_a_second_timeout_is_a_provider_error():

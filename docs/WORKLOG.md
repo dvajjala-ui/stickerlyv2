@@ -2,6 +2,14 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-24 (05:00): the Wikimedia search stops when it is told "busy"
+
+- The worker's own search for clips (Wikimedia Commons) failed on all 14 runs looked at, 22 and 23 Dec. Asked by hand,
+  Commons answers "cirrussearch-too-busy-error": its search is overloaded, ours is not broken. It answered one of six tries.
+- The run summary now names the provider's reason, and after the first "busy" Commons is left alone for that run, stills
+  and clips alike (`source_search.SourceBusy`). Before, each run asked up to 8 more times.
+- Those requests carried the owner's GitHub address in the User-Agent. Now they carry only the app's name.
+
 ## 2026-12-24 (03:50): every general sticker looked over; two small fixes
 
 - All 342 public general stickers were looked at as contact sheets (one frame each). No player controls or black bars seen.

@@ -467,6 +467,21 @@ def test_imgur_refusal_makes_it_inert_for_the_run_with_a_clear_reason(ctx, store
     assert sum("api.imgur.com" in url for url in provider.calls) == 1  # asked once, not once per arm
 
 
+def test_an_overloaded_commons_is_asked_once_a_run(ctx, store, clip_web, monkeypatch):
+    asked = []
+
+    def busy(http, search, media, limit):
+        asked.append(search)
+        raise source_search.SourceBusy("provider error: cirrussearch-too-busy-error")
+
+    monkeypatch.setattr(harvest, "search_commons", busy)
+    configure(ctx, sources=("wikimedia",), topics=("facepalm", "clapping", "waiting"), video=True, per_run=4)
+    summary = harvest.run(ctx, http=clip_web[1], rng=random.Random(6))
+    assert len(asked) == 1  # stills and clips are one service
+    [reason] = [value for key, value in summary.items() if key.startswith("provider_error_reason_")]
+    assert "too-busy" in reason
+
+
 def test_imgur_server_error_is_a_provider_error_with_its_reason(ctx, store, clip_web):
     provider, http = clip_web
     provider.imgur_status = 503

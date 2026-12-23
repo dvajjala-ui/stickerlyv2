@@ -62,7 +62,7 @@ from .context import Context
 from .intake import MAX_BYTES, probe
 from .occasions import occasion_searches
 from .selection import OutcomeStats, rank_percentiles, relevance, spread, thompson_order
-from .source_search import SourceSearchError, _https, _json, client, search_commons
+from .source_search import SourceBusy, SourceSearchError, _https, _json, client, search_commons
 from .stickerfit import STOCK_SITES
 from .taste import CHILD_WORDS  # lives in taste.py now (shared with plan); still importable from here
 
@@ -719,6 +719,9 @@ def run(ctx: Context, *, http: httpx.Client | None = None, rng: random.Random | 
             except SourceSearchError as error:
                 counts[f"provider_error_{site}"] += 1
                 notes[f"provider_error_reason_{site}"] = str(error)[:120]
+                if isinstance(error, SourceBusy):
+                    # Commons serves both the stills and the clips: busy for one is busy for the other.
+                    inert.update({"wikimedia", WIKIMEDIA_VIDEO} if site in ("wikimedia", WIKIMEDIA_VIDEO) else {site})
                 continue
             counts["arms_tried"] += 1
             if (site, topic) in plan.learned:
