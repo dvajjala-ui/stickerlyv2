@@ -2,18 +2,30 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-24 (02:30): the owner's Telegram packs go up; admin and reading fixes
+
+- The owner's Chrome holds 47 Telegram packs. 18 were saved in their original format; 250 stickers in 18 packs were picked by
+  eye and uploaded on the live `/upload` page, each with its source. They wait for the safety reading (40 a day).
+- Left out: real children who are strangers, private people and couples, nudity and sex, gaali on real people, and
+  Persian or Arabic lines. Packs that are only that were not downloaded.
+- `settings.owner_packs`: on, 40 readings a day. The reading runs on GitHub, because this PC has no tesseract.
+- Two pictures failed three times as a pair because the AI answered for one of them. They are now read one by one.
+- Admin on live, every page opened: Collect's table scrolled the whole page, short pages stretched the header. Fixed.
+- UX study: docs/research/ux-study-2026-12-24.md.
+
 ## 2026-12-24 (late night): the worker finds copies, printed checkerboards and marks by itself (code only)
 
 - Copies: a crop or another size of a picture we have is a duplicate (`pipeline/twins.py`), and so is a picture that was
   read and refused before. A finished sticker equal to a live one, picture and words, is not published. New words on the
-  same picture still are. `stickerworker twins` lists live copies, read only; it has not been run on live.
+  same picture still are. `stickerworker twins` lists live copies, read only. Run on live: 6 extra copies among 392 stickers, mostly
+  a plain and a captioned version of one clip.
 - A checkerboard printed into a still is made transparent; a clip with one, or one that cannot be lifted, is kept back.
 - Marks: a web address or @handle is never removed. Such a picture is read later, ranks 4 points lower and gives way to
   a clean copy. Only a hosting site's address alone in a plain bar is cut (`imaging/stamps.py`).
 - Readings: takedowns, unusable clips and pages of words end before the paid call, and requests are filled up.
 - Checked on synthetic pictures (`tests/test_twins.py`) and on 255 collected pictures on this PC (deduplication.md). Not
   run on live, and tesseract is missing here, so the reading of marks was only tested with stand-ins.
-- Next: run `twins` on live. Three pictures per request: MODELS_AND_SOURCING.md, section 0.
+- Next: three pictures per request: MODELS_AND_SOURCING.md, section 0.
 
 ## 2026-12-24 (night) — reactions without words, clean clips, swipe in Discover, easier admin
 

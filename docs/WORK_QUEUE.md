@@ -7,17 +7,17 @@ The one list to work from. States: DONE, DOING, NEXT, OWNER (needs the owner). E
 |---|---|
 | Discover improved in the style of Instagram Explore | DOING (agent) |
 | Home livelier, like Sticker.ly: good icons, moving stickers | DOING (agent) |
-| ZIP import takes moving Telegram files, see-through ones too | DOING (agent) |
-| Better image making and filtering: twins, checkerboards, stamps, wasted readings | DOING (agent) |
-| Telegram packs from Chrome into the app | DOING. Real children who are strangers, private couples and sexual packs are left out (CONTENT_POLICY.md) |
-| "Couple Goals" and reaction stickers | DOING, from film couples, drawn couples, animals and cartoons |
-| UX study of Instagram, Sticker.ly, Stiktl and others on the phone | NEXT, `docs/research/`; Explore is measured |
+| ZIP import takes moving Telegram files, see-through ones too | Built, needs the phone check |
+| Better image making and filtering: twins, checkerboards, stamps, wasted readings | DONE in code, runs with the next live run |
+| Telegram packs from Chrome into the app | 250 stickers in 18 packs uploaded, waiting for the safety reading. Real children who are strangers, private couples and sexual packs are left out (CONTENT_POLICY.md) |
+| "Couple Goals" and reaction stickers | UPLOADED, from film couples, drawn couples, animals and cartoons |
+| UX study of Instagram, Sticker.ly, Stiktl and others on the phone | DONE: `docs/research/ux-study-2026-12-24.md` |
 
 ## Next
 | Asked for | State |
 |---|---|
 | Check the new screens, imports and 23 Dec features on the phone | NEXT, needs the build |
-| Easier admin, checked on the live site while signed in | PARTLY: Menu, Words filter and Overview seen live |
+| Easier admin, checked on the live site while signed in | Every page opened live; two layout faults fixed |
 | Emails: read a code in Gmail and sign in with it | PARTLY: sender is live, a full sign-in is unproven |
 | Better metadata and models | PARTLY: the Groq daily token limit is the brake |
 | Captioned cut-outs remade on a machine with rembg | NEXT |
@@ -34,6 +34,6 @@ clips without player controls or bars; 48 live stickers remade and 12 hidden; 18
 2. The VPS key `handnavigate_oracle_20261105` in `C:\Users\dvajj\.ssh`. The server itself is running.
 3. `JUDGE_API_KEY`; Workers AI permission on the Cloudflare token; Gemini terms.
 4. Editorial account, staging project, CAPTCHA, Sticker.ly terms (import by link), Apple Developer account.
-5. Grade 20 good and 20 bad stickers; approve the cut-out samples; confirm the 5 stickers hidden for content.
+5. Approve the cut-out samples; confirm the 5 stickers hidden for content.
 6. Switches: weekly packs, cloud backup, AI restyle, trending AI.
 7. TODO 21 says owners never upload; bulk upload has replaced it. Confirm, then delete TODO 21.
