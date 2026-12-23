@@ -54,6 +54,7 @@ def analysis_schema(categories: Sequence[str]) -> dict[str, Any]:
         "politics": BOOLEAN,
         "sticker_score": {"type": "integer"},
         "best_recipe": _enum(vocab.BEST_RECIPES),
+        "works_without_words": BOOLEAN,
         "crop": strict_object({k: {"type": "number"} for k in ("x", "y", "w", "h")}),
         "caption_ideas": _array(STRING),
     })

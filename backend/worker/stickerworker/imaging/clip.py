@@ -17,6 +17,7 @@ from PIL import Image, ImageSequence
 from .decode import EXTENSIONS, VIDEO_MIMES, flatten, open_image
 from .layout import CANVAS, INNER, MARGIN, blank, contain_size, is_cutout, photo_card
 from .metrics import frame_stats
+from .player import without_controls
 from .validate import first_frame_complete
 
 MAX_CLIP_MS = 3000
@@ -33,6 +34,10 @@ PROBE_MAX_FRAMES = 12
 
 class ClipError(ValueError):
     pass
+
+
+class PlayerControls(ClipError):
+    """A screen recording whose player controls cannot be cut away (imaging/player.py)."""
 
 
 def ffmpeg_exe() -> str | None:
@@ -113,8 +118,19 @@ def poster(data: bytes, mime: str) -> Image.Image:
 
 
 def clip_frames(data: bytes, mime: str) -> list[Image.Image]:
-    raw = video_frames(data, mime) if mime in VIDEO_MIMES else resample(image_frames(data))
-    return complete_start(raw)
+    """The clip's frames for a sticker: at most MAX_CLIP_MS, without a video player's controls and without a blank or
+    fading start. Raises PlayerControls when the controls never leave the picture."""
+    def decode(max_ms: int) -> list[Image.Image]:
+        return (video_frames(data, mime, max_ms=max_ms) if mime in VIDEO_MIMES
+                else resample(image_frames(data), max_ms=max_ms))
+
+    raw = decode(MAX_CLIP_MS)
+    clean = without_controls(raw)
+    if clean is None or len(clean) < len(raw):  # make up for the frames that went from further on in the video
+        clean = without_controls(decode(2 * MAX_CLIP_MS))
+    if clean is None:
+        raise PlayerControls("player_controls")
+    return complete_start(clean[:MAX_CLIP_MS * FPS // 1000])
 
 
 def has_visible_motion(frames: Iterable[Image.Image]) -> bool:

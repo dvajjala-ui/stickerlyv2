@@ -89,21 +89,49 @@ MEASURED_SIDE = 1280
 Bars = tuple[int, int, int, int]
 
 
-def _bar(lines: np.ndarray, tolerance: float) -> int:
-    """How many leading lines (n, length, 3) are one flat colour, the colour of the first. A line holding a letter,
-    a watermark or any picture is not flat and ends the bar."""
-    flat = lines.mean(axis=2).std(axis=1) <= tolerance
+NEAR_BLACK = 20  # a bar this dark is video black
+BLACK_NOISE = 8.0  # and compression may speckle it this much (a spread over the line, 0-255)
+
+
+def _bar_lines(lines: np.ndarray, tolerance: float) -> np.ndarray:
+    """Which lines (n, length, 3) are one flat colour, the colour of the first. A line holding a letter, a watermark
+    or any picture is not flat."""
+    gray = lines.mean(axis=2)
+    spread, level = gray.std(axis=1), gray.mean(axis=1)
+    flat = (spread <= tolerance) | ((level <= NEAR_BLACK) & (spread <= BLACK_NOISE))
     means = lines.mean(axis=1)
-    same = np.abs(means - means[0]).max(axis=1) <= BAR_COLOUR
-    ends = np.flatnonzero(~(flat & same))
-    return int(ends[0]) if ends.size else len(lines)
+    return flat & (np.abs(means - means[0]).max(axis=1) <= BAR_COLOUR)
 
 
-def _kept_margin(lines: np.ndarray, bar: int) -> int:
-    """Pixels of a bar to keep: none against a picture, a little against letters or a drawing on that colour."""
+def _bar(barred: np.ndarray) -> int:
+    """How many leading lines are bar."""
+    ends = np.flatnonzero(~barred)
+    return int(ends[0]) if ends.size else len(barred)
+
+
+def _differs(lines: np.ndarray, bar: int) -> np.ndarray:
+    """Where along its length the first line inside a bar is not the bar's colour."""
     inside = lines[min(bar + 2, len(lines) - 1)]  # past the JPEG fringe
-    differs = np.abs(inside - lines[0].mean(axis=0)).max(axis=1) > 3 * BAR_COLOUR
-    return 0 if differs.mean() >= SPARSE else min(bar, round(len(lines) * SPARSE_PAD))
+    return np.abs(inside - lines[0].mean(axis=0)).max(axis=1) > 3 * BAR_COLOUR
+
+
+def _kept_margin(differs: np.ndarray, bar: int, lines: int) -> int:
+    """Pixels of a bar to keep: none against a picture, a little against letters or a drawing on that colour."""
+    return 0 if differs.mean() >= SPARSE else min(bar, round(lines * SPARSE_PAD))
+
+
+def _sides(image: Image.Image) -> tuple[np.ndarray, ...]:
+    """The picture's lines seen from its left, top, right and bottom edge."""
+    pixels = np.asarray(image.convert("RGB"), dtype=np.float32)
+    columns = pixels.transpose(1, 0, 2)
+    return columns, pixels, columns[::-1], pixels[::-1]
+
+
+def _inside(cut: list[int], w: int, h: int) -> Bars:
+    left, top, right, bottom = cut[0], cut[1], w - cut[2], h - cut[3]
+    if right - left < max(MIN_KEPT * w, min(w, MIN_KEPT_PX)) or bottom - top < max(MIN_KEPT * h, min(h, MIN_KEPT_PX)):
+        return 0, 0, w, h
+    return left, top, right, bottom
 
 
 def inside_bars(image: Image.Image, tolerance: float = 4.0) -> Bars:
@@ -117,17 +145,32 @@ def inside_bars(image: Image.Image, tolerance: float = 4.0) -> Bars:
             return 0, 0, image.width, image.height
         return (max(0, int((box[0] - 1) * step)), max(0, int((box[1] - 1) * step)),
                 min(image.width, round((box[2] + 1) * step)), min(image.height, round((box[3] + 1) * step)))
-    pixels = np.asarray(image.convert("RGB"), dtype=np.float32)
-    h, w = pixels.shape[:2]
-    columns = pixels.transpose(1, 0, 2)
     cut = []
-    for lines in (columns, pixels, columns[::-1], pixels[::-1]):
-        bar = _bar(lines, tolerance)
-        cut.append(0 if bar in (0, len(lines)) else bar - _kept_margin(lines, bar))
-    left, top, right, bottom = cut[0], cut[1], w - cut[2], h - cut[3]
-    if right - left < max(MIN_KEPT * w, min(w, MIN_KEPT_PX)) or bottom - top < max(MIN_KEPT * h, min(h, MIN_KEPT_PX)):
+    for lines in _sides(image):
+        bar = _bar(_bar_lines(lines, tolerance))
+        cut.append(0 if bar in (0, len(lines)) else bar - _kept_margin(_differs(lines, bar), bar, len(lines)))
+    return _inside(cut, *image.size)
+
+
+def clip_bars(frames: list[Image.Image], tolerance: float = 4.0, *, against_picture: bool = False) -> Bars:
+    """inside_bars for a whole clip: one box, holding only lines that are bar in every frame. A dark frame, a fade or
+    a cut never changes it, and what lies against a bar is judged over all the frames together. `against_picture`:
+    only video bars, not the plain paper around a drawing."""
+    w, h = frames[0].size
+    barred: list[np.ndarray] = []
+    for index, frame in enumerate(frames):
+        found = [_bar_lines(lines, tolerance) for lines in _sides(frame)]
+        barred = found if index == 0 else [a & b for a, b in zip(barred, found, strict=True)]
+    bars = [_bar(lines) for lines in barred]
+    bars = [0 if bar == len(lines) else bar for bar, lines in zip(bars, barred, strict=True)]
+    if not any(bars):
         return 0, 0, w, h
-    return left, top, right, bottom
+    against = [np.zeros(1, bool)] * 4
+    for frame in frames:
+        against = [seen | _differs(lines, bar) for seen, lines, bar in zip(against, _sides(frame), bars, strict=True)]
+    margins = [_kept_margin(seen, bar, len(lines)) for bar, seen, lines in zip(bars, against, barred, strict=True)]
+    return _inside([0 if against_picture and margin else bar - margin
+                    for bar, margin in zip(bars, margins, strict=True)], w, h)
 
 
 def trim_borders(image: Image.Image) -> Image.Image:
@@ -137,8 +180,21 @@ def trim_borders(image: Image.Image) -> Image.Image:
 
 
 def trim_shared_borders(frames: list[Image.Image]) -> list[Image.Image]:
-    """The bars every frame of a clip has, trimmed the same way in all of them."""
-    boxes = [inside_bars(frame) for frame in frames]
+    """The bars every frame of a clip has, trimmed the same way in all of them. Twice, for bars of one colour inside
+    bars of another (a letterboxed film in a phone recording)."""
+    for _ in range(2):
+        box = clip_bars(frames)
+        if box == (0, 0, *frames[0].size):
+            break
+        frames = [frame.crop(box) for frame in frames]
+    return frames
+
+
+def trim_shared_alpha(frames: list[Image.Image]) -> list[Image.Image]:
+    """A transparent clip without the empty space around everything that moves in it, the same in all frames."""
+    boxes = [box for frame in frames if (box := frame.convert("RGBA").getchannel("A").getbbox())]
+    if not boxes:
+        return frames
     box = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
     return frames if box == (0, 0, *frames[0].size) else [frame.crop(box) for frame in frames]
 

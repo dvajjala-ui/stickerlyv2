@@ -7,6 +7,7 @@ break the contract are caught rather than trusted.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -98,6 +99,9 @@ class Analysis:
     # The known meme template this picture is ("distracted boyfriend"), lower case, or "". Analyses stored before
     # 2026-12-09 have none. The caption writer gets our own published lines on the same template as examples.
     template: str = ""
+    # The face or gesture already answers a chat, so our line would only weaken it. None when the model did not say
+    # (every analysis before 24 Dec 2026); pipeline/words.py then decides from the other fields.
+    works_without_words: bool | None = None
 
     def to_json(self) -> dict[str, Any]:
         data = asdict(self)
@@ -200,6 +204,27 @@ def normalize_template(value: Any) -> str:
     return " ".join(words[:6])
 
 
+# A clip is analysed as one numbered grid of its frames, and the model often describes the grid ("A grid of six frames
+# showing a man..."). The description is the label of a sticker without words, so only the picture is kept.
+_GRID_RE = re.compile(
+    r"^(?:an?|the)\s+(?:(?:\w+|\d+)[- ](?:panel|frame)\s+)?(?:(?:animated|anime|numbered|short|video)\s+)*"
+    r"(?:grid|clip|filmstrip|collage)\s+(?:of\s+(?:\w+\s+)?(?:frames|panels)\s+)?(?:showing|shows|depicting|of)\s+",
+    re.IGNORECASE)
+_IN_GRID_RE = re.compile(r"\s+in a (?:sequence|grid|series) of (?:\w+ )?frames\b", re.IGNORECASE)
+_SHOWN_IN_RE = re.compile(r"\s+is shown in an? (?:[\w-]+ )?grid,", re.IGNORECASE)
+
+
+def plain_description(text: str) -> str:
+    """The description without the grid of frames the model was shown."""
+    rest = _SHOWN_IN_RE.sub(",", _IN_GRID_RE.sub("", _GRID_RE.sub("", text, count=1))).strip()
+    return text if rest == text.strip() else rest[:1].upper() + rest[1:]
+
+
+def _optional_bool(value: Any) -> bool | None:
+    text = str(value).strip().lower()
+    return text == "true" if text in ("true", "false") else None
+
+
 def _no_gaali(value: Any) -> Any:
     return without_gaali(value) if isinstance(value, str) else value
 
@@ -230,7 +255,8 @@ def normalize_analysis(item: Any, categories: Sequence[str]) -> Analysis:
         score = 0
     best = _enum(item.get("best_recipe"), vocab.BEST_RECIPES) or ("direct" if has_text else "caption")
     mood = unique((clean_tag(without_gaali(m)) for m in _strings(item.get("mood"), 5, 30)), 5)
-    description = clean_text(without_gaali(strip_emoji(clean_text(item.get("description"), 300))), 200)
+    seen = without_gaali(strip_emoji(clean_text(item.get("description"), 300)))
+    description = clean_text(plain_description(seen), 200)
     tags = list(unique((clean_tag(without_gaali(t)) for t in _strings(item.get("tags"), 15, 40)), 15))
     if len(tags) < 5:  # keep search useful even when the model is terse
         filler = [*mood, kind.replace("_", " "), category.replace("_", " "), *tokens(description)]
@@ -261,6 +287,7 @@ def normalize_analysis(item: Any, categories: Sequence[str]) -> Analysis:
         reply_context=clean_text(item.get("reply_context"), 120) if isinstance(item.get("reply_context"), str) else "",
         topic=normalize_topic(_no_gaali(item.get("topic"))),
         template=normalize_template(_no_gaali(item.get("template"))),
+        works_without_words=_optional_bool(item.get("works_without_words")),
     )
 
 

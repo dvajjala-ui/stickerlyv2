@@ -88,7 +88,9 @@ def test_ratings_follow_the_rules(run_dir):
     assert {s["rating"] for s in by_source["adult nonveg couple"]} == {"adult"}
     direct = [s for s in by_source["meme text funny"] if s["recipe"] == "direct"]
     assert direct and direct[0]["ai_generated"] is False and direct[0]["credit"]["url"].startswith("https://")
-    assert all(s["ai_generated"] for s in by_source["office reaction person"])
+    # our line, unless the reaction needs none (pipeline/words.py)
+    assert all(s["ai_generated"] or s["quality_signals"]["words"].startswith("no_words:")
+               for s in by_source["office reaction person"])
 
 
 def test_packs_respect_whatsapp_and_mixing_rules(run_dir):

@@ -106,7 +106,7 @@ def test_source_clip_requires_visible_motion_and_records_its_origin(ctx, store, 
     assert sources["cartoon reaction"]["status"] == "used"
     (sticker,) = store.rows("stickers")
     assert sticker["quality_signals"]["motion_origin"] == "source_clip"
-    assert sticker["recipe"] == "caption"
+    assert sticker["recipe"] == "direct"  # a reaction that needs no words (pipeline/words.py)
     # Analyze saw a filmstrip of the clip (>= MIN_CLIP_FRAMES_ANALYZED); the sticker records that it did.
     assert sources["cartoon reaction"]["analysis"]["frames_analyzed"] >= create.MIN_CLIP_FRAMES_ANALYZED
     assert sticker["status"] == "published" and sticker["quality_signals"]["clip_fully_analyzed"] is True

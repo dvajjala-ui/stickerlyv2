@@ -8,6 +8,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from .ai import AI, Budget, FakeAI, make_groq
 from .ai.cloudflare_image import FluxClient
@@ -113,6 +114,14 @@ def build_parser() -> argparse.ArgumentParser:
                          "needs GEMINI_API_KEY and settings.embeddings.enabled")
     emb.add_argument("--limit", type=int, help="most captions this run (capped by settings.embeddings.per_day)")
     emb.add_argument("--dry-run", action="store_true", help="embed and count, write nothing")
+    redo = sub.add_parser("remake", help="make live stickers again from their stored source: without words where the "
+                          "picture needs none, without player controls or bars; the old one is hidden, never deleted")
+    redo.add_argument("ids", nargs="*", metavar="STICKER_ID", help="these stickers (default: find them)")
+    redo.add_argument("--limit", type=int, default=20, help="most stickers replaced in this run")
+    redo.add_argument("--dry-run", action="store_true", help="make them in the output folder only (the default)")
+    redo.add_argument("--apply", action="store_true", help="publish the new ones and hide the old ones")
+    redo.add_argument("--out", type=Path, help="where a dry run puts the new stickers (default backend/worker/out)")
+    redo.add_argument("--local", type=Path, metavar="DIR", help="an offline run's output folder instead of live")
     gaps = sub.add_parser("theme-gaps", help="read only: which reactions of each curated theme the published catalog "
                           "covers, which are missing, and which analysed sources could fill them")
     gaps.add_argument("--themes", type=Path, metavar="FILE",
@@ -430,6 +439,39 @@ def cmd_owner_intake(args: argparse.Namespace, env: Env) -> int:
     return 1 if summary.get("errors") else 0
 
 
+def cmd_remake(args: argparse.Namespace, env: Env) -> int:
+    """Replace live stickers with ones made by today's rules (pipeline/remake.py). A dry run writes only previews."""
+    from .pipeline import remake
+
+    if args.apply and args.dry_run:
+        print("remake: choose --dry-run or --apply", file=sys.stderr)
+        return 2
+    if args.limit < 1:
+        print("remake: --limit must be 1 or more", file=sys.stderr)
+        return 2
+    try:
+        ids = [str(UUID(value)) for value in args.ids]
+    except ValueError:
+        print("remake: give whole sticker ids", file=sys.stderr)
+        return 2
+    base: Store | None = LocalStore(args.local) if args.local else _supabase(env)
+    if base is None:
+        return 2
+    rows = base.load_settings()
+    settings = parse_settings(rows)
+    preview = Path(args.out or env.out_dir) / "remake"
+    store: Store = base if args.apply else DryRunStore(base, preview)
+    offline = bool(args.local) or not args.apply
+    ctx = Context(store=store, settings=settings, env=env, dry_run=not args.apply,
+                  ai=_ai(env, base, rows, local=bool(args.local), dry_run=not args.apply),
+                  judge=_judge(env, base, settings.quality.judge_per_run, offline=offline))
+    run_id = store.start_run("remake")
+    summary = remake.run(ctx, ids, args.limit)
+    store.finish_run(run_id, True, summary)
+    _print({"dry_run": not args.apply, **({} if args.apply else {"previews": str(preview / "stickers")}), **summary})
+    return 0
+
+
 def cmd_theme_gaps(args: argparse.Namespace, env: Env) -> int:
     """Read-only coverage of the curated reaction themes over the real catalog (pipeline/theme_gaps.py)."""
     from .pipeline import theme_gaps
@@ -549,6 +591,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_art_samples(args, env)
         if args.command == "embed":
             return cmd_embed(args, env)
+        if args.command == "remake":
+            return cmd_remake(args, env)
         if args.command == "theme-gaps":
             return cmd_theme_gaps(args, env)
         return cmd_pending(args, env)

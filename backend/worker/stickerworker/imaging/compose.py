@@ -20,6 +20,7 @@ from .layout import (
     place,
     subject_visual,
     trim_borders,
+    trim_shared_alpha,
     trim_shared_borders,
 )
 from .text import CaptionLayout, draw_caption, ink_box, layout_caption
@@ -304,8 +305,7 @@ def clip_composed(frames: list[Image.Image], text: str | None, setup: str = "",
     """Animated clip on the canvas; with a caption, the clip shrinks and the caption sits below it, or above it when
     the writer placed the line on top (`where`, the situation the clip reacts to), and a two-part joke's `setup` sits
     above it."""
-    if not is_cutout(frames[0]):
-        frames = trim_shared_borders(frames)
+    frames = trim_shared_borders(frames) if not is_cutout(frames[0]) else trim_shared_alpha(frames)
     if not text:
         canvases, box = to_canvas(frames)
         return ComposedClip(canvases, picture=frames[0], scale=(box[2] - box[0]) / frames[0].width)
