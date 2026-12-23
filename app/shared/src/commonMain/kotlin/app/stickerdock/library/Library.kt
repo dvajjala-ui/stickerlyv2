@@ -195,11 +195,14 @@ class Library(
         /** remoteId prefix of packs brought in from another sticker app: "app:<provider authority>/<pack identifier>". */
         const val APP_PACK_PREFIX = "app:"
         const val APP_ORIGIN = "APP"
-        /** More packs of 30 than any one pack from outside needs ([importWholePack]). */
+        /** Packs of 30 looked up beyond what the stickers at hand need ([importWholePack]). */
         private const val MAX_PARTS = 20
 
         /** Origin of packs an import made (archives, the WhatsApp folder, shared stickers). */
         const val IMPORT_ORIGIN = "IMPORT"
+
+        /** The import session that lists every converted file, whichever import it came with ([convertedSticker]). */
+        private const val CONVERTED = "converted-files"
     }
 
     // ---------------- stickers ----------------
@@ -786,31 +789,52 @@ class Library(
      * WhatsApp needs (one kind and rating each, at most 30), split and named like [autoPack]. [key] names the pack at
      * its source: brought in again, only what its packs don't have yet is added, so an import that was cut short is
      * completed. Private vault stickers stay where they are. Returns the packs that hold it.
+     * With [adopt], a pack an older version made from the same source (it kept no key) is completed too, instead of
+     * getting a twin.
      */
-    fun importWholePack(key: String, name: String, publisher: String, stickerIds: List<String>): List<String> = q.transactionWithResult {
+    fun importWholePack(key: String, name: String, publisher: String, stickerIds: List<String>, adopt: Boolean = false): List<String> = q.transactionWithResult {
         val items = stickerIds.distinct().mapNotNull { q.stickerById(it).executeAsOneOrNull() }.filter { it.deleted_at == null && !it.vault }
         val groups = items.groupBy { it.kind to it.rating }
         val base = PackNames.clean(name).ifBlank { "Sticker pack" }
         groups.flatMap { (group, members) ->
             val (kind, rating) = group
             fun remoteId(part: Int) = "$APP_PACK_PREFIX$key/${kind.lowercase()}/${rating.lowercase()}/$part"
+            fun partName(part: Int) = base + buildString {
+                if (groups.size > 1 && kind == StickerKind.ANIMATED.name) append(" · Animated")
+                if (rating == Rating.ADULT.name) append(" · 18+")
+                if (part > 1) append(" $part")
+            }
+            val parts = 1..MAX_PARTS + members.size / StickerRules.MAX_PACK
             // One of the packs may have been deleted since, so all of them are looked up, not only up to a gap.
-            val known = (1..MAX_PARTS).mapNotNull { part -> q.packByRemoteId(remoteId(part)).executeAsOneOrNull()?.let { part to it.id } }.toMap()
+            val known = parts.mapNotNull { part -> q.packByRemoteId(remoteId(part)).executeAsOneOrNull()?.let { part to it.id } }.toMap().toMutableMap()
+            if (adopt && known.isEmpty()) {
+                val ids = members.map { it.id }
+                for (part in parts) {
+                    // Without the other kind (videos were left out before) the pack's name didn't say "Animated".
+                    val names = setOf(partName(part), partName(part).replace(" · Animated", "")).map(::cleanPackName)
+                    val earlier = earlierImport(names, kind, rating, ids) ?: break
+                    q.adoptPack(remoteId(part), APP_ORIGIN, earlier)
+                    known[part] = earlier
+                }
+            }
             val packs = known.values.toMutableList()
             var left = members.map { it.id }.filter { id -> known.values.none { isInPack(it, id) } }
-            for (part in 1..MAX_PARTS) {
+            for (part in parts) {
                 if (left.isEmpty()) break
-                val packId = known[part] ?: createPack(base + buildString {
-                    if (groups.size > 1 && kind == StickerKind.ANIMATED.name) append(" · Animated")
-                    if (rating == Rating.ADULT.name) append(" · 18+")
-                    if (part > 1) append(" $part")
-                }, StickerKind.valueOf(kind), Rating.valueOf(rating), origin = APP_ORIGIN, remoteId = remoteId(part), publisher = publisher)
-                    .also { packs += it }
+                val packId = known[part] ?: createPack(partName(part), StickerKind.valueOf(kind), Rating.valueOf(rating),
+                    origin = APP_ORIGIN, remoteId = remoteId(part), publisher = publisher).also { packs += it }
                 left = left - addToPack(packId, left).added.toSet()
             }
             packs
         }
     }
+
+    /** A pack made by an import before imports had keys: one of [names], same kind and rating, and nothing in it but [ids]. */
+    private fun earlierImport(names: List<String>, kind: String, rating: String, ids: List<String>): String? =
+        q.packSummaries(false, 1L).executeAsList().firstOrNull { p ->
+            p.origin == IMPORT_ORIGIN && p.remote_id == null && p.name in names && p.kind == kind && p.rating == rating &&
+                q.packStickers(p.id).executeAsList().let { held -> held.isNotEmpty() && held.all { it.id in ids } }
+        }?.id
 
     /** Imported packs [PackTidy] may touch: not in WhatsApp, not followed or from another app, not in the vault. */
     private fun tidyRows(): List<PackTidy.Row> = q.packSummaries(false, 1L).executeAsList()
@@ -1198,6 +1222,20 @@ class Library(
     fun importedGroups(sessionId: String): Map<String, List<String>> =
         q.importAddedGroups(sessionId).executeAsList()
             .groupBy({ it.group_key ?: "" }, { requireNotNull(it.sticker_id) })
+
+    /**
+     * The live sticker an earlier import made from the file with this SHA-256. Making one from a video takes seconds
+     * and the result has other bytes, so what came of each file is written down ([rememberConverted]).
+     */
+    fun convertedSticker(fileSha: String): String? = q.convertedSticker(CONVERTED, fileSha).executeAsOneOrNull()
+
+    fun rememberConverted(fileSha: String, stickerId: String, bytes: Int) = q.transaction {
+        if (q.importSessionById(CONVERTED).executeAsOneOrNull() == null) {
+            q.insertImportSession(CONVERTED, "", "ARCHIVE", now(), now())
+            q.setImportState("DONE", null, now(), CONVERTED)
+        }
+        q.insertImportItem(CONVERTED, fileSha, "ADDED", stickerId, null, null, bytes.toLong())
+    }
 
     fun setImportState(sessionId: String, state: String, message: String? = null) {
         q.setImportState(state, message, now(), sessionId)

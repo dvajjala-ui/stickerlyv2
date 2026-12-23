@@ -40,7 +40,8 @@ DEFAULT_ROWS: dict[str, Any] = {
     # does: "enforce" keeps back a sticker it would not send or scores below `judge_min_score` (0-10), "record" only
     # stores its verdict, "off" never asks. `judge_per_run`: the most stickers one run may show it.
     "quality_gate": {"enabled": False, "min_score": 60, "vision_judge": False, "judge_band": 20,
-                     "sticker_judge": "enforce", "judge_min_score": 6, "judge_per_run": 60},
+                     "sticker_judge": "enforce", "judge_min_score": 6, "judge_per_run": 60,
+                     "refuse_duplicates": True},
     # "Is it a sticker?" (owner, 10 Dec 2026: "they are memes, not stickers"; pipeline/stickerfit.py). A picture that
     # fails is kept with its analysis and not published. `min_score`: the vision model's sticker_score (0-10) a
     # picture needs; `max_words`: the most words already on a picture; `stock_min_score`: the score a stock-library
@@ -52,7 +53,12 @@ DEFAULT_ROWS: dict[str, Any] = {
     # (policy.py: explicit, minors, slurs, protected people, real-person sexualisation) — those always run.
     # `duplicates`: drop a near-duplicate of a picture we already have. `quality`: drop too small / extreme aspect /
     # blank. `motion`: drop a "clip" that does not move. Read from these defaults when the live row omits them.
-    "screening": {"scan": True, "duplicates": True, "quality": True, "motion": True},
+    # 24 Dec 2026: `same_picture` is the share of a picture's detail that must be the same for a crop or another size of
+    # a picture we have to count as a duplicate too (pipeline/twins.py; 0 = off). `checkerboard`: make a checkerboard
+    # printed into a picture transparent, and drop the picture when that fails. `mark_penalty`: points a picture with a
+    # web address or @handle on it waits behind clean ones for reading (pipeline/marks.py; 0 = off).
+    "screening": {"scan": True, "duplicates": True, "quality": True, "motion": True, "same_picture": 0.8,
+                  "checkerboard": True, "mark_penalty": 1.5},
     # Owner decision 2026-12-03: real video stickers. `clip` turns genuine GIF/MP4/WebM motion into animated
     # stickers (not the old `motion` zoom-on-a-still, which the owner dislikes and stays off). `clip_review` is
     # still parsed (migration 20261203000002 writes the row) but no longer used: since 2026-12-09 a clip publishes
@@ -203,6 +209,9 @@ class QualityGate:
     sticker_judge: str = "enforce"
     judge_min_score: int = 6
     judge_per_run: int = 60
+    # A finished sticker that is the same as another source's live one, picture and words, is not published
+    # (24 Dec 2026). Off: it is only recorded as `near_duplicate`.
+    refuse_duplicates: bool = True
 
 
 @dataclass(frozen=True)
@@ -234,6 +243,9 @@ class Screening:
     duplicates: bool = True   # reject a near-duplicate of a picture we already have
     quality: bool = True      # reject too small, extreme aspect, or blank
     motion: bool = True       # reject a "clip" with no visible motion
+    same_picture: float = 0.8  # with `duplicates`: a crop or another size of a picture we have; 0 = whole frames only
+    checkerboard: bool = True  # lift a printed checkerboard off a picture, or reject it
+    mark_penalty: float = 1.5  # ranking points a marked picture loses in the queue for reading
 
 
 @dataclass(frozen=True)
@@ -461,6 +473,12 @@ def _collector_bonus(value: Any, default: tuple[tuple[str, float], ...]) -> tupl
     return tuple(found.items())
 
 
+def _same_picture(value: Any, default: float) -> float:
+    """0 (off) or 0.7 to 1: below that, two jokes on one template would count as the same picture."""
+    share = _share(value, default)
+    return max(0.7, share) if share > 0 else 0.0
+
+
 def _choice(value: Any, allowed: tuple[str, ...], default: str) -> str:
     return value if isinstance(value, str) and value in allowed else default
 
@@ -564,6 +582,7 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             sticker_judge=_choice(gate.get("sticker_judge"), JUDGE_MODES, defaults["quality_gate"]["sticker_judge"]),
             judge_min_score=_int(gate.get("judge_min_score"), defaults["quality_gate"]["judge_min_score"], 0, 10),
             judge_per_run=_int(gate.get("judge_per_run"), defaults["quality_gate"]["judge_per_run"], 0, 500),
+            refuse_duplicates=_bool(gate.get("refuse_duplicates"), defaults["quality_gate"]["refuse_duplicates"]),
         ),
         sticker_fit=StickerFit(
             enabled=_bool(fit.get("enabled"), defaults["sticker_fit"]["enabled"]),
@@ -577,6 +596,9 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             duplicates=_bool(screening.get("duplicates"), defaults["screening"]["duplicates"]),
             quality=_bool(screening.get("quality"), defaults["screening"]["quality"]),
             motion=_bool(screening.get("motion"), defaults["screening"]["motion"]),
+            same_picture=_same_picture(screening.get("same_picture"), defaults["screening"]["same_picture"]),
+            checkerboard=_bool(screening.get("checkerboard"), defaults["screening"]["checkerboard"]),
+            mark_penalty=_float(screening.get("mark_penalty"), defaults["screening"]["mark_penalty"], 0.0, 5.0),
         ),
         recipes=Recipes(
             motion=_bool(recipes.get("motion"), defaults["recipes"]["motion"]),

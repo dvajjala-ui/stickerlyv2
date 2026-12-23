@@ -5,8 +5,9 @@ against existing stickers' visible-area pHash, and the score, reasons and signal
 Owner decision 2026-12-09: no review rounds, so the gate never parks a sticker (`held` is no longer made).
 With settings.quality_gate.enabled, a sticker scoring below `min_score` is only counted
 (`quality_below_min` in the run summary). A render that looks like another source's sticker is recorded
-the same way (reason `near_duplicate`): the source-level duplicate and takedown checks in prescreen and
-the stickers' unique file hash are what stop real duplicates.
+the same way (reason `near_duplicate`). Since 24 Dec 2026 it is not published when that sticker is live, of the same
+kind and lane, and the two really are the same, picture and words (`already_live`,
+settings.quality_gate.refuse_duplicates).
 
 The optional vision judge (settings.quality_gate.vision_judge, off by default) only sees stickers whose
 local score is within `judge_band` of the threshold and that have no hard problem. Each call is one image
@@ -35,11 +36,17 @@ from ..ai.sticker_judge import JudgeBroken, JudgeWaiting
 from ..imaging.chatsize import chat_sheet
 from ..imaging.decode import vision_jpeg
 from ..imaging.quality import Box4, ChatFacts, QualityReport, decode_frames, render_phash, score_image, with_judge
+from ..imaging.samepicture import compare
+from ..store.base import STICKERS_BUCKET, StoreError
 from .context import Context
 from .fingerprints import RENDER_NEAR_DUPLICATE, nearest
+from .selection import text_overlap
+from .twins import finished
 
 FINGERPRINT_WINDOW = 5000
 JUDGE_BACKGROUND = (128, 128, 128)  # mid-grey shows both the white outline and the black caption stroke
+SAME_WORDS = 0.6  # overlap of two captions from which they are the same line
+SAME_STICKER = 0.8  # when settings.screening.same_picture is off
 DUPLICATE_STATUSES = ("published", "draft")  # older held or rejected stickers never block a better copy
 
 
@@ -129,6 +136,29 @@ class QualityGate:
             return ""
         problems = seen.get("problems") or []
         return "judge_" + (problems[0] if problems else "low_score")
+
+    def already_live(self, report: QualityReport, data: bytes, *, kind: str, rating: str, caption: str) -> bool:
+        """Is the sticker this one looks like (`near_duplicate`) live and the same, picture and words? A still and a
+        moving one, the general and the 18+ lane, and two jokes on one picture are never the same."""
+        other_id = report.signals.get("duplicate_of")
+        if not self.settings.refuse_duplicates or not other_id:
+            return False
+        try:
+            other = next(iter(self.ctx.store.stickers_by_id([other_id])), None)
+            if (other is None or other.get("status") != "published" or other.get("kind") != kind
+                    or other.get("rating") != rating):
+                return False
+            words = str(other.get("caption") or "")
+            if (words.strip() or caption.strip()) and text_overlap(caption, words) < SAME_WORDS:
+                return False
+            match = compare(finished(data), finished(self.ctx.store.download(STICKERS_BUCKET, other["file_path"])))
+        except (StoreError, OSError, ValueError) as error:
+            self.ctx.log(f"quality: could not compare with {other_id} ({type(error).__name__}); it publishes")
+            return False
+        if not match.same(self.ctx.settings.screening.same_picture or SAME_STICKER):
+            return False
+        self.counts["same_as_live"] += 1
+        return True
 
     def _count(self, report: QualityReport) -> None:
         if self.settings.enabled and report.score < self.settings.min_score:

@@ -408,7 +408,7 @@ fun ImportBanner(progress: ImportProgress, onCancel: () -> Unit, onDismiss: () -
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
         Column(Modifier.padding(Spacing.lg - 2.dp), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (progress.running) "Importing stickers…" else progress.label, Modifier.weight(1f),
+                Text(if (progress.running && progress.label == "Importing") "Importing stickers…" else progress.label, Modifier.weight(1f),
                     style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 when {
                     progress.running -> TextButton(onCancel) { Text("Pause") }
@@ -422,7 +422,7 @@ fun ImportBanner(progress: ImportProgress, onCancel: () -> Unit, onDismiss: () -
             }
             if (progress.running) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text("${progress.added} added · ${progress.duplicates} already saved · ${progress.rejected} skipped",
+                Text("${progress.added} added · ${progress.duplicates} already saved · ${progress.rejected} couldn't be brought in",
                     style = MaterialTheme.typography.bodySmall)
             }
         }

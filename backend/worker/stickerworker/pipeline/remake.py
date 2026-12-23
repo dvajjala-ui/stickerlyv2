@@ -261,6 +261,8 @@ def run(ctx: Context, ids: Sequence[str] = (), limit: int = LIMIT) -> dict[str, 
             kept[sticker["id"]] = str(why)
         except (StoreError, DecodeError, clip.ClipError, EncodeError) as error:
             kept[sticker["id"]] = f"{type(error).__name__}:{error}"[:200]
+        except create.FakeTransparency:
+            kept[sticker["id"]] = "fake_transparency"
         except CaptionSafetyWaiting as error:
             kept[sticker["id"]] = f"caption_safety_waiting:{error}"[:200]
         else:

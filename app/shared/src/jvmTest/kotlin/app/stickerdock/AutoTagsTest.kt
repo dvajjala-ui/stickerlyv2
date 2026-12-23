@@ -11,8 +11,8 @@ import kotlin.test.assertTrue
 class AutoTagsTest {
     @Test fun whatsAppFileNamesAreNotNames() {
         listOf("STK-20241027-WA0008", "STK-20250905-WA0003.was", "IMG-20240101-WA0012", "stk_20231105_wa0001", "d57b1c3f-e6fe-4172-9c31-a68c42caf316",
-            "IMG_20240101_123456", "1699000000000", "sticker_12").forEach { assertTrue(AutoTags.isMachineName(it), it) }
-        listOf("Chai pe charcha", "2024 memes", "Office ke dukh", "STK fan club", "").forEach { assertFalse(AutoTags.isMachineName(it), it) }
+            "IMG_20240101_123456", "1699000000000", "sticker_12", "ARC021_ID1019_2-003").forEach { assertTrue(AutoTags.isMachineName(it), it) }
+        listOf("Chai pe charcha", "2024 memes", "Office ke dukh", "STK fan club", "24-12-2026", "v2 final 3", "").forEach { assertFalse(AutoTags.isMachineName(it), it) }
         assertEquals("", AutoTags.displayName("STK-20241027-WA0008"))
         assertEquals("Kya baat hai", AutoTags.displayName("Kya baat hai"))
     }

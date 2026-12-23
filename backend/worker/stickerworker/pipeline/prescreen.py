@@ -7,6 +7,12 @@ match, a duplicate of a picture we already have, or a technical problem: unreada
 long that it would be under MIN_SIDE once fitted to the 512 px sticker square), blank, or a "clip" with no motion
 at all. A dull or low-scoring picture is never rejected: its score only ranks it lower for the vision budget.
 
+Since 24 Dec 2026 a duplicate is also a crop or another size of a picture we have (pipeline/twins.py), or a picture that
+was read and refused before; a checkerboard printed into a picture ends it when it cannot be lifted off; and a picture
+that is a page of words ends here, because create would refuse it after a paid reading (stickerfit `too_much_text`).
+When the copy we have carries somebody's mark and waits, and the new one is clean, the new one takes its place.
+None of this touches a creator's or the owner's own upload.
+
 The duplicate, quality and motion rejects each have an off switch (settings.screening, owner 2026-12-20); the
 master `scan` switch skips all three at once. Turning one off lets those pictures through to analysis instead. A
 takedown match is never switched off here, and the content hard rules run later in policy.py regardless.
@@ -18,6 +24,8 @@ Ranking for the limited vision budget (never publish quality: create reads presc
 - collector bonus: settings.budgets.collector_bonus points for the collector (HandNavigate +2 by default, owner
   2026-12-08: its Pinterest finds convert best). It is added after the 0-10 clamp, so a HandNavigate source can rank
   above any other source of the same quality instead of tying at 10.
+- mark penalty: settings.screening.mark_penalty points off for a web address or @handle on it (pipeline/marks.py), also
+  after the clamp, so of two equal pictures the clean one is read first.
 - motion bonus: MOTION_BONUS points for a clip that moves, also after the clamp (owner 2026-12-08: video stickers
   that work). Clips seldom carry words, so without it the text bonus kept them behind every captioned still.
 A near-duplicate picture with clearly different words on it is the same template with a new joke, so it is kept
@@ -30,13 +38,19 @@ from collections import Counter
 from datetime import timedelta
 from typing import Any
 
-from ..imaging import clip, ocr
+from PIL import Image
+
+from ..imaging import checkerboard, clip, ocr
 from ..imaging.decode import VIDEO_MIMES, DecodeError, decode_image, sniff_mime
 from ..imaging.metrics import hamming, measure, phash_hex, prescreen_score
+from ..imaging.samepicture import Match, window_hashes
+from ..policy import without_marks
 from ..store.base import SOURCES_BUCKET, Row, StoreError
+from . import marks, twins
 from .context import Context
 from .fingerprints import NEAR_DUPLICATE, nearest, valid_phash
 from .selection import OutcomeStats, text_overlap, yield_bonus
+from .stickerfit import PREFIX
 
 LEASE_SECONDS = 600
 FINGERPRINT_WINDOW = 5000
@@ -59,6 +73,9 @@ SIGNAL_BONUS_MIN = -1.0
 SIGNAL_BONUS_MAX = 1.5
 NEW_CAPTION_OVERLAP = 0.4   # OCR word overlap below this on a near-identical picture = a new caption
 OUTCOME_WINDOW = timedelta(days=30)
+SUBMITTED = ("creator", "owner")  # collectors of finished stickers: published as they are, or not at all
+WALL = 2  # times settings.sticker_fit.max_words that tesseract must read for sure: it sees words in textures too
+SAME_FRAME = 0.85  # a copy takes a marked picture's place only when it shows this much of it, at about its size
 
 
 def text_bonus(text: str | None) -> float:
@@ -108,6 +125,27 @@ def new_caption(ctx: Context, matches: list[str], text: str | None) -> bool:
     return True
 
 
+def wall_of_words(ctx: Context, image: Image.Image, text: str | None) -> bool:
+    """So many clearly read words that create is certain to refuse the picture (stickerfit.problem)."""
+    rules = ctx.settings.sticker_fit
+    most = WALL * rules.max_words
+    if not rules.enabled or not text or len(text.split()) <= most:
+        return False
+    return sum(line.words for line in ocr.read_lines(image) or ()) > most
+
+
+def takes_its_place(ctx: Context, image: Image.Image, animated: bool, text: str | None, other: Row,
+                    match: Match | None = None) -> bool:
+    """The copy we have carries a mark and nothing was made of it yet, and this one is clean: this one goes on and the
+    other is kept back. Whole pictures only, never a crop that lost the mark and more."""
+    if (text is None or other.get("status") not in ("screened", "analyzed") or not marks.mark_of(other)
+            or str(other.get("collector") or "").lower() in SUBMITTED or (int(other.get("frames") or 1) > 1) != animated
+            or min(image.size) < SAME_FRAME * min(int(other.get("width") or 0), int(other.get("height") or 0))
+            or (match is not None and match.common < SAME_FRAME) or marks.read_mark(image, text)):
+        return False
+    return ctx.store.claim_row(other, other["status"], other["status"], LEASE_SECONDS) is not None
+
+
 def quality_problem(metrics: dict[str, float]) -> str | None:
     """A technical reason the picture cannot become a sticker, or None. Never a taste judgement (2026-12-09): the
     old `low_quality` cut-off on the prescreen score is gone; that score only ranks the vision queue."""
@@ -120,8 +158,27 @@ def quality_problem(metrics: dict[str, float]) -> str | None:
     return None
 
 
+def _marked_copy(ctx: Context, image: Image.Image, animated: bool, text: str | None, label: str) -> Row | None:
+    """The source this one replaces (takes_its_place), leased, or None."""
+    kind, _, other_id = label.partition(":")
+    if kind != "source" or text is None:
+        return None
+    try:
+        other = ctx.store.source(other_id)
+        return other if takes_its_place(ctx, image, animated, text, other) else None
+    except (StoreError, KeyError):
+        return None
+
+
+def _rejected(ctx: Context, fields: dict[str, Any], why: str, replaced: Row | None) -> dict[str, Any]:
+    """This source ends here, so the marked copy it was to replace keeps its place."""
+    if replaced is not None:
+        ctx.store.update_source(replaced["id"], {"locked_until": None, "attempts": int(replaced.get("attempts") or 0)})
+    return {**fields, "status": "rejected", "last_error": why}
+
+
 def screen(ctx: Context, row: Row, known: list[tuple[str, str]],
-           stats: OutcomeStats | None = None) -> dict[str, Any]:
+           stats: OutcomeStats | None = None, seen: twins.Twins | None = None) -> dict[str, Any]:
     # Collection filters (settings.screening). `scan` off, or a gate off, lets a picture through to analysis instead
     # of rejecting it. These only ever relax the non-safety rejects below; the takedown match and the content hard
     # rules (policy.screen_source) are never affected by them.
@@ -150,7 +207,8 @@ def screen(ctx: Context, row: Row, known: list[tuple[str, str]],
     phash = phash_hex(image)
     collected = row.get("prescreen") if isinstance(row.get("prescreen"), dict) else {}
     carried = {key: collected[key] for key in ("harvest", "art") if isinstance(collected.get(key), dict)}
-    if parent := carried.get("art", {}).get("from_source"):  # a restyle looks like the picture it was drawn from
+    parent = carried.get("art", {}).get("from_source")
+    if parent:  # a restyle looks like the picture it was drawn from
         known = [entry for entry in known if entry[0] != f"source:{parent}"]
     fields.update(phash=phash, width=image.width, height=image.height, prescreen_score=score,
                   prescreen={**metrics, "sha256_ok": hashlib.sha256(data).hexdigest() == row["sha256"],
@@ -164,27 +222,65 @@ def screen(ctx: Context, row: Row, known: list[tuple[str, str]],
             return {**fields, "status": "rejected", "last_error": "no_visible_motion"}
     text: str | None = None
     text_read = False
+    submitted = str(row.get("collector") or "").lower() in SUBMITTED
+    replaced: Row | None = None
     duplicate = nearest(phash, known, exclude=f"source:{row['id']}")
     if duplicate:
         text, text_read = ocr.read_text(image), True
         rejects = cfg.scan and cfg.duplicates
         if rejects and not new_caption(ctx, near_matches(phash, known, f"source:{row['id']}"), text):
-            return {**fields, "status": "rejected", "last_error": f"duplicate_of:{duplicate[0]}:{duplicate[1]}"}
-        fields["prescreen"]["template_of"] = duplicate[0]
+            replaced = None if submitted else _marked_copy(ctx, image, animated, text, duplicate[0])
+            if replaced is None:
+                return {**fields, "status": "rejected", "last_error": f"duplicate_of:{duplicate[0]}:{duplicate[1]}"}
+        else:
+            fields["prescreen"]["template_of"] = duplicate[0]
+    if seen is not None:
+        hashes = window_hashes(image)
+        fields["prescreen"]["windows"] = twins.joined(hashes)
+        found = None if duplicate or submitted else seen.find(image, hashes, {row["id"], str(parent or "")})
+        if found is not None:
+            other, match = found
+            label = f"source:{other['id']}"
+            text, text_read = ocr.read_text(image), True
+            if other.get("status") == "taken_down" or not new_caption(ctx, [label], text):
+                if not takes_its_place(ctx, image, animated, text, other, match):
+                    why = "refused_before" if other["id"] in seen.refused else "duplicate_of"
+                    return {**fields, "status": "rejected", "last_error": f"{why}:{label}:{match.alike:.2f}"}
+                replaced = other
+            else:
+                fields["prescreen"]["template_of"] = label
     problem = quality_problem(metrics)
     if problem and cfg.scan and cfg.quality:
-        return {**fields, "status": "rejected", "last_error": problem}
+        return _rejected(ctx, fields, problem, replaced)
+    if cfg.checkerboard and not submitted:
+        clean, printed = checkerboard.without_checkerboard(image)
+        if printed:
+            fields["prescreen"]["checkerboard"] = True
+            if cfg.scan and (clean is None or animated):  # a clip's is not lifted: its squares shift with the encoding
+                return _rejected(ctx, fields, "fake_transparency", replaced)
     if not text_read:
         text = ocr.read_text(image)
     if text is not None:
         fields["ocr_text"] = text
-    bonus = text_bonus(text)
+    if cfg.scan and not submitted and wall_of_words(ctx, image, text):
+        return _rejected(ctx, fields, PREFIX + "too_much_text", replaced)
+    mark = "" if submitted else marks.read_mark(image, text)
+    if mark:
+        fields["prescreen"]["mark"] = mark
+    if replaced is not None:
+        ctx.store.update_source(replaced["id"], {"status": "rejected", "locked_until": None,
+                                                 "last_error": f"unmarked_copy:source:{row['id']}"})
+        fields["prescreen"]["instead_of"] = f"source:{replaced['id']}"
+        if seen is not None:
+            seen.forget(replaced["id"])
+    bonus = text_bonus(without_marks(text) if text and not submitted else text)  # a mark is no caption
     signal = signal_bonus(row, stats)
     collector = ART_BONUS if "art" in carried else ctx.settings.budgets.bonus_for(row.get("collector"))
     motion = MOTION_BONUS if animated and moving else 0.0
-    if bonus or signal or collector or motion:
+    penalty = cfg.mark_penalty if mark else 0.0
+    if bonus or signal or collector or motion or penalty:
         # Ranking only: it orders the vision queue, and create records publish quality from prescreen.raw_score.
-        ranked = max(0.0, min(10.0, score + bonus + signal)) + collector + motion
+        ranked = max(0.0, min(10.0, score + bonus + signal)) + collector + motion - penalty
         fields["prescreen_score"] = round(max(0.0, ranked), 2)
         if bonus:
             fields["prescreen"]["text_bonus"] = bonus
@@ -194,6 +290,8 @@ def screen(ctx: Context, row: Row, known: list[tuple[str, str]],
             fields["prescreen"]["collector_bonus"] = collector
         if motion:
             fields["prescreen"]["motion_bonus"] = motion
+        if penalty:
+            fields["prescreen"]["mark_penalty"] = penalty
     return {**fields, "status": "screened", "last_error": None}
 
 
@@ -206,10 +304,17 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
             stats = OutcomeStats.from_rows(ctx.store.source_outcomes(ctx.now() - OUTCOME_WINDOW))
         except StoreError:
             stats = None  # ranking still works without history
+    cfg = ctx.settings.screening
+    seen: twins.Twins | None = None
+    if rows and cfg.scan and cfg.duplicates and cfg.same_picture > 0:
+        try:
+            seen = twins.Twins(ctx)
+        except StoreError as error:
+            ctx.log(f"prescreen: only whole-frame duplicates this run ({error})")
     counts: Counter[str] = Counter()
     for row in rows:
         try:
-            fields = screen(ctx, row, known, stats)
+            fields = screen(ctx, row, known, stats, seen)
         except DecodeError as error:
             fields = {"status": "rejected", "last_error": str(error)}
         except clip.ClipError as error:
@@ -225,4 +330,6 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
         counts[fields["status"]] += 1
         if fields["status"] == "screened":
             known.insert(0, (f"source:{row['id']}", fields["phash"]))  # catch duplicates within this batch
+            if seen is not None:
+                seen.remember(row["id"], fields["phash"], fields["prescreen"].get("windows", ""))
     return {"claimed": len(rows), **counts}

@@ -16,6 +16,8 @@ object AutoTags {
         Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", RegexOption.IGNORE_CASE),
         Regex("^[0-9a-f_-]{16,}$", RegexOption.IGNORE_CASE),
         Regex("^\\d{6,}$"),
+        // Numbered codes a pack download gives its files: "ARC021_ID1019_2-003".
+        Regex("^(?=.*[a-z])[a-z]{0,4}\\d+([-_][a-z]{0,4}\\d+){2,}$", RegexOption.IGNORE_CASE),
         // WhatsApp's cached pack stickers: base64 hashes like "q1fXWrBG2Wi89JBO+oyEG2KvTDo+AnqIiMPFhlaoqO4=".
         Regex("^(?=.*\\d)(?=.*[A-Z])(?=.*[a-z])[A-Za-z0-9+/_=-]{24,}(\\.\\w{2,10})?$"),
         Regex("^(sticker|image|file|untitled)[-_ ]?\\d*$", RegexOption.IGNORE_CASE),
