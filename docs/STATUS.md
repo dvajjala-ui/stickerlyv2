@@ -23,7 +23,8 @@ Only claims backed by a test run, build or device check appear here.
 
 Ten features were written in parallel (owner: "no testing still through just keep update it code wise"). Everything
 below is **compiled only**. Nothing has run on a phone, no Swift has been compiled (needs a Mac / the `ios.yml` run),
-no migration is applied, and nothing is committed, pushed or live. Off-by-default switches stay off.
+no migration was applied and nothing was pushed when this was written. (24 Dec: migrations 20261224000001-5 are applied
+and the code is on main. The phone check is still open.) Off-by-default switches stay off.
 
 - **Combined build passes.** `:shared:compileKotlinJvm`, `:androidApp:compileDebugKotlin` and
   `:shared:compileKotlinIosArm64` all BUILD SUCCESSFUL on the merged tree (one shared checkout, all ten agents' edits
