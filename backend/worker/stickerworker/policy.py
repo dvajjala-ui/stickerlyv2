@@ -120,7 +120,8 @@ def find_protected(analysis: Analysis, protected: Sequence[str], extra: Iterable
 # Children in cartoons this audience knows. 24 Dec 2026: Shin-chan (five years old) was live under "Nikal bsdk", because
 # the vision model did not call a drawing a possible minor.
 CARTOON_CHILD_RE = re.compile(r"\b(?:shin[\s-]?chan|nobita|shizuka|suneo|gian|doraemon|"
-                              r"chh?ota\s+bheem|chutki|bart\s+simpson|lisa\s+simpson|dora\s+the\s+explorer)\b", re.IGNORECASE)
+                              r"chh?ota\s+bheem|chutki|bart\s+simpson|lisa\s+simpson|"
+                              r"dora\s+the\s+explorer)\b", re.IGNORECASE)
 
 
 def involves_minor(analysis: Analysis) -> bool:
