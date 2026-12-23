@@ -260,6 +260,9 @@ def read_items(ctx: Context, queue: Queue, limit: int) -> dict[str, Any]:
             stopped = str(error)
             break
         except AIError as error:
+            if len(batch) > 1 and str(error).startswith("analysis_invalid:expected"):
+                size = 1  # one answer for two pictures: the same pair fails every time, so ask one by one
+                continue
             ctx.log(f"owner-intake: no reading ({error})")
             answers = []
         ready = ready[len(batch):]

@@ -171,34 +171,36 @@ function CollectCard({ s }: { s: SettingsBundle }) {
 
 function YieldTable({ rows, keyLabel, link }: { rows: YieldRow[]; keyLabel: string; link?: (r: YieldRow) => string }) {
   return (
-    <table className="yield-table">
-      <thead>
-        <tr>
-          <th>{keyLabel}</th>
-          {rows.some((r) => r.collector) && <th>Collector</th>}
-          <th className="num">Collected</th>
-          <th className="num" title="new, screened, analyzing or analyzed">Waiting</th>
-          <th className="num" title="Stickers were made from it">Made</th>
-          <th className="num" title="Rejected, failed or taken down">Dropped</th>
-          <th className="num" title="Made / (made + dropped), once something is decided">Yield</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={`${r.key}|${r.collector}`}>
-            <td>{link ? <Link to={link(r)}>{r.key}</Link> : r.key}</td>
-            {rows.some((x) => x.collector) && (
-              <td>{r.collector ? <Pill tone={collectorBadge(r.collector).tone} title={collectorBadge(r.collector).title}>{collectorBadge(r.collector).label}</Pill> : null}</td>
-            )}
-            <td className="num">{r.total}</td>
-            <td className="num">{r.pending}</td>
-            <td className="num">{r.made}</td>
-            <td className="num">{r.dropped}</td>
-            <td className="num">{r.ratePct === null ? '—' : `${r.ratePct}%`}</td>
+    <div className="table-scroll">
+      <table className="yield-table">
+        <thead>
+          <tr>
+            <th>{keyLabel}</th>
+            {rows.some((r) => r.collector) && <th>Collector</th>}
+            <th className="num">Collected</th>
+            <th className="num" title="new, screened, analyzing or analyzed">Waiting</th>
+            <th className="num" title="Stickers were made from it">Made</th>
+            <th className="num" title="Rejected, failed or taken down">Dropped</th>
+            <th className="num" title="Made / (made + dropped), once something is decided">Yield</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={`${r.key}|${r.collector}`}>
+              <td>{link ? <Link to={link(r)}>{r.key}</Link> : r.key}</td>
+              {rows.some((x) => x.collector) && (
+                <td>{r.collector ? <Pill tone={collectorBadge(r.collector).tone} title={collectorBadge(r.collector).title}>{collectorBadge(r.collector).label}</Pill> : null}</td>
+              )}
+              <td className="num">{r.total}</td>
+              <td className="num">{r.pending}</td>
+              <td className="num">{r.made}</td>
+              <td className="num">{r.dropped}</td>
+              <td className="num">{r.ratePct === null ? '—' : `${r.ratePct}%`}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 

@@ -194,6 +194,9 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
             stopped = str(error)
             break
         except AIError as error:
+            if len(ready) > 1 and str(error).startswith("analysis_invalid:expected"):
+                batch_size = 1  # one answer for two pictures: the same pair fails every time, so ask one by one
+                continue
             for row in ready:
                 counts[_retry_or_fail(ctx, row, f"ai:{error}")] += 1
             queue = queue[len(ready):]

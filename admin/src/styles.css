@@ -2242,6 +2242,7 @@ fieldset.form {
     font-size: 14.5px;
   }
   .shell {
+    grid-template-rows: auto 1fr; /* a short page must not stretch the header */
     grid-template-columns: minmax(0, 1fr);
   }
   .side {
@@ -2754,6 +2755,9 @@ fieldset.form {
 /* ---------------------------------------------------------------- phone: keep the work in view */
 .tile-sub {
   flex-wrap: wrap;
+}
+.table-scroll {
+  overflow-x: auto;
 }
 @media (max-width: 760px) {
   /* The quick views are one swipeable line, not half a screen. */
