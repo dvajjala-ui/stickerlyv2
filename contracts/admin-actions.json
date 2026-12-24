@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "about": "The named actions the admin asks the platform for, as a signed-in admin. Each one checks that itself. The admin still writes some tables directly; docs/SERVICE_SPLIT_PLAN.md step 5 moves those here.",
+  "actions": {
+    "is_admin": {"args": [], "about": "Whether the signed-in person is an admin"},
+    "take_down": {"args": ["p_type", "p_id", "p_reason", "p_report"], "about": "Remove a sticker, pack or source for good, and block it from coming back"},
+    "restore_hidden": {"args": ["p_type", "p_id"], "about": "Show again what reports had hidden"},
+    "review_creator_pack": {"args": ["p_proposal", "p_decision", "p_title", "p_note"], "about": "Accept or refuse a pack somebody proposed"},
+    "check_owner_files": {"args": ["p_sha"], "about": "Which files of an upload are already known or blocked"},
+    "create_owner_pack": {"args": ["p_title", "p_volume", "p_kind", "p_rating", "p_category", "p_source_url", "p_ai_generated", "p_items"], "about": "Start an owner upload"},
+    "drop_unsent_owner_items": {"args": ["p_pack"], "about": "Give up on files of an upload that never arrived"},
+    "rename_owner_pack": {"args": ["p_pack", "p_title"], "about": "Change an upload's title"},
+    "list_owner_packs": {"args": ["p_limit"], "about": "The owner's uploads and how far they are"}
+  },
+  "tables_used_directly": ["ai_calls", "creator_pack_proposals", "creator_pack_reviews", "pack_items", "packs", "protected_people", "reports", "settings", "source_collections", "source_images", "source_intake_records", "sticker_grades", "stickers", "takedowns", "trends", "worker_runs"]
+}

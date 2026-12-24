@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   1. Checks .env has what each step needs (prints key names only, never values).
-  2. Applies backend/supabase/migrations (each file once; python -m stickerworker migrate).
+  2. Applies backend/supabase/migrations (each file once; backend/supabase/migrate.py).
   3. Runs the AI worker once: library (HandNavigate's images) -> prescreen -> analyze -> create -> compose.
   4. Builds the signed release APK with Discover pointing at the project (tools/release.ps1).
   Each step can be skipped. Re-running is safe: migrations and imports are idempotent.
@@ -43,7 +43,7 @@ try {
     if (-not $SkipMigrations) {
         Need @('SUPABASE_DB_HOST', 'SUPABASE_DB_USER', 'SUPABASE_DB_PASSWORD') 'Migrations'
         "== Migrations"
-        & $py -m stickerworker migrate
+        & $py (Join-Path $repo 'backend/supabase/migrate.py')
         if ($LASTEXITCODE -ne 0) { throw "migrate failed" }
     }
     if (-not $SkipWorker) {

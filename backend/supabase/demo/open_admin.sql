@@ -15,11 +15,13 @@ begin
   foreach t in array array[
     'settings','protected_people','source_images','trends','stickers','packs','pack_items','reports','takedowns'
   ] loop
+    execute format('grant select, insert, update, delete on public.%I to anon', t);  -- 20261225000002 took it away
     execute format('drop policy if exists "demo open admin" on public.%I', t);
     execute format('create policy "demo open admin" on public.%I for all to anon using (true) with check (true)', t);
   end loop;
   -- read-only panels (Overview, AI usage, worker runs)
   foreach t in array array['ai_calls','worker_runs'] loop
+    execute format('grant select on public.%I to anon', t);
     execute format('drop policy if exists "demo open admin read" on public.%I', t);
     execute format('create policy "demo open admin read" on public.%I for select to anon using (true)', t);
   end loop;

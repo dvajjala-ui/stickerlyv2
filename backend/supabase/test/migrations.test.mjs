@@ -43,7 +43,7 @@ test('source catalog migration indexes existing provenance and analysis without 
   for (const phrase of ['chai break', 'Sample Artist', 'Monday deadline', 'office surprise']) {
     assert.ok(row.search_text.includes(phrase))
   }
-  assert.deepEqual(await asAnon(db, 'select search_text from public.source_images where sha256 = $1', [hash]), [])
+  await assert.rejects(asAnon(db, 'select search_text from public.source_images where sha256 = $1', [hash]), /permission denied/)
   await db.close()
 })
 
@@ -62,7 +62,7 @@ test('source facets migration indexes reaction, subject, region and content labe
   for (const word of ['facepalm', 'office', 'north_india', 'savage', 'innuendo']) {
     assert.ok(row.search_text.includes(word), `search_text should include ${word}`)
   }
-  assert.deepEqual(await asAnon(db, 'select search_text from public.source_images where sha256 = $1', [hash]), [])
+  await assert.rejects(asAnon(db, 'select search_text from public.source_images where sha256 = $1', [hash]), /permission denied/)
   await db.close()
 })
 
@@ -121,7 +121,7 @@ test('clip-review + no-animals migration rewrites owner settings and revives par
   await db.close()
 })
 
-test('the anonymous key sees published stickers only (views, search, table)', async () => {
+test('the anonymous key sees published stickers only (views, search), never the table', async () => {
   const db = await project()
   const published = await addSticker(db, 'published')
   await addSticker(db, 'held', { quality_score: 41, quality_reasons: ['blurry'] })
@@ -131,9 +131,8 @@ test('the anonymous key sees published stickers only (views, search, table)', as
   assert.deepEqual(feed.map((r) => r.id), [published])
   const search = await asAnon(db, `select id from public.search_stickers('chai', false, 60)`)
   assert.deepEqual(search.map((r) => r.id), [published])
-  const table = await asAnon(db, `select status from public.stickers`)
-  assert.ok(table.every((r) => r.status === 'published'), JSON.stringify(table))
-  assert.equal(table.length, 2, 'general + adult published rows; held and draft stay hidden')
+  assert.equal((await asAnon(db, 'select id from public.discover_stickers')).length, 2, 'general + adult; held and draft stay hidden')
+  await assert.rejects(asAnon(db, 'select status from public.stickers'), /permission denied/)
 })
 
 test('held is a valid status and the gate columns are checked', async () => {
@@ -204,7 +203,6 @@ async function asUser(db, uid, sql, params = []) {
 const visibleSticker = async (db, id) => ({
   feed: (await asAnon(db, 'select id from public.discover_stickers where id = $1', [id])).length,
   search: (await asAnon(db, `select id from public.search_stickers('chai', true, 200) where id = $1`, [id])).length,
-  table: (await asAnon(db, 'select id from public.stickers where id = $1', [id])).length,
 })
 
 test('moderation: at a threshold of 5, 4 reporters keep a sticker up, the 5th distinct one hides it, repeats count once', async () => {
@@ -225,19 +223,19 @@ test('moderation: at a threshold of 5, 4 reporters keep a sticker up, the 5th di
   for (const ip of ['203.0.113.1', '203.0.113.2', '203.0.113.3', '203.0.113.4', '203.0.113.1', '203.0.113.1', '203.0.113.1']) {
     await reportAs(db, ip, 'sticker', id)
   }
-  assert.deepEqual(await visibleSticker(db, id), { feed: 1, search: 1, table: 1 }, '4 distinct reporters: still public')
+  assert.deepEqual(await visibleSticker(db, id), { feed: 1, search: 1 }, '4 distinct reporters: still public')
   const { rows: [before] } = await db.query('select status, hidden_reason from public.stickers where id = $1', [id])
   assert.deepEqual(before, { status: 'published', hidden_reason: null })
 
   await reportAs(db, '198.51.100.7', 'sticker', id, 'hate')
-  assert.deepEqual(await visibleSticker(db, id), { feed: 0, search: 0, table: 0 }, '5th distinct reporter hides it everywhere')
+  assert.deepEqual(await visibleSticker(db, id), { feed: 0, search: 0 }, '5th distinct reporter hides it everywhere')
   assert.equal((await asAnon(db, 'select id from public.discover_pack_stickers($1)', [pack.id])).length, 3)
   const { rows: [after] } = await db.query('select status, hidden_reason, hidden_at from public.stickers where id = $1', [id])
   assert.equal(after.status, 'hidden', 'unpublished, not deleted')
   assert.equal(after.hidden_reason, 'reports')
   assert.ok(after.hidden_at instanceof Date)
   assert.equal((await db.query('select sticker_count from public.packs where id = $1', [pack.id])).rows[0].sticker_count, 3)
-  assert.deepEqual(await visibleSticker(db, other), { feed: 1, search: 1, table: 1 }, 'other stickers are untouched')
+  assert.deepEqual(await visibleSticker(db, other), { feed: 1, search: 1 }, 'other stickers are untouched')
 
   // Reports stay open for the admin, carry an opaque hash (never the IP), and are not linkable across targets.
   const { rows: reports } = await db.query(`select reporter, status from public.reports where target_id = $1`, [id])
@@ -248,7 +246,7 @@ test('moderation: at a threshold of 5, 4 reporters keep a sticker up, the 5th di
   const { rows: [elsewhere] } = await db.query('select reporter from public.reports where target_id = $1', [other])
   assert.ok(!reports.some((r) => r.reporter === elsewhere.reporter), 'same person, other sticker: a different hash')
   // The phones' key can file reports but can't read them or the salt.
-  assert.deepEqual(await asAnon(db, 'select id from public.reports'), [])
+  await assert.rejects(asAnon(db, 'select id from public.reports'), /permission denied/)
   await assert.rejects(asAnon(db, 'select salt from public.moderation_secret'), /permission denied/)
   await assert.rejects(asAnon(db, 'select public.reporter_key($1)', [id]), /permission denied/)
   await db.close()
@@ -261,7 +259,7 @@ test('moderation: reports with no reporter identity count once each; the thresho
   for (let i = 0; i < 4; i++) await reportAs(db, null, 'sticker', id)
   assert.equal((await visibleSticker(db, id)).feed, 1)
   await reportAs(db, null, 'sticker', id)
-  assert.deepEqual(await visibleSticker(db, id), { feed: 0, search: 0, table: 0 })
+  assert.deepEqual(await visibleSticker(db, id), { feed: 0, search: 0 })
   assert.equal((await db.query('select count(*)::int as n from public.reports where target_id = $1 and reporter is null', [id])).rows[0].n, 5)
 
   // Owner lowers the threshold to 3; a pack hides from discover_packs and its sticker list.
@@ -311,14 +309,14 @@ test('moderation (owner, 9 Dec): 3 distinct reporters hide by default, and conte
     },
   })
   assert.deepEqual((await db.query(`select value from public.settings where key = 'moderation'`)).rows[0].value, { auto_hide_reports: 3 })
-  assert.deepEqual(await visibleSticker(db, seeded.three), { feed: 0, search: 0, table: 0 }, 'already had 3: hidden by the change')
+  assert.deepEqual(await visibleSticker(db, seeded.three), { feed: 0, search: 0 }, 'already had 3: hidden by the change')
   const { rows: [row] } = await db.query('select status, hidden_reason from public.stickers where id = $1', [seeded.three])
   assert.deepEqual(row, { status: 'hidden', hidden_reason: 'reports' }, 'hidden, not deleted')
   assert.deepEqual(await asAnon(db, 'select id from public.discover_packs where id = $1', [seeded.pack]), [])
   assert.equal((await visibleSticker(db, seeded.two)).feed, 1, 'two reporters: still up')
   // The third distinct reporter now hides it straight away.
   await reportAs(db, '203.0.113.29', 'sticker', seeded.two)
-  assert.deepEqual(await visibleSticker(db, seeded.two), { feed: 0, search: 0, table: 0 })
+  assert.deepEqual(await visibleSticker(db, seeded.two), { feed: 0, search: 0 })
   await db.close()
 
   // A number an admin chose on purpose is kept, and nothing is hidden early under it.
@@ -353,7 +351,7 @@ test('moderation: only an admin restores a hidden sticker or pack, and the repor
   await assert.rejects(asUser(db, stranger, `select public.restore_hidden('sticker', $1)`, [id]), /not allowed/)
   const [restored] = await asUser(db, admin, `select public.restore_hidden('sticker', $1) as ok`, [id])
   assert.equal(restored.ok, true)
-  assert.deepEqual(await visibleSticker(db, id), { feed: 1, search: 1, table: 1 })
+  assert.deepEqual(await visibleSticker(db, id), { feed: 1, search: 1 })
   const { rows: [row] } = await db.query('select status, hidden_reason, hidden_at from public.stickers where id = $1', [id])
   assert.deepEqual(row, { status: 'published', hidden_reason: null, hidden_at: null })
   const { rows: statuses } = await db.query('select distinct status from public.reports where target_id = $1', [id])
@@ -432,7 +430,7 @@ test('collectors claim queued jobs one at a time and report progress', async () 
   await db.query('update public.collection_queue set cancel_requested = true where id = $1', [cancelled])
   assert.deepEqual(await claim(me, ['reddit']), [])
   await assert.rejects(asAnon(db, 'select * from public.claim_collection_job($1, $2)', [me, ['reddit']]), /permission denied/)
-  assert.deepEqual(await asAnon(db, 'select id from public.collection_queue'), [])
+  await assert.rejects(asAnon(db, 'select id from public.collection_queue'), /permission denied/)
   const settings = await db.query(`select value from public.settings where key = 'collect'`)
   assert.equal(settings.rows[0].value.enabled, false)
   const harvest = await db.query(`select value from public.settings where key = 'harvest'`)

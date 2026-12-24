@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "about": "What a phone may do for the person using it, once it has its own anonymous sign-in. Each action works only on that person's own likes, backup or stickers. The website uses none of this.",
+  "actions": {
+    "start_sync": {"args": [], "about": "Turn on syncing on the first phone"},
+    "join_sync": {"args": ["p_code"], "about": "Join from another phone with its code"},
+    "renew_sync_code": {"args": [], "about": "A new code for adding a phone"},
+    "stop_sync_code": {"args": [], "about": "Cancel the code"},
+    "sync_state": {"args": [], "about": "Whether syncing is on, and with how many phones"},
+    "leave_sync": {"args": [], "about": "This phone stops syncing"},
+    "delete_synced_data": {"args": [], "about": "Delete everything kept online for this person"},
+    "my_likes": {"args": [], "about": "The person's likes"},
+    "set_sticker_likes": {"args": ["p_changes", "p_first"], "about": "Like and unlike"},
+    "backup_state": {"args": [], "about": "What is backed up and how much room is left"},
+    "missing_backup_files": {"args": ["p_hashes"], "about": "Which files still have to be sent"},
+    "reserve_backup_files": {"args": ["p_files"], "about": "Ask for room before sending files"},
+    "save_backup": {"args": ["p_manifest", "p_files"], "about": "Finish a backup"},
+    "load_backup": {"args": ["p_id"], "about": "Read a backup back"},
+    "delete_backup": {"args": ["p_id"], "about": "Delete one backup"},
+    "spare_backup_files": {"args": ["p_all"], "about": "Files no backup needs any more"},
+    "forget_backup_files": {"args": [], "about": "Finish deleting those files"},
+    "join_creators": {"args": [], "about": "Get a made-up name for sending in stickers"},
+    "reserve_sticker": {"args": ["p_source_url", "p_ai_generated"], "about": "Ask to send in one sticker"},
+    "my_submissions": {"args": [], "about": "What the person sent in and how it went"},
+    "propose_creator_pack": {"args": ["p_title", "p_sticker_ids"], "about": "Suggest a pack of their published stickers"}
+  },
+  "used_by_the_platform_itself": {
+    "my_backup_file": "Storage rules ask it who owns a backup file",
+    "moderation_threshold": "How many reports hide a sticker"
+  }
+}

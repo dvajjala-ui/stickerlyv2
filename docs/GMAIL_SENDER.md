@@ -17,7 +17,7 @@ day (a personal Gmail allows 100). The code is sent alone, with no link.
 2. **Deploy → New deployment → Web app**, Execute as **Me**, Who has access **Anyone**, **Deploy**, and allow "Send
    email as you". Google warns that the app is unverified because it is your own: **Advanced**, then **Go to (project
    name)**. "Anyone" is needed because Supabase has no Google account; the signature keeps others out.
-3. Apply the migration (`python -m stickerworker migrate`), then straight away `setup.py connect <address>` with the
+3. Apply the migration (`python backend/supabase/migrate.py`), then straight away `setup.py connect <address>` with the
    address ending in `/exec`. It makes the signing key, gives it to the script once and saves both in Vault. If it
    says the check failed with `signature`, somebody else claimed the script first: delete it and start again.
 4. Supabase → Authentication → Hooks → **Send Email** → Postgres → `public.send_auth_email`. **Do this last:** from

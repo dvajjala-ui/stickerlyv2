@@ -6,9 +6,9 @@ name: Storefront
 on:
   workflow_dispatch:
   push:
-    paths: ['site/**', '.github/workflows/site.yml']
+    paths: ['site/**', 'contracts/**', '.github/workflows/site.yml']
   pull_request:
-    paths: ['site/**', '.github/workflows/site.yml']
+    paths: ['site/**', 'contracts/**', '.github/workflows/site.yml']
 
 permissions:
   contents: read

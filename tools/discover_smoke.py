@@ -6,7 +6,7 @@ It only reads. It never files a report and never prints the key. Exit code 1 whe
 What it proves, with the same key the app ships with:
 - the feed, pack list, search and pack-sticker calls answer and have the fields the app parses;
 - a general request never returns an adult row, and nothing unpublished is visible;
-- the worker's tables (sources, reports, settings, queue, runs) are closed to the app key;
+- every table (stickers, packs, sources, reports, settings, queue, runs) is closed to the app key;
 - a published sticker's file downloads and is a WebP within WhatsApp's size limit;
 - the 8 Dec functions (search_stickers_v2, search_packs, related_*, pack_previews) are reported as present or absent.
 """
@@ -21,9 +21,10 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-STICKER_FIELDS = {"id", "kind", "rating", "file_path"}
-PACK_FIELDS = {"id", "title", "kind", "rating", "sticker_count"}
-CLOSED_TABLES = ("source_images", "reports", "settings", "worker_runs", "collection_queue", "collected_images",
+CATALOGUE = json.loads((ROOT / "contracts" / "catalogue.json").read_text(encoding="utf-8"))["views"]
+STICKER_FIELDS = set(CATALOGUE["discover_stickers"])
+PACK_FIELDS = set(CATALOGUE["discover_packs"])
+CLOSED_TABLES = ("stickers", "packs", "pack_items", "source_images", "reports", "settings", "worker_runs", "collection_queue", "collected_images",
                  "collection_topics", "collection_jobs", "collection_runs", "blocked_fingerprints")
 NEW_RPCS = {
     "search_stickers_v2": {"q": "drama", "include_adult": False, "p_category": None, "p_kind": None, "max_rows": 5, "p_offset": 0},
@@ -87,7 +88,7 @@ def main() -> int:
                             {"select": "*", "order": "published_at.desc", "limit": 200, "rating": "eq.general"})
     check("feed answers", status == 200 and isinstance(feed, list), f"HTTP {status}")
     feed = feed if isinstance(feed, list) else []
-    check("feed rows have the app's fields", all(STICKER_FIELDS <= set(row) for row in feed))
+    check("feed rows have the contract's fields and no others", all(set(row) == STICKER_FIELDS for row in feed))
     check("general feed has no adult row", all(row.get("rating") == "general" for row in feed))
 
     status, everything = api.call("/rest/v1/discover_stickers", {"select": "id,rating,kind,category", "limit": 1000})
@@ -96,29 +97,14 @@ def main() -> int:
     moving = [row for row in everything if row.get("kind") == "animated"]
     notes.append(f"catalogue: {len(everything)} stickers, {len(adult)} adult, {len(moving)} moving")
 
-    status, rows = api.call("/rest/v1/stickers", {"select": "id,status", "status": "neq.published", "limit": 5})
-    check("unpublished stickers are not readable", closed(status, rows), f"HTTP {status}")
-    status, rows = api.call("/rest/v1/packs", {"select": "id,status", "status": "neq.published", "limit": 5})
-    check("unpublished packs are not readable", closed(status, rows), f"HTTP {status}")
     for table in CLOSED_TABLES:
         status, rows = api.call(f"/rest/v1/{table}", {"select": "*", "limit": 1})
         check(f"{table} is closed to the app key", closed(status, rows), f"HTTP {status}")
-    # pack_items is public for published packs only ("published pack items are public", core migration).
-    status, items = api.call("/rest/v1/pack_items", {"select": "pack_id", "limit": 1000})
-    items = items if isinstance(items, list) else []
-    item_packs = sorted({row.get("pack_id") for row in items if row.get("pack_id")})
-    shown = []
-    if item_packs:
-        status_p, shown = api.call("/rest/v1/packs", {"select": "id,status", "id": f"in.({','.join(item_packs)})"})
-        shown = shown if isinstance(shown, list) else []
-    check("pack_items shows only published packs' items",
-          status in (200, 401, 403, 404) and all(p.get("status") == "published" for p in shown)
-          and len(shown) == len(item_packs), f"HTTP {status}, {len(items)} rows from {len(item_packs)} packs")
 
     status, packs = api.call("/rest/v1/discover_packs", {"select": "*", "order": "updated_at.desc", "limit": 100})
     check("pack list answers", status == 200 and isinstance(packs, list), f"HTTP {status}")
     packs = packs if isinstance(packs, list) else []
-    check("pack rows have the app's fields", all(PACK_FIELDS <= set(row) for row in packs))
+    check("pack rows have the contract's fields and no others", all(set(row) == PACK_FIELDS for row in packs))
     notes.append(f"published packs: {len(packs)}")
     general_pack = next((p for p in packs if p.get("rating") == "general"), None)
     if general_pack:

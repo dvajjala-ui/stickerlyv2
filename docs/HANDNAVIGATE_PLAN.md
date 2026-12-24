@@ -6,7 +6,7 @@ once signed in, Reddit) images in Supabase project `kyvowdxtwazxhsdjajpm`: `coll
 `collection_runs`, `collected_images` and the private `handnavigate-images` bucket (149 images on 5 November). So
 StickerDock v2 lives in the **same project**, and the hand-off is a database read:
 
-1. `python -m stickerworker migrate` applies v2's tables. They don't collide with HandNavigate's, and each file
+1. `python backend/supabase/migrate.py` applies v2's tables. They don't collide with HandNavigate's, and each file
    is applied once.
 2. The worker's `library` stage copies new `collected_images` into `source_images`, re-hashing each object first.
    prescreen → analyze → create → compose then make stickers and packs for Discover.

@@ -2,6 +2,15 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-24 (20:00): services tested against contracts, and each in a repository of its own (nothing live)
+
+- **Each service was copied into a repository of its own with `tools/split/split.py` and tested there, on this PC:** platform 99 of 99
+  database tests and 3 of 3 for `migrate.py`, factory 1,406 passed and 6 skipped, admin 325 of 325 with lint and types, website
+  `smoke.py` in Edge without errors. **The app's build and tests in its own repository were not finished.** `ContractTest` passed here.
+- **Not live:** migration `20261225000002_catalogue_only.sql`. Until it is applied, the public key can still read the tables behind
+  published stickers. No GitHub repository was made for any service.
+- Search over 2,100 stickers with the migration: 66 ms on the test database.
+
 ## 2026-12-24 (15:30): every screen size, and what each phone is asked and told (no phone)
 
 - **Admin:** 13 pages opened at 13 sizes (320x568 to 1440x900, upright and sideways) in demo mode: nothing runs off the side or

@@ -51,7 +51,7 @@ test('every source gets an intake record, existing ones backfilled, and it outli
   ;({ rows: [rec] } = await db.query('select source_id, sha256 from public.source_intake_records where sha256 = $1', [sha]))
   assert.deepEqual(rec, { source_id: null, sha256: sha }) // the provenance and fingerprint stay
 
-  assert.deepEqual(await asAnon(db, 'select id from public.source_intake_records'), [])
+  await assert.rejects(asAnon(db, 'select id from public.source_intake_records'), /permission denied/)
   assert.deepEqual(await as(db, STRANGER, 'select id from public.source_intake_records'), [])
   assert.equal((await as(db, ADMIN, 'select id from public.source_intake_records')).length, 2)
   await assert.rejects(as(db, ADMIN, "update public.source_intake_records set author = 'x'"))
@@ -75,7 +75,7 @@ test('saved collections are admin-only, named once, and hold filter params', asy
   await as(db, ADMIN, "insert into public.source_collections (label, params) values ('South facepalms', $1)", [params])
   await assert.rejects(as(db, ADMIN, "insert into public.source_collections (label, params) values (' south FACEPALMS ', '{}')"))
   await assert.rejects(as(db, ADMIN, "insert into public.source_collections (label, params) values ('List', '[]')"))
-  assert.deepEqual(await asAnon(db, 'select id from public.source_collections'), [])
+  await assert.rejects(asAnon(db, 'select id from public.source_collections'), /permission denied/)
   assert.deepEqual(await as(db, STRANGER, 'select id from public.source_collections'), [])
   await assert.rejects(as(db, STRANGER, "insert into public.source_collections (label) values ('Mine')"))
   const rows = await as(db, ADMIN, 'select label, params from public.source_collections')

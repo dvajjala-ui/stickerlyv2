@@ -373,7 +373,7 @@ describe('discover search, related and previews', () => {
     assert.deepEqual(sorted(await ids(db, `select id from public.search_stickers_v2('drama')`)), dramaGeneral())
   })
 
-  test('the five functions are read-only, run as the caller, and the anonymous key may call them', async () => {
+  test('the five functions are read-only, read the tables themselves, and the anonymous key may call them', async () => {
     const { rows } = await db.query(`
       select p.proname, p.provolatile, p.prosecdef, l.lanname, p.proconfig,
              has_function_privilege('anon', p.oid, 'execute') as anon,
@@ -392,7 +392,7 @@ describe('discover search, related and previews', () => {
     ], 'one overload each, with the agreed parameter names')
     for (const r of rows) {
       assert.equal(r.provolatile, 's', `${r.proname} is stable`)
-      assert.equal(r.prosecdef, false, `${r.proname} is security invoker`)
+      assert.equal(r.prosecdef, true, `${r.proname} runs as its owner: phones cannot read the tables (20261225000002)`)
       assert.equal(r.lanname, 'sql')
       assert.ok(r.proconfig.includes('search_path=public, pg_temp'), `${r.proname}: ${r.proconfig}`)
       assert.ok(r.anon && r.authenticated, `${r.proname} is callable with the phones' keys`)
@@ -443,6 +443,8 @@ test('the discover migration applies twice without error and keeps working', asy
   const sql = readFileSync(join(migrations, MIGRATION), 'utf8')
   await db.exec(sql)
   await db.exec(sql)
+  // Replacing a function gives it the caller's rights again, so the file that closed the tables has to follow.
+  await db.exec(readFileSync(join(migrations, '20261225000002_catalogue_only.sql'), 'utf8'))
   const { rows: indexes } = await db.query(
     `select indexname from pg_indexes where schemaname = 'public' and indexname in ('packs_title_trgm', 'stickers_tags') order by 1`)
   assert.deepEqual(indexes.map((r) => r.indexname), ['packs_title_trgm', 'stickers_tags'])

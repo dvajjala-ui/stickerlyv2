@@ -109,7 +109,7 @@ data class SourceCredit(val name: String, val url: String?) {
             val url = text("url")?.takeIf {
                 (it.startsWith("https://") || it.startsWith("http://")) && it.length <= 500 && it.none(Char::isWhitespace)
             }
-            // The worker stores some sites as a bare word ("pinterest").
+            // Some sites come as a bare word ("pinterest").
             val site = text("site")?.let { if ('.' in it) it else it.replaceFirstChar(Char::uppercaseChar) } ?: url?.substringAfter("://")?.substringBefore('/')?.substringBefore('?')?.removePrefix("www.")
             val name = listOfNotNull(text("author"), site).distinct().joinToString(" · ")
             return if (name.isEmpty()) null else SourceCredit(name.take(80), url)

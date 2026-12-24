@@ -264,29 +264,6 @@ def test_dotenv_fills_only_unset_values(tmp_path):
                    "SUPABASE_SECRET_KEY": "sb_secret_1"}
 
 
-def test_migrations_apply_in_order_once_and_refuse_edited_files(tmp_path):
-    from stickerworker.migrate import connection_settings, pending
-    (tmp_path / "002_b.sql").write_text("select 2;", encoding="utf-8")
-    (tmp_path / "001_a.sql").write_text("select 1;", encoding="utf-8")
-    todo = pending({}, tmp_path)
-    assert [name for name, _, _ in todo] == ["001_a.sql", "002_b.sql"]
-    applied = {todo[0][0]: todo[0][1]}
-    assert [name for name, _, _ in pending(applied, tmp_path)] == ["002_b.sql"]
-    with pytest.raises(RuntimeError, match="changed after it was applied"):
-        pending({"001_a.sql": "0" * 64}, tmp_path)
-    with pytest.raises(RuntimeError, match="SUPABASE_DB_HOST"):
-        connection_settings({})
-    settings = connection_settings({"SUPABASE_DB_HOST": "h", "SUPABASE_DB_USER": "u", "SUPABASE_DB_PASSWORD": "p"})
-    assert settings["dbname"] == "postgres"
-
-
-def test_the_real_migration_folder_is_in_order():
-    from stickerworker.migrate import MIGRATIONS, pending
-    names = [name for name, _, _ in pending({}, MIGRATIONS)]
-    assert names[:3] == ["20261105000001_core.sql", "20261105000002_pack_versions.sql",
-                         "20261105000003_quality_gate.sql"]
-
-
 def test_disabled_collection_topics_reads_switched_off_keys():
     store, seen = make(lambda r: httpx.Response(200, json=[{"key": "travel"}, {"key": "food"}]))
     assert store.disabled_collection_topics() == {"travel", "food"}

@@ -45,7 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0   # versionCode = commit count, same as tools/release.ps1
+          fetch-depth: 0   # versionCode = commit count + app/version-base.txt, same as tools/release.ps1
 
       - uses: actions/setup-java@v6
         with:
@@ -61,7 +61,7 @@ jobs:
           key: stickerdock-debug-keystore-v1
 
       - id: version
-        run: echo "code=$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
+        run: echo "code=$(( $(git rev-list --count HEAD) + $(cat version-base.txt) ))" >> "$GITHUB_OUTPUT"   # working directory: app
 
       - id: build
         name: Build APK
@@ -145,7 +145,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)" \
+            CURRENT_PROJECT_VERSION="$(( $(git rev-list --count HEAD) + $(cat $GITHUB_WORKSPACE/app/version-base.txt) ))" \
             STICKERDOCK_DISCOVER_URL="$DISCOVER_URL" \
             STICKERDOCK_DISCOVER_KEY="$DISCOVER_KEY"
 

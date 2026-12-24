@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "about": "Everything the app and the website may read about published stickers and packs, with the public key. Nothing else about a sticker leaves the platform.",
+  "views": {
+    "discover_stickers": {
+      "id": {"type": "uuid", "always": true, "about": "Never changes"},
+      "kind": {"type": "text", "always": true, "about": "static or animated"},
+      "rating": {"type": "text", "always": true, "about": "general or adult. Adult is shown only after the 18+ choice, and blurred until then"},
+      "category": {"type": "text", "always": false, "about": "One word such as funny, office, reactions"},
+      "caption": {"type": "text", "always": false, "about": "The words on the sticker"},
+      "tags": {"type": "text[]", "always": true, "about": "Search words; may be empty"},
+      "emojis": {"type": "text[]", "always": true, "about": "At most three, for WhatsApp; may be empty"},
+      "file_path": {"type": "text", "always": true, "about": "Path in the public bucket: /storage/v1/object/public/stickers/<file_path>"},
+      "sha256": {"type": "text", "always": true, "about": "Of the file, 64 lower-case hex characters"},
+      "credit": {"type": "jsonb", "always": false, "about": "Where the picture came from: site, url, author, licence. Any of them may be missing. Must be shown when present"},
+      "ai_generated": {"type": "boolean", "always": true, "about": "Whether the picture itself was made by AI"},
+      "published_at": {"type": "timestamp with time zone", "always": false, "about": "When it was published"},
+      "feed_score": {"type": "integer", "always": true, "about": "Order of the feed, highest first; the number itself means nothing"},
+      "uses_7d": {"type": "integer", "always": true, "about": "Saves, WhatsApp adds and shares in the last seven days"},
+      "film": {"type": "text", "always": false, "about": "Film or show it is from"},
+      "dialogue": {"type": "text", "always": false, "about": "The line it quotes"},
+      "song": {"type": "text", "always": false, "about": "The song it is from"},
+      "occasion": {"type": "text", "always": false, "about": "When it is sent"},
+      "reaction": {"type": "text", "always": false, "about": "What it says without words"},
+      "situation": {"type": "text", "always": false, "about": "The situation it fits"}
+    },
+    "discover_packs": {
+      "id": {"type": "uuid", "always": true, "about": "Never changes"},
+      "title": {"type": "text", "always": true, "about": "Shown as it is"},
+      "description": {"type": "text", "always": false, "about": "One line"},
+      "kind": {"type": "text", "always": true, "about": "static or animated; a pack never mixes them"},
+      "rating": {"type": "text", "always": true, "about": "general or adult; every sticker in the pack has the same"},
+      "category": {"type": "text", "always": false, "about": "As on a sticker"},
+      "version": {"type": "integer", "always": true, "about": "Goes up when the pack changes, so a saved pack knows it is old"},
+      "sticker_count": {"type": "integer", "always": true, "about": "Published stickers in it, at least 3"},
+      "cover_path": {"type": "text", "always": false, "about": "As file_path on a sticker"},
+      "updated_at": {"type": "timestamp with time zone", "always": true, "about": "Last change"},
+      "film": {"type": "text", "always": false, "about": "The film or show the whole pack is from"}
+    },
+    "discover_creators": {
+      "sticker_id": {"type": "uuid", "always": true, "about": "A sticker somebody sent in"},
+      "pseudonym": {"type": "text", "always": true, "about": "The name they chose"}
+    }
+  },
+  "functions": {
+    "discover_pack_stickers": {"args": ["p_pack"], "returns": "discover_stickers"},
+    "search_stickers": {"args": ["q", "include_adult", "max_rows"], "returns": "discover_stickers"},
+    "search_stickers_v2": {"args": ["q", "include_adult", "p_category", "p_kind", "max_rows", "p_offset"], "returns": "discover_stickers"},
+    "search_packs": {"args": ["q", "include_adult", "p_category", "p_kind", "max_rows"], "returns": "discover_packs"},
+    "related_stickers": {"args": ["p_sticker", "include_adult", "max_rows"], "returns": "discover_stickers"},
+    "related_packs": {"args": ["p_pack", "include_adult", "max_rows"], "returns": "discover_packs"},
+    "top_stickers": {"args": ["p_days", "include_adult", "p_kind", "max_rows"], "returns": "discover_stickers"},
+    "top_packs": {"args": ["p_days", "include_adult", "p_kind", "max_rows"], "returns": "discover_packs"},
+    "pack_previews": {"args": ["p_packs", "per_pack", "include_adult"], "returns": ["pack_id", "file_path", "position"]},
+    "sticker_like_counts": {"args": ["ids"], "returns": ["sticker_id", "likes"]},
+    "count_sticker_use": {"args": ["p_sticker", "p_kind"], "returns": null},
+    "report_content": {"args": ["target_type", "target_id", "reason", "details"], "returns": null}
+  }
+}

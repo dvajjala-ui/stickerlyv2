@@ -24,9 +24,9 @@ on:
         type: number
         default: 0
   push:
-    paths: ['backend/worker/**', '.github/workflows/worker.yml']
+    paths: ['backend/worker/**', 'contracts/**', '.github/workflows/worker.yml']
   pull_request:
-    paths: ['backend/worker/**', '.github/workflows/worker.yml']
+    paths: ['backend/worker/**', 'contracts/**', '.github/workflows/worker.yml']
 
 permissions:
   contents: read

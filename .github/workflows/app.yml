@@ -5,9 +5,9 @@ name: App
 on:
   workflow_dispatch:
   push:
-    paths: ['app/**', '.github/workflows/app.yml']
+    paths: ['app/**', 'contracts/**', '.github/workflows/app.yml']
   pull_request:
-    paths: ['app/**', '.github/workflows/app.yml']
+    paths: ['app/**', 'contracts/**', '.github/workflows/app.yml']
 
 permissions:
   contents: read

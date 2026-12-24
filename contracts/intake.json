@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "about": "What a collector may send, and what it may ask: POST /functions/v1/intake with the header x-intake-token. A collector needs nothing else: no database key, no stickers, no people.",
+  "picture": {
+    "image_base64": {"required": true, "about": "PNG, JPEG, WebP, GIF, MP4 or WebM, at most 8 MiB"},
+    "mime": {"required": true, "about": "What the collector believes; the file itself decides"},
+    "site": {"required": true, "about": "Where it was found: lower-case letters, digits, . _ -"},
+    "source_url": {"required": false, "about": "The picture's own address. Send it whenever there is one: credit and takedowns depend on it"},
+    "page_url": {"required": false, "about": "The page it was on"},
+    "author": {"required": false, "about": "Who made or posted it"},
+    "license": {"required": false, "about": "As stated at the source, or unknown"},
+    "topic": {"required": false, "about": "What the collector was looking for"},
+    "collector": {"required": false, "about": "The collector's own name"}
+  },
+  "answers": {
+    "201": "stored and queued",
+    "200": "already had it, done",
+    "400": "wrong request",
+    "401": "wrong token",
+    "409": "taken down: never send it again",
+    "413": "too large",
+    "415": "not a picture or clip",
+    "500": "try again later",
+    "503": "try again later"
+  },
+  "job_actions": ["claim", "report"],
+  "sample": {
+    "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "mime": "image/png",
+    "site": "wikimedia",
+    "source_url": "https://example.org/chai.png",
+    "page_url": "https://example.org/chai",
+    "author": "A. Photographer",
+    "license": "CC BY 4.0",
+    "topic": "chai",
+    "collector": "sample"
+  }
+}

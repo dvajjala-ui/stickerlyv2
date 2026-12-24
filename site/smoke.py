@@ -1,6 +1,6 @@
 """Headless smoke test for the StickerDock storefront: real browser, no JS errors, UI reacts.
 Serves site/ locally and stubs the Supabase REST calls so the test is offline and deterministic."""
-import base64, http.server, socketserver, threading, sys, json
+import base64, http.server, re, socketserver, threading, sys, json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -29,21 +29,32 @@ def serve():
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd, port
 
-PACKS = [
+# What the platform answers: contracts/catalogue.json. A row here has every field of the contract and no other, and the
+# page may ask for nothing the contract does not name (check 0).
+CONTRACT = json.loads((SITE.parent / "contracts" / "catalogue.json").read_text(encoding="utf-8"))
+
+def rows(view, given):
+    fields = CONTRACT["views"][view]
+    for row in given:
+        unknown = set(row) - set(fields)
+        if unknown: raise SystemExit(f"{view} has no {sorted(unknown)} in the contract")
+    return [{**dict.fromkeys(fields), **row} for row in given]
+
+PACKS = rows("discover_packs", [
     {"id": "p1", "title": "Monday Mood", "description": "office memes", "kind": "static", "rating": "general",
      "category": "office", "sticker_count": 5, "cover_path": "x.webp", "updated_at": FRESH},
     {"id": "p2", "title": "Adult Laughs", "description": "savage", "kind": "static", "rating": "adult",
      "category": "dark", "sticker_count": 4, "cover_path": "y.webp", "updated_at": OLD},
-]
-STICKERS = [
+])
+STICKERS = rows("discover_stickers", [
     {"id": "s1", "caption": "kya baat hai", "kind": "static", "rating": "general", "category": "reactions",
      "tags": ["wow"], "emojis": [], "file_path": "a.webp", "published_at": FRESH},
-]
+])
 
 def main():
     httpd, port = serve()
     base = f"http://127.0.0.1:{port}/index.html"
-    errors, failures = [], []
+    errors, failures, asked = [], [], set()
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()
@@ -52,6 +63,8 @@ def main():
 
         def route(r):
             u = r.request.url
+            name = re.search(r"/rest/v1/(?:rpc/)?([a-z0-9_]+)", u)
+            if name: asked.add(name[1])
             if "/rest/v1/discover_packs" in u: r.fulfill(status=200, content_type="application/json", body=json.dumps(PACKS))
             elif "/rest/v1/discover_stickers" in u: r.fulfill(status=200, content_type="application/json", body=json.dumps(STICKERS))
             elif "/rest/v1/rpc/discover_pack_stickers" in u: r.fulfill(status=200, content_type="application/json", body=json.dumps(STICKERS))
@@ -150,6 +163,9 @@ def main():
             failures.append("an iPhone is offered the Android download, or has no Open button")
         ctx.close()
         browser.close()
+    # 0) The page asked the platform only for what the contract names
+    outside = asked - set(CONTRACT["views"]) - set(CONTRACT["functions"])
+    if outside or not asked: failures.append(f"asked for something the contract does not name: {sorted(outside)}")
     httpd.shutdown()
     hard = [e for e in errors if "favicon" not in e.lower()]
     print("CONSOLE ERRORS:", hard if hard else "none")

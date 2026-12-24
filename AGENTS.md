@@ -12,6 +12,11 @@ Two core capabilities, nothing else until they work end to end:
 2. **AI sticker factory** — understand collected images, make stickers (direct, recaption,
    cutout, motion, remake), publish individual stickers and auto-built packs to Discover.
 
+## Services
+Each service has its own guide; work inside one folder with it. What passes between them is in `contracts/` (owned by the platform), and
+`contracts/RULES.md` holds the rules they share. The owner wants one repository per service: docs/SERVICE_SPLIT_PLAN.md.
+`app/AGENTS.md` · `site/AGENTS.md` · `admin/AGENTS.md` · `backend/supabase/AGENTS.md` (platform) · `backend/worker/AGENTS.md` (factory)
+
 ## Owner decisions (2026-11-05)
 - 18+ lane = adult humor (double meaning, spicy, savage, dark) with clothed art, age-gated and
   blurred until opted in, plus a private offline-only vault for users' own explicit imports.

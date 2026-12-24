@@ -5,9 +5,9 @@ name: Supabase schema
 on:
   workflow_dispatch:
   push:
-    paths: ['backend/supabase/**', '.github/workflows/schema.yml']
+    paths: ['backend/supabase/**', 'contracts/**', '.github/workflows/schema.yml']
   pull_request:
-    paths: ['backend/supabase/**', '.github/workflows/schema.yml']
+    paths: ['backend/supabase/**', 'contracts/**', '.github/workflows/schema.yml']
 
 permissions:
   contents: read
@@ -23,3 +23,4 @@ jobs:
       - uses: actions/checkout@v7
       - run: npm ci --no-audit --no-fund
       - run: npm test
+      - run: python3 -m unittest test_migrate

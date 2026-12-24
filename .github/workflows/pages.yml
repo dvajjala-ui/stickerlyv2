@@ -41,6 +41,7 @@ jobs:
         run: |
           mkdir -p _site
           cp -r site/* _site/
+          rm -f _site/smoke.py _site/AGENTS.md   # for developers, not visitors
           mkdir -p _site/admin
           cp -r admin/dist/* _site/admin/
           # SPA fallback: a deep admin link opened directly or refreshed returns to the admin home

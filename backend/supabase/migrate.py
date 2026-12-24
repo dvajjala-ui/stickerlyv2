@@ -1,21 +1,42 @@
 """Applies backend/supabase/migrations/*.sql to the configured Postgres, each file once, in name order.
 
+    python backend/supabase/migrate.py --dry-run     list what would be applied
+    python backend/supabase/migrate.py               apply it (needs: pip install "psycopg[binary]")
+
+It belongs to the platform: no other service changes the database's shape.
+
 Uses the same connection settings as HandNavigate's windows-agent/.env (SUPABASE_DB_HOST/PORT/USER/PASSWORD/NAME),
 so StickerDock and HandNavigate can share one project. Applied files are recorded in public.stickerdock_migrations
 with their checksum; a changed, already-applied file stops the run instead of being re-run.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
-MIGRATIONS = Path(__file__).resolve().parents[2] / "supabase" / "migrations"
+MIGRATIONS = Path(__file__).resolve().parent / "migrations"
+ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 LEDGER = """create table if not exists public.stickerdock_migrations (
   name text primary key, sha256 text not null, applied_at timestamptz not null default now());
 alter table public.stickerdock_migrations enable row level security;"""
+
+
+def with_dotenv(env: dict[str, str], file: Path = ENV_FILE) -> dict[str, str]:
+    """env, with what it lacks filled in from the repository's .env (KEY=VALUE lines)."""
+    env = dict(env)
+    if file.is_file():
+        for line in file.read_text(encoding="utf-8-sig").splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                key, value = line.split("=", 1)
+                value = value.split(" #", 1)[0].strip().strip('"').strip("'")
+                if value:
+                    env.setdefault(key.strip(), value)
+    return env
 
 
 def connection_settings(env: dict[str, str] | None = None) -> dict[str, Any]:
@@ -43,7 +64,7 @@ def pending(applied: dict[str, str], folder: Path = MIGRATIONS) -> list[tuple[st
 
 
 def apply(dry_run: bool = False, env: dict[str, str] | None = None) -> list[str]:
-    import psycopg  # optional dependency: pip install -e ".[db]"
+    import psycopg
 
     with psycopg.connect(**connection_settings(env), autocommit=False) as conn:
         with conn.cursor() as cur:
@@ -62,3 +83,16 @@ def apply(dry_run: bool = False, env: dict[str, str] | None = None) -> list[str]
             conn.commit()
             done.append(name)
         return done
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Apply the database migrations, each file once.")
+    parser.add_argument("--dry-run", action="store_true", help="list the files that would be applied")
+    args = parser.parse_args()
+    done = apply(dry_run=args.dry_run, env=with_dotenv(dict(os.environ)))
+    print(("would apply: " if args.dry_run else "applied: ") + (", ".join(done) or "nothing, all files are in"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

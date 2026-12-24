@@ -61,7 +61,8 @@ if (-not $DiscoverAnonKey) { $DiscoverAnonKey = $dotenv['SUPABASE_PUBLISHABLE_KE
 if (-not $DiscoverUrl) { Write-Host "No Discover project configured - the Discover tab will show its offline state." -ForegroundColor Yellow }
 
 Push-Location $repo
-try { $versionCode = [int](git rev-list --count HEAD) } finally { Pop-Location }
+# Commit count plus app/version-base.txt: a phone refuses an update with a lower number, and a new repository counts from 1.
+try { $versionCode = [int](git rev-list --count HEAD) + [int](Get-Content 'app/version-base.txt') } finally { Pop-Location }
 
 $env:ANDROID_KEYSTORE_FILE = $jks
 $env:ANDROID_KEYSTORE_PASSWORD = $signing['store_password']

@@ -135,8 +135,6 @@ def build_parser() -> argparse.ArgumentParser:
     same.add_argument("--at-least", type=float, default=0.8, metavar="0.6..1",
                       help="share of the detail that must be the same (default 0.8)")
     same.add_argument("--local", type=Path, metavar="DIR", help="an offline run's output folder instead of live")
-    migrate = sub.add_parser("migrate", help="apply backend/supabase/migrations to SUPABASE_DB_* (each file once)")
-    migrate.add_argument("--dry-run", action="store_true", help="list the files that would be applied")
     return parser
 
 
@@ -595,11 +593,6 @@ def main(argv: list[str] | None = None) -> int:
             with source_search.client() as http:
                 candidate, path = source_search.stage_commons(http, args.title, args.out, args.topic)
             _print({"source": asdict(candidate), "local_file": str(path)})
-            return 0
-        if args.command == "migrate":
-            from .migrate import apply
-            done = apply(dry_run=args.dry_run)
-            _print({"applied" if not args.dry_run else "would_apply": done})
             return 0
         if args.command == "status":
             return cmd_status(env)

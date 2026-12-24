@@ -2,6 +2,21 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-24 (20:00): one repository per service, prepared
+
+- **Owner's wish:** one Git repository per service, so work on one does not need the whole project (docs/SERVICE_SPLIT_PLAN.md).
+- **Public gap closed in code, not live:** migration `20261225000002_catalogue_only.sql`. The public key keeps the catalogue views and
+  calls and loses the tables behind them. It must be applied before the plan is pushed: the plan describes the gap in a public repository.
+- **Never put `security_barrier` on `discover_stickers` or `discover_packs`.** It made a search over 2,100 stickers take 25 seconds
+  instead of 0.07. `public-access.test.mjs` now guards it.
+- **Contracts** (`contracts/`): catalogue with sample rows, a person's account, intake, admin actions, shared rules. Each service has a test
+  against its own. **Guides:** an `AGENTS.md` in each service folder.
+- `migrate.py` moved from the factory to `backend/supabase/`: `python backend/supabase/migrate.py [--dry-run]`.
+- `app/version-base.txt` is added to the version number, or phones would refuse updates from a new repository.
+- `tools/split/split.py <folder>` makes the five repositories on this computer. It uploads nothing and never replaces a folder.
+- **Next (owner):** OK the migration for the live project, then push; create the GitHub repositories; move the secrets.
+  `python tools/discover_smoke.py` fails until the migration is live, and shows afterwards that it worked.
+
 ## 2026-12-24 (15:30): phones, tablets, sideways; permissions and privacy
 
 - **Admin** (`styles.css`): one-row header on phones, sideways phones and upright tablets; pack rows fit the room they have; 40 px
