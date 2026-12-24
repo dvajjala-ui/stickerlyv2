@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,7 +28,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -40,7 +38,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import app.stickerdock.ui.isLowAndWide
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 
@@ -64,11 +61,6 @@ internal fun rememberCanvasMeasurer(): TextMeasurer {
     val fonts = LocalFontFamilyResolver.current
     return remember(fonts) { TextMeasurer(fonts, StickerPainter.DENSITY, LayoutDirection.Ltr) }
 }
-
-/** The square picture area: as wide as the screen, or a size that leaves room for the controls when it lies on its side. */
-@Composable
-internal fun Modifier.previewSquare(): Modifier =
-    (if (isLowAndWide()) height(220.dp) else fillMaxWidth()).aspectRatio(1f).clip(RoundedCornerShape(20.dp))
 
 /** Back arrow (48 dp) and the screen's title. */
 @Composable

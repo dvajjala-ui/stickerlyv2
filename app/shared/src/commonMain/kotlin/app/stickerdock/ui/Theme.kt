@@ -275,7 +275,7 @@ private fun stickerTypography(): Typography {
 
 /** How the app picks light or dark. Stored in prefs under [KEY]. */
 enum class ThemeMode(val label: String) {
-    SYSTEM("Match phone"), LIGHT("Light"), DARK("Dark");
+    SYSTEM("Auto"), LIGHT("Light"), DARK("Dark");
 
     fun isDark(systemDark: Boolean) = when (this) { SYSTEM -> systemDark; LIGHT -> false; DARK -> true }
 

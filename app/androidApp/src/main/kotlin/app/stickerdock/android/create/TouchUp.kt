@@ -10,14 +10,9 @@ import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -31,9 +26,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -42,6 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import app.stickerdock.create.TouchUpLayout
+import app.stickerdock.create.previewSquare
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -77,11 +72,12 @@ fun TouchUpEditor(source: Bitmap, foreground: Bitmap, onDone: (Bitmap) -> Unit, 
     }
 
     Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TouchUpLayout(words = {
             Text("Touch up the cutout", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text("Rub over any bit the cutout got wrong. Erase removes it; bring back paints the photo back in.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp))) {
+        }, picture = {
+            Box(Modifier.previewSquare()) {
                 var last by remember { mutableStateOf<BrushMath.Dot?>(null) }
                 ComposeCanvas(Modifier.fillMaxSize().pointerInput(Unit) {
                     detectDragGestures(
@@ -135,6 +131,7 @@ fun TouchUpEditor(source: Bitmap, foreground: Bitmap, onDone: (Bitmap) -> Unit, 
                     )
                 }
             }
+        }, tools = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(erase, { erase = true }, { Text("Erase") })
                 FilterChip(!erase, { erase = false }, { Text("Bring back") })
@@ -145,11 +142,12 @@ fun TouchUpEditor(source: Bitmap, foreground: Bitmap, onDone: (Bitmap) -> Unit, 
                 OutlinedButton(enabled = strokes.isNotEmpty(), onClick = { strokes = BrushMath.undo(strokes); rerender() }) { Text("Undo") }
                 OutlinedButton(enabled = strokes.isNotEmpty(), onClick = { strokes = emptyList(); rerender() }) { Text("Reset") }
             }
+        }, buttons = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
                 Button(onClick = { onDone(work) }, modifier = Modifier.weight(1f)) { Text("Done") }
             }
-        }
+        })
     }
 }
 

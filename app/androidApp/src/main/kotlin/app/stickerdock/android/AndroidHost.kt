@@ -68,6 +68,8 @@ class AndroidPrefs(context: Context) : Prefs {
 
 /** Lasting read grants taken per pick; see [AndroidHost.keepReadable]. */
 private const val MAX_LASTING_GRANTS = 100
+private const val GALLERY_OFF =
+    "Storage is off for StickerDock. Allow it in Settings › Apps › StickerDock › Permissions, or use Share instead."
 
 /** Android implementation of everything the shared UI asks the platform to do. */
 class AndroidHost(private val activity: ComponentActivity, private val graph: AppGraph) : HostActions {
@@ -322,13 +324,45 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
         }.getOrElse { source to "image/webp" }.also { bitmap.recycle() }
     }
 
+    // Android 9 asks before an app may add to the gallery; what the person wanted to save waits for the answer.
+    private var galleryQueue: List<String> = emptyList()
+    private val galleryLauncher = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        val waiting = galleryQueue
+        galleryQueue = emptyList()
+        if (!allowed) showMessage(GALLERY_OFF) else if (waiting.isNotEmpty()) saveStickersToPhone(waiting)
+    }
+
+    /** Android 9: a plain file in Pictures/StickerDock, then the gallery is told about it. Never replaces a file. */
+    @Suppress("DEPRECATION")
+    private fun saveToOldGallery(file: File, mime: String): Boolean = runCatching {
+        val pictures = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES)
+        val folder = File(pictures, "StickerDock").apply { mkdirs() }
+        val name = file.name.substringBeforeLast('.')
+        val type = if (mime == "image/png") "png" else "webp"
+        val out = generateSequence(0) { it + 1 }.map { File(folder, if (it == 0) "$name.$type" else "$name ($it).$type") }.first { !it.exists() }
+        try {
+            file.copyTo(out)
+        } catch (failed: java.io.IOException) {
+            out.delete()
+            throw failed
+        }
+        android.media.MediaScannerConnection.scanFile(activity, arrayOf(out.path), arrayOf(mime), null)
+    }.isSuccess
+
     override fun saveStickersToPhone(stickerIds: List<String>) {
         if (stickerIds.any { graph.library.sticker(it)?.vault == true }) return showMessage("Private vault stickers stay on this phone")
-        if (Build.VERSION.SDK_INT < 29) return showMessage("Saving to the gallery needs Android 10 or newer. Use Share instead.")
+        if (Build.VERSION.SDK_INT < 29 &&
+            activity.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            galleryQueue = stickerIds
+            runCatching { galleryLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
+                .onFailure { galleryQueue = emptyList(); showMessage(GALLERY_OFF) }
+            return
+        }
         activity.lifecycleScope.launch {
             val saved = withContext(Dispatchers.IO) {
                 stickerIds.count { id ->
                     val (file, mime) = portableImage(id) ?: return@count false
+                    if (Build.VERSION.SDK_INT < 29) return@count saveToOldGallery(file, mime)
                     val values = android.content.ContentValues().apply {
                         put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, file.name.substringBeforeLast('.') +
                             if (mime == "image/png") ".png" else ".webp")

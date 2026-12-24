@@ -15,22 +15,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -70,6 +67,8 @@ import app.stickerdock.android.keyboard.KeyboardData
 import app.stickerdock.android.media.StickerNormalizer
 import app.stickerdock.core.StickerKind
 import app.stickerdock.core.StickerRules
+import app.stickerdock.create.CreatorLayout
+import app.stickerdock.create.previewSquare
 import app.stickerdock.library.AddResult
 import app.stickerdock.library.Origin
 import app.stickerdock.ui.StickerDockTheme
@@ -208,86 +207,83 @@ class CreateStickerActivity : ComponentActivity() {
         }
 
         Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.safeDrawingPadding()) {
-                CreatorTopBar(if (textOnly) "Make a text sticker" else "Make a sticker", leave)
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .pointerInput(Unit) {
-                            detectTransformGestures { _, pan, zoom, _ ->
-                                recipe = recipe.copy(zoom = (recipe.zoom * zoom).coerceIn(0.5f, 3f),
-                                    offsetX = (recipe.offsetX + pan.x / size.width).coerceIn(-0.5f, 0.5f),
-                                    offsetY = (recipe.offsetY + pan.y / size.height).coerceIn(-0.5f, 0.5f))
-                            }
-                        }, contentAlignment = Alignment.Center) {
-                        preview?.let { Image(it.asImageBitmap(), "Sticker preview", Modifier.fillMaxSize()) }
-                            ?: Text("Loading…")
-                    }
-                    if (!textOnly) Text("Pinch to zoom, drag to move", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    LooksRow(lookPreviews, recipe) { recipe = it.applyTo(recipe) }
-                    if (!textOnly) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (cutoutBusy) "Removing background…" else "Remove background", Modifier.weight(1f))
-                            Switch(useCutout, { useCutout = it }, enabled = !cutoutBusy && !saving && source != null)
+            CreatorLayout(topBar = { CreatorTopBar(if (textOnly) "Make a text sticker" else "Make a sticker", leave) }, picture = {
+                Box(Modifier.previewSquare()
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            recipe = recipe.copy(zoom = (recipe.zoom * zoom).coerceIn(0.5f, 3f),
+                                offsetX = (recipe.offsetX + pan.x / size.width).coerceIn(-0.5f, 0.5f),
+                                offsetY = (recipe.offsetY + pan.y / size.height).coerceIn(-0.5f, 0.5f))
                         }
-                        if (useCutout && rawForeground != null && !cutoutBusy) {
-                            OutlinedButton({ touchUp = true }, Modifier.fillMaxWidth()) { Text("Touch up cutout (erase / bring back)") }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("White outline", Modifier.weight(1f))
-                            Switch(recipe.outline, { recipe = recipe.copy(outline = it) })
-                        }
-                    }
-                    OutlinedTextField(recipe.caption, { recipe = recipe.copy(caption = it.take(80)) }, Modifier.fillMaxWidth(),
-                        label = { Text(if (textOnly) "Your text (Hinglish welcome)" else "Caption (Hinglish welcome)") },
-                        singleLine = false, maxLines = if (textOnly) 5 else 3)
-                    if (recipe.caption.isNotBlank()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (!textOnly) {
-                                FilterChip(recipe.captionAtTop, { recipe = recipe.copy(captionAtTop = true) }, { Text("Top") })
-                                FilterChip(!recipe.captionAtTop, { recipe = recipe.copy(captionAtTop = false) }, { Text("Bottom") })
-                            } else Text("Size")
-                            Slider(recipe.captionScale, { recipe = recipe.copy(captionScale = it) }, Modifier.weight(1f), valueRange = 0.6f..1.6f)
-                        }
-                        ChoiceRow(if (textOnly) "Text style" else "Caption style", CaptionLayer.labels, recipe.captionStyle) {
-                            recipe = recipe.copy(captionStyle = it)
-                        }
-                    }
-                    ChoiceRow("Backdrop", Backdrop.labels, recipe.backdrop) { recipe = recipe.copy(backdrop = it) }
-                    ChoiceRow("Stamp", STAMPS.map { it.ifEmpty { "None" } }, STAMPS.indexOf(recipe.stamp).coerceAtLeast(0)) {
-                        recipe = recipe.copy(stamp = STAMPS[it])
-                    }
-                    Box {
-                        OutlinedButton({ packMenu = true }, Modifier.fillMaxWidth()) {
-                            Text("Save to: " + (targetPack?.name ?: "New pack “My creations”"))
-                        }
-                        DropdownMenu(packMenu, { packMenu = false }) {
-                            DropdownMenuItem({ Text("New pack “My creations”") }, { targetPack = null; packMenu = false })
-                            packs.forEach { p -> DropdownMenuItem({ Text("${p.name} (${p.count}/30)") }, { targetPack = p; packMenu = false }) }
-                        }
-                    }
-                    if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Button(enabled = preview != null && !saving && !cutoutBusy && (!textOnly || recipe.caption.isNotBlank()), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), onClick = save@{
-                        val picture = subject
-                        if (saving || picture == null) return@save // a second tap before the button greys out must not save twice
-                        saving = true
-                        val chosen = recipe
-                        val pack = targetPack?.id
-                        // The activity's scope and a step that can't be cancelled: leaving the screen never cuts the write short.
-                        lifecycleScope.launch {
-                            val saved = withContext(NonCancellable + Dispatchers.IO) { runCatching { save(picture, chosen, pack) } }
-                            saving = false
-                            val message = saved.getOrElse {
-                                graph.events.record("create", "save failed: ${it.javaClass.simpleName}")
-                                "Couldn't save the sticker. Try again."
-                            }
-                            Toast.makeText(this@CreateStickerActivity, message, Toast.LENGTH_LONG).show()
-                            if (saved.isSuccess && message.startsWith("Saved")) finish()
-                        }
-                    }) { Text(if (saving) "Saving…" else "Save sticker") }
+                    }, contentAlignment = Alignment.Center) {
+                    preview?.let { Image(it.asImageBitmap(), "Sticker preview", Modifier.fillMaxSize()) }
+                        ?: Text("Loading…")
                 }
+            }) {
+                if (!textOnly) Text("Pinch to zoom, drag to move", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LooksRow(lookPreviews, recipe) { recipe = it.applyTo(recipe) }
+                if (!textOnly) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (cutoutBusy) "Removing background…" else "Remove background", Modifier.weight(1f))
+                        Switch(useCutout, { useCutout = it }, enabled = !cutoutBusy && !saving && source != null)
+                    }
+                    if (useCutout && rawForeground != null && !cutoutBusy) {
+                        OutlinedButton({ touchUp = true }, Modifier.fillMaxWidth()) { Text("Touch up cutout (erase / bring back)") }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("White outline", Modifier.weight(1f))
+                        Switch(recipe.outline, { recipe = recipe.copy(outline = it) })
+                    }
+                }
+                OutlinedTextField(recipe.caption, { recipe = recipe.copy(caption = it.take(80)) }, Modifier.fillMaxWidth(),
+                    label = { Text(if (textOnly) "Your text (Hinglish welcome)" else "Caption (Hinglish welcome)") },
+                    singleLine = false, maxLines = if (textOnly) 5 else 3)
+                if (recipe.caption.isNotBlank()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (!textOnly) {
+                            FilterChip(recipe.captionAtTop, { recipe = recipe.copy(captionAtTop = true) }, { Text("Top") })
+                            FilterChip(!recipe.captionAtTop, { recipe = recipe.copy(captionAtTop = false) }, { Text("Bottom") })
+                        } else Text("Size")
+                        Slider(recipe.captionScale, { recipe = recipe.copy(captionScale = it) }, Modifier.weight(1f), valueRange = 0.6f..1.6f)
+                    }
+                    ChoiceRow(if (textOnly) "Text style" else "Caption style", CaptionLayer.labels, recipe.captionStyle) {
+                        recipe = recipe.copy(captionStyle = it)
+                    }
+                }
+                ChoiceRow("Backdrop", Backdrop.labels, recipe.backdrop) { recipe = recipe.copy(backdrop = it) }
+                ChoiceRow("Stamp", STAMPS.map { it.ifEmpty { "None" } }, STAMPS.indexOf(recipe.stamp).coerceAtLeast(0)) {
+                    recipe = recipe.copy(stamp = STAMPS[it])
+                }
+                Box {
+                    OutlinedButton({ packMenu = true }, Modifier.fillMaxWidth()) {
+                        Text("Save to: " + (targetPack?.name ?: "New pack “My creations”"))
+                    }
+                    DropdownMenu(packMenu, { packMenu = false }) {
+                        DropdownMenuItem({ Text("New pack “My creations”") }, { targetPack = null; packMenu = false })
+                        packs.forEach { p -> DropdownMenuItem({ Text("${p.name} (${p.count}/30)") }, { targetPack = p; packMenu = false }) }
+                    }
+                }
+                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                Button(enabled = preview != null && !saving && !cutoutBusy && (!textOnly || recipe.caption.isNotBlank()), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), onClick = save@{
+                    val picture = subject
+                    if (saving || picture == null) return@save // a second tap before the button greys out must not save twice
+                    saving = true
+                    val chosen = recipe
+                    val pack = targetPack?.id
+                    // The activity's scope and a step that can't be cancelled: leaving the screen never cuts the write short.
+                    lifecycleScope.launch {
+                        val saved = withContext(NonCancellable + Dispatchers.IO) { runCatching { save(picture, chosen, pack) } }
+                        saving = false
+                        val message = saved.getOrElse {
+                            graph.events.record("create", "save failed: ${it.javaClass.simpleName}")
+                            "Couldn't save the sticker. Try again."
+                        }
+                        Toast.makeText(this@CreateStickerActivity, message, Toast.LENGTH_LONG).show()
+                        if (saved.isSuccess && message.startsWith("Saved")) finish()
+                    }
+                }) { Text(if (saving) "Saving…" else "Save sticker") }
             }
         }
     }

@@ -130,6 +130,25 @@ def main():
                 elif bool(email) != (link is not None):
                     failures.append(f"{name}: contact link does not match site/contact.js")
             pg.close()
+        # 9) Phones and tablets, upright and sideways: nothing off the side, and the sheet's buttons can be read
+        for w, h in ((320, 568), (390, 844), (844, 390), (768, 1024), (1024, 768)):
+            pg = browser.new_page(viewport={"width": w, "height": h}); pg.route("**/*", route)
+            pg.goto(base, wait_until="networkidle"); pg.wait_for_timeout(200)
+            wide = pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+            if wide > 0: failures.append(f"{w}x{h}: the page is {wide}px too wide")
+            pg.click(".pack"); pg.wait_for_timeout(200)
+            if pg.evaluate("getComputedStyle(document.querySelector('.sheet a.get')).color === getComputedStyle(document.querySelector('.headline')).color"):
+                failures.append(f"{w}x{h}: 'Get the app' has the dark header's text colour on the light sheet")
+            pg.keyboard.press("Escape"); pg.wait_for_timeout(100)
+            if pg.query_selector(".sheet") is not None: failures.append(f"{w}x{h}: Escape did not close the sheet")
+            pg.close()
+        # 10) An iPhone can't install the Android file, so it is not offered one
+        ctx = browser.new_context(user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15")
+        pg = ctx.new_page(); pg.route("**/*", route)
+        pg.goto(base + "?pack=p1", wait_until="networkidle"); pg.wait_for_timeout(300)
+        if pg.query_selector(".sheet a.open") is None or pg.query_selector(".sheet a[href$='.apk']") is not None:
+            failures.append("an iPhone is offered the Android download, or has no Open button")
+        ctx.close()
         browser.close()
     httpd.shutdown()
     hard = [e for e in errors if "favicon" not in e.lower()]

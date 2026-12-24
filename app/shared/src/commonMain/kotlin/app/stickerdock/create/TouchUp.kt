@@ -4,15 +4,11 @@ import androidx.compose.foundation.Canvas as DrawArea
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -77,79 +73,81 @@ internal fun TouchUpEditor(source: ImageBitmap, foreground: ImageBitmap, onDone:
         revision++
     }
 
-    Surface(Modifier.fillMaxSize()) {
-        // The picture stays put (a scroll would fight the brush); only the controls under it scroll.
-        Column(Modifier.safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Touch up the cutout", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("Rub over any bit the cutout got wrong. Erase removes it. Bring back paints the photo back in.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Box(Modifier.previewSquare()) {
-                var last by remember { mutableStateOf<BrushMath.Dot?>(null) }
-                DrawArea(Modifier.fillMaxSize().semantics { contentDescription = "Cutout. Drag to paint." }.pointerInput(Unit) {
-                    fun dotAt(p: Offset): BrushMath.Dot? {
-                        val fit = BrushMath.fit(source.width, source.height, size.width.toFloat(), size.height.toFloat())
-                        return BrushMath.toBitmap(p.x, p.y, fit, source.width, source.height)
-                    }
-                    detectDragGestures(
-                        onDragStart = { at ->
-                            dotAt(at)?.let { dot ->
-                                val stroke = BrushStroke(erase, mutableListOf(dot), BrushMath.radiusPx(brush, maxSide))
-                                current = stroke
-                                stamp(work, source, stroke.erase, dot, stroke.radius)
-                                last = dot
-                                revision++
-                            }
-                        },
-                        onDrag = { change, _ ->
-                            change.consume()
-                            val stroke = current
-                            val dot = if (stroke != null) dotAt(change.position) else null
-                            if (stroke != null && dot != null) {
-                                BrushMath.stamps(last ?: dot, dot, stroke.radius).forEach {
-                                    stroke.dots += it
-                                    stamp(work, source, stroke.erase, it, stroke.radius)
-                                }
-                                last = dot
-                                revision++
-                            }
-                        },
-                        onDragEnd = {
-                            current?.let { stroke ->
-                                val advanced = BrushMath.advance(strokes, stroke)
-                                advanced.flushed?.let { replay(base, source, it) } // past the undo limit: kept for good
-                                strokes = advanced.history
-                            }
-                            current = null; last = null
-                        },
-                        onDragCancel = { current = null; last = null; repaint() },
-                    )
-                }) {
-                    revision // read, so a changed picture is drawn again
-                    drawCheckerboard()
-                    val fit = BrushMath.fit(source.width, source.height, size.width, size.height)
-                    drawImage(work, IntOffset.Zero, IntSize(work.width, work.height), IntOffset(fit.left.roundToInt(), fit.top.roundToInt()),
-                        IntSize((source.width * fit.scale).roundToInt(), (source.height * fit.scale).roundToInt()),
-                        filterQuality = FilterQuality.Medium)
+    val words: @Composable ColumnScope.() -> Unit = {
+        Text("Touch up the cutout", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("Rub over any bit the cutout got wrong. Erase removes it. Bring back paints the photo back in.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    val picture = @Composable {
+        Box(Modifier.previewSquare()) {
+            var last by remember { mutableStateOf<BrushMath.Dot?>(null) }
+            DrawArea(Modifier.fillMaxSize().semantics { contentDescription = "Cutout. Drag to paint." }.pointerInput(Unit) {
+                fun dotAt(p: Offset): BrushMath.Dot? {
+                    val fit = BrushMath.fit(source.width, source.height, size.width.toFloat(), size.height.toFloat())
+                    return BrushMath.toBitmap(p.x, p.y, fit, source.width, source.height)
                 }
-            }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(erase, { erase = true }, { Text("Erase") })
-                    FilterChip(!erase, { erase = false }, { Text("Bring back") })
-                }
-                Text("Brush size", style = MaterialTheme.typography.bodySmall)
-                Slider(brush, { brush = it }, Modifier.semantics { contentDescription = "Brush size" }, valueRange = 0f..1f)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton({ strokes = BrushMath.undo(strokes); repaint() }, enabled = strokes.isNotEmpty()) { Text("Undo") }
-                    OutlinedButton({ strokes = emptyList(); repaint() }, enabled = strokes.isNotEmpty()) { Text("Undo all") }
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onCancel, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !leaving) { Text("Cancel") }
-                Button({ leaving = true; onDone(work) }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !leaving) { Text("Done") }
+                detectDragGestures(
+                    onDragStart = { at ->
+                        dotAt(at)?.let { dot ->
+                            val stroke = BrushStroke(erase, mutableListOf(dot), BrushMath.radiusPx(brush, maxSide))
+                            current = stroke
+                            stamp(work, source, stroke.erase, dot, stroke.radius)
+                            last = dot
+                            revision++
+                        }
+                    },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        val stroke = current
+                        val dot = if (stroke != null) dotAt(change.position) else null
+                        if (stroke != null && dot != null) {
+                            BrushMath.stamps(last ?: dot, dot, stroke.radius).forEach {
+                                stroke.dots += it
+                                stamp(work, source, stroke.erase, it, stroke.radius)
+                            }
+                            last = dot
+                            revision++
+                        }
+                    },
+                    onDragEnd = {
+                        current?.let { stroke ->
+                            val advanced = BrushMath.advance(strokes, stroke)
+                            advanced.flushed?.let { replay(base, source, it) } // past the undo limit: kept for good
+                            strokes = advanced.history
+                        }
+                        current = null; last = null
+                    },
+                    onDragCancel = { current = null; last = null; repaint() },
+                )
+            }) {
+                revision // read, so a changed picture is drawn again
+                drawCheckerboard()
+                val fit = BrushMath.fit(source.width, source.height, size.width, size.height)
+                drawImage(work, IntOffset.Zero, IntSize(work.width, work.height), IntOffset(fit.left.roundToInt(), fit.top.roundToInt()),
+                    IntSize((source.width * fit.scale).roundToInt(), (source.height * fit.scale).roundToInt()),
+                    filterQuality = FilterQuality.Medium)
             }
         }
     }
+    val tools: @Composable ColumnScope.() -> Unit = {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(erase, { erase = true }, { Text("Erase") })
+            FilterChip(!erase, { erase = false }, { Text("Bring back") })
+        }
+        Text("Brush size", style = MaterialTheme.typography.bodySmall)
+        Slider(brush, { brush = it }, Modifier.semantics { contentDescription = "Brush size" }, valueRange = 0f..1f)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ strokes = BrushMath.undo(strokes); repaint() }, enabled = strokes.isNotEmpty()) { Text("Undo") }
+            OutlinedButton({ strokes = emptyList(); repaint() }, enabled = strokes.isNotEmpty()) { Text("Undo all") }
+        }
+    }
+    val buttons = @Composable {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onCancel, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !leaving) { Text("Cancel") }
+            Button({ leaving = true; onDone(work) }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !leaving) { Text("Done") }
+        }
+    }
+    Surface(Modifier.fillMaxSize()) { TouchUpLayout(words, picture, tools, buttons) }
 }
 
 /** A grey checkerboard, so clear areas of the sticker are obvious. */

@@ -28,7 +28,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -328,12 +330,12 @@ fun SectionRow(title: String, modifier: Modifier = Modifier, action: String? = n
     }
 }
 
-/** The compact top bar used on the tab screens: wordmark (or a title) left, actions right. */
+/** The compact top bar used on the tab screens: wordmark (or a title) left, actions right, in line with what is under it. */
 @Composable
 fun DockTopBar(title: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).height(56.dp)
-            .padding(start = Spacing.lg, end = Spacing.xs),
+        Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = ScreenWidth).fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBars).height(56.dp).padding(start = Spacing.lg, end = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f)) {

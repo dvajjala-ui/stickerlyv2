@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -158,37 +157,33 @@ private fun Editor(tools: CreatorTools, photo: Subject?, onDone: (ByteArray, Str
         }
     }
 
-    Column(Modifier.safeDrawingPadding()) {
-        CreatorTopBar(if (textOnly) "Make a text sticker" else "Make a sticker", leave)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            StickerPreview(subject, recipe, movable = !textOnly && !saving) { recipe = it(recipe) }
-            if (!textOnly) Text("Pinch to zoom, drag to move", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            problem?.let { Problem(it) }
-            LooksRow(tools, subject, recipe) { recipe = it.applyTo(recipe) }
-            if (!textOnly) {
-                SwitchRow(if (cutting) "Removing background…" else "Remove background", useCutOut, enabled = !cutting && !saving) { useCutOut = it }
-                if (useCutOut && cutOut != null && !cutting) {
-                    OutlinedButton({ touchUp = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !saving) {
-                        Text("Touch up cutout (erase / bring back)")
-                    }
+    CreatorLayout(topBar = { CreatorTopBar(if (textOnly) "Make a text sticker" else "Make a sticker", leave) },
+        picture = { StickerPreview(subject, recipe, movable = !textOnly && !saving) { recipe = it(recipe) } }) {
+        if (!textOnly) Text("Pinch to zoom, drag to move", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        problem?.let { Problem(it) }
+        LooksRow(tools, subject, recipe) { recipe = it.applyTo(recipe) }
+        if (!textOnly) {
+            SwitchRow(if (cutting) "Removing background…" else "Remove background", useCutOut, enabled = !cutting && !saving) { useCutOut = it }
+            if (useCutOut && cutOut != null && !cutting) {
+                OutlinedButton({ touchUp = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !saving) {
+                    Text("Touch up cutout (erase / bring back)")
                 }
-                // Only a cut-out or a clear picture has a shape to trace.
-                if (subject?.seeThrough == true) SwitchRow("White outline", recipe.outline) { recipe = recipe.copy(outline = it) }
             }
-            OutlinedTextField(recipe.caption, { recipe = recipe.copy(caption = it.take(80)) }, Modifier.fillMaxWidth(),
-                label = { Text(if (textOnly) "Your text (Hinglish welcome)" else "Caption (Hinglish welcome)") },
-                singleLine = false, maxLines = if (textOnly) 5 else 3)
-            if (recipe.caption.isNotBlank()) CaptionControls(recipe, textOnly) { recipe = it }
-            ChoiceRow("Backdrop", Backdrop.labels, recipe.backdrop) { recipe = recipe.copy(backdrop = it) }
-            ChoiceRow("Stamp", STAMPS.map { it.ifEmpty { "None" } }, STAMPS.indexOf(recipe.stamp).coerceAtLeast(0)) {
-                recipe = recipe.copy(stamp = STAMPS[it])
-            }
-            if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Button(save, Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                enabled = !saving && !cutting && (!textOnly || recipe.caption.isNotBlank())) { Text(if (saving) "Saving…" else "Save sticker") }
+            // Only a cut-out or a clear picture has a shape to trace.
+            if (subject?.seeThrough == true) SwitchRow("White outline", recipe.outline) { recipe = recipe.copy(outline = it) }
         }
+        OutlinedTextField(recipe.caption, { recipe = recipe.copy(caption = it.take(80)) }, Modifier.fillMaxWidth(),
+            label = { Text(if (textOnly) "Your text (Hinglish welcome)" else "Caption (Hinglish welcome)") },
+            singleLine = false, maxLines = if (textOnly) 5 else 3)
+        if (recipe.caption.isNotBlank()) CaptionControls(recipe, textOnly) { recipe = it }
+        ChoiceRow("Backdrop", Backdrop.labels, recipe.backdrop) { recipe = recipe.copy(backdrop = it) }
+        ChoiceRow("Stamp", STAMPS.map { it.ifEmpty { "None" } }, STAMPS.indexOf(recipe.stamp).coerceAtLeast(0)) {
+            recipe = recipe.copy(stamp = STAMPS[it])
+        }
+        if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Button(save, Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            enabled = !saving && !cutting && (!textOnly || recipe.caption.isNotBlank())) { Text(if (saving) "Saving…" else "Save sticker") }
     }
 }
 

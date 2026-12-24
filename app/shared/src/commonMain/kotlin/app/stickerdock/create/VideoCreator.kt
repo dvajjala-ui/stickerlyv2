@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
@@ -161,36 +159,32 @@ private fun Editor(tools: CreatorTools, clip: MovingClip, onDone: (ByteArray, St
         }
     }
 
-    Column(Modifier.safeDrawingPadding()) {
-        CreatorTopBar("Make a moving sticker", leave)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ClipPreview(tools, poster, posterMissing, recipe, clip, window.startMs, ready)
-            Text("Stickers play without sound.", style = MaterialTheme.typography.bodySmall,
+    CreatorLayout(topBar = { CreatorTopBar("Make a moving sticker", leave) },
+        picture = { ClipPreview(tools, poster, posterMissing, recipe, clip, window.startMs, ready) }) {
+        Text("Stickers play without sound.", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ready?.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium) }
+        problem?.let { Problem(it) }
+        if (job != null) {
+            val read = framesRead
+            val reading = read == null || read.first < read.second
+            if (read != null && reading) LinearProgressIndicator({ read.first / read.second.toFloat() }, Modifier.fillMaxWidth())
+            else LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(if (reading) "Reading the clip…" else "Fitting it under 500 KB…", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ready?.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium) }
-            problem?.let { Problem(it) }
-            if (job != null) {
-                val read = framesRead
-                val reading = read == null || read.first < read.second
-                if (read != null && reading) LinearProgressIndicator({ read.first / read.second.toFloat() }, Modifier.fillMaxWidth())
-                else LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(if (reading) "Reading the clip…" else "Fitting it under 500 KB…", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            FilmstripTrimmer(durationMs, window, strip, enabled = !busy, onChange = setWindow, onRelease = { grabbed = Grab.NONE })
-            // After a fine-adjust tap the big picture stays on the edge that moved, so each 0.1 s step can be seen.
-            TrimReadout(durationMs, window, enabled = !busy, onChange = setWindow)
-            if (!TrimMath.adjustable(durationMs)) Text("This clip is under half a second, so all of it is used.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedTextField(recipe.caption, { recipe = recipe.copy(caption = it.take(60)) }, Modifier.fillMaxWidth(), enabled = !busy,
-                label = { Text("Caption (optional)") }, maxLines = 3)
-            if (recipe.caption.isNotBlank()) CaptionControls(recipe, enabled = !busy) { recipe = it }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ make { _, _ -> } }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !busy && ready == null) { Text("Preview") }
-                Button({ make { from, sticker -> finished = true; onDone(sticker.bytes, from.recipe.caption.trim()) } },
-                    Modifier.weight(1f).heightIn(min = 48.dp), enabled = !busy) { Text(if (finished) "Saving…" else "Save sticker") }
-            }
+        }
+        FilmstripTrimmer(durationMs, window, strip, enabled = !busy, onChange = setWindow, onRelease = { grabbed = Grab.NONE })
+        // After a fine-adjust tap the big picture stays on the edge that moved, so each 0.1 s step can be seen.
+        TrimReadout(durationMs, window, enabled = !busy, onChange = setWindow)
+        if (!TrimMath.adjustable(durationMs)) Text("This clip is under half a second, so all of it is used.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(recipe.caption, { recipe = recipe.copy(caption = it.take(60)) }, Modifier.fillMaxWidth(), enabled = !busy,
+            label = { Text("Caption (optional)") }, maxLines = 3)
+        if (recipe.caption.isNotBlank()) CaptionControls(recipe, enabled = !busy) { recipe = it }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ make { _, _ -> } }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !busy && ready == null) { Text("Preview") }
+            Button({ make { from, sticker -> finished = true; onDone(sticker.bytes, from.recipe.caption.trim()) } },
+                Modifier.weight(1f).heightIn(min = 48.dp), enabled = !busy) { Text(if (finished) "Saving…" else "Save sticker") }
         }
     }
 }

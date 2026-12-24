@@ -203,7 +203,8 @@ a device until someone does these steps, so treat it as a preview.
 
 - Signing and provisioning (team id, the `app.stickerdock` bundle id), running on an iPhone.
 - TestFlight / App Store: review of `PrivacyInfo.xcprivacy` (declares
-  UserDefaults, file timestamps, boot time and disk space; no tracking, no collected data), export compliance
+  UserDefaults, file timestamps, boot time and disk space; no tracking; since 24 Dec also the data a person can choose
+  to send: email, account id, stickers and their words, likes. The App Store privacy answers must say the same), export compliance
   (`ITSAppUsesNonExemptEncryption = false`: HTTPS only), age rating and App Review rules for the 18+ lane and any
   user-generated content, the App Store link for `STICKERDOCK_APP_STORE_LINK`.
 - The App Group `group.app.stickerdock` registered for the app and both extensions.

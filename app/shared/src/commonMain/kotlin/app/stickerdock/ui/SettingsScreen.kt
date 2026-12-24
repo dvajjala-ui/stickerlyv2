@@ -134,7 +134,7 @@ fun SettingsScreen(
     }
 }
 
-/** Match phone / Light / Dark, applied instantly. */
+/** Auto (as the phone) / Light / Dark, applied instantly. */
 @Composable
 private fun ThemeRow(app: AppModel) {
     Column(Modifier.padding(vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {

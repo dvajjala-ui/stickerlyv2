@@ -63,9 +63,11 @@ Our target user won't enable "install from unknown sources". No Play listing = n
 - **Privacy policy URL** — ready at `site/privacy.html` (host it; replace the placeholder contact). Required.
 - ✅ **Terms of use** — written at `site/terms.html` (3 Dec 2026), linked from the storefront footer and covered by the
   storefront smoke. Replace the placeholder contact before publishing, same as on the privacy page.
-- **Data safety form** — declare honestly: no account, no personal data collected by the app; Discover fetches are
-  standard network. We don't collect contacts/location/camera. This is easy for us *because* the app is privacy-light —
-  a selling point.
+- **Data safety form** — declare honestly (corrected 24 Dec 2026; the same list is in the iPhone's `PrivacyInfo.xcprivacy`
+  and on `site/privacy.html`). Using the app needs no account and we don't collect contacts, location or camera. What a
+  person can choose to send, never for tracking or ads: submitted stickers and their words, an account id, an email only if
+  they sign in with one; liked stickers with sync; backed-up stickers with cloud backup; the reason of a report. Saves,
+  WhatsApp adds and shares of Discover stickers are counted without saying who.
 - **Content rating questionnaire (IARC)** — the app has an **18+ lane** (adult humour, no nudity). Rate accordingly;
   keep 18+ **off by default** and behind the toggle (already so). Be truthful or risk removal.
 - **Intellectual property** — the riskiest area for a sticker app. Memes/Pinterest content and celebrity likenesses can

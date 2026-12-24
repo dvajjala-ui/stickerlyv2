@@ -185,13 +185,13 @@ pre {
 .shell {
   display: grid;
   grid-template-columns: var(--side-w) minmax(0, 1fr);
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .side {
   position: sticky;
   top: 0;
-  height: 100vh;
+  height: 100dvh;
   background: var(--ink);
   color: var(--paper);
   display: flex;
@@ -1580,7 +1580,7 @@ fieldset.form {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px 10px 18px;
+  padding: calc(10px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 10px 18px;
   border-bottom: 1px solid var(--line);
   background: var(--card);
 }
@@ -1596,7 +1596,7 @@ fieldset.form {
 .drawer-body {
   flex: 1;
   overflow-y: auto;
-  padding: 16px 18px 24px;
+  padding: 16px max(18px, env(safe-area-inset-right)) 24px 18px;
   overscroll-behavior: contain;
 }
 .drawer-foot {
@@ -1764,7 +1764,9 @@ fieldset.form {
 
 /* ---------------------------------------------------------------- packs */
 
+/* A pack row follows the width of its list, not of the screen: the same tablet has room for it or not. */
 .pack-list {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   background: var(--card);
@@ -1820,6 +1822,44 @@ fieldset.form {
 }
 .pack-updated {
   text-align: right;
+}
+
+@container (max-width: 860px) {
+  .pack-row {
+    grid-template-columns: 48px minmax(0, 1fr) 180px 80px 40px 90px;
+  }
+  .pack-updated {
+    display: none;
+  }
+}
+@container (max-width: 640px) {
+  .pack-row {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-areas: 'cover title status' 'cover tags count';
+    row-gap: 4px;
+  }
+  .pack-cover {
+    grid-area: cover;
+    width: 44px;
+    height: 44px;
+  }
+  .pack-title {
+    grid-area: title;
+  }
+  .pack-tags {
+    grid-area: tags;
+  }
+  .pack-status {
+    grid-area: status;
+    justify-self: end;
+  }
+  .pack-count {
+    grid-area: count;
+    justify-self: end;
+  }
+  .pack-version {
+    display: none;
+  }
 }
 
 .editor {
@@ -2126,7 +2166,7 @@ fieldset.form {
 /* ---------------------------------------------------------------- auth & splash */
 
 .auth-screen {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   background: var(--ink);
@@ -2152,7 +2192,7 @@ fieldset.form {
   margin: 0;
 }
 .splash {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -2213,12 +2253,6 @@ fieldset.form {
   .stats {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .pack-row {
-    grid-template-columns: 48px minmax(0, 1fr) 180px 80px 40px 90px;
-  }
-  .pack-updated {
-    display: none;
-  }
   .grid-side,
   .settings-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -2237,45 +2271,48 @@ fieldset.form {
   }
 }
 
-@media (max-width: 760px) {
-  body {
-    font-size: 14.5px;
-  }
+/* No room for a sidebar: phones either way up, and tablets held upright. The sections fold into one bar with a menu. */
+@media (max-width: 900px), (max-height: 500px) {
   .shell {
     grid-template-rows: auto 1fr; /* a short page must not stretch the header */
     grid-template-columns: minmax(0, 1fr);
   }
   .side {
-    position: sticky;
-    top: 0;
     z-index: 30;
     height: auto;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: 'brand user foot' 'nav nav nav';
+    grid-template-areas: 'brand nav foot' 'user user user' 'menu menu menu';
     align-items: center;
-    padding: 8px 10px 6px;
-    gap: 6px 8px;
+    gap: 0 10px;
+    padding: 6px;
+    padding-top: calc(6px + env(safe-area-inset-top));
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(6px, env(safe-area-inset-right));
+  }
+  .side > * {
+    min-width: 0;
   }
   .side-brand {
     grid-area: brand;
+    display: grid;
+    align-items: center;
+    min-height: 44px;
     padding: 0;
-  }
-  .brand-text {
-    font-size: 14px;
   }
   .side-foot {
     display: contents;
   }
-  .side-user {
-    grid-area: user;
-    text-align: right;
-  }
   .side-foot .btn-icon {
     grid-area: foot;
   }
-  .side > * {
-    min-width: 0; /* the scrolling nav must not widen the grid */
+  .side-user {
+    grid-area: user;
+    display: none;
+    padding: 10px 10px 0;
+  }
+  .side:has(.nav.is-open) .side-user {
+    display: block;
   }
   .nav-toggle {
     grid-area: nav;
@@ -2297,21 +2334,19 @@ fieldset.form {
   .nav-toggle .nav-count {
     margin-left: 0;
   }
-  .side {
-    grid-template-areas: 'brand user foot' 'nav nav nav' 'menu menu menu';
-  }
   .nav {
     grid-area: menu;
     display: none;
-    max-height: calc(100vh - 120px);
+    max-height: calc(100dvh - 100px - env(safe-area-inset-top));
     padding: 4px 0;
+    overscroll-behavior: contain;
   }
   .nav.is-open {
     display: flex;
   }
   .nav-group {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
     gap: 4px;
   }
   .nav-heading {
@@ -2322,14 +2357,32 @@ fieldset.form {
     font-size: 14px;
   }
   .main {
-    padding: 12px 12px 110px;
+    padding: 14px 16px calc(110px + env(safe-area-inset-bottom));
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
   }
   .main > .demo-banner {
-    margin: -12px -12px 12px;
-    text-align: left;
+    margin: -14px calc(-1 * max(16px, env(safe-area-inset-right))) 14px calc(-1 * max(16px, env(safe-area-inset-left)));
   }
   .demo-hint {
     display: none;
+  }
+  .bulkbar {
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 600px) {
+  .side .brand-text {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  body {
+    font-size: 14.5px;
   }
   h1 {
     font-size: 19px;
@@ -2362,10 +2415,17 @@ fieldset.form {
   .toolbar .search {
     flex-basis: 100%;
   }
+  /* Two filters to a row, filling it. */
+  .toolbar > .filter,
+  .filters-grid > .filter {
+    flex: 1 1 calc(50% - 8px);
+    min-width: 120px;
+  }
+  .filter .select,
+  .filter .input:not(.input-num) {
+    width: 100%;
+  }
   .bulkbar {
-    left: 8px;
-    right: 8px;
-    bottom: 8px;
     gap: 6px;
     padding: 8px 10px;
   }
@@ -2378,7 +2438,7 @@ fieldset.form {
     width: 100%;
   }
   .drawer-body {
-    padding: 14px 14px 24px;
+    padding: 14px max(14px, env(safe-area-inset-right)) 24px max(14px, env(safe-area-inset-left));
   }
   .drawer-foot {
     padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
@@ -2391,33 +2451,6 @@ fieldset.form {
   }
   .sticker-hero {
     flex-direction: column;
-  }
-  .pack-row {
-    grid-template-columns: 44px minmax(0, 1fr) auto;
-    grid-template-areas: 'cover title status' 'cover tags count';
-    row-gap: 4px;
-  }
-  .pack-cover {
-    grid-area: cover;
-    width: 44px;
-    height: 44px;
-  }
-  .pack-title {
-    grid-area: title;
-  }
-  .pack-tags {
-    grid-area: tags;
-  }
-  .pack-status {
-    grid-area: status;
-    justify-self: end;
-  }
-  .pack-count {
-    grid-area: count;
-    justify-self: end;
-  }
-  .pack-version {
-    display: none;
   }
   .order-item {
     flex-wrap: wrap;
@@ -2452,7 +2485,7 @@ fieldset.form {
   .toasts {
     left: 12px;
     right: 12px;
-    bottom: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
     max-width: none;
   }
   .daynav-label {
@@ -2781,18 +2814,89 @@ fieldset.form {
   padding: 8px 0;
 }
 
-/* Fingers: buttons and ticks big enough to hit on a phone or tablet. */
+/* Fingers: everything that is tapped is 40px or more, and nothing typed in is under 16px, or iPhones zoom the page in. */
 @media (max-width: 760px), (pointer: coarse) {
-  .btn-sm,
-  .select-sm,
-  .filters summary {
+  .btn,
+  .segmented button,
+  .check,
+  .filters summary,
+  .tabs button {
     min-height: 40px;
   }
-  .filters summary {
-    align-items: center;
+  /* These keep their arrow, which a flex summary would lose. */
+  .summary-head,
+  .json-block summary,
+  .owner-problems summary {
+    line-height: 40px;
+    padding-block: 0;
+  }
+  /* A link on a line of its own is a button to a finger. */
+  .grade-meta a,
+  .owner-pack a,
+  .tile-meta a,
+  .report-title a {
+    display: inline-block;
+    padding-block: 8px;
+    margin-block: -4px;
+  }
+  .btn-icon {
+    width: 40px;
+    height: 40px;
+  }
+  .input,
+  .select,
+  .select-sm,
+  .search input,
+  .chips-input input {
+    min-height: 40px;
+    font-size: 16px;
+  }
+  .chips-input {
+    padding-block: 2px;
+  }
+  .chip button {
+    width: 30px;
+    height: 30px;
+    margin: -4px -2px;
+  }
+  .check input {
+    width: 18px;
+    height: 18px;
+  }
+  .toggle {
+    min-height: 40px;
   }
   .tile-check {
     width: 36px;
     height: 36px;
+  }
+  /* There is no pointer to hover with, so the "add" mark always shows. */
+  .pick-plus {
+    opacity: 1;
+  }
+}
+
+/* A phone on its side: about 390px high, so nothing may take a whole row that can stand beside something else. */
+@media (max-height: 500px) and (min-width: 560px) {
+  .page-narrow {
+    max-width: none;
+  }
+  .grade-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 1fr auto auto;
+    column-gap: 18px;
+  }
+  .grade-picture {
+    grid-row: 1 / -1;
+  }
+  .grade-picture .media-box {
+    width: min(56vh, 240px);
+  }
+  .grade-card > p {
+    margin: 0;
+  }
+  .detail-media {
+    height: 60vh;
   }
 }

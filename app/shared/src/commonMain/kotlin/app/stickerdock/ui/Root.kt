@@ -183,7 +183,7 @@ fun CoroutineScope.notifyAction(snackbar: SnackbarHostState, message: String, ac
 }
 
 /**
- * [dark] forces a theme (tests, previews); by default the user's Appearance choice applies, and "Match phone"
+ * [dark] forces a theme (tests, previews); by default the user's Appearance choice applies, and "Auto"
  * follows the system.
  */
 @Composable

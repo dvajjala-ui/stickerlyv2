@@ -36,8 +36,9 @@ class CreatorScreensTest {
     private var saved: Pair<ByteArray, String>? = null
     private var closed = 0
 
-    private fun screen(content: @androidx.compose.runtime.Composable () -> Unit, script: ComposeUiTest.() -> Unit) =
-        runDesktopComposeUiTest(780, 1688) {
+    private fun screen(content: @androidx.compose.runtime.Composable () -> Unit, width: Int = 390, height: Int = 844,
+                       script: ComposeUiTest.() -> Unit) =
+        runDesktopComposeUiTest(width * 2, height * 2) {
             mainClock.autoAdvance = false // progress bars and the preview animate for ever
             setContent { CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockTheme(dark = false) { content() } } }
             script()
@@ -102,6 +103,37 @@ class CreatorScreensTest {
         assertEquals("Kya scene hai", saved?.second)
         assertNull(problem(StickerKind.STATIC))
         assertEquals(0, closed)
+    }
+
+    /** Small and large phones and tablets, upright and sideways: the picture is in sight and never covers the controls. */
+    @Test fun thePictureAndTheControlsFitEveryScreen() {
+        for ((width, height) in listOf(320 to 568, 667 to 375, 844 to 390, 768 to 1024, 1024 to 768, 1366 to 1024)) {
+            val size = "${width}x$height"
+            screen({
+                PhotoCreatorScreen(SkiaTools(), { PhotoLoad.Ready(Subject(SkiaTools.photo(), false)) }, { b, c -> saved = b to c }, { closed++ })
+            }, width, height) {
+                fun box(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().boundsInRoot
+                until("the editor") { has("Remove background") }
+                repeat(10) { mainClock.advanceTimeBy(100); Thread.sleep(30) } // the look pictures
+                shot("size-$size")
+                val picture = box(onNode(hasContentDescription("Sticker preview")))
+                val firstLine = box(onNode(hasText("Pinch to zoom, drag to move")))
+                assertTrue(picture.width >= 2 * 160f && picture.bottom <= height * 2f, "$size: the picture is at $picture")
+                if (width > height) assertTrue(firstLine.left >= picture.right, "$size: the controls are not beside the picture")
+                else assertTrue(firstLine.top >= picture.bottom && firstLine.bottom <= height * 2f, "$size: the controls start at $firstLine")
+                val save = box(show(onNode(hasText("Save sticker") and hasClickAction())))
+                assertTrue(save.bottom <= height * 2f && save.height >= 2 * 40f, "$size: Save is at $save")
+                show(onNode(hasContentDescription("Remove background"))).performClick()
+                until("the cut-out") { has("Touch up cutout (erase / bring back)") }
+                tap("Touch up cutout (erase / bring back)")
+                shot("size-$size-touch-up")
+                val paint = box(onNode(hasContentDescription("Cutout. Drag to paint.")))
+                val done = box(onNode(hasText("Done") and hasClickAction()))
+                assertTrue(done.bottom <= height * 2f && !done.overlaps(paint), "$size: Done is at $done, the picture at $paint")
+                val brush = box(onNode(hasText("Erase")))
+                assertTrue(brush.height > 0f && !brush.overlaps(paint), "$size: Erase is at $brush")
+            }
+        }
     }
 
     @Test fun aTextStickerNeedsWordsThenSaves() = screen({

@@ -2,6 +2,17 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-24 (15:30): every screen size, and what each phone is asked and told (no phone)
+
+- **Admin:** 13 pages opened at 13 sizes (320x568 to 1440x900, upright and sideways) in demo mode: nothing runs off the side or
+  collapses. Also looked at: menu, details panel, picking many, pack editor, sign-in. 322 tests, type check, lint and build pass.
+- **Website:** `site/smoke.py` passes in Edge, now also at five sizes and as an iPhone. New finds:
+  "Get the app" in a pack was cream on cream, and the header was 3 px too wide at 320. Both fixed.
+- **App:** `CreatorScreensTest` opens the sticker maker at six sizes and `everyTabFitsPhonesAndTablets` the tabs and Settings at
+  four; the pictures were looked at. Shared suite 409 run, 0 failed; Android 57, 0 failed; the iPhone code compiles.
+- **Unproven:** all of it on a real phone or tablet; Android's own create screens sideways (they share the tested layout, but were only
+  compiled); saving to the gallery on Android 9; the iPhone notch and home bar. Nothing is live until it is pushed.
+
 ## 2026-12-24 (14:30): the iPhone sticker maker does not freeze (no phone)
 
 - **The "possible creator-screen freeze" of 23 Dec was the test, not the app.** The test stops the clock and then used

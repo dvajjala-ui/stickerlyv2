@@ -19,15 +19,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
@@ -63,10 +59,14 @@ import app.stickerdock.android.media.TrimMath
 import app.stickerdock.android.media.TrimMath.Grab
 import app.stickerdock.android.media.VideoStickerMath
 import app.stickerdock.core.StickerKind
+import app.stickerdock.create.CreatorLayout
+import app.stickerdock.create.previewSquare
 import app.stickerdock.library.AddResult
 import app.stickerdock.library.Origin
 import app.stickerdock.ui.StickerDockTheme
 import coil3.compose.AsyncImage
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -74,8 +74,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.math.max
 
 /**
  * A part of a video → moving sticker: a filmstrip trimmer picks 0.5–5 s, an optional caption goes on every frame,
@@ -248,48 +246,45 @@ class CreateVideoStickerActivity : ComponentActivity() {
             }
         }
 
-        Column(Modifier.safeDrawingPadding()) {
-            CreatorTopBar("Make a moving sticker", leave)
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-                    val still = poster
-                    when {
-                        result != null -> AsyncImage(result.bytes, "Moving sticker preview", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                        still != null -> Image(remember(still) { still.asImageBitmap() }, "Frame from the clip", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                        // Never an endless spinner: say so when this moment of the clip has no picture to show.
-                        posterMissing -> Text("This moment of the clip can't be shown.", Modifier.padding(24.dp),
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center)
-                        else -> CircularProgressIndicator()
-                    }
+        CreatorLayout(topBar = { CreatorTopBar("Make a moving sticker", leave) }, picture = {
+            Box(Modifier.previewSquare()
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+                val still = poster
+                when {
+                    result != null -> AsyncImage(result.bytes, "Moving sticker preview", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    still != null -> Image(remember(still) { still.asImageBitmap() }, "Frame from the clip", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    // Never an endless spinner: say so when this moment of the clip has no picture to show.
+                    posterMissing -> Text("This moment of the clip can't be shown.", Modifier.padding(24.dp),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center)
+                    else -> CircularProgressIndicator()
                 }
-                Text("Stickers play without sound.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (result != null) fitNote(result)?.let { Text(it, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium) }
-                if (busy) {
-                    val read = framesRead
-                    if (making && read != null && read.first < read.second)
-                        LinearProgressIndicator({ read.first / read.second.toFloat() }, Modifier.fillMaxWidth())
-                    else LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(when {
-                        saving -> "Saving…"
-                        read == null || read.first < read.second -> "Reading the clip…"
-                        else -> "Fitting it under 500 KB…"
-                    }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                FilmstripTrimmer(durationMs, window, strip, enabled = !busy, onChange = setWindow, onRelease = { grabbed = Grab.NONE })
-                // After a fine-adjust tap the big picture stays on the edge that moved, so each 0.1 s step can be seen.
-                TrimReadout(durationMs, window, enabled = !busy, onChange = setWindow)
-                if (!TrimMath.adjustable(durationMs)) Text("This clip is under half a second, so all of it is used.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(caption, { caption = it.take(60) }, Modifier.fillMaxWidth(), enabled = !busy,
-                    label = { Text("Caption (optional)") })
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onPreview, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !busy) { Text("Preview") }
-                    Button(onSave, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !busy) { Text(if (saving) "Saving…" else "Save sticker") }
-                }
+            }
+        }) {
+            Text("Stickers play without sound.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (result != null) fitNote(result)?.let { Text(it, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium) }
+            if (busy) {
+                val read = framesRead
+                if (making && read != null && read.first < read.second)
+                    LinearProgressIndicator({ read.first / read.second.toFloat() }, Modifier.fillMaxWidth())
+                else LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(when {
+                    saving -> "Saving…"
+                    read == null || read.first < read.second -> "Reading the clip…"
+                    else -> "Fitting it under 500 KB…"
+                }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            FilmstripTrimmer(durationMs, window, strip, enabled = !busy, onChange = setWindow, onRelease = { grabbed = Grab.NONE })
+            // After a fine-adjust tap the big picture stays on the edge that moved, so each 0.1 s step can be seen.
+            TrimReadout(durationMs, window, enabled = !busy, onChange = setWindow)
+            if (!TrimMath.adjustable(durationMs)) Text("This clip is under half a second, so all of it is used.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(caption, { caption = it.take(60) }, Modifier.fillMaxWidth(), enabled = !busy,
+                label = { Text("Caption (optional)") })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onPreview, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !busy) { Text("Preview") }
+                Button(onSave, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !busy) { Text(if (saving) "Saving…" else "Save sticker") }
             }
         }
     }

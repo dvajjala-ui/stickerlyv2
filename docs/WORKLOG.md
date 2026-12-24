@@ -2,6 +2,22 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-24 (15:30): phones, tablets, sideways; permissions and privacy
+
+- **Admin** (`styles.css`): one-row header on phones, sideways phones and upright tablets; pack rows fit the room they have; 40 px
+  targets, 16 px fields (Safari zooms into smaller ones), notch and home bar; Grade shows picture and buttons side by side when
+  sideways. The sideways rules must stay last in the file, or the base rules win.
+- **Website:** two packs side by side on phones, covers shown whole, the search bar not sticky on a sideways phone, a readable "Get
+  the app", and no Android download offered to an iPhone.
+- **App:** `CreatorLayout.kt` (shared) puts the picture beside the controls when the screen is wider than tall. Android's create
+  screens use it too: sideways, their picture was taller than the screen and "Done" in Touch up could not be reached. Page titles line up with the page
+  on tablets; the theme choice says "Auto" (it was cut off at 320 dp).
+- **Permissions:** Android 9 can save to the gallery (it asks for storage once; newer versions need nothing). No other permission was
+  missing: notifications are asked when first needed, and the iPhone asks only to add photos.
+- **Privacy:** the policy, terms, Play Store notes and `PrivacyInfo.xcprivacy` said no accounts and nothing collected. That stopped being true with
+  submissions, sync and backup; they now say what is sent, and when. **The owner should read `site/privacy.html` before it goes public.**
+- **Next:** push (retries the iPhone builds), then a look on the S24 sideways and on an iPhone.
+
 ## 2026-12-24 (14:30): the sticker maker's screen test is on
 
 - Found why `CreatorScreensTest` never ended: with the clock driven by hand, `performScrollTo` loops until memory runs out. Use

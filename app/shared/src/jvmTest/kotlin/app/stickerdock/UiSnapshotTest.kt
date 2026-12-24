@@ -1,17 +1,5 @@
 package app.stickerdock
 
-import androidx.compose.ui.test.performScrollToKey
-import app.stickerdock.ui.RemoveInWhatsApp
-import app.stickerdock.ui.HomeCards
-import app.stickerdock.ui.HomeText
-import app.stickerdock.ui.ForYouText
-import app.stickerdock.ui.HOME_STICKERS
-import app.stickerdock.ui.HomeShelf
-import app.stickerdock.ui.PackPageText
-import app.stickerdock.ui.TopText
-import app.stickerdock.ui.TwinText
-import app.stickerdock.ui.WeeklyRecap
-import app.stickerdock.ui.pickedWords
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,45 +9,44 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import app.stickerdock.ui.KeyboardPanel
-import app.stickerdock.ui.PanelSticker
-import app.stickerdock.ui.PanelTab
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
-import androidx.compose.ui.test.isRoot
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -69,6 +56,10 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.stickerdock.core.DeepLinkInbox
 import app.stickerdock.core.Rating
 import app.stickerdock.core.StickerKind
+import app.stickerdock.create.CreateRecipe
+import app.stickerdock.create.SkiaTools
+import app.stickerdock.create.StickerMaking
+import app.stickerdock.create.Subject
 import app.stickerdock.db.StickerDatabase
 import app.stickerdock.discover.DiscoverClient
 import app.stickerdock.host.DualSetupState
@@ -88,30 +79,44 @@ import app.stickerdock.library.Origin
 import app.stickerdock.library.StickerFiles
 import app.stickerdock.library.StickerFilter
 import app.stickerdock.ui.AppModel
+import app.stickerdock.ui.ForYouText
+import app.stickerdock.ui.HOME_STICKERS
+import app.stickerdock.ui.HomeCards
+import app.stickerdock.ui.HomeShelf
+import app.stickerdock.ui.HomeText
+import app.stickerdock.ui.KeyboardPanel
 import app.stickerdock.ui.Onboarding
+import app.stickerdock.ui.PackGestures
+import app.stickerdock.ui.PackPageText
+import app.stickerdock.ui.PanelSticker
+import app.stickerdock.ui.PanelTab
+import app.stickerdock.ui.RemoveInWhatsApp
 import app.stickerdock.ui.StickerDockRoot
 import app.stickerdock.ui.StickerDockTheme
-import app.stickerdock.ui.PackGestures
 import app.stickerdock.ui.StickerGestures
+import app.stickerdock.ui.TopText
+import app.stickerdock.ui.TwinText
+import app.stickerdock.ui.WeeklyRecap
+import app.stickerdock.ui.pickedWords
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.map.Mapper
 import com.sun.net.httpserver.HttpServer
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
-import org.jetbrains.skia.EncodedImageFormat
-import org.jetbrains.skia.Image
 import java.io.File
 import java.net.InetSocketAddress
 import java.util.Properties
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
 
 /**
  * Renders the shared screens to PNG on the JVM (Compose Desktop + Skia), so layouts can be reviewed without a phone.
@@ -657,6 +662,54 @@ class UiSnapshotTest {
         }
     }
 
+    /**
+     * The tabs and Settings, with stickers in them, on a small phone, a phone held sideways and a tablet both ways:
+     * every button lies inside the screen (rows that scroll sideways may run on). The pictures are kept to look at.
+     */
+    @Test fun everyTabFitsPhonesAndTablets() {
+        showStickerFiles()
+        val pictures = File("build/ui-snapshots/made").apply { mkdirs() }
+        val moods = listOf("Chai?", "Kya baat hai", "Monday phir aa gaya", "Party", "Mood kharab", "Chill maar", "Ho gaya", "Boss")
+        val fixtures = moods.mapIndexed { i, words ->
+            val subject = Subject(SkiaTools.photo(mood = i / 8f), false)
+            val bytes = StickerMaking.still(SkiaTools(), subject, CreateRecipe(caption = words))
+            File(pictures, "$i.webp").apply { writeBytes(requireNotNull(bytes)) }
+        }
+        for ((width, height) in listOf(320 to 568, 844 to 390, 768 to 1024, 1180 to 820)) {
+            val library = libraryWith(fixtures)
+            val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
+            val discover = DiscoverClient.create("", "")
+            clearLinkInbox()
+            runDesktopComposeUiTest(width * 2, height * 2, testTimeout = 3.minutes) {
+                mainClock.autoAdvance = false
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
+                }
+                fun look(name: String) {
+                    settle(1)
+                    shot("fit-${width}x$height-$name")
+                    onAllNodes(hasClickAction()).fetchSemanticsNodes().forEach { node ->
+                        val slides = generateSequence(node.parent) { it.parent }
+                            .any { SemanticsProperties.HorizontalScrollAxisRange in it.config }
+                        val left = node.positionInRoot.x
+                        val label = node.config.getOrNull(SemanticsProperties.ContentDescription) ?: node.config.getOrNull(SemanticsProperties.Text)
+                        if (!slides) assertTrue(left >= -1f && left + node.size.width <= width * 2 + 1f,
+                            "$name at ${width}x$height: $label runs from $left to ${left + node.size.width}")
+                    }
+                }
+                look("home")
+                tab("Discover"); look("discover")
+                tab("Mine"); look("mine")
+                tab("Profile"); look("profile")
+                // The Settings gear lines up with the page under it, not with the far edge of a tablet.
+                val gear = onNode(hasContentDescription("Settings") and hasClickAction()).fetchSemanticsNode().boundsInRoot
+                assertTrue(gear.right >= width && gear.right <= width + 2 * 320f + 72f, "Settings ends at ${gear.right}")
+                onAllNodes(hasContentDescription("Settings") and hasClickAction()).onFirst().performClick()
+                look("settings")
+            }
+        }
+    }
+
     @Test fun replyIsAvailableFromHomeAndCreateEvenAfterClosingTheWhatsAppCard() {
         val library = libraryWith(emptyList())
         library.addSticker(TestWebp.vp8(salt = 1), Origin.IMPORT, label = "Arre yaar")
@@ -1137,12 +1190,7 @@ class UiSnapshotTest {
         if (System.getenv("STICKERDOCK_SNAPSHOTS") != "1") return
         val fixtures = File("../../work/dev-feed/stickers").listFiles { f -> f.extension == "webp" }.orEmpty().sortedBy { it.name }
         require(fixtures.size >= 6) { "Put a few WhatsApp-ready .webp files in work/dev-feed/stickers" }
-        // Coil's file:// handling expects Unix paths; read local stickers as bytes instead.
-        SingletonImageLoader.setUnsafe { context ->
-            ImageLoader.Builder(context).components {
-                add(Mapper<String, ByteArray> { data, _ -> if (data.startsWith("file://")) File(data.removePrefix("file://")).readBytes() else null })
-            }.build()
-        }
+        showStickerFiles()
         val library = libraryWith(fixtures)
         val host = FakeHost()
         val discover = DiscoverClient.create(System.getenv("STICKERDOCK_DISCOVER") ?: "http://127.0.0.1:8787", "dev")
@@ -1154,6 +1202,13 @@ class UiSnapshotTest {
             }
             script(library)
         }
+    }
+
+    /** Coil's file:// handling expects Unix paths; read local stickers as bytes instead. */
+    private fun showStickerFiles() = SingletonImageLoader.setUnsafe { context ->
+        ImageLoader.Builder(context).components {
+            add(Mapper<String, ByteArray> { data, _ -> if (data.startsWith("file://")) File(data.removePrefix("file://")).readBytes() else null })
+        }.build()
     }
 
     /** The link inbox is a process-wide singleton: a link one test leaves behind would open in the next test's app. */

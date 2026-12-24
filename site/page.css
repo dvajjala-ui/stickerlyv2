@@ -32,7 +32,13 @@ ul { padding-left: 1.1rem; } li { margin: 4px 0; }
 a { color: inherit; text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--volt); }
 code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin: 14px 0; }
-.back { display: inline-block; margin-top: 36px; font-weight: 600; }
+.back { display: inline-block; margin-top: 28px; padding-block: 8px; font-weight: 600; }
+@media (max-width: 760px), (pointer: coarse) {
+  .topbar { padding-block: 8px; }
+  .topbar .brand { padding-block: 6px; }
+  footer a { display: inline-block; padding-block: 9px; }
+}
+@media (max-width: 560px) { main.wrap { padding-block: 24px 48px; } }
 footer { border-top: 1px solid var(--line); margin-top: 40px; }
 footer .wrap { padding-block: 22px; color: var(--muted); font-size: .82rem; display: flex; gap: 14px; flex-wrap: wrap;
   justify-content: space-between; }
