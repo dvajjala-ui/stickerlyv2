@@ -228,3 +228,44 @@ def test_analyze_success_resets_attempts_for_the_create_stage(ctx, store):
     analyze.run(ctx, 10)
     row = store.source(sid)
     assert row["status"] == "analyzed" and row["attempts"] == 0 and row["last_error"] is None
+
+
+def reread(ctx, store, before: dict) -> dict:
+    source_id = add_source(store, 41, 5.0)
+    store.update_source(source_id, {"analysis": before})
+    ctx.ai = StubAI()  # reads every picture as harmless
+    assert analyze.run(ctx, 10)["analyzed"] == 1
+    return store.source(source_id)
+
+
+def test_reading_a_picture_again_keeps_its_metadata(ctx, store):
+    """25 Dec 2026: Claude had read every waiting picture, and the worker's own reading would have wiped that."""
+    metadata = {"by": "claude", "search_words": ["kaam khatam"], "mood": ["smug"], "emojis": ["😎"], "film": "",
+                "nsfw": "none", "situation": "when all the work is done"}
+    row = reread(ctx, store, {"description": "old", "metadata": metadata})
+    assert row["analysis"]["metadata"] == metadata
+    assert row["analysis"]["description"] == row["description"] == f"analysed {row['id']}"
+    assert "kaam khatam" in row["tags"] and row["tags"] == row["analysis"]["tags"]
+    assert row["nsfw"] == "none" and not row["minors"]
+
+
+def test_reading_a_picture_again_never_loosens_an_outside_reading(ctx, store):
+    row = reread(ctx, store, {"nsfw": "suggestive", "minors_likely": True, "real_person": True, "hate_or_slur": True,
+                              "violence_or_gore": "graphic", "public_figure": "Someone",
+                              "metadata": {"by": "claude", "nsfw": "explicit"}})
+    analysis = row["analysis"]
+    assert (row["nsfw"], row["minors"], row["real_person"]) == ("explicit", True, True)
+    assert analysis["hate_or_slur"] and analysis["violence_or_gore"] == "graphic"
+    assert analysis["public_figure"] == row["public_figure"] == "Someone"
+
+
+def test_a_reading_without_metadata_is_simply_replaced(ctx, store):
+    row = reread(ctx, store, {"nsfw": "explicit", "minors_likely": True, "hate_or_slur": True})
+    assert row["nsfw"] == "none" and not row["minors"] and not row["analysis"]["hate_or_slur"]
+    assert "metadata" not in row["analysis"]
+
+
+def test_a_protected_name_in_kept_metadata_is_the_public_figure(ctx, store):
+    name = ctx.protected[0]
+    row = reread(ctx, store, {"metadata": {"text": f"{name} says hello"}})
+    assert name in row["public_figure"] and row["analysis"]["public_figure"] == row["public_figure"]

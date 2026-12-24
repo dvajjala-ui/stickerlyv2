@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw
 
 from ..ai.base import AIError, AIUnavailable, VisionInput
 from ..ai.groq import RequestTooLarge
+from ..ai.metadata import keep_second_opinion
 from ..analysis import Analysis
 from ..imaging import checkerboard, clip
 from ..imaging.decode import VIDEO_MIMES, DecodeError, decode_image, flatten, sniff_mime, vision_jpeg
@@ -25,6 +26,7 @@ from ..imaging.text import LATIN_FONT, load_font
 from ..store.base import SOURCES_BUCKET, Row
 from ..textutil import tokens
 from ..timeutil import iso
+from . import details
 from .context import Context
 
 LEASE_SECONDS = 900
@@ -102,9 +104,14 @@ def prepare(ctx: Context, row: Row) -> tuple[VisionInput, int | None]:
 
 
 def analysis_fields(ctx: Context, analysis: Analysis, frames_analyzed: int | None = None, *,
-                    sticker_frames: bool = False) -> dict[str, Any]:
-    """`sticker_frames`: the model saw the frames clip.clip_frames gives, also those past the first 3 s."""
-    stored = {**analysis.to_json(), "provider": getattr(ctx.ai, "provider", "unknown"),
+                    sticker_frames: bool = False, before: Any = None) -> dict[str, Any]:
+    """`sticker_frames`: the model saw the frames clip.clip_frames gives, also those past the first 3 s.
+    `before`: the reading this one replaces; its metadata and its stricter safety answers are kept."""
+    kept = keep_second_opinion(analysis.to_json(), before)
+    named = details.protected_in_stored(kept.get("metadata"), ctx.protected)
+    if named and named not in details.people(kept["public_figure"]):  # the metadata stage does not see it again
+        kept["public_figure"] = ", ".join([named, *details.people(kept["public_figure"])])[:80]
+    stored = {**kept, "provider": getattr(ctx.ai, "provider", "unknown"),
               "model": ctx.env.vision_model if getattr(ctx.ai, "provider", "") == "groq" else "fake"}
     if frames_analyzed:
         # Recorded for create, which notes on the sticker whether the whole clip (not just a poster) was checked.
@@ -112,10 +119,10 @@ def analysis_fields(ctx: Context, analysis: Analysis, frames_analyzed: int | Non
         if sticker_frames:
             stored["sticker_frames"] = True
     return {"analysis": stored, "kind": analysis.kind, "has_text": analysis.has_text, "language": analysis.language,
-            "category": analysis.category, "mood": list(analysis.mood), "tags": list(analysis.tags),
-            "emojis": list(analysis.emojis), "description": analysis.description, "nsfw": analysis.nsfw,
-            "minors": analysis.minors_likely, "real_person": analysis.real_person,
-            "public_figure": analysis.public_figure or None, "sticker_score": analysis.sticker_score,
+            "category": analysis.category, "mood": list(analysis.mood), "tags": stored["tags"],
+            "emojis": stored["emojis"], "description": analysis.description, "nsfw": stored["nsfw"],
+            "minors": stored["minors_likely"], "real_person": stored["real_person"],
+            "public_figure": stored["public_figure"] or None, "sticker_score": analysis.sticker_score,
             "analyzed_at": iso(ctx.now()), "status": "analyzed", "locked_until": None, "last_error": None,
             "attempts": 0}  # success: create gets a fresh attempt budget (P2)
 
@@ -211,7 +218,7 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
             continue
         for row, analysis in zip(ready, analyses, strict=True):
             ctx.store.update_source(row["id"], analysis_fields(ctx, analysis, sampled.get(row["id"]),
-                                                                    sticker_frames=True))
+                                                                    sticker_frames=True, before=row.get("analysis")))
             counts["analyzed"] += 1
         queue = queue[len(ready):]
     for row in queue:

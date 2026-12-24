@@ -57,6 +57,9 @@ def people(figure: Any) -> tuple[str, ...]:
     return tuple(name for name in (clean_text(p, 80) for p in parts) if name)
 
 
+NAMING_FIELDS = ("film", "dialogue", "song", "situation", "text")  # where words can name a person
+
+
 def names_a_person(text: str, figures: Sequence[str]) -> bool:
     """The whole value is a person's name, or their full name stands inside it."""
     normalized = normalize_name(text)
@@ -86,8 +89,13 @@ def without_people(meta: Metadata, figure: Any) -> Metadata:
 
 def protected_in(meta: Metadata, protected: Sequence[str]) -> str:
     """The court-protected person that the words on the picture or the film fields name, or ""."""
-    for text in (meta.film, meta.dialogue, meta.song, meta.situation, meta.text):
-        found = mentions_protected(text, protected)
+    return protected_in_stored({key: getattr(meta, key) for key in NAMING_FIELDS}, protected)
+
+
+def protected_in_stored(metadata: Any, protected: Sequence[str]) -> str:
+    """The same for metadata as it is stored in `analysis.metadata`."""
+    for key in NAMING_FIELDS if isinstance(metadata, Mapping) else ():
+        found = mentions_protected(clean_text(metadata.get(key), 500), protected)
         if found:
             return found
     return ""

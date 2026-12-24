@@ -364,6 +364,40 @@ def merge_into_analysis(analysis: Mapping[str, Any], meta: Metadata) -> dict[str
     return merged
 
 
+def keep_second_opinion(fresh: Mapping[str, Any], before: Any) -> dict[str, Any]:
+    """A new reading of a picture that already has metadata: the metadata stays, and its safety opinion with it.
+
+    Without this a picture that is read again loses its search words, and the metadata stage pays to read it once more.
+    Safety is merged stricter-only, as in merge_into_analysis. `metadata.by` marks a complete reading from outside the
+    worker (25 Dec 2026: all pictures, read by Claude); its other safety answers count as well."""
+    merged = dict(fresh)
+    stored = before.get("metadata") if isinstance(before, Mapping) else None
+    if not isinstance(stored, Mapping):
+        return merged
+    merged["metadata"] = dict(stored)
+
+    def words(value: Any) -> list[str]:
+        return [w for w in value if isinstance(w, str) and w.strip()] if isinstance(value, (list, tuple)) else []
+
+    merged["tags"] = list(dict.fromkeys([*words(merged.get("tags")), *words(stored.get("search_words")),
+                                         *words(stored.get("mood"))]))[:24]
+    merged["emojis"] = list(dict.fromkeys([*words(merged.get("emojis")), *words(stored.get("emojis"))]))[:5]
+    for key, source in (("template", "template"), ("topic", "occasion")):
+        if not clean_text(merged.get(key), 80) and clean_text(stored.get(source), 80):
+            merged[key] = stored[source]
+    readings = [stored, before] if stored.get("by") else [stored]
+    for reading in readings:
+        merged["nsfw"] = stricter_nsfw(str(merged.get("nsfw") or "none"), str(reading.get("nsfw") or "none"))
+        for flag in ("minors_likely", "real_person", "hate_or_slur", "politics"):
+            merged[flag] = bool(merged.get(flag)) or reading.get(flag) is True
+        levels = [str(r.get("violence_or_gore") or "none") for r in (merged, reading)]
+        merged["violence_or_gore"] = max(levels, key=lambda v: vocab.VIOLENCE_LEVELS.index(v)
+                                         if v in vocab.VIOLENCE_LEVELS else 0)
+    if stored.get("by") and not clean_text(merged.get("public_figure"), 80):
+        merged["public_figure"] = clean_text(before.get("public_figure"), 80)
+    return merged
+
+
 def new_tags(existing: Sequence[str], meta: Metadata, cap: int = 24) -> list[str]:
     """`existing` sticker tags plus the picture's search words and mood, deduped and capped."""
     out = [kept for t in existing if isinstance(t, str) and (kept := without_gaali(t)).strip()]
