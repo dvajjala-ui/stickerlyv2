@@ -85,9 +85,14 @@ EDITS: dict[str, list[tuple[str, str, str]]] = {
         ("tools/ci-signing.ps1", "/stickerlyv2\"", "/stickerdock-app\""),
     ],
 }
+# A plain file server for the website's preview, on this computer only. Node, because Windows' own `python` is often a placeholder.
+SERVE = ("const h=require('http'),f=require('fs'),t={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',png:'image/png',"
+         "webmanifest:'application/manifest+json'};h.createServer((q,r)=>{let p=new URL(q.url,'http://x').pathname;if(p.endsWith('/'))p+='index.html';"
+         "f.readFile('site'+p,(e,b)=>{r.writeHead(e?404:200,{'content-type':t[p.split('.').pop()]||'application/octet-stream'});r.end(e?'':b)})})"
+         ".listen(8080,'127.0.0.1')")
 # What "run it" means where there is something to look at.
 LAUNCH = {"admin": ("npm", ["--prefix", "admin", "run", "dev", "--", "--port", "5179", "--strictPort"], 5179),
-          "site": ("python", ["-m", "http.server", "8080", "--directory", "site"], 8080)}
+          "site": ("node", ["-e", SERVE], 8080)}
 # How each side proves it keeps its contract.
 PROOF = {"app": "`ContractTest.kt`", "site": "`site/smoke.py`", "admin": "`contract.test.ts`", "factory": "`test_contract.py`",
          "database": "`public-access.test.mjs`", "backend": "`intake-contract.test.mjs`"}

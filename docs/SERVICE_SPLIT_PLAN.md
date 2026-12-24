@@ -114,7 +114,8 @@ Order: database, backend, app, website, admin, factory last. The old repository 
 
 Two things to watch:
 - **App version.** The version is counted from commits, and a phone refuses a lower one. The split writes the present count into
-  `app/version-base.txt`, so the new repository continues from there. Releases from the old one must stop at that point.
+  `app/version-base.txt`, so the new repository continues from there. **On the day of the switch, raise it to the old repository's count of that day.** Releases from
+  the old one must stop at that point.
 - **Preview signing.** Without the signing secrets, preview builds use a key kept in the old repository's build cache. A new
   repository makes another one, and people with the preview app have to reinstall once.
 

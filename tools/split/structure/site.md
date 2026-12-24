@@ -29,4 +29,4 @@ None. The public address and key are in `index.html`. `APK_URL` is where the And
 | `site.yml` | Every change | Runs `smoke.py` |
 | `pages.yml` | Every change to `main`, once `LIVE` is `on` | Publishes to GitHub Pages (free only for a public repository) |
 
-To look at it here: `python -m http.server 8080 --directory site`.
+To look at it here: start `site` from `.claude/launch.json` (needs Node), or serve the `site` folder with any file server.
