@@ -27,9 +27,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v6
+      # The Mac machines download Java. When Temurin's site is down (25 Dec 2026), Azul's build is used instead.
+      - id: java
+        continue-on-error: true
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
+          java-version: '21'
+      - if: steps.java.outcome == 'failure'
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
           java-version: '21'
 
       - uses: gradle/actions/setup-gradle@v6
@@ -40,6 +48,7 @@ jobs:
           xcode-version: latest-stable
 
       - name: Toolchain
+        id: toolchain
         run: |
           xcodebuild -version
           java -version
@@ -85,9 +94,9 @@ jobs:
             test "$(value "$extension" CFBundleShortVersionString)" = "$(value "$app" CFBundleShortVersionString)"
           done
 
-      # Runs even when the app build failed, so both results show up in one run.
+      # Runs even when the app build failed, so both results show up in one run; without Java and Xcode it cannot.
       - name: Shared iOS tests (simulator)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: ./gradlew :shared:iosSimulatorArm64Test --stacktrace
 
       - name: Upload test reports
