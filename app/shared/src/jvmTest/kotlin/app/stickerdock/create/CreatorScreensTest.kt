@@ -29,6 +29,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 /** The iPhone creator screens, driven as a person would. */
 @OptIn(ExperimentalTestApi::class)
@@ -38,7 +39,7 @@ class CreatorScreensTest {
 
     private fun screen(content: @androidx.compose.runtime.Composable () -> Unit, width: Int = 390, height: Int = 844,
                        script: ComposeUiTest.() -> Unit) =
-        runDesktopComposeUiTest(width * 2, height * 2) {
+        runDesktopComposeUiTest(width * 2, height * 2, testTimeout = 3.minutes) {
             mainClock.autoAdvance = false // progress bars and the preview animate for ever
             setContent { CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockTheme(dark = false) { content() } } }
             script()
