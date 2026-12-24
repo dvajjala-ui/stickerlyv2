@@ -42,3 +42,7 @@ clips without player controls or bars; 48 live stickers remade and 12 hidden; 18
    ("Bahub-Ali"). Keep or hide?
 9. Weak old stickers: blank meme templates with empty white panels (`90c63c91`, `4cb47cb5`, `21840aa9`, `46729562`) and one
    with its words cut off (`440765e9`, "Time nhi h"). None like the templates has been made since 10 Dec. Hide them?
+10. Storage is over the free 1 GB. Deleting the second copy of HandNavigate's pictures frees 303 MB; the same pictures stay in
+    `sources` (`backend/worker/tools/collector_copies.py --apply`). Update HandNavigate on the server first (needs item 2).
+11. Faster reading: 1,172 waiting pictures already have a full reading by Claude. A short second safety check instead of a full
+    reading would do about 110 a day, but needs `budgets.vision_per_day` raised from 60. Wanted?

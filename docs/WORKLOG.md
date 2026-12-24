@@ -2,6 +2,19 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-25 (morning): readings kept, Groq's allowance, storage
+
+- **Readings:** `analyze` keeps a picture's `analysis.metadata` when it reads the picture again, and the stricter safety answer of the two
+  wins (`ai/metadata.keep_second_opinion`). A reading marked `metadata.by` counts as a whole second opinion. Court-protected names
+  in kept metadata are checked there too, because the metadata stage does not see the picture again.
+- **Groq's daily tokens:** requests came 1 to 4 s after the reset Groq named and were turned away, 5 to 7 per 10 answers. Between two daily-limit
+  messages the count adds up only if each of those counts in full (about 6,200 of 200,000). `RESET_MARGIN_S` waits 6 s more. Expected:
+  about 60 pictures a day instead of 44, which is also `budgets.vision_per_day`. **Unproven until a day of live runs.**
+- **Storage:** 1.02 GB of files on a plan that includes 1 GB. HandNavigate's 1,471 pictures are stored twice (322 MB). `tools/collector_copies.py`
+  in the worker counts them, and with `--apply` deletes the copies. **Not run with `--apply`: the owner decides.** HandNavigate now reads the copy
+  in `sources` when its own is gone; the server needs that version first.
+- **iPhone builds:** a second Java source when Temurin's site is down (it was, 25 Dec); the tests no longer run after a failed set-up.
+
 ## 2026-12-25 (night): one repository per service, made
 
 - Owner: make the GitHub repositories, app, HandNavigate, backend and database apart, each knowing only itself. Six private ones:

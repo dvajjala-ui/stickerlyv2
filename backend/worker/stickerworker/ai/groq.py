@@ -32,6 +32,11 @@ from .budget import Budget
 
 API_URL = "https://api.groq.com/openai/v1/chat/completions"
 IMAGE_TOKENS = 2048
+# Extra wait after the reset Groq names. The answer's own tokens are counted after that time is worked out, so a request
+# sent right at the reset came 1 to 4 s too early (24 Dec 2026: 5 to 7 rejections per 10 answers). That is not free: the
+# daily count (TPD) between two rejections adds up only when each rejected try counts with everything it asked for,
+# about 6,200 tokens of the 200,000.
+RESET_MARGIN_S = 6.0
 MAX_RATE_RETRIES = 5  # bound repeated short 429s so a stuck key stops the stage instead of spinning forever (P14)
 _CODE = re.compile(r"[a-z][a-z0-9_]{0,63}")
 _DURATION = re.compile(r"(\d+(?:\.\d+)?)(ms|h|m|s)")
@@ -245,7 +250,8 @@ class GroqClient:
         now = self._clock()
         tokens = headers.get("x-ratelimit-remaining-tokens")
         if tokens and tokens.strip().isdigit():
-            slot.tokens[model] = (int(tokens), now + (parse_duration(headers.get("x-ratelimit-reset-tokens")) or 60.0))
+            reset = parse_duration(headers.get("x-ratelimit-reset-tokens")) or 60.0
+            slot.tokens[model] = (int(tokens), now + reset + RESET_MARGIN_S)
         if (headers.get("x-ratelimit-remaining-requests") or "").strip() == "0":
             reset = parse_duration(headers.get("x-ratelimit-reset-requests")) or 60.0
             slot.cooldown_until = max(slot.cooldown_until, now + reset)

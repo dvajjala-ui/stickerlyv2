@@ -12,6 +12,7 @@ from stickerworker.ai import AIInvalid, Budget, BudgetExhausted, VisionInput
 from stickerworker.ai.groq import (
     API_URL,
     MAX_RATE_RETRIES,
+    RESET_MARGIN_S,
     GroqClient,
     InvalidResponse,
     RateLimited,
@@ -214,7 +215,7 @@ def test_token_pacing_waits_for_tpm_reset():
                                       keys=KEYS[:1])
     chat(client)
     chat(client, max_tokens=4000)  # estimate exceeds the 500 remaining tokens
-    assert clock.sleeps == [7.5]
+    assert clock.sleeps == [7.5 + RESET_MARGIN_S]  # right at the reset is a second or two too early
     assert len(requests) == 2
 
 
@@ -230,7 +231,7 @@ def test_token_pacing_is_kept_per_model():
     chat(client, max_tokens=1000)  # the text model has 7000 of its own: no wait
     assert clock.sleeps == []
     chat(client, model="openai/gpt-oss-safeguard-20b", purpose="judge", max_tokens=1000)  # 300 are not enough
-    assert clock.sleeps == [4.0]
+    assert clock.sleeps == [4.0 + RESET_MARGIN_S]
     assert len(requests) == 3
 
 
