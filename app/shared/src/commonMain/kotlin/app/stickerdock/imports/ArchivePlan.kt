@@ -1,4 +1,4 @@
-package app.stickerdock.android.imports
+package app.stickerdock.imports
 
 import app.stickerdock.core.Sha256
 import app.stickerdock.library.PackNames
@@ -8,7 +8,7 @@ import app.stickerdock.library.PackNames
  * every time the same files are opened (whatever the ZIP is called by then): that is how an archive opened again, or
  * one whose import was stopped halfway, goes into the packs it already has.
  */
-internal class ArchivePlan(private val layout: LooseArchiveLayout) {
+class ArchivePlan(private val layout: LooseArchiveLayout) {
     class PlannedPack(val key: String, val name: String, val files: List<String>)
 
     private class File(val sha: String, val group: String)
@@ -34,4 +34,19 @@ internal class ArchivePlan(private val layout: LooseArchiveLayout) {
     }
 
     private companion object { const val MIN_GROUP = 3 }
+}
+
+/** A portable pack owns its member list even when ZIP entries sit in different folders. */
+class LooseArchiveLayout(name: String, packTitle: String?, author: String?) {
+    val singlePack = name.endsWith(".wastickers", ignoreCase = true) || !packTitle.isNullOrBlank()
+    val title = packTitle.orEmpty().ifBlank { name.substringBeforeLast('.') }.ifBlank { "Imported" }
+    val publisher = author.orEmpty().ifBlank { "StickerDock" }
+
+    fun isTrayPath(path: String): Boolean =
+        singlePack && path.equals("tray.png", ignoreCase = true)
+
+    fun group(path: String, embeddedPack: String?): String {
+        if (singlePack) return title
+        return embeddedPack ?: path.substringBeforeLast('/', "").substringAfterLast('/').ifBlank { title }
+    }
 }

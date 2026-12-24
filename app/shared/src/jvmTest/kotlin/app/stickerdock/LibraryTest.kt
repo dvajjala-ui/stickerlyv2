@@ -62,6 +62,31 @@ class LibraryTest {
         assertEquals(3, lib.packs().size)
     }
 
+    @Test fun aPackBroughtInAgainAfterARatingChangeGetsNoTwin() {
+        val ids = (1..4).map { addStatic(it) }
+        val packs = lib.importWholePack("zip/r", "Cats", "StickerDock", ids)
+        lib.setRating(ids.take(2), Rating.ADULT)
+        val more = addStatic(5)
+        val again = lib.importWholePack("zip/r", "Cats", "StickerDock", ids + more)
+        assertTrue(packs.single() in again)
+        val held = lib.packs(includeAdult = true).flatMap { p -> lib.packStickers(p.id).map { it.id } }
+        assertEquals((ids + more).sorted(), held.sorted(), "each sticker is in one pack")
+        assertEquals(listOf(more), lib.packs().flatMap { p -> lib.packStickers(p.id).map { it.id } }, "the new one is in sight with 18+ off")
+    }
+
+    @Test fun whatsAppHearsOfAPackOnceItIsSaved() {
+        val ids = (1..3).map { addStatic(it) }
+        var seen = -1
+        lib.listener = app.stickerdock.library.PackChangeListener { packIds ->
+            seen = packIds.sumOf { lib.packStickers(it).size }
+            lib.listener = null
+            error("asked too early would undo the pack")
+        }
+        runCatching { lib.importWholePack("zip/s", "Cats", "StickerDock", ids) }
+        assertEquals(3, seen)
+        assertEquals(3, lib.packs().single().count, "the pack was saved before anyone was told")
+    }
+
     @Test fun aConvertedFileIsKnownAgainUntilItsStickerIsDeleted() {
         val id = addStatic(1)
         assertNull(lib.convertedSticker("file"))

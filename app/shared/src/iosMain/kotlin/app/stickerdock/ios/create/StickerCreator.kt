@@ -6,6 +6,7 @@ import app.stickerdock.core.StickerKind
 import app.stickerdock.core.StickerRules
 import app.stickerdock.core.Webp
 import app.stickerdock.create.CreateText
+import app.stickerdock.create.LottieDrawing
 import app.stickerdock.create.PhotoCreatorScreen
 import app.stickerdock.create.StickerFit
 import app.stickerdock.create.StickerMaking
@@ -43,8 +44,8 @@ internal object StickerCreator {
     }
 
     /**
-     * JPEG, PNG, HEIC, GIF or WebP bytes as a sticker WhatsApp accepts, fitted on a clear 512 × 512 canvas; a GIF or
-     * animated WebP stays animated. Null when it isn't a picture, can't be made small enough, or there is no encoder.
+     * JPEG, PNG, HEIC, GIF or WebP bytes, or a drawn sticker ([LottieFiles]), as a sticker WhatsApp accepts, fitted on a
+     * clear 512 × 512 canvas; what moves stays moving. Null when it isn't a picture, can't be made small enough, or there is no encoder.
      * Bytes that already are a valid sticker come back unchanged.
      */
     suspend fun toSticker(bytes: ByteArray): ByteArray? {
@@ -67,6 +68,7 @@ internal object StickerCreator {
 
     private fun convert(bytes: ByteArray): ByteArray? {
         val tools = IosTools()
+        if (LottieFiles.isOne(bytes)) return LottieFiles.json(bytes)?.let { LottieDrawing.sticker(tools, it) }
         val data = bytes.toNSData()
         val animation = AnimatedPicture.open(data)
         if (animation != null) {

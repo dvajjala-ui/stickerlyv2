@@ -50,6 +50,24 @@ class StickerCreatorTest {
         }
     }
 
+    /** Telegram's `.tgs`: a square that moves, gzipped. */
+    @Test fun aTelegramDrawingBecomesAMovingSticker() = runTest {
+        val json = """{"v":"5.5.2","fr":60,"ip":0,"op":60,"w":512,"h":512,"assets":[],"layers":[{"ty":4,"ind":1,"ip":0,"op":60,"st":0,
+            "ks":{"o":{"a":0,"k":100},"r":{"a":0,"k":0},"p":{"a":1,"k":[{"t":0,"s":[100,256,0],"i":{"x":[1],"y":[1]},"o":{"x":[0],"y":[0]}},
+            {"t":59,"s":[400,256,0]}]},"a":{"a":0,"k":[0,0,0]},"s":{"a":0,"k":[100,100,100]}},"shapes":[{"ty":"gr","it":[
+            {"ty":"rc","p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[120,120]},"r":{"a":0,"k":0}},
+            {"ty":"fl","c":{"a":0,"k":[1,0,0,1]},"o":{"a":0,"k":100},"r":1},
+            {"ty":"tr","p":{"a":0,"k":[0,0]},"a":{"a":0,"k":[0,0]},"s":{"a":0,"k":[100,100]},"r":{"a":0,"k":0},"o":{"a":0,"k":100}}]}]}]}"""
+            .encodeToByteArray()
+        fun le(value: Int, count: Int) = ByteArray(count) { (value ushr (8 * it)).toByte() }
+        // One stored (uncompressed) deflate block; the checksum isn't looked at.
+        val tgs = byteArrayOf(0x1f, 0x8b.toByte(), 8, 0, 0, 0, 0, 0, 0, 3) + byteArrayOf(1) + le(json.size, 2) + le(json.size.inv(), 2) + json +
+            le(0, 4) + le(json.size, 4)
+        val sticker = assertNotNull(StickerCreator.toSticker(tgs))
+        assertNull(StickerRules.problem(StickerKind.ANIMATED, Webp.inspect(sticker), sticker.size))
+        assertNull(StickerCreator.toSticker(tgs.copyOf(60)))
+    }
+
     @Test fun aStillIsNoAnimation() {
         assertNull(AnimatedPicture.open(realWebp.toNSData()))
         assertEquals(512, Pictures.open(realWebp.toNSData())?.image?.width)

@@ -273,22 +273,24 @@ class DiscoverUi(private val client: DiscoverClient, private val prefs: Prefs) {
     /** Where the counts come from; null in a build without them. Set once, by [AppModel]. */
     internal var likeCounts: (suspend (List<String>) -> Map<String, Int>)? = null
 
-    /** The counts for a page of stickers in one request. Offline, or without counts, nothing is shown. */
-    internal suspend fun loadLikes(ids: List<String>) {
-        val ask = likeCounts ?: return
+    /** The counts for a page of stickers in one request. Offline, or without counts, nothing is shown.
+     *  False when asking failed. */
+    internal suspend fun loadLikes(ids: List<String>): Boolean {
+        val ask = likeCounts ?: return true
         val wanted = ids.filter(DiscoverRules::isId).distinct()
-        if (wanted.isEmpty()) return
+        if (wanted.isEmpty()) return true
         val found = try {
             ask(wanted)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            return
+            return false
         }
         if (likes.size > KEPT * 5) likes.clear()
-        if (found.isEmpty()) return   // no connection looks the same as no likes, so what is known stays
+        if (found.isEmpty()) return true   // no connection looks the same as no likes, so what is known stays
         // A sticker nobody likes any more has no answer, so its old count goes.
         wanted.forEach { id -> found[id]?.let { likes[id] = it } ?: likes.remove(id) }
+        return true
     }
 
     // Stickers of the wall whose likes were asked for already, so coming back to Discover asks nothing twice.
@@ -298,12 +300,18 @@ class DiscoverUi(private val client: DiscoverClient, private val prefs: Prefs) {
     internal suspend fun loadWallLikes(ids: List<String>) {
         val more = ids.filter { it !in wallLikes }
         if (more.isEmpty()) return
-        loadLikes(more)
-        wallLikes += more
+        if (loadLikes(more)) wallLikes += more   // without an answer they are asked for again
     }
 
     /** The list is being fetched anew, so its counts are too. */
-    internal fun forgetWallLikes() = wallLikes.clear()
+    internal fun forgetWallLikes() {
+        wallLikes.clear()
+        likesTurn++
+    }
+
+    /** Goes up when the wall's counts are to be fetched again, also when the list itself comes back unchanged. */
+    internal var likesTurn by mutableStateOf(0)
+        private set
 
     /** The sticker twins as last worked out, for the stickers and 18+ setting in [Twins.key]. */
     internal var twins by mutableStateOf<Twins?>(null)

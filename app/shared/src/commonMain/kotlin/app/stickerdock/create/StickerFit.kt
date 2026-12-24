@@ -46,7 +46,8 @@ object StickerFit {
         AnimationLimits(firstStep = 1, slowestStep = ClipMath.FPS / ClipMath.MIN_FPS, mayShorten = true, tolerance = VIDEO_TOLERANCE)
 
     /** A GIF or animated WebP keeps its length; frames are thinned first (see [AnimationEncoder.limitsFor]). */
-    fun importLimits(durations: List<Int>): AnimationLimits = AnimationEncoder.limitsFor(durations, tolerance = IMPORT_TOLERANCE)
+    fun importLimits(durations: List<Int>, tolerance: Int = IMPORT_TOLERANCE): AnimationLimits =
+        AnimationEncoder.limitsFor(durations, tolerance)
 
     /** Encodes [frames]. [Moving.Made.fps] and the note assume frames sampled at [ClipMath.FPS], as the video creator's are. */
     fun moving(frames: StickerFrames, limits: AnimationLimits): Moving = try {

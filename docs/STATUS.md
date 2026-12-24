@@ -2,6 +2,18 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-24 (12:30): review fixes, and the newest import and Discover work on iPhone (no phone)
+
+- **App tests:** `:shared:jvmTest` 406 (5 skipped, 0 failed); Android unit tests 57, 0 failed. Fewer than before (64): the archive tests moved to shared.
+  In the run before, with the iPhone and Android builds beside it, `DiscoverFlowTest.aRelatedPackOpens…` ran into its 60 s
+  limit; it then passed three times without them. Alone it needs 30 to 39 s, so a slow machine can fail it.
+- **iPhone:** the app's Kotlin and its test sources compile for a real iPhone (`compileTestKotlinIosArm64`). **Unproven:** the
+  iPhone tests themselves (they need a Mac or `ios.yml`), and everything on a phone.
+- **Moving stickers on iPhone:** the player and the `.tgs` / `.was` drawing run in `MovingPictureTest` with the PC's Skia.
+- **Worker:** the real test tools are not on this PC, so the suite ran with small stand-ins for pytest, httpx and imagehash.
+  Every test of `remake`, `analyze`, `create`, `player`, `words` and `local_e2e` passed. The other failures were all calls into the
+  stand-in for httpx. **Not run properly:** the tests that talk to a web service; CI has to do that.
+
 ## 2026-12-24 (03:17): the owner's uploads go public by themselves
 
 - The scheduled worker read the first 8 stickers of "Kitty Love" and published all 8, general lane; 242 of 250 wait (40 a day).

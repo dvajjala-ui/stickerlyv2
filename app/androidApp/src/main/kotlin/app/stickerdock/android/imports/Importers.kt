@@ -16,6 +16,10 @@ import app.stickerdock.core.Sha256
 import app.stickerdock.core.StickerKind
 import app.stickerdock.core.Webp
 import app.stickerdock.host.OutsideSticker
+import app.stickerdock.imports.ArchivePlan
+import app.stickerdock.imports.LooseArchiveLayout
+import app.stickerdock.imports.StickerFileTypes
+import app.stickerdock.imports.extensionOf
 import app.stickerdock.library.AddResult
 import app.stickerdock.library.Origin
 import kotlinx.coroutines.CancellationException

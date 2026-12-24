@@ -2,6 +2,22 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-24 (12:30): review of the merged batch, and iPhone brought up to it
+
+- **Safety, worker:** (1) a moving sticker could use frames from after the first 3 s, which the safety reading had not seen. The
+  reading now looks at the very frames the sticker is made of (`analysis.sticker_frames`); clips read before that keep to 3 s.
+  (2) `remake` could publish a sticker again that was taken down while it worked. It now looks again before and after publishing.
+- **Worker, smaller:** a remake that is refused is not tried every run (`quality_signals.remake_refused`; name it to try again);
+  a wordless sticker takes the place only of one in its own lane; "not a sticker" refusals don't count with that rule off.
+- **App:** a crafted WebM can't exhaust the stack; like counts are asked for again after a failed request; a pack brought in again
+  after a rating change gets no twin, and nothing general goes into a pack that became 18+; WhatsApp is told of a pack after it is saved; a turned phone lets its old window go; an
+  old "Stopped" ZIP no longer hides a paused folder import.
+- **iPhone:** moving stickers play in the app; `.tgs` and `.was` files come in as stickers; a ZIP opened again completes its own
+  pack, shows "x of y", can be stopped and says what was left out; Telegram links in long texts are found; errors reach the log.
+- `ArchivePlan` and `StickerFileTypes` are shared by both phones now. `skiaMain` holds code for iPhone that the PC can test.
+- **Left out on iPhone:** WebM video stickers (counted and explained), and web links from the share sheet.
+- **Next:** `ios.yml` and the worker tests on GitHub, then a check on an iPhone.
+
 ## 2026-12-24 (05:00): the Wikimedia search stops when it is told "busy"
 
 - The worker's own search for clips (Wikimedia Commons) failed on all 14 runs looked at, 22 and 23 Dec. Asked by hand,

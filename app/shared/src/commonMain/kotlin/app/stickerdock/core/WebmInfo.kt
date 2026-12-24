@@ -3,8 +3,8 @@ package app.stickerdock.core
 /** The one thing asked of a WebM file here: does it say its picture is see-through? */
 object WebmInfo {
     private const val ALPHA_MODE = 0x53C0L
-    /** Segment, Tracks, TrackEntry and Video: the elements AlphaMode lies in. */
-    private val inside = setOf(0x18538067L, 0x1654AE6BL, 0xAEL, 0xE0L)
+    /** Segment, Tracks, TrackEntry and Video: the elements AlphaMode lies in, outermost first. */
+    private val path = longArrayOf(0x18538067L, 0x1654AE6BL, 0xAEL, 0xE0L)
 
     /**
      * True when a track carries transparency (`AlphaMode` 1: the see-through part is a second picture beside each
@@ -16,16 +16,19 @@ object WebmInfo {
         return scan(bytes, header.end, bytes.size)
     }
 
-    private fun scan(bytes: ByteArray, from: Int, to: Int): Boolean? {
+    /** Goes only down [path], [depth] steps so far: a file made to nest the same element without end leads nowhere. */
+    private fun scan(bytes: ByteArray, from: Int, to: Int, depth: Int = 0): Boolean? {
         var at = from
         var found: Boolean? = null
         while (at < to) {
             val e = Ebml.element(bytes, at) ?: return found
             val end = minOf(e.end ?: to, to)   // no size given: it runs to the end of what it is in
-            when (e.id) {
-                ALPHA_MODE -> if ((e.start until end).any { bytes[it].toInt() != 0 }) return true
-                0xE0L -> { if (scan(bytes, e.start, end) == true) return true; found = false }
-                in inside -> when (scan(bytes, e.start, end)) { true -> return true; false -> found = false; null -> Unit }
+            if (depth == path.size) {
+                if (e.id == ALPHA_MODE && (e.start until end).any { bytes[it].toInt() != 0 }) return true
+            } else if (e.id == path[depth]) {
+                val inner = scan(bytes, e.start, end, depth + 1)
+                if (inner == true) return true
+                if (inner == false || depth == path.size - 1) found = false
             }
             at = end
         }

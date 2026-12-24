@@ -1,11 +1,11 @@
-package app.stickerdock.android.imports
+package app.stickerdock.imports
 
 import app.stickerdock.host.OutsideSticker
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 class ArchivePlanTest {
     private fun plan(name: String, vararg files: Triple<String, String, String?>, title: String? = null) =
@@ -40,10 +40,6 @@ class ArchivePlanTest {
         assertEquals(OutsideSticker.STILL, StickerFileTypes.format("a.webp"))
         assertNull(StickerFileTypes.format("a.mp4"))
         assertTrue(StickerFileTypes.missed("a.mp4"))
-        listOf("title.txt", "a.webm", "x.y/README", "contents.json").forEach { assertFalse(it, StickerFileTypes.missed(it)) }
-    }
-
-    @Test fun theSummarySaysHowManyCouldNotComeIn() {
-        assertEquals("Done: 116 added · 3 couldn't be brought in · 5 packs", ImportSummary(5, 116, 0, 3).describe())
+        listOf("title.txt", "a.webm", "x.y/README", "contents.json").forEach { assertFalse(StickerFileTypes.missed(it), it) }
     }
 }

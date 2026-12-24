@@ -3,6 +3,7 @@
 package app.stickerdock.ios
 
 import app.cash.sqldelight.driver.native.NativeSqliteDriver
+import app.stickerdock.core.AppLog
 import app.stickerdock.db.StickerDatabase
 import app.stickerdock.discover.DiscoverClient
 import app.stickerdock.host.Prefs
@@ -27,6 +28,10 @@ internal class IosGraph private constructor() {
     val files = IosStickerFiles(Dirs.support + "/stickers")
     val prefs = IosPrefs(NSUserDefaults.standardUserDefaults)
     val events = EventLog()
+
+    init {
+        AppLog.sink = events::record
+    }
 
     private val driver = NativeSqliteDriver(StickerDatabase.Schema, "library.db", onConfiguration = { config ->
         config.copy(extendedConfig = DatabaseConfiguration.Extended(foreignKeyConstraints = true))

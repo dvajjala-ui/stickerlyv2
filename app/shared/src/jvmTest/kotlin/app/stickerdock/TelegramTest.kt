@@ -79,6 +79,9 @@ class WebmInfoTest {
 
     @Test fun damagedFilesAreUnknownAndNeverCrash() {
         assertNull(WebmInfo.hasAlpha(ByteArray(0)))
+        // Track entries inside track entries without end used to run out of stack.
+        val header = byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte(), 0x80.toByte())
+        assertNull(WebmInfo.hasAlpha(header + ByteArray(400_000) { if (it % 2 == 0) 0xAE.toByte() else -1 }))
         assertNull(WebmInfo.hasAlpha(TestWebp.vp8()))
         for (n in seeThrough.indices) WebmInfo.hasAlpha(seeThrough.copyOf(n))
         for (n in solid.indices) WebmInfo.hasAlpha(solid.copyOf().also { it[n] = -1 })

@@ -1,17 +1,11 @@
-package app.stickerdock.android.imports
+package app.stickerdock.imports
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class LooseArchiveLayoutTest {
-    @Test fun anOpaqueFileUriCanUseTheShareMimeType() {
-        assertTrue(isSharedArchive("992", null, "application/x-wastickers"))
-        assertTrue(isSharedArchive("REACTIONS.WASTICKERS", null, null))
-        assertFalse(isSharedArchive("992", "image/webp", "application/octet-stream"))
-    }
-
     @Test fun aPackUsesItsOwnTitleAndPublisherAcrossFolders() {
         val layout = LooseArchiveLayout("example.wastickers", "Chai Replies", "Pack Author")
         assertTrue(layout.singlePack)

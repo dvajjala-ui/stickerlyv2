@@ -199,6 +199,27 @@ class ImportTest {
         assertEquals(listOf("Bollywood"), library.packs().map { it.name })
     }
 
+    @Test fun aZipOpenedAgainFillsItsOwnPackAndSaysWhatCantCome() {
+        val files = arrayOf("title.txt" to "Cats".encodeToByteArray(), "1.webp" to TestWebp.vp8(salt = 1), "2.png" to TestWebp.pngHeader(800, 600),
+            "3.webp" to TestWebp.vp8(salt = 3), "4.webm" to ByteArray(20), "5.mp4" to ByteArray(20))
+        val (library, _) = newTestLibrary()
+        var made = 0
+        val check = StickerCheck(convert = { made++; TestWebp.vp8(salt = 40) }) { null }
+        val ticks = mutableListOf<Int?>()
+        val cut = ArchiveImport(library, check, stopped = { ticks.size >= 2 }, tick = { ticks += it.total }).import(zipOf(*files), "Cats.zip")
+        assertTrue(cut.stopped)
+        assertEquals(2, cut.added)
+        assertEquals(listOf<Int?>(3, 3), ticks)
+        assertEquals(2, library.packs().single().count)
+
+        val rest = ArchiveImport(library, check).import(zipOf(*files), "Cats (1).zip")
+        assertFalse(rest.stopped)
+        assertEquals(listOf(1, 2, 2), listOf(rest.added, rest.duplicates, rest.rejected))
+        assertEquals(mapOf(ArchiveImport.NO_VIDEO to 1, ArchiveImport.NOT_A_STICKER to 1), rest.reasons)
+        assertEquals(3, library.packs().single().count)
+        assertEquals(1, made, "a converted file is known the second time")
+    }
+
     @Test fun v1BackupMaturePacksBecomeVaultPacks() {
         val manifest = """{"version":1,"packs":[{"id":"p1","name":"Old private","rating":"MATURE",
             "stickers":[{"name":"s1.webp","label":"one"},{"name":"s2.webp","label":"two"},{"name":"s3.webp","label":"three"}]}]}"""

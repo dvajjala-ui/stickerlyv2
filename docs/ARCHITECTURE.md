@@ -16,7 +16,8 @@
 ## Mobile (`app/`)
 - `shared/` (KMP: Android, iOS, JVM tests) — `core/` WebP parsing (simple + extended + animated), animated muxer,
   WhatsApp rules, SHA-256, tags/emoji; `library/` SQLDelight sticker-first DB + rules; `discover/` client and saver;
-  `ui/` Compose Multiplatform screens; `host/` interface the platform implements.
+  `ui/` Compose Multiplatform screens; `host/` interface the platform implements; `imports/` how a ZIP becomes packs.
+  `skiaMain` is shared by iOS and the JVM tests: playing moving pictures and drawing `.tgs`/`.was` with Skia.
 - `androidApp/` — `whatsapp/` provider (WhatsApp contract) and directory (targets, whitelist, intents); `dual/`
   companion mode, sync provider, cross-profile launch; `keyboard/` IME + test field; `imports/` SAF folder importer,
   archives, share-sheet, WorkManager job; `export/` .wastickers and backup; `media/` normalizer and tray maker.

@@ -716,8 +716,9 @@ class Library(
             if (adult && pack.rating != Rating.ADULT.name) q.setPackRating(Rating.ADULT.name, now(), packId)
             if (pack.tray_sticker_id == null && added.isNotEmpty()) q.setPackTray(added.first(), now(), packId)
             if (added.isNotEmpty()) q.bumpPack(now(), packId)
+            // Also when this is part of a bigger change (importWholePack): WhatsApp asks for the pack at once.
+            if (added.isNotEmpty()) afterCommit { notify(listOf(packId)) }
         }
-        if (added.isNotEmpty()) notify(listOf(packId))
         return PackAddResult(added, skipped)
     }
 
@@ -798,7 +799,7 @@ class Library(
         val base = PackNames.clean(name).ifBlank { "Sticker pack" }
         groups.flatMap { (group, members) ->
             val (kind, rating) = group
-            fun remoteId(part: Int) = "$APP_PACK_PREFIX$key/${kind.lowercase()}/${rating.lowercase()}/$part"
+            fun remoteId(part: Int, of: String = rating) = "$APP_PACK_PREFIX$key/${kind.lowercase()}/${of.lowercase()}/$part"
             fun partName(part: Int) = base + buildString {
                 if (groups.size > 1 && kind == StickerKind.ANIMATED.name) append(" · Animated")
                 if (rating == Rating.ADULT.name) append(" · 18+")
@@ -817,16 +818,22 @@ class Library(
                     known[part] = earlier
                 }
             }
-            val packs = known.values.toMutableList()
-            var left = members.map { it.id }.filter { id -> known.values.none { isInPack(it, id) } }
+            // A sticker whose rating changed since is still in the pack of its old rating; it doesn't get a second one.
+            val before = Rating.entries.filter { it.name != rating }
+                .flatMap { of -> parts.mapNotNull { part -> q.packByRemoteId(remoteId(part, of.name)).executeAsOneOrNull()?.id } }
+                .filter { pack -> members.any { isInPack(pack, it.id) } }
+            val packs = (known.values + before).toMutableList()
+            var left = members.map { it.id }.filter { id -> packs.none { isInPack(it, id) } }
             for (part in parts) {
                 if (left.isEmpty()) break
+                // A pack that became 18+ is out of sight with 18+ off, so nothing general goes into it, nor the reverse.
+                if (known[part]?.let { q.packById(it).executeAsOne().rating != rating } == true) continue
                 val packId = known[part] ?: createPack(partName(part), StickerKind.valueOf(kind), Rating.valueOf(rating),
                     origin = APP_ORIGIN, remoteId = remoteId(part), publisher = publisher).also { packs += it }
                 left = left - addToPack(packId, left).added.toSet()
             }
             packs
-        }
+        }.distinct()
     }
 
     /** A pack made by an import before imports had keys: one of [names], same kind and rating, and nothing in it but [ids]. */

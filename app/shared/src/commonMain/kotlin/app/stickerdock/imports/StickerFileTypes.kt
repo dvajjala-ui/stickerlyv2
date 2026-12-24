@@ -1,13 +1,12 @@
-package app.stickerdock.android.imports
+package app.stickerdock.imports
 
 import app.stickerdock.host.OutsideSticker
-import java.util.Locale
 
-internal fun extensionOf(name: String) = name.substringAfterLast('/').substringAfterLast('.', "").lowercase(Locale.ROOT)
+fun extensionOf(name: String) = name.substringAfterLast('/').substringAfterLast('.', "").lowercase()
 
 /** What the files in a picked ZIP are, by name. */
-internal object StickerFileTypes {
-    /** Pictures, and WhatsApp's own `.was`: everything [app.stickerdock.android.media.StickerNormalizer] reads. */
+object StickerFileTypes {
+    /** Pictures, and WhatsApp's own `.was`: everything both phones' picture converters read. */
     val images = setOf("webp", "png", "jpg", "jpeg", "heic", "heif", "gif", "was")
     /** Files that come along with stickers and aren't any. */
     private val notes = setOf("txt", "json", "html", "htm", "md", "nfo", "url", "ini", "db", "xml", "csv", "")

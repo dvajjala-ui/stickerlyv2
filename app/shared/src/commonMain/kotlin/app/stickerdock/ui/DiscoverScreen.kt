@@ -221,7 +221,7 @@ fun DiscoverScreen(app: AppModel, modifier: Modifier, scope: CoroutineScope, onO
         if (tab == DiscoverTab.BROWSE) pager.loadMore()
     }
 
-    LaunchedEffect(feed.items) { ui.loadWallLikes(feed.items.map { it.id }) }
+    LaunchedEffect(feed.items, ui.likesTurn) { ui.loadWallLikes(feed.items.map { it.id }) }
 
     val packsEmpty = packFeed.loaded && !packFeed.loading && packFeed.error == null && packFeed.items.isEmpty()
     val stickersEmpty = feed.loaded && !feed.loading && feed.error == null && feed.items.isEmpty()

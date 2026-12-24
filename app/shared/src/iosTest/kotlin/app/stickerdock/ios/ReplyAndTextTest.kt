@@ -44,6 +44,7 @@ class ReplyAndTextTest {
         assertEquals("kal milte hai?", ReplyInbox.textOf("  kal milte hai?\n")?.value)
         assertEquals(ReplyShare.MESSAGE_LIMIT, ReplyInbox.textOf("a".repeat(1_000))?.value?.length)
         assertNull(ReplyInbox.textOf(" \n "))
+        assertEquals("https://t.me/addstickers/Cats_1", ReplyInbox.textOf("look ".repeat(100) + "t.me/addstickers/Cats_1")?.value)
         assertNull(ReplyInbox.textOf(null))
     }
 

@@ -22,13 +22,13 @@ import app.stickerdock.ios.imports.ArchiveImport
 import app.stickerdock.ios.imports.Checked
 import app.stickerdock.ios.imports.FolderImport
 import app.stickerdock.ios.imports.FolderSource
-import app.stickerdock.ios.imports.IMAGE_EXTENSIONS
+import app.stickerdock.ios.imports.IPHONE_FORMATS
 import app.stickerdock.ios.imports.ImportSummary
 import app.stickerdock.ios.imports.ImportTick
 import app.stickerdock.ios.imports.StickerCheck
 import app.stickerdock.host.OutsideSticker
 import app.stickerdock.host.ReadySticker
-import app.stickerdock.ios.imports.extensionOf
+import app.stickerdock.ios.imports.readable
 import app.stickerdock.ios.keyboard.KeyboardExport
 import app.stickerdock.ios.reply.ReplyInbox
 import app.stickerdock.ios.text.AutoTagRunner
@@ -126,9 +126,12 @@ internal class IosHost(private val graph: IosGraph, private val presenter: Prese
     private var backgroundTask = UIBackgroundTaskInvalid
 
     @Volatile private var stopRequested = false
-    @Volatile private var currentLabel = "Importing"
+    /** Stop was pressed. Unlike [stopRequested], not set when iOS ends our time in the background: only a folder can go on later. */
+    @Volatile private var cancelled = false
+    @Volatile private var current: ImportJob? = null
 
-    private class ImportJob(val label: String, val work: () -> ImportSummary)
+    /** [canPause]: a stopped folder import can go on later; the others are done again. */
+    private class ImportJob(val label: String, val canPause: Boolean = false, val work: () -> ImportSummary)
 
     /** The app is open: reading words on stickers waits for this. */
     @Volatile private var active = true
@@ -234,9 +237,10 @@ internal class IosHost(private val graph: IosGraph, private val presenter: Prese
         }
     }
 
-    /** Still pictures only: iOS reads no WebM, and nothing here draws Lottie. */
+    override val outsideStickers: Set<OutsideSticker> = IPHONE_FORMATS
+
     override suspend fun readySticker(bytes: ByteArray, format: OutsideSticker): ReadySticker? =
-        if (format != OutsideSticker.STILL) null
+        if (format !in IPHONE_FORMATS) null
         else withContext(Dispatchers.Default) { (check.check(bytes) as? Checked.Ok)?.let { ReadySticker(it.bytes, it.dhash) } }
 
     override fun importArchives() {
@@ -300,6 +304,7 @@ internal class IosHost(private val graph: IosGraph, private val presenter: Prese
 
     override fun cancelImport() {
         stopRequested = true
+        cancelled = true
         queue.clear()
     }
 
@@ -312,7 +317,7 @@ internal class IosHost(private val graph: IosGraph, private val presenter: Prese
 
     /** [session] continues that paused import; without it, the same folder's unfinished one or a new one is used. */
     private fun importFolder(url: NSURL, session: String? = null) {
-        enqueue(ImportJob("Importing ${url.lastPathComponent ?: "folder"}") {
+        enqueue(ImportJob("Importing ${url.lastPathComponent ?: "folder"}", canPause = true) {
             withSecurityScope(url) {
                 val root = url.path ?: error("Can't open this folder")
                 val source = FilesFolder(root, url.lastPathComponent ?: "Folder")
@@ -332,7 +337,7 @@ internal class IosHost(private val graph: IosGraph, private val presenter: Prese
         withSecurityScope(url) {
             val path = url.path ?: error("Can't open this file")
             val zip = ZipReader(MappedFile(path), ZlibInflater)
-            ArchiveImport(library, check).import(zip, url.lastPathComponent ?: "Imported")
+            ArchiveImport(library, check, stopped = { cancelled }, tick = ::progress).import(zip, url.lastPathComponent ?: "Imported")
         }
     } finally {
         if (Dirs.isOurInboxCopy(url)) Dirs.remove(url.path ?: "")
@@ -342,7 +347,7 @@ internal class IosHost(private val graph: IosGraph, private val presenter: Prese
         val ids = mutableListOf<String>()
         var summary = ImportSummary.EMPTY
         for (url in urls) {
-            if (stopRequested) break
+            if (cancelled) { summary = summary.copy(stopped = true); break }
             val one = try {
                 withSecurityScope(url) { importImage(url, ids) }
             } catch (e: Exception) {
@@ -409,7 +414,6 @@ internal class IosHost(private val graph: IosGraph, private val presenter: Prese
         queue.addLast(job)
         if (importing) return showMessage("Queued: ${job.label}")
         importing = true
-        stopRequested = false
         beginBackgroundTask()
         scope.launch {
             try {
@@ -425,14 +429,18 @@ internal class IosHost(private val graph: IosGraph, private val presenter: Prese
     }
 
     private suspend fun execute(job: ImportJob) {
-        currentLabel = job.label
-        _import.value = ImportProgress(job.label, 0, 0, 0, 0, running = true)
+        // Stop also empties the queue, so a job still in it was asked for afterwards.
+        stopRequested = false
+        cancelled = false
+        current = job
+        _import.value = ImportProgress(job.label, 0, 0, 0, 0, running = true, canPause = job.canPause)
         val result = withContext(Dispatchers.Default) { runCatching { job.work() } }
         result.fold(
             onSuccess = { s ->
                 graph.events.record("import", "${job.label}: ${s.describe()}${s.topReason?.let { " ($it)" } ?: ""}")
                 _import.value = ImportProgress(if (s.paused) "Import paused · ${s.added} added so far" else s.describe(),
-                    s.scanned, s.added, s.duplicates, s.rejected, running = false, message = s.topReason, paused = s.paused)
+                    s.scanned, s.added, s.duplicates, s.rejected, running = false,
+                    message = s.topReason ?: if (s.stopped) "Do it again to bring in the rest." else null, paused = s.paused)
             },
             onFailure = { e ->
                 graph.events.record("import", "${job.label} failed: ${e.message}")
@@ -442,7 +450,10 @@ internal class IosHost(private val graph: IosGraph, private val presenter: Prese
     }
 
     private fun progress(t: ImportTick) {
-        _import.value = ImportProgress(currentLabel, t.scanned, t.added, t.duplicates, t.rejected, running = true, message = t.current)
+        val job = current ?: return
+        val label = t.total?.let { "${job.label} · ${t.scanned} of $it" } ?: job.label
+        _import.value = ImportProgress(label, t.scanned, t.added, t.duplicates, t.rejected, running = true, message = t.current,
+            canPause = job.canPause)
     }
 
     /** Keeps an import alive for a while when the user leaves the app; on expiry the import pauses cleanly. */
@@ -846,7 +857,7 @@ internal class FilesFolder(private val root: String, override val name: String) 
         val all = NSFileManager.defaultManager.subpathsOfDirectoryAtPath(root, null).orEmpty().filterIsInstance<String>()
         return all.asSequence()
             .filter { path -> path.split('/').let { parts -> parts.size <= maxDepth + 1 && parts.none { it.startsWith(".") } } }
-            .filter { extensionOf(it) in IMAGE_EXTENSIONS }
+            .filter(::readable)
             .sorted()
             .take(maxEntries)
             .toList()

@@ -41,6 +41,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -197,6 +198,7 @@ fun StickerDockRoot(
     val app = remember(host, library, discover, sync) { AppModel(host, library, discover, sync) }
     // Outlives this screen, so turning the phone doesn't throw away a pack that is coming in.
     val telegram = viewModel { TelegramUi(host, library, discover) }
+    SideEffect { telegram.host = host }   // the turned phone has a new one; the old window can go
     LaunchedEffect(sync) { sync?.watch() }
     LaunchedEffect(app) { ThemeModeState.mode = app.themeMode }
     val isDark = dark ?: app.themeMode.isDark(isSystemInDarkTheme())

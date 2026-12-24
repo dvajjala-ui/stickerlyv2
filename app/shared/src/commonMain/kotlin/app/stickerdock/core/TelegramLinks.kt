@@ -15,6 +15,8 @@ object TelegramLinks {
     /** The name in the first such link anywhere in [text], as when a message with a link is shared. */
     fun find(text: String?): String? = first(text.orEmpty())?.groupValues?.get(1)
 
+    fun url(name: String) = "https://t.me/addstickers/$name"
+
     /** "not.t.me/addstickers/x" and "site.com/t.me/addstickers/x" are other sites. */
     private fun first(text: String): MatchResult? = (web.findAll(text) + app.findAll(text))
         .filter { m -> m.range.first == 0 || text[m.range.first - 1].let { !it.isLetterOrDigit() && it !in "._-/@" } }

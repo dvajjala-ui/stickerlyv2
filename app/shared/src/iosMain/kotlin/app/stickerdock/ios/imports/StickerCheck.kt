@@ -5,6 +5,7 @@ import app.stickerdock.core.StickerKind
 import app.stickerdock.core.StickerPackExif
 import app.stickerdock.core.StickerRules
 import app.stickerdock.core.Webp
+import app.stickerdock.ios.create.LottieFiles
 
 sealed interface Checked {
     /** WhatsApp-ready WebP bytes; [dhash] (first-frame perceptual hash) is computed on first use. */
@@ -24,13 +25,17 @@ sealed interface Checked {
 /**
  * iPhone counterpart of Android's StickerNormalizer: keeps stickers that already meet WhatsApp's rules
  * byte-for-byte, repairs animated WebP containers with the shared [AnimatedWebpFixer] (no re-encoding), and hands
- * everything else (PNG, JPEG, GIF, HEIC, wrong-size WebP) to [convert], the app's WebP encoder. Whatever [convert]
+ * everything else (PNG, JPEG, GIF, HEIC, wrong-size WebP, drawn stickers) to [convert], the app's WebP encoder. Whatever [convert]
  * returns is checked again; null or an unusable result becomes a reason the user can read.
  */
 class StickerCheck(private val convert: (ByteArray) -> ByteArray? = { null }, private val hasher: (ByteArray) -> Long?) {
     fun check(input: ByteArray): Checked {
         if (input.size > MAX_INPUT_BYTES) return Checked.Fail("File is larger than 20 MB")
-        if (!Webp.isWebp(input)) return if (looksLikeImage(input)) converted(input, null, NOT_CONVERTED) else Checked.Fail("Not an image")
+        if (!Webp.isWebp(input)) return when {
+            looksLikeImage(input) -> converted(input, null, NOT_CONVERTED)
+            LottieFiles.isOne(input) -> converted(input, null, NOT_DRAWN)
+            else -> Checked.Fail("Not an image")
+        }
         val info = Webp.inspect(input) ?: return Checked.Fail("Damaged WebP file")
         val exif = Webp.packExif(input)
         val kind = if (info.animated) StickerKind.ANIMATED else StickerKind.STATIC
@@ -51,6 +56,7 @@ class StickerCheck(private val convert: (ByteArray) -> ByteArray? = { null }, pr
     companion object {
         const val MAX_INPUT_BYTES = 20_000_000
         const val NOT_CONVERTED = "Couldn't turn this picture into a sticker"
+        const val NOT_DRAWN = "Couldn't turn this drawn sticker into a WhatsApp sticker"
         const val NOT_RESIZED = "Couldn't resize this sticker for WhatsApp"
         const val NOT_REENCODED = "Couldn't make this moving sticker small enough for WhatsApp"
 

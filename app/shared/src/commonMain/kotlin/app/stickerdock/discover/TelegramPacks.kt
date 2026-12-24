@@ -60,7 +60,13 @@ private suspend fun DiscoverClient.telegram(name: String, file: String? = null):
         throw TelegramFailure(TelegramProblem.NO_ANSWER)
     }
     if (response.status.isSuccess()) return response
-    val error = runCatching { answers.decodeFromString<Refused>(response.bodyAsText()).error }.getOrNull()
+    val error = try {
+        answers.decodeFromString<Refused>(response.bodyAsText()).error
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
     throw TelegramFailure(when (error) {
         "not_configured" -> TelegramProblem.NOT_SWITCHED_ON
         "not_found", "bad_request" -> TelegramProblem.NOT_FOUND
@@ -146,7 +152,7 @@ class TelegramImporter(
         ready(bytes, requireNotNull(sticker.format))
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (e: Exception) {
+    } catch (e: Throwable) {   // out of memory on one sticker must not take the others, or the app, with it
         AppLog.warn("telegram", "a ${sticker.kind} sticker couldn't be used", e)
         null
     }

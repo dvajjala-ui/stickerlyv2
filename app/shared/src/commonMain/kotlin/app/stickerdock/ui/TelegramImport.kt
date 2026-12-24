@@ -43,6 +43,7 @@ import app.stickerdock.library.Library
 import app.stickerdock.library.PackNames
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 internal object TelegramText {
@@ -78,7 +79,7 @@ internal object TelegramText {
 }
 
 /** Where bringing in one Telegram pack stands. Closing the sheet or turning the phone doesn't stop the work. */
-class TelegramUi(private val host: HostActions, private val library: Library, private val client: DiscoverClient) : ViewModel() {
+class TelegramUi(internal var host: HostActions, private val library: Library, private val client: DiscoverClient) : ViewModel() {
     sealed interface Step {
         data object Looking : Step
         class Found(val pack: TelegramPack) : Step
@@ -93,7 +94,7 @@ class TelegramUi(private val host: HostActions, private val library: Library, pr
         private set
     private var name = ""
     private var job: Job? = null
-    private val formats = host.outsideStickers
+    private val formats get() = host.outsideStickers
 
     fun usable(pack: TelegramPack) = pack.stickers.count { it.format in formats }
 
@@ -128,6 +129,7 @@ class TelegramUi(private val host: HostActions, private val library: Library, pr
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
+                ensureActive()   // closed meanwhile: nothing to say
                 Step.Failed((e as? TelegramFailure)?.problem ?: TelegramProblem.NO_ANSWER, pack)
             }
         }

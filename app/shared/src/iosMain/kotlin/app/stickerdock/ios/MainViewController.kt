@@ -18,8 +18,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeUIViewController
 import app.stickerdock.core.DeepLinkInbox
 import app.stickerdock.core.DeepLinks
+import app.stickerdock.ui.MovingPictures
 import app.stickerdock.ui.StickerDockRoot
 import app.stickerdock.ui.StickerDockTheme
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
 import kotlinx.coroutines.delay
 import platform.Foundation.NSURL
 import platform.UIKit.UIViewController
@@ -29,6 +32,7 @@ import platform.UIKit.UIViewController
  * `MainViewControllerKt.MainViewController()` (see iosApp/iosApp/ContentView.swift).
  */
 fun MainViewController(): UIViewController {
+    SingletonImageLoader.setSafe { context -> ImageLoader.Builder(context).components { add(MovingPictures()) }.build() }
     val graph = IosGraph.shared
     val presenter = Presenter()
     val host = IosHost(graph, presenter)

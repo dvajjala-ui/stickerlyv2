@@ -29,7 +29,14 @@ kotlin {
         androidResources { enable = true }
     }
 
+    applyDefaultHierarchyTemplate()
+
     sourceSets {
+        // What Skia draws or decodes: shipped in the iPhone app, and tested on the PC through the JVM target.
+        val skiaMain by creating { dependsOn(commonMain.get()) }
+        iosMain { dependsOn(skiaMain) }
+        jvmMain { dependsOn(skiaMain) }
+
         commonMain.dependencies {
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)

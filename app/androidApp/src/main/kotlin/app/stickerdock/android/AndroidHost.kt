@@ -375,7 +375,10 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
             WorkManager.getInstance(activity).getWorkInfosForUniqueWorkFlow(ImportWorker.UNIQUE).collect { infos ->
                 val info = infos.lastOrNull { !it.state.isFinished }?.also { watched = it.id }
                     ?: infos.firstOrNull { it.id == watched } ?: infos.lastOrNull()
-                _import.value = info?.let(::toProgress) ?: withContext(Dispatchers.IO) { pausedImport() }
+                // "Stopped" from an earlier start of the app is old news; a folder import that waits is not.
+                val old = info?.state == WorkInfo.State.CANCELLED && info.id != watched
+                val paused = if (info == null || old) withContext(Dispatchers.IO) { pausedImport() } else null
+                _import.value = paused ?: info?.let(::toProgress) ?: withContext(Dispatchers.IO) { pausedImport() }
             }
         }
     }

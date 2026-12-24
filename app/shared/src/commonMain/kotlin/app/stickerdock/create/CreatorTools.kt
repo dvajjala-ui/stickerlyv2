@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import app.stickerdock.core.AnimationLimits
 import app.stickerdock.core.FrameRect
 import app.stickerdock.core.StickerFrames
 import app.stickerdock.core.StickerRules
@@ -92,10 +93,11 @@ object StickerMaking {
     }
 
     /** A whole animated picture (GIF, animated WebP) as a moving sticker, with its own timing and no margin. */
-    fun animation(tools: CreatorTools, durations: List<Int>, picture: (Int) -> ImageBitmap?): StickerFit.Moving =
+    fun animation(tools: CreatorTools, durations: List<Int>, limits: AnimationLimits = StickerFit.importLimits(durations),
+                  picture: (Int) -> ImageBitmap?): StickerFit.Moving =
         StickerFit.moving(DrawnFrames(tools, durations.size, { durations[it] }, margin = 0, caption = null) { i ->
             picture(i) ?: throw UnreadableFrameException()
-        }, StickerFit.importLimits(durations))
+        }, limits)
 
     /** Cuts the clear border off a cut-out, so the subject fills the sticker. */
     fun trim(image: ImageBitmap): ImageBitmap {
