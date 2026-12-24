@@ -117,16 +117,17 @@ def poster(data: bytes, mime: str) -> Image.Image:
     return image.convert("RGBA")
 
 
-def clip_frames(data: bytes, mime: str) -> list[Image.Image]:
+def clip_frames(data: bytes, mime: str, *, read_on: bool = True) -> list[Image.Image]:
     """The clip's frames for a sticker: at most MAX_CLIP_MS, without a video player's controls and without a blank or
-    fading start. Raises PlayerControls when the controls never leave the picture."""
+    fading start. Raises PlayerControls when the controls never leave the picture. `read_on`: frames that went for the
+    controls are made up for from past MAX_CLIP_MS. Off for a clip whose safety reading saw only that much."""
     def decode(max_ms: int) -> list[Image.Image]:
         return (video_frames(data, mime, max_ms=max_ms) if mime in VIDEO_MIMES
                 else resample(image_frames(data), max_ms=max_ms))
 
     raw = decode(MAX_CLIP_MS)
     clean = without_controls(raw)
-    if clean is None or len(clean) < len(raw):  # make up for the frames that went from further on in the video
+    if read_on and (clean is None or len(clean) < len(raw)):  # make up for the lost frames from further on in the video
         clean = without_controls(decode(2 * MAX_CLIP_MS))
     if clean is None:
         raise PlayerControls("player_controls")

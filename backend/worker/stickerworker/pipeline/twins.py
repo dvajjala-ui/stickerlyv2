@@ -34,10 +34,12 @@ LOOKS_PER_RUN = 150  # a look is one download and about a second of work
 HEX = 16
 # last_error of a source that was read and refused for what is on it. Not for a switch the owner may turn (a category,
 # politics) or for a sticker that failed on the way.
-REFUSED = ("not_a_sticker:model_skip", "not_a_sticker:text_post", "not_a_sticker:too_much_text",
-           "not_a_sticker:low_sticker_score", "low_sticker_score", "private_child_photo", "policy:explicit*",
-           "policy:hate_or_slur*", "policy:graphic_violence*", "policy:protected_person*", "policy:minor_unsafe*",
+REFUSED = ("low_sticker_score", "private_child_photo", "policy:explicit*", "policy:hate_or_slur*",
+           "policy:graphic_violence*", "policy:protected_person*", "policy:minor_unsafe*",
            "policy:real_person_sexualised*")
+# The same for "Is it a sticker?", which counts only while the owner has it on (settings.sticker_fit).
+UNFIT = ("not_a_sticker:model_skip", "not_a_sticker:text_post", "not_a_sticker:too_much_text",
+         "not_a_sticker:low_sticker_score")
 
 
 def joined(hashes: Iterable[str]) -> str:
@@ -67,7 +69,8 @@ class Twins:
         self.windows: list[list[int]] = []
         for source_id, phash, windows in ctx.store.window_fingerprints(WINDOW):
             self._add(source_id, phash, windows)
-        for source_id, phash in ctx.store.refused_fingerprints(REFUSED, WINDOW):
+        reasons = (*REFUSED, *UNFIT) if ctx.settings.sticker_fit.enabled else REFUSED
+        for source_id, phash in ctx.store.refused_fingerprints(reasons, WINDOW):
             self._add(source_id, phash, "")
             self.refused.add(source_id)
 

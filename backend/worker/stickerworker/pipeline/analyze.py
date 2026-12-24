@@ -49,7 +49,10 @@ def is_animated_source(row: Row) -> bool:
 
 def sample_clip_frames(data: bytes, mime: str) -> list[Image.Image]:
     """Up to FILMSTRIP_FRAMES frames spread evenly across a clip, keeping the first and last."""
-    frames = clip.video_frames(data, mime) if mime in VIDEO_MIMES else clip.resample(clip.image_frames(data))
+    return spread(clip.video_frames(data, mime) if mime in VIDEO_MIMES else clip.resample(clip.image_frames(data)))
+
+
+def spread(frames: list[Image.Image]) -> list[Image.Image]:
     if not frames:
         raise clip.ClipError("no_frames")
     if len(frames) <= FILMSTRIP_FRAMES:
@@ -81,12 +84,13 @@ def prepare(ctx: Context, row: Row) -> tuple[VisionInput, int | None]:
     mime = sniff_mime(data) or row.get("mime", "")
     frames_analyzed: int | None = None
     if ctx.settings.recipes.clip and is_animated_source(row):
-        usable = clip.clip_frames(data, mime)  # the frames create will use; raises PlayerControls
+        # The frames create will use, so the model judges what gets published; raises PlayerControls.
+        usable = clip.clip_frames(data, mime)
         if len(usable) < 2:
             raise clip.ClipError("clip_too_short")
         if not clip.has_visible_motion(usable):
             raise clip.ClipError("clip_no_visible_motion")
-        frames = sample_clip_frames(data, mime)
+        frames = spread(usable)
         image = filmstrip(frames) if len(frames) > 1 else frames[0]
         frames_analyzed = len(frames)
     else:
@@ -97,12 +101,16 @@ def prepare(ctx: Context, row: Row) -> tuple[VisionInput, int | None]:
                         str(row.get("ocr_text") or "")), frames_analyzed)
 
 
-def analysis_fields(ctx: Context, analysis: Analysis, frames_analyzed: int | None = None) -> dict[str, Any]:
+def analysis_fields(ctx: Context, analysis: Analysis, frames_analyzed: int | None = None, *,
+                    sticker_frames: bool = False) -> dict[str, Any]:
+    """`sticker_frames`: the model saw the frames clip.clip_frames gives, also those past the first 3 s."""
     stored = {**analysis.to_json(), "provider": getattr(ctx.ai, "provider", "unknown"),
               "model": ctx.env.vision_model if getattr(ctx.ai, "provider", "") == "groq" else "fake"}
     if frames_analyzed:
         # Recorded for create, which notes on the sticker whether the whole clip (not just a poster) was checked.
         stored["frames_analyzed"] = frames_analyzed
+        if sticker_frames:
+            stored["sticker_frames"] = True
     return {"analysis": stored, "kind": analysis.kind, "has_text": analysis.has_text, "language": analysis.language,
             "category": analysis.category, "mood": list(analysis.mood), "tags": list(analysis.tags),
             "emojis": list(analysis.emojis), "description": analysis.description, "nsfw": analysis.nsfw,
@@ -202,7 +210,8 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
             queue = queue[len(ready):]
             continue
         for row, analysis in zip(ready, analyses, strict=True):
-            ctx.store.update_source(row["id"], analysis_fields(ctx, analysis, sampled.get(row["id"])))
+            ctx.store.update_source(row["id"], analysis_fields(ctx, analysis, sampled.get(row["id"]),
+                                                                    sticker_frames=True))
             counts["analyzed"] += 1
         queue = queue[len(ready):]
     for row in queue:

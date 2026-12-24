@@ -81,6 +81,9 @@ def test_clip_frames_reads_on_for_the_frames_it_lost(monkeypatch):
     monkeypatch.setattr(clip, "video_frames", lambda data, mime, max_ms: video[:max_ms // 100])
     made = clip.clip_frames(b"", "video/mp4")
     assert len(made) == 30 and not player.find_controls(made)[1]
+    # Read for safety before clips were read on: nothing past the first 3 s may be used.
+    first = clip.clip_frames(b"", "video/mp4", read_on=False)
+    assert 0 < len(first) < 30 and all(any(f is known for known in video[:30]) for f in first)
     monkeypatch.setattr(clip, "video_frames", lambda data, mime, max_ms: [with_player(f) for f in frames])
     with pytest.raises(clip.PlayerControls):
         clip.clip_frames(b"", "video/mp4")

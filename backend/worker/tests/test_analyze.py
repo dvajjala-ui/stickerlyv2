@@ -10,7 +10,7 @@ from samples import encode, gif, photo
 
 from stickerworker.ai.base import AIInvalid, AIUnavailable
 from stickerworker.ai.groq import RequestTooLarge
-from stickerworker.pipeline import analyze
+from stickerworker.pipeline import analyze, create
 from stickerworker.settings import parse_settings
 
 
@@ -183,6 +183,19 @@ def test_animated_sources_are_analyzed_from_a_filmstrip_when_clips_are_on(ctx, s
     # 6 frames in 2 columns x 3 rows is taller than wide; the single still is a landscape photo.
     assert strip_shape[1] > strip_shape[0]
     assert still_shape[0] > still_shape[1]
+
+
+def test_the_model_sees_the_frames_the_sticker_is_made_of(ctx, store, monkeypatch):
+    source = add_gif_source(store, 64, 9.0)
+    from_later = [photo(300, 300, seed=seed) for seed in range(20, 50)]
+    monkeypatch.setattr(analyze.clip, "clip_frames", lambda data, mime: from_later)
+    seen = []
+    monkeypatch.setattr(analyze, "filmstrip", lambda frames: seen.extend(frames) or frames[0])
+    ctx.ai = StubAI()
+    analyze.run(ctx, 10)
+    assert len(seen) == analyze.FILMSTRIP_FRAMES and all(any(f is known for known in from_later) for f in seen)
+    assert create.read_past_start(store.source(source))
+    assert not create.read_past_start({"analysis": {"frames_analyzed": 6}})  # read before 24 Dec 2026
 
 
 def test_short_clips_record_how_few_frames_the_model_saw(ctx, store):

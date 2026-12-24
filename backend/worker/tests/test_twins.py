@@ -171,6 +171,17 @@ def test_a_picture_refused_after_reading_is_not_read_twice(ctx, store, reason, a
         assert row["last_error"].startswith(f"refused_before:source:{before}:")
 
 
+def test_a_picture_that_was_no_sticker_is_read_again_once_that_rule_is_off(ctx, store):
+    whole = photo(640, 560, seed=11)
+    before = add(store, whole)
+    prescreen.run(ctx, 10)
+    store.update_source(before, {"status": "rejected", "last_error": "not_a_sticker:model_skip"})
+    ctx.settings = parse_settings({"sticker_fit": {"enabled": False}})
+    copy = add(store, whole.resize((600, 525)))
+    prescreen.run(ctx, 10)
+    assert store.source(copy)["status"] == "screened"
+
+
 def test_a_candidate_that_cannot_be_read_decides_nothing(ctx, store):
     whole = photo(640, 560, seed=11)
     first = add(store, whole)

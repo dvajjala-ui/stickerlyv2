@@ -9,6 +9,8 @@ bars. What is replaced, and the reason kept on the old one (`hidden_reason` "rep
 - `player_controls`, `bars`: seen on the live moving sticker itself. The line on it is kept, and goes through every
   caption check again, the safety judge included.
 
+A sticker refused for good is remembered (quality_signals.remake_refused) and only tried again when it is named.
+
 The new sticker is rendered from the stored source and published by create.publish_draft, with all its checks. Then it
 takes the old one's place in its packs, and only then the old one is hidden. Nothing is deleted: an admin can restore
 the old one. A run that stops halfway is finished by the next one. When anything does not fit (the source is gone, the
@@ -50,6 +52,10 @@ WHITE = 235
 
 class Kept(Exception):
     """The live sticker stays as it is, and why."""
+
+
+class Refused(Kept):
+    """The finished new sticker was turned down; making it again would end the same way."""
 
 
 @dataclass(frozen=True)
@@ -128,7 +134,8 @@ class Remaker:
         self.ctx = replace(ctx, embedder=None)
         self.gate = QualityGate(self.ctx)
         self.sources: dict[str, Row] = {}
-        self.bare: dict[str, str] = {}  # source id -> the sticker without words made of it in this run
+        # (source id, lane) -> the sticker without words made of it in this run
+        self.bare: dict[tuple[str, str], str] = {}
         self.places: dict[str, list[Place]] = defaultdict(list)
         self.members: set[tuple[str, str]] = set()
         for item in ctx.store.pack_items([p["id"] for p in ctx.store.packs()]):
@@ -189,7 +196,7 @@ class Remaker:
             plan = replace(plan, words=words.NEEDED)
         elif reason == TOUCHY:
             plan = replace(plan, words=words.BARE)
-        if reason == BARS and not has_bars(clip.clip_frames(data, row["mime"])):
+        if reason == BARS and not has_bars(clip.clip_frames(data, row["mime"], read_on=create.read_past_start(row))):
             raise Kept("bars_are_in_the_picture")  # nothing our trimming can take off: it would come out the same
         drafts = create.render(ctx, row, analysis, plan, data, [], written=[keep] if keep else None)
         draft = drafts[0] if drafts else None
@@ -206,14 +213,26 @@ class Remaker:
         ids = [s["id"] for s in self.ctx.store.stickers_of_source(sticker["source_id"]) if s["status"] == "published"]
         sha = hashlib.sha256(data).hexdigest()
         return next((s["id"] for s in self.ctx.store.stickers_by_id(ids)
-                     if s.get("sha256") == sha and s["id"] != sticker["id"]), "")
+                     if s.get("sha256") == sha and s["id"] != sticker["id"] and s["rating"] == sticker["rating"]), "")
+
+    def _still_wanted(self, sticker: Row, row: Row) -> None:
+        """Read again around publishing: someone may have taken it down while the new one was made."""
+        now = self.ctx.store.stickers_by_id([sticker["id"]])
+        if not now or now[0]["status"] != "published":
+            raise Kept("changed_meanwhile")
+        self.ctx._takedowns = None
+        if self.ctx.store.source(row["id"])["status"] == "taken_down" or self.ctx.takedowns.match(
+                sha256=row["sha256"], phash=row.get("phash"), url=row.get("source_url")):
+            raise Kept("takedown")
 
     def replace(self, sticker: Row, reason: str) -> str:
         """Publish the new sticker, give it the old one's places, hide the old one. Returns the new one's id."""
         row, analysis = self._source(sticker)
-        new_id = self.bare.get(row["id"], "") if reason in LOSES_LINE else ""
-        if not new_id:
-            draft = self._draft(sticker, row, analysis, reason)
+        lane = (row["id"], sticker["rating"])
+        new_id = self.bare.get(lane, "") if reason in LOSES_LINE else ""
+        draft = None if new_id else self._draft(sticker, row, analysis, reason)
+        self._still_wanted(sticker, row)
+        if draft is not None:
             new_id = str(uuid.uuid4())
             result = create.publish_draft(self.ctx, row, analysis, draft, [], self.gate, sticker_id=new_id,
                                           replaces=sticker)
@@ -221,10 +240,18 @@ class Remaker:
                 new_id = self._live_twin(sticker, draft.data)
                 if not new_id:
                     raise Kept(result)
+            elif result.startswith("rejected:") and result != "rejected:takedown":
+                raise Refused(result)
             elif result != "published":
                 raise Kept(result)
+            else:
+                try:  # publishing waits for the judge, so once more
+                    self._still_wanted(sticker, row)
+                except Kept as why:
+                    self.ctx.store.hide_sticker(new_id, f"remake:{why}", f"{sticker['id']} went while this was made")
+                    raise
             if reason in LOSES_LINE:
-                self.bare[row["id"]] = new_id
+                self.bare[lane] = new_id
         items = [{"pack_id": place.pack_id, "sticker_id": new_id, "position": place.position}
                  for place in self.places[sticker["id"]] if (place.pack_id, new_id) not in self.members]
         if items:
@@ -258,18 +285,24 @@ def run(ctx: Context, ids: Sequence[str] = (), limit: int = LIMIT, *, cutouts: b
     kept: dict[str, str] = {}
     looked = 0
     for sticker in _candidates(ctx, ids, cutouts):
-        if len(replaced) >= limit:
+        if len(replaced) >= limit or remaker.gate.waiting:  # nothing can be published before the judge answers
             break
         looked += 1
         try:
             if sticker["status"] != "published":
                 raise Kept(f"status_{sticker['status']}")
+            signals = sticker.get("quality_signals") or {}
+            if signals.get("remake_refused") and not ids:
+                continue
             reason = remaker.reason(sticker)
             if not reason:
                 if ids:
                     kept[sticker["id"]] = "nothing_to_change"
                 continue
             new_id = remaker.replace(sticker, reason)
+        except Refused as why:
+            kept[sticker["id"]] = str(why)
+            ctx.store.set_quality_signals(sticker["id"], {**signals, "remake_refused": str(why)[:200]})
         except Kept as why:
             kept[sticker["id"]] = str(why)
         except (StoreError, DecodeError, clip.ClipError, EncodeError) as error:

@@ -220,12 +220,13 @@ def words_note(plan: Plan, draft: Draft) -> str:
 def _clip(ctx: Context, analysis: Analysis, data: bytes, mime: str, trends: Sequence[TrendBrief],
           avoid: Sequence[str], *, adult_floor: bool, source_key: str = "", worn: Sequence[str] = (),
           references: Sequence[Caption] = (), crutch: Sequence[str] = (),
-          written: Sequence[Caption] | None = None, wear: str = words.NEEDED) -> list[Draft]:
+          written: Sequence[Caption] | None = None, wear: str = words.NEEDED,
+          read_on: bool = False) -> list[Draft]:
     """One animated sticker per chosen caption (a general and, when the 18+ lane asks for one, an adult one), or a
     single uncaptioned clip, also when it needs no words (`wear`, Plan.words). A private child's clip
     (policy.private_child_photo) goes out only with our caption on it, like the photo: no uncaptioned variant, so no
-    caption that fits means no sticker (process keeps the source)."""
-    frames = clip.clip_frames(data, mime)
+    caption that fits means no sticker (process keeps the source). `read_on`: read_past_start."""
+    frames = clip.clip_frames(data, mime, read_on=read_on)
     if frames:
         top, bottom = stamps.stamped_bars(frames, ocr.read_text)
         if top or bottom:
@@ -383,7 +384,8 @@ def render(ctx: Context, row: Row, analysis: Analysis, plan: Plan, data: bytes,
     mime = sniff_mime(data) or row.get("mime", "")
     if "clip" in plan.recipes:
         return _clip(ctx, analysis, data, mime, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row),
-                     worn=worn, references=references, crutch=crutch, written=written, wear=plan.words)
+                     worn=worn, references=references, crutch=crutch, written=written, wear=plan.words,
+                     read_on=read_past_start(row))
     if is_submitted(row):  # intake already re-encoded it as a WhatsApp sticker: rendering again would add an outline
         return [Draft("direct", "static", data, ai_generated=False, text=analysis.text,
                       facts=ChatFacts(stickerfit.words_on_picture(analysis)))]
@@ -411,6 +413,13 @@ def clip_fully_analyzed(row: Row) -> bool:
     stored = row.get("analysis")
     frames = stored.get("frames_analyzed") if isinstance(stored, dict) else None
     return isinstance(frames, int) and not isinstance(frames, bool) and frames >= MIN_CLIP_FRAMES_ANALYZED
+
+
+def read_past_start(row: Row) -> bool:
+    """Whether frames past a clip's first 3 s may be used: only when the safety reading saw the frames a sticker is made
+    of (analyze.prepare). An analysis from before that judged the first 3 s and nothing else."""
+    stored = row.get("analysis")
+    return isinstance(stored, dict) and stored.get("sticker_frames") is True
 
 
 def caption_embedding_check(ctx: Context, caption: str | None,

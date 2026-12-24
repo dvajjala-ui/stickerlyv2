@@ -398,6 +398,9 @@ class LocalStore:
             raise StoreError("no such sticker")
         return rows[0]
 
+    def set_quality_signals(self, sticker_id: str, signals: Row) -> None:
+        self.update_sticker(sticker_id, {"quality_signals": dict(signals)})
+
     def set_sticker_tags(self, sticker_id: str, tags: Sequence[str]) -> None:
         self.set_sticker_details(sticker_id, {"tags": list(tags)})
 

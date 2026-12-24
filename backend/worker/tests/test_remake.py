@@ -115,6 +115,59 @@ def test_an_18plus_line_a_chosen_line_and_a_taken_down_source_stay(ctx, store):
     assert live(store)[0]["id"] == old["id"]
 
 
+def test_a_sticker_taken_down_while_it_is_remade_does_not_come_back(ctx, store, monkeypatch):
+    old = publish_old(ctx, store, add_clip(store, 408, **CLAP))
+    assert ctx.takedowns is not None  # read at the start of the run
+    real = remake.Remaker._draft
+
+    def meanwhile(self, sticker, row, *rest):
+        draft = real(self, sticker, row, *rest)
+        store.update_sticker(old["id"], {"status": "taken_down"})
+        store.update_source(row["id"], {"status": "taken_down"})
+        store.add_takedown(reason="asked", sha256=row["sha256"])
+        return draft
+
+    monkeypatch.setattr(remake.Remaker, "_draft", meanwhile)
+    assert remake.run(ctx)["kept"] == {old["id"]: "changed_meanwhile"}
+    assert live(store) == [] and len(store.rows("stickers")) == 1
+
+
+def test_a_takedown_while_the_judge_looks_hides_the_new_one(ctx, store, monkeypatch):
+    old = publish_old(ctx, store, add_clip(store, 411, **CLAP))
+    real = create.publish_draft
+
+    def meanwhile(*args, **kwargs):
+        result = real(*args, **kwargs)
+        store.update_sticker(old["id"], {"status": "taken_down"})
+        return result
+
+    monkeypatch.setattr(create, "publish_draft", meanwhile)
+    summary = remake.run(ctx)
+    assert summary["replaced"] == [] and summary["kept"] == {old["id"]: "changed_meanwhile"}
+    assert live(store) == []
+
+
+def test_a_refused_remake_is_judged_once(ctx, store, monkeypatch):
+    old = publish_old(ctx, store, add_clip(store, 409, **CLAP))
+    asked = []
+    monkeypatch.setattr(QualityGate, "held_by_judge", lambda self, report: asked.append(1) or "judge_other")
+    assert remake.run(ctx)["kept"] == {old["id"]: "rejected:judge_other"}
+    assert remake.run(ctx)["kept"] == {} and len(asked) == 1
+    assert remake.run(ctx, [old["id"]])["kept"] and len(asked) == 2  # named: tried again
+
+
+def test_a_wordless_sticker_takes_the_place_of_its_own_lane_only(ctx, store):
+    general = publish_old(ctx, store, add_clip(store, 410, **CLAP))
+    adult = {k: v for k, v in general.items() if k != "search_text"}
+    store.insert_sticker({**adult, "id": "adult", "file_path": "adult.webp", "sha256": "f" * 64, "rating": "adult",
+                          "caption": "Jab baraat mein beef ho", "published_at": "2026-11-01T00:00:00+00:00"})
+    pack = pack_of(store, "adult")
+    summary = remake.run(ctx)
+    assert [made["old"] for made in summary["replaced"]] == [general["id"]]
+    assert summary["kept"] == {"adult": "lane_would_change"}
+    assert [i["sticker_id"] for i in store.pack_items([pack])] == ["adult"]
+
+
 def redraw(store, sticker: dict, row: dict, frames) -> None:
     """The live file as an older worker made it (controls and bars and all), and its source as collected."""
     made = compose.to_canvas(frames, box_h=380)[0]
