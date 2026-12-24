@@ -2,6 +2,16 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-25 (morning): the factory holds back less (code tested, a day of live runs still to come)
+
+- **Tested:** whole worker suite on this PC after each change, and again in the factory repository for the changed files. A picture that is
+  read again keeps its metadata and its stricter safety answers; one Groq model's limit does not stop another; requests wait past the reset.
+- **Read from the live project, nothing changed:** the caption check was skipped in 5 of 11 runs on 24 Dec although Groq refused none
+  of its calls; 1,471 of HandNavigate's pictures have the same size and checksum in both buckets (322 MB twice, 1.07 GB of files in all).
+- **`theme-gaps` on the live catalogue with the Playful Reactions pilot:** 3 of 24 slots covered (still: Laugh, Confused; moving: Laugh), and
+  nothing already analysed could fill another. The pilot pack cannot be made yet.
+- **Unproven:** more pictures a day from the new waiting time; the iPhone build with the second Java source, until a Mac is free.
+
 ## 2026-12-24 (20:00): services tested against contracts, and each in a repository of its own (nothing live)
 
 - **Each service was copied into a repository of its own with `tools/split/split.py` and tested there, on this PC:** platform 99 of 99
