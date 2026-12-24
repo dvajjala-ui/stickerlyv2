@@ -8,7 +8,7 @@ One hosted Supabase project (Postgres), described completely by the files here.
 | `backend/supabase/migrations/` | The database, one file per change, applied in name order. The first, `…_core.sql`, holds the main tables |
 | `backend/supabase/migrate.py` | Applies what is missing, each file once, and stops if an applied file was changed |
 | `backend/supabase/test/` | Every migration on a local Postgres (`project.mjs`), and what each kind of visitor can and cannot do |
-| `contracts/` | What others are promised. Owned here, except `intake.json` |
+| `contracts/` | What others are promised. Owned here |
 | `tools/gmail-sender/` | Sends the sign-in codes: a Google script (`Code.gs`) and its set-up (`setup.py`) |
 | `tools/discover_smoke.py` | Reads the live catalogue like a phone, changes nothing |
 | `backend/supabase/demo/` | How the old open demo was opened and closed. A record only |
@@ -35,4 +35,4 @@ One hosted Supabase project (Postgres), described completely by the files here.
 
 ## Settings
 In `.env`: `SUPABASE_DB_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_NAME` for `migrate.py`; `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` for the live check.
-GitHub needs none: `schema.yml` tests every change on a local Postgres and never touches the live project.
+GitHub needs none: `schema.yml` tests every code change on a local Postgres and never touches the live project.

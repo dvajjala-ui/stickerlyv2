@@ -38,4 +38,4 @@ One failing step never stops the others. A step that runs out of AI budget gives
 - **The owner's rules and limits** come from the `settings` table on every run.
 
 ## Builds on GitHub
-`worker.yml` tests every change. On its schedule, or by hand, it takes in uploads, runs all steps and then remakes a few old stickers.
+`worker.yml` tests every change to the code. On its schedule, or by hand, it takes in uploads, runs all steps and then remakes a few old stickers.

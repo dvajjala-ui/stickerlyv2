@@ -26,7 +26,7 @@ None. The public address and key are in `index.html`. `APK_URL` is where the And
 ## Builds on GitHub
 | File | When | Result |
 |---|---|---|
-| `site.yml` | Every change | Runs `smoke.py` |
+| `site.yml` | Every change to the code | Runs `smoke.py` |
 | `pages.yml` | Every change to `main`, once `LIVE` is `on` | Publishes to GitHub Pages (free only for a public repository) |
 
 To look at it here: start `site` from `.claude/launch.json` (needs Node), or serve the `site` folder with any file server.

@@ -35,7 +35,7 @@ A build gets them as `-PdiscoverUrl` and `-PdiscoverAnonKey`.
 ## Builds on GitHub
 | File | When | Result |
 |---|---|---|
-| `app.yml` | Every change | Tests and a debug build |
+| `app.yml` | Every change to the code | Tests and a debug build |
 | `ios.yml` | Shared or iPhone code, once `LIVE` is `on`, or by hand | iPhone build on a Mac |
 | `release.yml` | Every change to `main`, once `LIVE` is `on` | Android and iPhone files on the release `latest` |
 

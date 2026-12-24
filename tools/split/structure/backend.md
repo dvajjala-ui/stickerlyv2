@@ -26,5 +26,5 @@ Kept in Supabase → Edge Functions → Secrets, never in Git: `INTAKE_TOKEN` an
 `SUPABASE_ACCESS_TOKEN` in `.env` is only for deploying from this computer.
 
 ## Builds on GitHub
-`functions.yml` runs the tests on every change. Nothing is deployed from GitHub. To deploy, with the owner's yes, from `backend/`:
+`functions.yml` runs the tests on every change to the code. Nothing is deployed from GitHub. To deploy, with the owner's yes, from `backend/`:
 `supabase functions deploy intake --no-verify-jwt --project-ref <project>`, and the same for `telegram-pack`.

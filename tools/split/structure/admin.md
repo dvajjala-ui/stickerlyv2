@@ -37,7 +37,7 @@ with a test, never in a page.
 ## Builds on GitHub
 | File | When | Result |
 |---|---|---|
-| `admin.yml` | Every change | Style check, tests, build |
+| `admin.yml` | Every change to the code | Style check, tests, build |
 | `pages.yml` | Every change to `main`, once `LIVE` is `on` | Publishes to GitHub Pages (free only for a public repository) |
 
 A private repository can be hosted on Vercel: root directory `admin`, `vercel.json` is ready. The new address must be allowed in the sign-in settings.
