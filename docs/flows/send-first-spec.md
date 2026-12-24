@@ -2,8 +2,7 @@
 
 Turns the #1 complaint ("the add-to-WhatsApp flow is too long") into a buildable spec.
 **Implemented 2026-11-11** (app code + JVM tests; CI compile and phone acceptance pending). Spec below.
-Owner bar: a 6th-standard kid finds a sticker and sends it in **one tap**. Grounds: UX_RESEARCH_AND_GAPS.md,
-research/architecture-and-patterns.md.
+Owner bar: a 6th-standard kid finds a sticker and sends it in **one tap**. Grounds: the UX research of Nov 2026.
 
 ## Principle
 **Send is the default verb, not "add to a pack".** Packs are a WhatsApp distribution detail, invisible to the user.

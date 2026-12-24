@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Everything the app and the website may read about published stickers and packs, with the public key. Nothing else about a sticker leaves the platform.",
+  "about": "Everything the app and the website may read about published stickers and packs, with the public key. Nothing else about a sticker leaves the database.",
   "views": {
     "discover_stickers": {
       "id": {"type": "uuid", "always": true, "about": "Never changes"},

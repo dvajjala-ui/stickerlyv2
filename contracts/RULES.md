@@ -22,6 +22,3 @@ collected from the web and published with their source named, and stickers peopl
   git-ignored `.env` or a CI secret. Never in Git.
 - Never delete a person's data without telling them, also when an import fails.
 - No paid service, public release or change to the live system without the owner's yes.
-
-## Phones
-- On the owner's phone: install our own builds and read state only. Never open chats, send messages or change WhatsApp or account settings.

@@ -1,4 +1,4 @@
-// Limits of settings.harvest and settings.collect as the worker reads them (backend/worker/stickerworker/settings.py).
+// Limits of settings.harvest and settings.collect as the worker reads them.
 // The worker clamps silently; the panel refuses values outside the range so what is saved is what runs.
 
 import type { CollectSetting, HarvestSetting } from '../api/types'

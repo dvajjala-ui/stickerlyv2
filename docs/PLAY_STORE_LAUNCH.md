@@ -1,7 +1,6 @@
 # Play Store launch readiness
 
-Getting on Google Play is the #1 growth unlock (sideloading an APK scares non-technical users and kills the funnel —
-see GROWTH_AND_MONETIZATION.md). This is the practical checklist: what's ready, what's needed, in order. Planning only.
+Getting on Google Play is the #1 growth unlock (sideloading an APK scares non-technical users and kills the funnel). This is the practical checklist: what's ready, what's needed, in order. Planning only.
 
 ## Why it matters
 Our target user won't enable "install from unknown sources". No Play listing = no real distribution. Everything else
@@ -24,7 +23,7 @@ Our target user won't enable "install from unknown sources". No Play listing = n
 - ✅ 512×512 sticker rules, WhatsApp provider contract (verified in review).
 
 ## Store listing assets (need to create)
-- App name, short (80 char) + full (4000 char) description — lean on the positioning in GROWTH_AND_MONETIZATION.md.
+- App name, short (80 char) + full (4000 char) description — lean on "one library, every WhatsApp on the phone".
 - **Icon** (512×512), **feature graphic** (1024×500), **phone screenshots** (≥2; use real Discover + send flow).
 - A short promo video (optional, helps).
 - Category: Communication / Entertainment. Tags: stickers, WhatsApp, Hinglish, memes.
@@ -55,7 +54,7 @@ Our target user won't enable "install from unknown sources". No Play listing = n
 
 - **What to avoid in the listing:** the words pipeline, recipe, Discover feed, provider, AI-generated-at-scale; any
   WhatsApp or competitor logo; any claim about pack counts we can't currently back (today the live catalogue has
-  **0 packs and 10 stickers** — see STATUS.md — so wait for real content before promising "thousands").
+  **0 packs and 10 stickers**, so wait for real content before promising "thousands").
 - **Screenshots:** take them from the real app once the UX pass lands. Order: a chat with a sticker being sent →
   Discover with real packs → the create flow mid-cutout → the one-tap add to WhatsApp → My stickers.
 

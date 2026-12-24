@@ -1,5 +1,5 @@
-// Packs page tabs. "Active packs" are published. "Building packs" are drafts: the worker's compose stage
-// (backend/worker/stickerworker/pipeline/packs.py) fills a `series` draft with similar stickers and makes it public
+// Packs page tabs. "Active packs" are published. "Building packs" are drafts: the worker fills
+// a `series` draft with similar stickers and makes it public
 // once it holds settings.packs.publish_at of them; a draft of any other type goes public only when someone publishes
 // it. "Archived and down" lists the rest: archived, taken down, and hidden by reports (restored from Reports).
 

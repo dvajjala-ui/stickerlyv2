@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "The named actions the admin asks the platform for, as a signed-in admin. Each one checks that itself. The admin still writes some tables directly; docs/SERVICE_SPLIT_PLAN.md step 5 moves those here.",
+  "about": "The named actions the admin asks the database for, as a signed-in admin. Each one checks that itself. The admin still writes some tables directly; those are to become named actions one by one.",
   "actions": {
     "is_admin": {"args": [], "about": "Whether the signed-in person is an admin"},
     "take_down": {"args": ["p_type", "p_id", "p_reason", "p_report"], "about": "Remove a sticker, pack or source for good, and block it from coming back"},

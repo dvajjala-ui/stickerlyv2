@@ -1,4 +1,4 @@
-"""Turn the AI worker's offline output (LocalStore) into a feed folder for tools/dev_discover.py.
+"""Turn the AI worker's offline output (LocalStore) into a feed folder for the app's pretend catalogue server (dev_discover.py).
 
   python tools/feed_from_local.py backend/worker/out  work/dev-feed
 Only published stickers and packs are exported — exactly what phones would see from Supabase.

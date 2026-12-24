@@ -1,4 +1,4 @@
-// Community moderation (backend/supabase/migrations/20261204000001_community_moderation.sql): the admin side of
+// Community moderation: the admin side of
 // stickers and packs that reports hid automatically. Restore request shape through the real supabase-js client with
 // an in-memory fetch (no network, no keys), and the demo store mirroring restore_hidden().
 import { createClient } from '@supabase/supabase-js'

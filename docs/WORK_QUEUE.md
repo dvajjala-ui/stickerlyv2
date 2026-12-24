@@ -16,7 +16,7 @@ The one list to work from. States: DONE, DOING, NEXT, OWNER (needs the owner). E
 ## Next
 | Asked for | State |
 |---|---|
-| Split the services so each can be changed alone | STEPS 1-3 BUILT, repositories ready to make (`docs/SERVICE_SPLIT_PLAN.md`). OWNER: apply migration `20261225000002`, which closes a gap (the public key can read how a sticker was made), and create the GitHub repositories |
+| Split the services so each can be changed alone | REPOSITORIES MADE (six new private ones and HandNavigate, each tested alone); this one is still live (`docs/SERVICE_SPLIT_PLAN.md`). OWNER: apply migration `20261225000002`, which closes a gap (the public key can read how a sticker was made), and choose which repositories become public |
 | Check the new screens, imports and 23 Dec features on the phone | NEXT, needs the build |
 | Easier admin, checked on the live site while signed in | Every page opened live; two layout faults fixed |
 | Emails: read a code in Gmail and sign in with it | PARTLY: sender is live, a full sign-in is unproven |

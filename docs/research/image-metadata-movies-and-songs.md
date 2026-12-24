@@ -2,7 +2,7 @@
 
 **Status (9 Dec 2026):** asked by the owner on 9 Dec 2026 as TODO point 18(c) ("update the metadata to give more info
 about an image than current, like movie name or song name" and "make movie-based sticker packs"). It extends the 3 Dec
-2026 metadata requirements (`docs/REQUIREMENTS_2026-12-03_content-metadata.md`). Nothing is built. The finding: the
+2026 metadata requirements. Nothing is built. The finding: the
 worker can carry film, character, dialogue and song fields at little new cost, because its vision model already sees
 every picture and Qwen-class models name public figures; no source gives an accuracy number for Indian cinema, so an
 owner-labelled test set comes before any pack is built from these fields. The cheapest paid call that names a public
@@ -74,7 +74,7 @@ reactions that clear policy.
 variable `GROQ_VISION_MODEL` can override the default. No `.py` file under `stickerworker` mentions "llama", "scout" or
 "maverick". Against the notes read on 9 Dec 2026, the configured vision model is the one Groq lists today and
 `gpt-oss-120b` is the replacement Groq itself named for Llama 4 Scout; the two 20b models are not covered by the notes
-(not verified), though `docs/STATUS.md` records live calls to both on 9 Dec 2026. The client's `IMAGE_TOKENS = 2048`
+(not verified), though live calls to both were made on 9 Dec 2026. The client's `IMAGE_TOKENS = 2048`
 matches Groq's rule for this model. Groq marks it a preview id that can rotate, so the first thing to verify against a
 live run is the `model` string stored in the newest `analysis` rows and the value of the Actions variable.
 

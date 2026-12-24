@@ -1,8 +1,8 @@
 # StickerDock on iPhone
 
 The iPhone app is the same Kotlin Multiplatform library and Compose UI as Android (`app/shared`), plus an iOS
-host (`app/shared/src/iosMain`) and a thin SwiftUI shell (`app/iosApp`). Nothing here is verified on an iPhone yet;
-`docs/STATUS.md` gets iOS entries only after a passing `ios.yml` run or a device check.
+host (`app/shared/src/iosMain`) and a thin SwiftUI shell (`app/iosApp`). Nothing here is verified on an iPhone yet:
+say so until a device check has been done, and name the `ios.yml` run that passed.
 
 **State on 24 Dec 2026.** The code covers what Android's app does, apart from
 "What stays impossible on iPhone" and "Known gaps" below.

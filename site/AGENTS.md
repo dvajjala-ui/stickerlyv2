@@ -1,16 +1,15 @@
 # The website
 
-**Job:** show published packs to anyone with a link, send them to the app, and hold the privacy, terms and support pages.
-**Knows the rest only through** `contracts/catalogue.json`, read with the public key. It stores nothing about visitors.
+You are the specialist for StickerDock's website: it shows published packs to anyone with a link, sends them to the app, and holds the privacy, terms
+and support pages. This repository is the whole of your work. `STRUCTURE.md` shows where everything is.
 
-Plain HTML, CSS and JavaScript, no build step. `site/index.html` is the shop window, `site/page.css` styles the text pages, and
-`site/contact.js` holds the one contact address.
+Plain HTML, CSS and JavaScript, no build step. It reads `contracts/catalogue.json` with the public key and stores nothing about visitors.
 
 ## Must keep
 - 18+ packs hidden until the visitor turns them on. The Report link on every pack.
 - Links that people already shared keep working: `?pack=<id>`.
 - An iPhone is not offered the Android file.
-- `privacy.html` and `terms.html` say what the app and the platform really do. The owner reads every change before it is public.
+- `privacy.html` and `terms.html` say what really happens to a person's data. The owner reads every change before it is public.
 - Works from 320 px to wide screens, upright and sideways, in light and dark.
 
 ## Check

@@ -12,8 +12,7 @@ Until this is done the app says "Telegram import isn't switched on yet."
    (for example `StickerDock`) and a username that ends in `bot` (for example `stickerdock_import_bot`).
    BotFather answers with a token like `1234567890:AA…`. Treat it like a password: don't put it in chat, Git or the app.
    The bot needs no other setting and nobody has to talk to it.
-2. **Apply the migration** `backend/supabase/migrations/20261225000001_telegram_requests.sql` the way the other
-   migrations are applied. It adds the hourly limit. Without it every request is refused.
+2. **The database change** `20261225000001_telegram_requests` must be live. It adds the hourly limit. Without it every request is refused.
 3. **Store the token.** Supabase Dashboard → Edge Functions → Secrets → add key `TELEGRAM_BOT_TOKEN`, paste the token,
    Save.
 4. **Deploy.** From the `backend` folder:
@@ -62,6 +61,6 @@ Edge Function call, refused ones too.
 
 ## Tests
 
-`lib.ts` uses no Deno APIs. `backend/supabase/test/telegram-pack.test.mjs` runs it under Node against a stand-in for
-Telegram, and the migration on PGlite: `cd backend/supabase/test && npm test`. The answers follow
+`lib.ts` uses no Deno APIs. `cd backend/supabase/functions/test && npm test` runs it under Node against a stand-in for
+Telegram. The hourly limit itself is tested with the database. The answers follow
 https://core.telegram.org/bots/api as read on 24 Dec 2026; it has not been tried against Telegram itself.

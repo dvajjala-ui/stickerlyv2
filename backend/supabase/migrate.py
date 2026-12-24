@@ -3,7 +3,7 @@
     python backend/supabase/migrate.py --dry-run     list what would be applied
     python backend/supabase/migrate.py               apply it (needs: pip install "psycopg[binary]")
 
-It belongs to the platform: no other service changes the database's shape.
+It belongs to the database service: no other service changes the database's shape.
 
 Uses the same connection settings as HandNavigate's windows-agent/.env (SUPABASE_DB_HOST/PORT/USER/PASSWORD/NAME),
 so StickerDock and HandNavigate can share one project. Applied files are recorded in public.stickerdock_migrations

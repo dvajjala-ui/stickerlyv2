@@ -43,11 +43,7 @@ any other address shows the "Not authorised" screen. `VITE_DEMO=true` forces dem
 
    Both are public by design. **Never** put the service-role/secret key in any `VITE_*` variable: Vite ships those
    to the browser.
-2. Apply `backend/supabase/migrations` to the project (schema, RLS, buckets `sources` (private) and `stickers` (public)).
-   The panel selects the quality gate columns, so `20261105000003_quality_gate.sql` must be applied before this
-   version is deployed; without it every sticker query fails. **Restore** calls `restore_hidden()` from
-   `20261204000001_community_moderation.sql`. Publishing an older private clip uploads a copy to
-   `stickers/reviewed-clip/`, which `20261202000001_clip_review.sql` allows.
+2. The platform must have its newest database changes; without them some pages fail. That is done in the platform, not here.
 3. Authentication → URL configuration: set **Site URL** to the deployed admin URL and add redirect URLs for
    `http://localhost:5173/**` and `https://<admin-domain>/**`. The magic link returns to the page origin plus the
    base path (`VITE_BASE`, default `/`).
@@ -86,18 +82,14 @@ Admin = a Supabase Auth user listed in `public.admins`. The panel can't grant th
 - **Cloudflare Pages**: root directory `admin`, build `npm run build`, output `dist`, env vars plus
   `NODE_VERSION=24`. Pages serves `index.html` for unknown paths because there is no `404.html`;
   `public/_headers` sets the security headers.
-- **GitHub Pages**: `.github/workflows/pages.yml` builds the panel with `VITE_BASE=/stickerlyv2/admin/` and publishes
-  it at `/stickerlyv2/admin/`, next to the storefront at the site root. The site's `404.html` sends a deep admin link
-  back to the admin home.
+- **GitHub Pages**: `.github/workflows/pages.yml` builds the panel with `VITE_BASE` set to its folder on the site and publishes it.
 
 `VITE_BASE` sets the base path at build time (default `/`); the router and the sign-in redirect follow it. Afterwards
 add the deployed URL to Supabase's redirect URLs (step 3 above). The headers in `vercel.json` and `public/_headers`
 include `X-Frame-Options: DENY` (one-click takedowns must not be clickjackable) and `X-Robots-Tag: noindex, nofollow`.
 `pages.yml` sets no headers.
 
-**Open admin (closed 9 Dec 2026).** The no-sign-in demo admin is gone: `backend/supabase/demo/close_admin.sql` was
-applied to live and the panel no longer reads `VITE_OPEN_ADMIN`, so every build (Pages and Vercel) needs a signed-in
-account listed in `public.admins`. `backend/supabase/demo/open_admin.sql` stays only as a record of what was undone.
+Every build needs a signed-in account listed in `public.admins`. There is no open demo of the live data.
 
 ## Pages
 
@@ -117,7 +109,7 @@ The Reports entry in the menu shows the number of open reports.
 ### No review rounds
 
 Since 9 Dec 2026 nothing waits for a person. The worker publishes each sticker that passes its fixed content rules
-(the worker's `policy.py`). A sticker those rules block stays `rejected`, and the panel shows the reason in plain words.
+(contracts/RULES.md). A sticker those rules block stays `rejected`, and the panel shows the reason in plain words.
 The quality score is still recorded and shown, and it never holds a sticker back.
 
 Rows from before that decision can still be `draft` or `held`. Stickers lists them as **Draft (old)** and
@@ -180,8 +172,7 @@ first compose run of each IST week also publishes every such pack that has at le
 draft that never went public follows the worker's themes: under one of today's themes it loses the stickers whose
 theme is different, and under a series the worker used before 9 Dec (a `mood:` or `topic:` key) it is emptied and
 archived. Those packs are on **Archived and down**; one restored to draft is archived again on the next compose run
-unless its series key is changed. A series key typed in the editor (for example `office-pain`) is never touched. See
-`backend/worker/stickerworker/pipeline/packs.py`.
+unless its series key is changed. A series key typed in the editor (for example `office-pain`) is never touched.
 
 **Create pack** opens a blank `manual` pack. The editor:
 
@@ -282,8 +273,8 @@ overwrite their row. The worker picks up a change on its next run; the Reports n
   persona. Add a name with a note; removing one asks to confirm. Stickers that depict or name them can't be published
   from the panel, and the worker skips them.
 
-Neither Categories nor Animated recipes can weaken the content-safety hard rules, which live in the worker's
-`policy.py`. The card helpers are in `src/lib/generationScope.ts`, `src/lib/settingsRules.ts` and `src/lib/quality.ts`.
+Neither Categories nor Animated recipes can weaken the content-safety hard rules, which are fixed in the worker's
+code. The card helpers are in `src/lib/generationScope.ts`, `src/lib/settingsRules.ts` and `src/lib/quality.ts`.
 
 ### Start fresh (wipe the catalogue)
 
@@ -347,22 +338,16 @@ src/lib/            rules and helpers (sticker, pack, settings and collect rules
 src/pages/, src/components/
 ```
 
-`src/lib/media.ts` re-exports `backend/supabase/functions/intake/lib.ts`, so browser uploads and the intake
-Edge Function share one implementation of magic-byte sniffing, dimension probing and the
+`src/lib/media.ts` re-exports `backend/supabase/functions/intake/lib.ts`, a copy of the platform's file, so browser uploads and
+the platform's own intake share one implementation of magic-byte sniffing, dimension probing and the
 `<yyyy>/<mm>/<sha256>.<ext>` storage path (`storage_path` is the path inside the `sources` bucket).
 
-## Schema notes (for the backend owner)
+## What the platform does by itself
 
-- Counts and versions are kept by the schema: `pack_items_changed()` recounts on item changes, migration 000002's
-  `stickers_status_recount` recounts and bumps every pack holding a sticker whose status changes, `take_down()`
-  bumps the packs itself, and `packs_meta_version` bumps on title/description/cover/kind/rating/status edits. So
-  status changes, take-downs and pack publish/unpublish write nothing extra (an extra `pack_items` re-touch only
-  added a second or third version bump). The one re-touch left is `stickers.update`: caption/tag/emoji edits
-  change what phones show but no trigger covers them.
-- Pack metadata saves set `packs.version + 1` themselves (the trigger then skips its own bump).
-- Publishing an older held sticker (`stickers.reviewHeld`) does not re-touch `pack_items`: migration 000002's
-  `stickers_status_recount` trigger recounts any pack that holds one. `published_at` is set by the `stickers_search`
-  trigger on first publish, as for drafts.
-- Quality reason labels follow `backend/worker/README.md` (stage 3) and the worker's `imaging/quality.py`. An unknown
-  reason code still shows, humanized. Block reasons (`stickers.review_note`, `source_images.last_error`) are put in
-  plain words by `src/lib/reasons.ts`; unknown text shows as it is.
+- It counts a pack's stickers and raises its version when a sticker is added, removed or changes status, on a take down, and when title,
+  description, cover, kind, rating or status change. So those write nothing extra here.
+- The one exception is `stickers.update`: caption, tag and emoji edits change what phones show, so the panel touches the packs itself.
+- Pack metadata saves set `packs.version + 1` themselves, and the platform then skips its own bump.
+- `published_at` is set on first publish.
+- Block reasons (`stickers.review_note`, `source_images.last_error`) are put in plain words by `src/lib/reasons.ts`; an unknown code or text
+  still shows.

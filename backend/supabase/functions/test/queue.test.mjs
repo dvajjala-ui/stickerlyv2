@@ -1,7 +1,7 @@
 // Queue calls HandNavigate's cloud bridge sends to the intake function (Node 24 imports the TypeScript directly).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseQueueAction } from '../functions/intake/lib.ts'
+import { parseQueueAction } from '../intake/lib.ts'
 
 const WORKER = '3f1c2b9e-1d2a-4b8c-9e7f-0a1b2c3d4e5f'
 const JOB = '7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d'

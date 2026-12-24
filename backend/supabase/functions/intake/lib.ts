@@ -2,9 +2,8 @@
  * Pure helpers for the `intake` Edge Function.
  *
  * Runtime-agnostic on purpose: only Web-standard globals (crypto.subtle, TextEncoder/TextDecoder,
- * atob, ReadableStream) and no imports. The admin panel re-uses this file for its browser-side
- * upload checks (admin/src/lib/media.ts) and its vitest suite tests it under Node
- * (admin/src/lib/intake.test.ts), so the parsing rules are tested without Deno.
+ * atob, ReadableStream) and no imports. The admin panel holds a copy for its browser-side
+ * upload checks and tests it under Node, so the parsing rules are tested without Deno.
  */
 
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;

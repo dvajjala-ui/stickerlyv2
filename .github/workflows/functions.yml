@@ -1,0 +1,26 @@
+name: Backend functions
+
+# The Edge Functions' own rules, run under Node with stand-ins. No project, no secrets, nothing deployed.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['backend/supabase/functions/**', 'contracts/**', '.github/workflows/functions.yml']
+  pull_request:
+    paths: ['backend/supabase/functions/**', 'contracts/**', '.github/workflows/functions.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: backend/supabase/functions/test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm test

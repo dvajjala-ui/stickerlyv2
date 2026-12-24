@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run on the VPS from a copy of this folder, after backend/worker is at ~/stickerdock-editor/worker:
 #   bash install.sh
-# Needs Codex signed in (`~/.local/bin/codex login --device-auth`, done by the owner) and the collector's .env.
+# Needs Codex signed in (`~/.local/bin/codex login --device-auth`, done by the owner) and SUPABASE_URL and
+# SUPABASE_SECRET_KEY in ~/stickerdock-editor/.env (without that file it reads the collector's .env).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 home="$HOME/stickerdock-editor"

@@ -1,6 +1,6 @@
 """Stage `art` (off until settings.art): sticker art from the image model, as new sources for the normal pipeline.
 
-Owner, 9 and 10 Dec 2026 (docs/TODO.md 18 f, 20 D and 24 step 3). Up to settings.art.per_day pictures a day, taking
+Asked by the owner on 9 and 10 Dec 2026. Up to settings.art.per_day pictures a day, taking
 turns between the two kinds that are switched on:
 - `trending`: an invented object or character for a trend the trends stage stored, or for an occasion of the day;
 - `restyle`: a collected picture whose moment is good but which was kept back as a poor sticker, redrawn.

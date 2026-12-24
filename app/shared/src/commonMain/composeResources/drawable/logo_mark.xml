@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- StickerDock mark (9 Dec 2026, "Stack"): a volt sticker with a peeled corner in front of a second one, on its
-     ink ground. Face-free on purpose: a smiling peeled sticker was too close to Sticker.ly's icon
-     (docs/REQUIREMENTS_2026-12-08_collection-18plus-video.md section 6). Same geometry in every copy of the mark. -->
+     ink ground. Face-free on purpose: a smiling peeled sticker was too close to Sticker.ly's icon. Same geometry in every copy of the mark. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
     <path android:fillColor="#FF12130F" android:pathData="M16,0h32a16,16 0 0 1 16,16v32a16,16 0 0 1 -16,16h-32a16,16 0 0 1 -16,-16v-32a16,16 0 0 1 16,-16z" />

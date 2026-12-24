@@ -1,5 +1,4 @@
-// Row types mirroring backend/supabase/migrations/20261105000001_core.sql and the quality gate
-// columns of 20261105000003_quality_gate.sql. `embedding` and `search_text` are never selected.
+// Row types of the platform tables listed in contracts/admin-actions.json. `embedding` and `search_text` are never selected.
 
 export type Uuid = string
 export type Iso = string
@@ -599,7 +598,7 @@ export interface SettingsBundle extends SettingValues {
 }
 
 /**
- * Used when a row is missing. Mirrors DEFAULT_ROWS in backend/worker/stickerworker/settings.py: a fresh install
+ * Used when a row is missing. The same defaults the sticker factory uses: a fresh install
  * publishes every safe sticker with no hold. `categories` differs on purpose (no "animals"). The owner decisions of
  * 9 Dec 2026 set politics "publish", moderation 3 reports and packs 12 / 15 / weekly off / 6; the worker and the
  * database's moderation_threshold() must use the same defaults.

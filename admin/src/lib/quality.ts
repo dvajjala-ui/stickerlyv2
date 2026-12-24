@@ -1,6 +1,6 @@
 // The worker's quality score as the panel shows it: readable reasons, the note on older held rows, the raw
 // signals and the settings card's rules. Since 9 Dec 2026 the score never holds a sticker back.
-// Reasons and thresholds follow backend/worker/README.md (stage 3) and imaging/quality.py.
+// An unknown reason code still shows, in readable form.
 
 import { DEFAULT_SETTINGS, type Json, type QualityGate, type Uuid } from '../api/types'
 

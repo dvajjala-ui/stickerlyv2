@@ -2,6 +2,23 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-25 (night): one repository per service, made
+
+- Owner: make the GitHub repositories, app, HandNavigate, backend and database apart, each knowing only itself. Six private ones:
+  `stickerdock-app`, `-site`, `-admin`, `-database`, `-backend`, `-factory`; HandNavigate keeps its own. Copies on this PC:
+  `D:\5. GitUploaded\stickerdock\`, each with a git-ignored `.env` holding only its own settings.
+- **`STRUCTURE.md`** in each: what the service does, its folders, how work flows inside, settings, builds. `AGENTS.md` is now short: the rules for
+  a specialist of that service.
+- Guides no longer carry the whole project: contracts, `.gitignore` and rules are cut to the service, and a short skill per service explains
+  what is behind its contract, read only when needed. Comments and documents that pointed into other services were reworded.
+- The admin's README lost the database and factory internals. `split.py` lists mentions of files a repository does not have: none left.
+- New repositories publish nothing until `LIVE` is `on`. **This one is still live: change things here until a service has switched over.**
+- The backend's tests moved out of the database's and the admin's: `backend/supabase/functions/test/`, plain Node, nothing to install.
+- The GPT editor reads `~/stickerdock-editor/.env` if it is there, otherwise the collector's as before. Nothing changed on the server.
+- **Tested from the new folders:** app 412 shared and 57 Android tests and a debug build (contract test again after the last change); website: no
+  console errors; admin 308 tests, style check, build; database 85 + 3; backend 31; factory: the whole suite, 3 skipped. No secret in any tracked file.
+- **Next (owner):** the database change of step 1; which repositories become public; then switch one service at a time, the factory last.
+
 ## 2026-12-24 (20:00): one repository per service, prepared
 
 - **Owner's wish:** one Git repository per service, so work on one does not need the whole project (docs/SERVICE_SPLIT_PLAN.md).

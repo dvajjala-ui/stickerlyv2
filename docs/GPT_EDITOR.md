@@ -100,14 +100,14 @@ systemctl --user disable --now stickerdock-editor-captions.timer      # stop one
 ```
 Update after a code change: from this repo, copy `backend/worker` (without `.venv`, `tests`, `out`) to
 `~/stickerdock-editor/worker` and `tools/gpt-editor` to `~/stickerdock-editor/gpt-editor`, then
-`bash ~/stickerdock-editor/gpt-editor/install.sh`. The Supabase keys are read from the collector's
-`~/handnavigate/windows-agent/.env`. If Codex says the login expired, the owner runs
+`bash ~/stickerdock-editor/gpt-editor/install.sh`. The Supabase keys are read from
+`~/stickerdock-editor/.env`, or while that file is missing from the collector's `~/handnavigate/windows-agent/.env`. If Codex says the login expired, the owner runs
 `~/.local/bin/codex login --device-auth` on the VPS again.
 
 ## Making Codex's results better (owner, 10 Dec 2026)
 
 Owner: Codex will run more and more of sticker making, so Codex has to be tuned until its results meet the
-requirements. What it must deliver (docs/PRODUCT.md, docs/CONTENT_POLICY.md, TODO 20):
+requirements. What it must deliver (docs/CONTENT_POLICY.md):
 - stickers, not memes: one face or character, readable at chat size (about 140 px), few words;
 - Hinglish lines of 8 words or fewer that people would actually send, never written over text already on the picture;
 - sharper 18+ lines (double meaning, savage, dark, and gaali where the picture already has it), with clothed art only;

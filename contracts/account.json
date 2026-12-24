@@ -24,7 +24,7 @@
     "my_submissions": {"args": [], "about": "What the person sent in and how it went"},
     "propose_creator_pack": {"args": ["p_title", "p_sticker_ids"], "about": "Suggest a pack of their published stickers"}
   },
-  "used_by_the_platform_itself": {
+  "used_by_the_database_itself": {
     "my_backup_file": "Storage rules ask it who owns a backup file",
     "moderation_threshold": "How many reports hide a sticker"
   }

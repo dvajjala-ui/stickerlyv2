@@ -1,6 +1,6 @@
-// Tests for backend/supabase/functions/intake/lib.ts (pure, runtime-agnostic), run under Node so
-// the Edge Function's parsing rules are covered without Deno.
-import { describe, expect, it } from 'vitest'
+// The intake function's rules for a request and its file, run under Node: lib.ts uses no Deno APIs.
+import { describe, it } from 'node:test'
+import { expect } from './expect.mjs'
 import {
   MAX_BASE64_CHARS,
   MAX_IMAGE_BYTES,
@@ -16,7 +16,7 @@ import {
   sourceRow,
   timingSafeEqual,
   tokensMatch,
-} from '../../../backend/supabase/functions/intake/lib.ts'
+} from '../intake/lib.ts'
 
 const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 const ascii = (s: string) => Array.from(s, (c) => c.charCodeAt(0))

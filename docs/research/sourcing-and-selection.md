@@ -6,7 +6,7 @@ confirmed from here.
 
 ## The problem
 
-The Dec 1 [Discover audit](../STATUS.md#2026-12-01--sticker-factory-audit) found every general sticker credited to
+The Discover audit of 1 Dec 2026 found every general sticker credited to
 Pinterest, and 69 of 71 general packs labelled `memes`. One collector and one source gave a narrow, repetitive catalogue.
 It also carried the highest rights risk (below).
 

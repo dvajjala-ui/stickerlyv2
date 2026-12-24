@@ -1,4 +1,4 @@
-// What the platform hands out is what contracts/ says, and nothing else. A new column, table or function that phones
+// What the database hands out is what contracts/ says, and nothing else. A new column, table or function that phones
 // could reach fails here until a contract names it.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -125,7 +125,7 @@ describe('the public catalogue and the tables behind it', () => {
       where n.nspname = 'public' and p.prorettype <> 'trigger'::regtype and has_function_privilege('authenticated', p.oid, 'execute')
         and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')`)
     const named = { ...catalogue.functions, ...account.actions, ...admin.actions }
-    const own = Object.keys(account.used_by_the_platform_itself)
+    const own = Object.keys(account.used_by_the_database_itself)
     assert.deepEqual(rows.map((r) => r.name).sort(), [...Object.keys(named), ...own].sort())
     for (const r of rows) if (named[r.name]) assert.deepEqual(r.args, named[r.name].args, r.name)
     // Without signing in: the catalogue, and asking "am I an admin?".

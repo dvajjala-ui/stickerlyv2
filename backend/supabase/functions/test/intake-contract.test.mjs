@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { decodeBase64, parseIntakeBody, parseQueueAction, sniffMedia, sourceRow } from '../functions/intake/lib.ts'
+import { decodeBase64, parseIntakeBody, parseQueueAction, sniffMedia, sourceRow } from '../intake/lib.ts'
 
-const contract = JSON.parse(readFileSync(new URL('../../../contracts/intake.json', import.meta.url), 'utf8'))
+const contract = JSON.parse(readFileSync(new URL('../../../../contracts/intake.json', import.meta.url), 'utf8'))
 const { sample, picture } = contract
 
 test('the sample is accepted, and its source stays with it', () => {

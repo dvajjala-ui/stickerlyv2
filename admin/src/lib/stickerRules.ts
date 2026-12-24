@@ -1,5 +1,5 @@
 // What may be published. Errors block publishing; warnings ask a human to look.
-// Hard rules (docs/AGENTS.md): never explicit material, a child is never 18+, protected people
+// Hard rules (contracts/RULES.md): never explicit material, a child is never 18+, protected people
 // (court orders) are never published. WhatsApp: 1–3 emojis, static < 100 KB, animated < 500 KB.
 
 import type { Rating, SourceFlags, StickerKind, StickerStatus } from '../api/types'

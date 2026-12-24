@@ -79,7 +79,7 @@ export default function App() {
     </Routes>
   )
 
-  // The open (no sign-in) demo admin was closed on 9 Dec 2026 (backend/supabase/demo/close_admin.sql): every build
+  // The open (no sign-in) demo admin was closed on 9 Dec 2026: every build
   // needs a signed-in account listed in public.admins, whatever VITE_OPEN_ADMIN a host still sets.
 
   if (gate.state === 'loading' || gate.state === 'checking') {

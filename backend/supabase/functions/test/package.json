@@ -1,0 +1,7 @@
+{
+  "name": "stickerdock-backend-tests",
+  "private": true,
+  "type": "module",
+  "description": "Runs the Edge Functions' rules under Node. Nothing to install.",
+  "scripts": { "test": "node --test" }
+}

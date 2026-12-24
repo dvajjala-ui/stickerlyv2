@@ -45,7 +45,7 @@ subnet → its Security List → add an ingress rule for TCP 22 from that machin
 SSH works from the owner's workstation with the key `~/.ssh/handnavigate_oracle_20261105` (the 28 Oct keys are
 refused): `ssh -i ~/.ssh/handnavigate_oracle_20261105 ubuntu@130.210.17.187`. The VM's `~/handnavigate` is a copy,
 not a git checkout. Its `deploy/free-vm/earn-topics.sh` still earns the four old photo topics (wildlife, digital art,
-food, architecture), so use `tools/earn-sticker-topics.sh` from this repo instead: it reads the enabled, unverified
+food, architecture), so use the owner's script `earn-sticker-topics.sh` instead: it reads the enabled, unverified
 topics from `collection_topics` and earns each with one signed-in 20-picture batch.
 
 ## What I need from Oracle to run it myself

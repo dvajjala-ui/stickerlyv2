@@ -20,13 +20,15 @@ concurrency:
 
 jobs:
   deploy:
+    # Publishes nothing until this repository has taken over: Settings -> Actions -> Variables -> LIVE = on.
+    if: vars.LIVE == 'on'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     env:
-      VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-      VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+      VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://kyvowdxtwazxhsdjajpm.supabase.co' }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_hibpCfAaAFRgMc24KVWiCg_hpm8Zw1b' }}
       VITE_BASE: /${{ github.event.repository.name }}/
     steps:
       - uses: actions/checkout@v7

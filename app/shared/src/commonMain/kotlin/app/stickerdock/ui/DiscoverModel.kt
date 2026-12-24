@@ -62,7 +62,7 @@ internal fun stickerBlocks(stickers: List<RemoteSticker>, mixed: Boolean, column
 
 /**
  * The first pack Discover shows: the newest one the person does not have yet. An 18+ pack leads only its
- * own topic, never the general page (docs/CONTENT_POLICY.md). Null when every loaded pack is already theirs.
+ * own topic, never the general page (contracts/RULES.md). Null when every loaded pack is already theirs.
  */
 internal fun featuredPack(packs: List<RemotePack>, category: String?, owned: (RemotePack) -> Boolean): RemotePack? {
     val fresh = packs.filter { (!it.adult || category == "adult") && !owned(it) }

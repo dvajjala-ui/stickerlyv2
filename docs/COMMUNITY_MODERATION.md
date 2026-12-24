@@ -16,8 +16,7 @@ Owner decision: Discover is community-moderated instead of approval-gated. Gener
    - **Take down** → the existing `take_down()`: fingerprint recorded, never collected or published again.
 
 Migration: `backend/supabase/migrations/20261204000001_community_moderation.sql`. Tests:
-`backend/supabase/test/migrations.test.mjs` (`moderation: …`), `admin/src/api/moderation.test.ts`,
-`backend/worker/tests/test_packs.py` (hidden packs are frozen for compose).
+`backend/supabase/test/migrations.test.mjs` (`moderation: …`). The admin and the factory test their own side.
 
 ## Settings
 `settings` row `moderation` = `{"auto_hide_reports": 5}`. `0` switches auto-hide off; values are clamped to

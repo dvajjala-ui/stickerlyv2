@@ -165,9 +165,9 @@ def main() -> int:
                   and all(r.get("rating") == "general" and r.get("id") != feed[0]["id"] for r in rows), f"HTTP {status}")
 
     if any(name.startswith("unpublished") or name.endswith("closed to the app key") for name in failures):
-        notes.append("the app key can read (and with the demo policies, write) non-public tables: the open-admin demo "
-                     "(backend/supabase/demo/open_admin.sql) is live. Close it with backend/supabase/demo/close_admin.sql "
-                     "before anyone outside the demo gets the app.")
+        notes.append("the app key can read more than the catalogue. Either a migration is not applied yet (migrate.py --dry-run; "
+                     "20261225000002_catalogue_only.sql closes the tables) or the old open-admin demo is live "
+                     "(backend/supabase/demo/close_admin.sql ends it).")
     for note in notes:
         print("NOTE  " + note)
     print("FAILED: " + ", ".join(failures) if failures else "All checks passed.")

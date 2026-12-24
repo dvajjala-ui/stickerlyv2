@@ -29,9 +29,9 @@ lowercase; the worker turns `topic_key` into a `topic_hint` by replacing `_` wit
 
 ## Source options for the pilot
 
-The [December catalog audit](STATUS.md#2026-12-01--sticker-factory-audit) found Pinterest credits across the general
+The December 2026 catalog audit found Pinterest credits across the general
 catalog. The HandNavigate notes also list Reddit, Flickr, Openverse, and Imgflip. Use multiple sources to bring in
-distinct material for each brief, starting with the following routes. [HandNavigate plan](HANDNAVIGATE_PLAN.md)
+distinct material for each brief, starting with the following routes.
 
 | Source | What it adds | Pilot route |
 | --- | --- | --- |

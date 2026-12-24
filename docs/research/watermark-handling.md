@@ -46,7 +46,7 @@ Two stages — **detect the region**, then **inpaint it away**.
 2. **Known-logo templates (DeMark-style).** Keep a tiny set of frequent source marks (Pinterest, common meme-site
    logos) and remove by template match — fast, deterministic, no ML.
 3. **Prefer cleaner sources.** Reddit `i.redd.it` originals and Imgflip are usually mark-free vs Pinterest re-uploads;
-   weight collection toward them (ties to `animated-stickers.md` and HANDNAVIGATE_PLAN.md).
+   weight collection toward them (the collector decides that).
 4. **Full ML removal, opt-in, offline batch.** Run IOPaint+LaMa (+ Florence-2 detection) as a separate batch tool on a
    bigger machine (not the VM/worker), feeding cleaned images back as sources. Admin button "clean watermark" per image
    using the same tool.

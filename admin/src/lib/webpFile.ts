@@ -1,5 +1,5 @@
-// WebP sticker files, checked in the browser against the rules the worker checks again
-// (backend/worker/stickerworker/owner_intake.py check_file): WhatsApp's size, canvas and timing limits.
+// WebP sticker files, checked in the browser against the rules that are
+// checked again before publishing: WhatsApp's size, canvas and timing limits.
 
 import type { StickerKind } from '../api/types'
 

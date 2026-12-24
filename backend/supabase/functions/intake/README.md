@@ -1,6 +1,6 @@
 # `intake` Edge Function
 
-`POST /functions/v1/intake` lets the owner's image collector (HandNavigate) and worker adapters drop one
+`POST /functions/v1/intake` lets a trusted collector drop one
 collected image into the pipeline. The function:
 
 1. checks the `x-intake-token` header against the `INTAKE_TOKEN` secret (constant-time, both sides hashed first);
@@ -104,6 +104,6 @@ Invoke-RestMethod -Method Post -Uri "https://<project-ref>.supabase.co/functions
 ## Tests
 
 `lib.ts` is pure TypeScript (no Deno APIs), so the validation, base64, magic-byte, probing, token and path
-rules run under Node in the admin's vitest suite: `cd admin && npm test` (`src/lib/intake.test.ts`).
-The admin panel imports the same file for its browser-side upload checks, so both paths share one implementation.
+rules run under Node: `cd backend/supabase/functions/test && npm test` (`intake.test.ts`).
+The admin panel keeps a copy of the file for its browser-side upload checks, so both paths share one implementation.
 `deno check --no-lock index.ts` type-checks the function itself.
