@@ -2,6 +2,17 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-24 (14:30): the iPhone sticker maker does not freeze (no phone)
+
+- **The "possible creator-screen freeze" of 23 Dec was the test, not the app.** The test stops the clock and then used
+  `performScrollTo`, which waits for a scroll that needs that clock, for ever. It scrolls by itself now and is switched on.
+- `CreatorScreensTest`, 5 of 5: cut out a photo, touch it up, undo, caption and save; a text sticker; trim, preview and save a
+  clip; the messages for a missing encoder and an unreadable clip. The saved files pass WhatsApp's limits. Whole shared suite: 407 run, 0 failed,
+  none skipped (5 were before). Only this test changed, so the Android tests and the iPhone compile were not repeated.
+- These run the shared screens on the PC with the PC's cut-out stand-in. **Unproven:** Apple's cut-out, and an iPhone.
+- **GitHub on eaee2df:** Android passed. Both iPhone jobs (`ios.yml` and the release) never started: no free Mac runner in 15
+  minutes. So the iPhone submit screen and `CreatorMemoryTest` have not run there yet.
+
 ## 2026-12-24 (13:15): "Submit a sticker" on iPhone too (no phone)
 
 - One dialog for both phones now. `CreatorPanelTest` goes through it against a stand-in server: new anonymous creator, a wrong
@@ -74,7 +85,7 @@ and the code is on main. The phone check is still open.) Off-by-default switches
   reply finder; search by words on stickers; vault-aware backup and restore; app icon; sideways layout; Android
   wording removed. **Unproven until a real iPhone:** whether WhatsApp pastes a keyboard sticker as a sticker or a
   photo, moving-sticker paste, Vision cut-out quality, and a possible creator-screen freeze (one JVM screen test was
-  `@Ignore`d rather than fixed — see risk below).
+  `@Ignore`d rather than fixed; on 24 Dec it proved to be the test's own fault, see above).
 - **New features, written + compile (not run):** sticker/pack rankings and "Top this week"; on-phone "For you" and
   sticker twins; like sync across phones and Discover like counts; cloud backup (off) and pack history by month; movie
   / song / dialogue details and film packs; AI restyle (off) and trending AI stickers (off); smoother long animated

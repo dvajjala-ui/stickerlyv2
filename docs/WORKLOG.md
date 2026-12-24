@@ -2,6 +2,12 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-24 (14:30): the sticker maker's screen test is on
+
+- Found why `CreatorScreensTest` never ended: with the clock driven by hand, `performScrollTo` loops until memory runs out. Use
+  the test's own `show(...)` in tests that set `mainClock.autoAdvance = false`.
+- **Next:** `ios.yml` on GitHub (no Mac was free for eaee2df), then a check on an iPhone.
+
 ## 2026-12-24 (13:15): iPhone can submit stickers
 
 - The dialog moved from the Android app to `shared/.../creator/CreatorPanel.kt`. Each phone gives it a `CreatorPhone`: how a WebP

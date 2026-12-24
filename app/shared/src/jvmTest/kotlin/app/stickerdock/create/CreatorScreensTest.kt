@@ -2,8 +2,11 @@ package app.stickerdock.create
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -12,7 +15,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -22,18 +24,13 @@ import app.stickerdock.core.StickerKind
 import app.stickerdock.core.StickerRules
 import app.stickerdock.core.Webp
 import app.stickerdock.ui.StickerDockTheme
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * The iPhone creator screens, driven as a person would. Switched off: the only run (23 Dec) stood still in its first test
- * for four minutes and was stopped, cause unknown. It has never passed; find the cause before switching it on.
- */
-@Ignore
+/** The iPhone creator screens, driven as a person would. */
 @OptIn(ExperimentalTestApi::class)
 class CreatorScreensTest {
     private var saved: Pair<ByteArray, String>? = null
@@ -57,8 +54,24 @@ class CreatorScreensTest {
     }
 
     private fun ComposeUiTest.has(text: String) = onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+    /**
+     * Scrolls [node] to the middle of every scrolling area around it. The library's performScrollTo never returns here: it
+     * asks again and again until the scroll has happened, and the scroll waits for the clock this test drives by hand.
+     */
+    private fun ComposeUiTest.show(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
+        val target = node.fetchSemanticsNode()
+        for (area in generateSequence(target.parent) { it.parent }) {
+            val scroll = area.config.getOrNull(SemanticsActions.ScrollBy)?.action ?: continue
+            runOnUiThread {
+                scroll(target.positionInRoot.x + target.size.width / 2f - area.positionInRoot.x - area.size.width / 2f,
+                    target.positionInRoot.y + target.size.height / 2f - area.positionInRoot.y - area.size.height / 2f)
+            }
+            mainClock.advanceTimeBy(1_000)
+        }
+        return node
+    }
     private fun ComposeUiTest.tap(text: String) {
-        onAllNodes(hasText(text) and hasClickAction()).onFirst().performScrollTo().performClick()
+        show(onAllNodes(hasText(text) and hasClickAction()).onFirst()).performClick()
         mainClock.advanceTimeBy(300)
     }
     private fun ComposeUiTest.shot(name: String) = SkiaTools.shot(name, onAllNodes(isRoot()).onFirst().captureToImage())
@@ -70,7 +83,7 @@ class CreatorScreensTest {
         until("the editor") { has("Remove background") }
         assertTrue(!has("White outline"), "a full photo has no shape to outline")
         shot("1-photo")
-        onAllNodes(hasContentDescription("Remove background")).onFirst().performScrollTo().performClick()
+        show(onAllNodes(hasContentDescription("Remove background")).onFirst()).performClick()
         until("the cut-out") { has("Touch up cutout (erase / bring back)") }
         tap("Touch up cutout (erase / bring back)")
         onAllNodes(hasContentDescription("Cutout. Drag to paint.")).onFirst().performTouchInput { swipe(center, center.copy(x = width * 0.9f), 200) }
@@ -78,10 +91,10 @@ class CreatorScreensTest {
         shot("2-touch-up")
         tap("Undo"); tap("Done")
         until("the sticker again") { has("White outline") }
-        onAllNodes(hasSetTextAction()).onFirst().performScrollTo().performTextInput("Kya scene hai")
+        show(onAllNodes(hasSetTextAction()).onFirst()).performTextInput("Kya scene hai")
         until("the looks") { has("Caption style") }
         repeat(20) { mainClock.advanceTimeBy(100); Thread.sleep(40) }
-        onAllNodes(hasContentDescription("Sticker preview")).onFirst().performScrollTo()
+        show(onAllNodes(hasContentDescription("Sticker preview")).onFirst())
         mainClock.advanceTimeBy(300)
         shot("3-cut-out")
         tap("Save sticker")
@@ -97,7 +110,7 @@ class CreatorScreensTest {
         mainClock.advanceTimeBy(300)
         tap("Save sticker") // greyed out: nothing happens
         assertNull(saved)
-        onAllNodes(hasContentDescription("Sunburst look")).onFirst().performScrollTo().performClick()
+        show(onAllNodes(hasContentDescription("Sunburst look")).onFirst()).performClick()
         until("the sample line") { has("Kya baat hai!") }
         shot("4-text")
         tap("Save sticker")
@@ -109,7 +122,7 @@ class CreatorScreensTest {
         PhotoCreatorScreen(SkiaTools(encoder = false), null, { b, c -> saved = b to c }, { closed++ })
     }) {
         mainClock.advanceTimeBy(300)
-        onAllNodes(hasSetTextAction()).onFirst().performScrollTo().performTextInput("Hello ji")
+        show(onAllNodes(hasSetTextAction()).onFirst()).performTextInput("Hello ji")
         mainClock.advanceTimeBy(300)
         tap("Save sticker")
         until("the reason") { has(CreateText.NO_ENCODER) }
@@ -125,7 +138,7 @@ class CreatorScreensTest {
         VideoCreatorScreen(SkiaTools(), { ClipLoad.Ready(TalkingClip) }, { b, c -> saved = b to c }, { closed++ })
     }) {
         until("the editor") { has("0.0 to 2.0 s · 2.0 s") }
-        onAllNodes(hasContentDescription("End 0.1 seconds later")).onFirst().performScrollTo()
+        show(onAllNodes(hasContentDescription("End 0.1 seconds later")).onFirst())
         tap("Preview")
         until("the sticker") { onAllNodes(hasContentDescription("Moving sticker preview")).fetchSemanticsNodes().isNotEmpty() }
         shot("5-video")
