@@ -16,7 +16,6 @@ import argparse
 from pathlib import Path
 
 import httpx
-import psycopg
 
 COPIES = "handnavigate-images"
 BATCH = 100
@@ -38,6 +37,8 @@ def read_env(path: Path) -> dict[str, str]:
 
 
 def twice_stored(env: dict[str, str]) -> tuple[list[tuple[str, int]], int]:
+    import psycopg  # only here: the worker itself never needs it (pip install "psycopg[binary]")
+
     with psycopg.connect(host=env["SUPABASE_DB_HOST"], port=env["SUPABASE_DB_PORT"], user=env["SUPABASE_DB_USER"],
                          password=env["SUPABASE_DB_PASSWORD"], dbname=env["SUPABASE_DB_NAME"], sslmode="require",
                          options="-c default_transaction_read_only=on") as db:

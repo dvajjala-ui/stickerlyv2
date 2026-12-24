@@ -202,10 +202,26 @@ def test_daily_request_quota_header_cools_key():
                                                                     json=ok_body({"captions": []})),
                                       keys=KEYS[:1])
     chat(client)
-    assert client.slots[0].cooldown_until == pytest.approx(clock.t + 150)
+    assert list(client.slots[0].cooldown_until.values()) == [pytest.approx(clock.t + 150)]
     with pytest.raises(RateLimited):  # 150 s > max_wait 30 s
         chat(client)
     assert len(requests) == 1
+
+
+def test_one_models_daily_limit_does_not_stop_the_others():
+    # 24 Dec 2026: the picture model reached its daily tokens, and the caption check was refused without being asked.
+    def handler(req, n):
+        if json.loads(req.content)["model"] == "vision":
+            return httpx.Response(429, headers={"retry-after": "1200"}, json={"error": {"code": "rate_limit_exceeded"}})
+        return httpx.Response(200, json=ok_body({"captions": []}))
+    client, _, clock, requests = make(handler, keys=KEYS[:1])
+    with pytest.raises(RateLimited):
+        chat(client, model="vision", purpose="analyze")
+    chat(client, model="openai/gpt-oss-safeguard-20b", purpose="judge")
+    assert clock.sleeps == [] and len(requests) == 2
+    with pytest.raises(RateLimited):  # the limited model still waits, without another request
+        chat(client, model="vision", purpose="analyze")
+    assert len(requests) == 2
 
 
 def test_token_pacing_waits_for_tpm_reset():

@@ -10,7 +10,10 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
 - **Groq's daily tokens:** requests came 1 to 4 s after the reset Groq named and were turned away, 5 to 7 per 10 answers. Between two daily-limit
   messages the count adds up only if each of those counts in full (about 6,200 of 200,000). `RESET_MARGIN_S` waits 6 s more. Expected:
   about 60 pictures a day instead of 44, which is also `budgets.vision_per_day`. **Unproven until a day of live runs.**
-- **Storage:** 1.02 GB of files on a plan that includes 1 GB. HandNavigate's 1,471 pictures are stored twice (322 MB). `tools/collector_copies.py`
+- **Caption check switched off by mistake:** one waiting time for the whole Groq key let the picture model's daily limit stop the caption
+  check and the ranking too, though Groq never refused them (0 of 40 calls in six days). `create` then held its pictures: 5 of 11 runs on
+  24 Dec, `caption_safety_waiting`. Waiting is per model now (`KeySlot.cool`). Whole worker suite passes.
+- **Storage:** 1.07 GB of files on a plan that includes 1 GB. HandNavigate's 1,471 pictures are stored twice (322 MB). `tools/collector_copies.py`
   in the worker counts them, and with `--apply` deletes the copies. **Not run with `--apply`: the owner decides.** HandNavigate now reads the copy
   in `sources` when its own is gone; the server needs that version first.
 - **iPhone builds:** a second Java source when Temurin's site is down (it was, 25 Dec); the tests no longer run after a failed set-up.

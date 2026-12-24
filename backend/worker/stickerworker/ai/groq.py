@@ -76,10 +76,15 @@ class InvalidResponse(GroqError, AIInvalid):
 class KeySlot:
     index: int
     key: str = field(repr=False)
-    cooldown_until: float = 0.0
+    # per model: when it may be asked again. Groq's limits are per model, daily ones too. One time for the whole key let
+    # the picture model's daily limit switch off the caption check in the same run (24 Dec 2026: 5 of 11 runs).
+    cooldown_until: dict[str, float] = field(default_factory=dict)
     disabled: bool = False
     # per model: (tokens remaining this minute, when that resets), from the last response of that model
     tokens: dict[str, tuple[int, float]] = field(default_factory=dict)
+
+    def cool(self, model: str, until: float) -> None:
+        self.cooldown_until[model] = max(self.cooldown_until.get(model, 0.0), until)
 
 
 @dataclass(frozen=True)
@@ -220,7 +225,7 @@ class GroqClient:
 
     # ------------------------------------------------------------ internals
     def _wait_for(self, slot: KeySlot, estimate: int, now: float, model: str = "") -> float:
-        wait = max(0.0, slot.cooldown_until - now)
+        wait = max(0.0, slot.cooldown_until.get(model, 0.0) - now)
         remaining, reset_at = slot.tokens.get(model, (None, 0.0))
         if remaining is not None and remaining < estimate and reset_at > now:
             wait = max(wait, reset_at - now)
@@ -254,7 +259,7 @@ class GroqClient:
             slot.tokens[model] = (int(tokens), now + reset + RESET_MARGIN_S)
         if (headers.get("x-ratelimit-remaining-requests") or "").strip() == "0":
             reset = parse_duration(headers.get("x-ratelimit-reset-requests")) or 60.0
-            slot.cooldown_until = max(slot.cooldown_until, now + reset)
+            slot.cool(model, now + reset)
 
     def _log(self, slot: KeySlot, payload: dict[str, Any], purpose: str, started: float, *, ok: bool,
              status: int | None, units: int, error: str | None = None, usage: dict[str, Any] | None = None) -> None:
@@ -298,7 +303,7 @@ class GroqClient:
                       error=f"http_{status}" + (f":{code}" if code else "")
                       + (limit_hit(response, wait) if status == 429 else ""))
             if status == 429:
-                slot.cooldown_until = max(slot.cooldown_until, self._clock() + wait)
+                slot.cool(payload["model"], self._clock() + wait)
                 rate_hits += 1
                 if rate_hits >= MAX_RATE_RETRIES:
                     raise RateLimited(wait)  # stop cleanly; the next scheduled run resumes where this one left off
