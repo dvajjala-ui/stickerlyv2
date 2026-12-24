@@ -4,7 +4,7 @@ The iPhone app is the same Kotlin Multiplatform library and Compose UI as Androi
 host (`app/shared/src/iosMain`) and a thin SwiftUI shell (`app/iosApp`). Nothing here is verified on an iPhone yet;
 `docs/STATUS.md` gets iOS entries only after a passing `ios.yml` run or a device check.
 
-**State on 23 Dec 2026.** The code covers what Android's app does, apart from
+**State on 24 Dec 2026.** The code covers what Android's app does, apart from
 "What stays impossible on iPhone" and "Known gaps" below.
 The Kotlin side (`iosMain`, `iosTest`) type-checks on Windows; the iosTest suite has not been run, because it needs a
 simulator. The Swift files (app shell, keyboard, Share extension), `project.yml` and the asset catalog have not been
@@ -59,6 +59,8 @@ compiled: the first macOS CI run is their first real check.
 - **Words on stickers**: read with Vision in small batches while the app is open, not during an import, and not in Low
   Power Mode unless "Read now" was tapped. English and other Latin text always; Hindi and Marathi only when this iOS
   version lists them (checked at run time, shown in diagnostics). Pictures are not described on iPhone, only read.
+- **Submit a sticker** (Profile): the same dialog as on Android (`creator/CreatorPanel.kt`). A WebP comes from the Files
+  picker. The creator is kept in `creator/account.json` in the app's folder, which is left out of backups.
 - **Keyboard**: a separate extension that shows the library copy in the App Group. Tapping a sticker copies it; the
   person pastes it. It needs Allow Full Access for that. Vault stickers are never copied to it.
 - **Backup**: the same format as Android, with or without the private vault, and restoring either.
@@ -72,6 +74,7 @@ compiled: the first macOS CI run is their first real check.
 | Entry | Picker | Notes |
 | --- | --- | --- |
 | ZIP, .wastickers or backup | Files picker (ZIP and `.wastickers`), copies | Several files are imported one after another |
+| Drawn stickers | Any of these | Telegram `.tgs` and WhatsApp `.was` become moving stickers (still ones when nothing moves) |
 | Photos and images | Photos picker or Files picker, copies | JPG, PNG, HEIC, GIF and WebP; anything that isn't a valid sticker yet is converted |
 | From this phone's WhatsApp | Files picker (folder), in place | iPhone apps cannot open WhatsApp's own sticker folder: a one-time note explains this; pick a folder copied from an Android phone or a computer. A paused import continues or finishes from the Home card |
 | Open in StickerDock | Files, Mail, share sheet | `.wastickers` and `.zip`; files are read in place (security-scoped) |
@@ -126,15 +129,16 @@ Exactly what WhatsApp's official iOS sample does (github.com/WhatsApp/stickers, 
 
 ## Known gaps
 
-- The creator panel that Android passes to the shared screens (`creatorPanel`) is not connected on iPhone.
+- WebM video stickers (Telegram) can't be read on iPhone. An import counts them and says so.
+- Web links shared from Safari and other apps don't arrive; text that holds a Telegram link does.
 - Text recognition works only while the app is open; there is no background job as on Android.
 - ZIP writing is STORED only and without ZIP64: at most 65 535 files and 4 GB per archive. Reading supports STORED,
   DEFLATE, data descriptors and ZIP64; encrypted archives are rejected.
 - iPhone only (`TARGETED_DEVICE_FAMILY = 1`); arm64 simulator only (no Intel Macs).
-- Animated stickers in the grid depend on Coil's iOS decoder (not checked).
+- Moving stickers are played by our own Skia decoder (`skiaMain`, `MovingPictures`); it is tested on the PC, not on an iPhone.
 - Installing with AltStore or Sideloadly re-signs the app and may drop the App Group. Then the keyboard has no stickers
   and shared messages don't arrive; the app says the keyboard isn't part of this install. The rest works.
-- Some shared screens outside the WhatsApp and pack screens still use Android wording (Home, Library, Duplicates).
+- Saving is called "gallery" in the menus, as on Android; the iPhone calls it Photos.
 
 ## Build
 

@@ -2,6 +2,14 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-24 (13:15): iPhone can submit stickers
+
+- The dialog moved from the Android app to `shared/.../creator/CreatorPanel.kt`. Each phone gives it a `CreatorPhone`: how a WebP
+  is picked and where the creator is kept. Android's stored creator stays valid.
+- On iPhone the dialog closes while the Files picker is open and comes back after it, because it is not known which of the two iOS
+  shows in front. The sign-in is kept in a file that is left out of backups.
+- `docs/IOS.md` brought up to date. **Next:** a check on an iPhone.
+
 ## 2026-12-24 (12:30): review of the merged batch, and iPhone brought up to it
 
 - **Safety, worker:** (1) a moving sticker could use frames from after the first 3 s, which the safety reading had not seen. The
@@ -16,7 +24,7 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
   pack, shows "x of y", can be stopped and says what was left out; Telegram links in long texts are found; errors reach the log.
 - `ArchivePlan` and `StickerFileTypes` are shared by both phones now. `skiaMain` holds code for iPhone that the PC can test.
 - **Left out on iPhone:** WebM video stickers (counted and explained), and web links from the share sheet.
-- **Next:** `ios.yml` and the worker tests on GitHub, then a check on an iPhone.
+- `ios.yml`, the worker tests and the Android build passed on GitHub (39e8e6e).
 
 ## 2026-12-24 (05:00): the Wikimedia search stops when it is told "busy"
 

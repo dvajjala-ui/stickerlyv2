@@ -4,6 +4,7 @@ package app.stickerdock.ios
 
 import app.cash.sqldelight.driver.native.NativeSqliteDriver
 import app.stickerdock.core.AppLog
+import app.stickerdock.creator.CreatorClient
 import app.stickerdock.db.StickerDatabase
 import app.stickerdock.discover.DiscoverClient
 import app.stickerdock.host.Prefs
@@ -46,6 +47,9 @@ internal class IosGraph private constructor() {
     val sync: SyncManager? by lazy {
         SyncManager.create(info("StickerDockDiscoverURL"), info("StickerDockDiscoverKey"), library, prefs)
     }
+
+    /** Sending in stickers, on the same server as Discover; null without one. */
+    val creator: CreatorClient? by lazy { CreatorClient.create(info("StickerDockDiscoverURL"), info("StickerDockDiscoverKey")) }
 
     val appVersion: String = run {
         val short = info("CFBundleShortVersionString").ifBlank { "2.0" }

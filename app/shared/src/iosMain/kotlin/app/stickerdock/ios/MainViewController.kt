@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeUIViewController
 import app.stickerdock.core.DeepLinkInbox
 import app.stickerdock.core.DeepLinks
+import app.stickerdock.creator.CreatorPanel
 import app.stickerdock.ui.MovingPictures
 import app.stickerdock.ui.StickerDockRoot
 import app.stickerdock.ui.StickerDockTheme
@@ -36,9 +37,11 @@ fun MainViewController(): UIViewController {
     val graph = IosGraph.shared
     val presenter = Presenter()
     val host = IosHost(graph, presenter)
+    val creatorPhone = IosCreatorPhone(presenter)
+    val creatorPanel: (@Composable () -> Unit)? = graph.creator?.let { client -> { CreatorPanel(client, creatorPhone) } }
     val controller = ComposeUIViewController {
         Box(Modifier.fillMaxSize()) {
-            StickerDockRoot(host, graph.library, graph.discover, sync = graph.sync)
+            StickerDockRoot(host, graph.library, graph.discover, creatorPanel = creatorPanel, sync = graph.sync)
             MessageOverlay(host)
         }
     }

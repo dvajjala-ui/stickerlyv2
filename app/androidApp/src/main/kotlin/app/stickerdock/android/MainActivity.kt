@@ -9,13 +9,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.core.content.IntentCompat
-import app.stickerdock.android.creator.CreatorPanel
+import app.stickerdock.android.creator.AndroidCreatorPhone
 import app.stickerdock.android.dual.CompanionScreen
 import app.stickerdock.android.dual.Dual
 import app.stickerdock.android.imports.ImportWorker
 import app.stickerdock.android.imports.isSharedArchive
 import app.stickerdock.core.DeepLinkInbox
 import app.stickerdock.creator.CreatorClient
+import app.stickerdock.creator.CreatorPanel
 import app.stickerdock.discover.DiscoverClient
 import app.stickerdock.host.ReplyShare
 import app.stickerdock.ui.StickerDockRoot
@@ -38,7 +39,8 @@ class MainActivity : ComponentActivity() {
         val companion = Dual.isCompanion(this)
         val creator = if (companion) null else CreatorClient.create(BuildConfig.DISCOVER_URL, BuildConfig.DISCOVER_ANON_KEY)
         creatorClient = creator
-        val creatorPanel: (@Composable () -> Unit)? = if (creator == null) null else { { CreatorPanel(creator) } }
+        val creatorPhone = AndroidCreatorPhone(this)
+        val creatorPanel: (@Composable () -> Unit)? = if (creator == null) null else { { CreatorPanel(creator, creatorPhone) } }
         setContent {
             if (companion) CompanionScreen(host)
             else StickerDockRoot(host, graph.library, discover, creatorPanel = creatorPanel, sync = graph.sync)

@@ -2,17 +2,23 @@
 
 Only claims backed by a test run, build or device check appear here.
 
+## 2026-12-24 (13:15): "Submit a sticker" on iPhone too (no phone)
+
+- One dialog for both phones now. `CreatorPanelTest` goes through it against a stand-in server: new anonymous creator, a wrong
+  file, a right one, sending in, and the same creator after a restart. All tests: shared 407 (5 skipped), Android 57,
+  0 failed.
+- The iPhone parts (file picker, remembering the creator) compile. **Unproven:** the picker on an iPhone, and a real submission
+  from one. The Android picker and storage are the same code as before, moved; not tried again on a phone.
+
 ## 2026-12-24 (12:30): review fixes, and the newest import and Discover work on iPhone (no phone)
 
 - **App tests:** `:shared:jvmTest` 406 (5 skipped, 0 failed); Android unit tests 57, 0 failed. Fewer than before (64): the archive tests moved to shared.
   In the run before, with the iPhone and Android builds beside it, `DiscoverFlowTest.aRelatedPackOpens…` ran into its 60 s
   limit; it then passed three times without them. Alone it needs 30 to 39 s, so a slow machine can fail it.
-- **iPhone:** the app's Kotlin and its test sources compile for a real iPhone (`compileTestKotlinIosArm64`). **Unproven:** the
-  iPhone tests themselves (they need a Mac or `ios.yml`), and everything on a phone.
+- **iPhone:** `ios.yml` run 51533732577 passed on commit 39e8e6e: the Swift app builds and the simulator tests pass. **Unproven:**
+  everything on a real iPhone.
 - **Moving stickers on iPhone:** the player and the `.tgs` / `.was` drawing run in `MovingPictureTest` with the PC's Skia.
-- **Worker:** the real test tools are not on this PC, so the suite ran with small stand-ins for pytest, httpx and imagehash.
-  Every test of `remake`, `analyze`, `create`, `player`, `words` and `local_e2e` passed. The other failures were all calls into the
-  stand-in for httpx. **Not run properly:** the tests that talk to a web service; CI has to do that.
+- **Worker:** the whole suite passed on GitHub (run 51533732443, commit 39e8e6e). Here it had run with stand-ins only.
 
 ## 2026-12-24 (03:17): the owner's uploads go public by themselves
 

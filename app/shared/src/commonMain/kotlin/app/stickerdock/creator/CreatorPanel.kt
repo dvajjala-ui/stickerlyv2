@@ -1,11 +1,5 @@
-package app.stickerdock.android.creator
+package app.stickerdock.creator
 
-import android.content.ContentResolver
-import android.content.Context
-import android.graphics.BitmapFactory
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +15,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,42 +23,57 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import app.stickerdock.core.StickerRules
-import app.stickerdock.creator.CreatorClient
-import app.stickerdock.creator.CreatorFailure
-import app.stickerdock.creator.CreatorSession
-import app.stickerdock.creator.CreatorSubmission
-import app.stickerdock.creator.CreatorUpload
-import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+
+/** What sending in a sticker needs from the phone itself. */
+interface CreatorPhone {
+    val memory: CreatorMemory
+
+    /** True where the system's file picker could open behind the dialog; it then steps aside until the picker closes. */
+    val hidesForPicker: Boolean get() = false
+
+    /**
+     * What opens the file picker for a WebP. [picked] gets a reader for the chosen file, or null when none was chosen;
+     * the reader throws [CreatorFailure] with words for the person (see [CreatorClient.checkedSticker]).
+     */
+    @Composable
+    fun rememberPicker(picked: ((suspend () -> ByteArray)?) -> Unit): () -> Unit
+}
+
+/** The last creator used on this phone, in the app's private storage and in no backup. */
+interface CreatorMemory {
+    val keepsake: String?
+    val name: String?
+
+    /** [name] null forgets the previous creator's name; the caller saves again once this one's is known. */
+    fun save(session: CreatorSession, name: String?)
+
+    fun clear()
+}
 
 /** The private submission flow lives outside the phone's local identity and private Vault. */
 @Composable
-internal fun CreatorPanel(client: CreatorClient) {
+fun CreatorPanel(client: CreatorClient, phone: CreatorPhone) {
     var open by remember { mutableStateOf(false) }
     // The creator outlives the dialog while the app runs, and CreatorMemory carries it over a restart.
     val session = remember { mutableStateOf<CreatorSession?>(null) }
     val pseudonym = remember { mutableStateOf<String?>(null) }
     OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text("Submit a sticker") }
-    if (open) CreatorDialog(client, session, pseudonym) { open = false }
+    if (open) CreatorDialog(client, phone, session, pseudonym) { open = false }
 }
 
 @Composable
 private fun CreatorDialog(
     client: CreatorClient,
-    sessionState: androidx.compose.runtime.MutableState<CreatorSession?>,
-    pseudonymState: androidx.compose.runtime.MutableState<String?>,
+    phone: CreatorPhone,
+    sessionState: MutableState<CreatorSession?>,
+    pseudonymState: MutableState<String?>,
     close: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val resolver = context.contentResolver
-    val memory = remember { CreatorMemory(context) }
+    val memory = phone.memory
     val scope = rememberCoroutineScope()
     var email by remember { mutableStateOf("") }
     var sentTo by remember { mutableStateOf<String?>(null) }
@@ -81,6 +91,7 @@ private fun CreatorDialog(
     var submitted by remember { mutableStateOf(false) }
     var mine by remember { mutableStateOf<List<CreatorSubmission>?>(null) }  // the "Your stickers" list while it is open
     var busy by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     /** Stored before joining: resuming already used up the previous token. [knownName] is null for a new account. */
@@ -121,12 +132,14 @@ private fun CreatorDialog(
         }
     }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) runAction {
-            bytes = withContext(Dispatchers.IO) { readCreatorSticker(resolver, uri) }
+    val openPicker = phone.rememberPicker { read ->
+        picking = false
+        if (read != null) runAction {
+            bytes = read()
             consent = false
         }
     }
+    if (picking) return
 
     AlertDialog(
         onDismissRequest = { if (!busy) close() },
@@ -184,7 +197,7 @@ private fun CreatorDialog(
                                 runAction { mine = client.submissions(requireNotNull(session)) }
                             }) { Text("Your stickers") }
                             Text("Choose a static WebP sticker, exactly 512 × 512 and at most 100 KB.")
-                            OutlinedButton(onClick = { picker.launch("image/webp") }, enabled = !busy) {
+                            OutlinedButton(onClick = { picking = phone.hidesForPicker; openPicker() }, enabled = !busy) {
                                 Text(if (bytes == null) "Choose WebP" else "Choose another WebP")
                             }
                             if (bytes != null) Text("WebP selected")
@@ -261,21 +274,6 @@ private fun CreatorDialog(
     )
 }
 
-/** The last creator used on this phone, in the app's private storage (never backed up: data_extraction_rules.xml). */
-private class CreatorMemory(context: Context) {
-    private val prefs = context.getSharedPreferences("creator", Context.MODE_PRIVATE)
-    val keepsake: String? get() = prefs.getString("keepsake", null)
-    val name: String? get() = prefs.getString("name", null)?.takeIf { keepsake != null }
-
-    /** [name] null forgets the previous creator's name; the caller saves again once this one's is known. */
-    fun save(session: CreatorSession, name: String?) {
-        val kept = session.keepsake() ?: return
-        prefs.edit().putString("keepsake", kept).putString("name", name).commit()
-    }
-
-    fun clear() { prefs.edit().clear().commit() }
-}
-
 @Composable
 private fun CreatorRow(upload: CreatorSubmission) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -293,29 +291,4 @@ private fun CreatorCheck(label: String, checked: Boolean, enabled: Boolean, chan
         Checkbox(checked, change, enabled = enabled)
         Text(label)
     }
-}
-
-private fun readCreatorSticker(resolver: ContentResolver, uri: Uri): ByteArray {
-    if (uri.scheme != ContentResolver.SCHEME_CONTENT) throw CreatorFailure("Choose a WebP sticker from your files.")
-    val input = resolver.openInputStream(uri) ?: throw CreatorFailure("Could not open the selected sticker.")
-    val out = ByteArrayOutputStream()
-    input.use {
-        val buffer = ByteArray(8192)
-        while (true) {
-            val count = it.read(buffer)
-            if (count == -1) break
-            if (out.size() + count > StickerRules.STATIC_MAX_BYTES) throw CreatorFailure("Choose a WebP sticker of 100 KB or less.")
-            out.write(buffer, 0, count)
-        }
-    }
-    val bytes = out.toByteArray()
-    CreatorClient.stickerProblem(bytes)?.let { throw CreatorFailure(it) }
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    if (bounds.outWidth != StickerRules.PIXELS || bounds.outHeight != StickerRules.PIXELS) {
-        throw CreatorFailure("Could not read this as a 512 × 512 WebP sticker.")
-    }
-    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw CreatorFailure("Could not decode this WebP sticker.")
-    decoded.recycle()
-    return bytes
 }

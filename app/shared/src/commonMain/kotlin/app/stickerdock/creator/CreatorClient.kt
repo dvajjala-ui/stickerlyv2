@@ -249,8 +249,17 @@ class CreatorClient internal constructor(private val base: String, private val a
             return base
         }
 
+        const val TOO_BIG = "Choose a WebP sticker of 100 KB or less."
+
+        /** [bytes] when they may be sent in. [decodes]: whether the phone can really draw them, not only read their header. */
+        fun checkedSticker(bytes: ByteArray, decodes: (ByteArray) -> Boolean): ByteArray {
+            stickerProblem(bytes)?.let { throw CreatorFailure(it) }
+            if (!decodes(bytes)) throw CreatorFailure("Could not decode this WebP sticker.")
+            return bytes
+        }
+
         fun stickerProblem(bytes: ByteArray): String? {
-            if (bytes.size > StickerRules.STATIC_MAX_BYTES) return "Choose a WebP sticker of 100 KB or less."
+            if (bytes.size > StickerRules.STATIC_MAX_BYTES) return TOO_BIG
             if (!Webp.isWebp(bytes)) return "Choose a static WebP sticker."
             val riffSize = (0..3).sumOf { (bytes[4 + it].toLong() and 255) shl (8 * it) }
             if (riffSize + 8 != bytes.size.toLong()) return "This WebP file is damaged."
