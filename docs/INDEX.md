@@ -39,6 +39,7 @@ research/architecture-and-patterns → UX_RESEARCH_AND_GAPS → WORK_QUEUE**. Up
 
 ## Reference & history
 - [ARCHITECTURE.md](ARCHITECTURE.md) — component detail. [STATUS.md](STATUS.md) — verified state. [V1_FEATURE_PARITY.md](V1_FEATURE_PARITY.md) — v1→v2.
+- [SERVICE_SPLIT_PLAN.md](SERVICE_SPLIT_PLAN.md) — proposed split into independent services, and what each may access.
 - [BACKLOG.md](BACKLOG.md) · [OWNER_REQUESTS.md](OWNER_REQUESTS.md) · [WORKLOG.md](WORKLOG.md).
 
 ## Conventions

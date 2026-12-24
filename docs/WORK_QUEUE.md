@@ -16,6 +16,7 @@ The one list to work from. States: DONE, DOING, NEXT, OWNER (needs the owner). E
 ## Next
 | Asked for | State |
 |---|---|
+| Split the services so each can be changed alone | PLANNED: `docs/SERVICE_SPLIT_PLAN.md`. Step 1 closes a real gap: the public key can read how a sticker was made |
 | Check the new screens, imports and 23 Dec features on the phone | NEXT, needs the build |
 | Easier admin, checked on the live site while signed in | Every page opened live; two layout faults fixed |
 | Emails: read a code in Gmail and sign in with it | PARTLY: sender is live, a full sign-in is unproven |
