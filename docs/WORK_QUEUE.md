@@ -61,3 +61,8 @@ clips without player controls or bars; 48 live stickers remade and 12 hidden; 18
 16. Correct one more live sticker, `0064fb68`, whose stored words are a misread channel stamp ("STJLICKERS")?
 17. `terms.html`, `privacy.html` and `support.html` still say to report "in the app". The website has its own Report button now. May the
     text say so?
+18. **Apply the waiting database changes** (`python backend/supabase/migrate.py`), all three together: search in Hindi letters
+    (`20261225000003`), the public key reads only the catalogue (`20261225000002`), Telegram requests (`20261225000001`). All tested on a local
+    database. Undoing the search is written at the top of its file.
+19. Three general stickers have a swear word among their search words, though not in the picture or its caption: `b51e540e` and
+    `17fd5184` ("chutiya"), `697c765e` ("bakchod"). Take the word out?

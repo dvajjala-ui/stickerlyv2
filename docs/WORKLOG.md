@@ -2,6 +2,18 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-25 (11:30): search in Hindi letters, ready but not applied
+
+- New migration `20261225000003_hindi_search.sql`: a search typed in Hindi letters also looks for the Hinglish spelling ("प्यार" for "pyaar"), for
+  stickers and packs, on the website and in the app without a new version. **Not applied to the live database**: that needs the owner's yes
+  (docs/WORK_QUEUE.md item 18).
+- Tried on a local copy of the 444 live stickers: प्यार 53, गुस्सा 64, बिल्ली 50, गुड मॉर्निंग 19, the same as in Latin letters; today all find 0.
+  Twenty searches in Latin letters gave the same answers in the same order as before. A search took 138 ms there instead of 119, one in
+  Hindi letters 208.
+- The spelling goes by rules plus about 60 listed words (`search_latin`). A word it spells differently from the stickers may still find few.
+- `migrate.py` applies every waiting file, so this one goes live together with `20261225000001` and `20261225000002`.
+- Found on the way: three general stickers carry a swear word as a search word (docs/WORK_QUEUE.md item 19).
+
 ## 2026-12-25 (10:30): the website searches like the app
 
 - The website looked for the exact text typed, inside what it had loaded: "good morning" found nothing and "no" matched all 385 stickers. It
