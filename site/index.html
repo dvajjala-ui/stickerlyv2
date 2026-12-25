@@ -104,6 +104,21 @@
   .cap.said { color: var(--muted); font-weight: 500; } /* no words on the picture: what it says instead */
   .credit { color: var(--muted); font-size: .74rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   a.credit:hover { color: var(--volt); }
+  .tfoot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: auto; }
+  .report { font: inherit; font-size: .74rem; color: var(--muted); background: none; border: 0; padding: 0; margin-left: auto; text-decoration: underline; cursor: pointer; }
+  .sheet .note .report { font-size: inherit; }
+  .report:hover { color: var(--volt); }
+  .ask { width: min(420px, calc(100vw - 32px)); max-height: 92vh; max-height: 92dvh; overflow: auto; border: 1px solid var(--line); border-radius: 18px; padding: 20px; background: var(--panel); color: var(--ink); }
+  .ask::backdrop { background: rgba(10,10,6,.55); }
+  .ask h2 { font-family: var(--display); font-weight: 800; font-size: 1.25rem; margin: 0 0 8px; }
+  .ask label { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
+  .ask input { accent-color: var(--volt); width: 18px; height: 18px; flex: none; margin: 0; }
+  .ask .more { display: block; margin-top: 8px; color: var(--muted); font-size: .85rem; }
+  .ask textarea { display: block; box-sizing: border-box; width: 100%; min-height: 64px; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--muted); border-radius: 12px; background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; resize: vertical; }
+  .ask .done > :is(.reasons, .more, textarea) { display: none; }
+  .ask .said { margin: 10px 0 0; }
+  .ask .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; }
+  .ask .btn.ghost { color: var(--ink); border-color: var(--muted); }
   .row2 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .chip { font-size: .64rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: var(--line); color: var(--on-line); }
   .chip.volt { background: var(--tag); color: var(--volt-ink); }
@@ -172,7 +187,7 @@
     .adult { min-height: 40px; }
     .cats button { min-height: 38px; padding-inline: 14px; }
     .sheet .head .copy { min-height: 40px; }
-    .sheet .report, footer a, a.credit { display: inline-block; padding-block: 9px; }
+    .report, footer a, a.credit { display: inline-block; padding-block: 9px; }
   }
   /* Phones: two packs side by side, as in the app. */
   @media (max-width: 560px) {
@@ -269,6 +284,17 @@
 
 <div id="modal" hidden></div>
 
+<dialog class="ask" id="ask" aria-labelledby="ask-title">
+  <form method="dialog">
+    <h2 id="ask-title">Report this sticker</h2>
+    <div class="reasons" role="radiogroup" aria-labelledby="ask-title"></div>
+    <label class="more" for="ask-more">Anything we should know? (optional)</label>
+    <textarea id="ask-more" maxlength="500"></textarea>
+    <p class="said" role="status" hidden></p>
+    <p class="actions"><button class="btn send" type="submit">Send report</button><button class="btn ghost shut" type="button">Cancel</button></p>
+  </form>
+</dialog>
+
 <script src="contact.js"></script>
 <script>
   const SUPABASE_URL = "https://kyvowdxtwazxhsdjajpm.supabase.co";
@@ -327,9 +353,11 @@
     try { const u = new URL(c.url); if (u.protocol === "https:" || u.protocol === "http:") url = u.href; } catch {}
     return url ? `<a class="credit" href="${esc(url)}" target="_blank" rel="noopener nofollow">${esc(name)}</a>` : `<span class="credit">${esc(name)}</span>`;
   }
+  const reportButton = (type, id, name) =>
+    `<button class="report" type="button" data-type="${type}" data-id="${esc(id)}" aria-label="${esc("Report " + (name || type))}">Report</button>`;
   const tile = (s) => `
         <figure class="tile"><div class="thumb"><img loading="lazy" src="${img(s.file_path)}" alt="${alt(s)}"></div>
-        <figcaption class="tmeta">${label(s)}<div class="row2">${chips(s)}</div>${credit(s)}</figcaption></figure>`;
+        <figcaption class="tmeta">${label(s)}<div class="row2">${chips(s)}</div><div class="tfoot">${credit(s)}${reportButton("sticker", s.id, s.caption || s.reaction)}</div></figcaption></figure>`;
 
   function renderCats(list) {
     const found = [...new Set(list.map(x => (x.category||"").toLowerCase()).filter(Boolean))].sort();
@@ -372,7 +400,7 @@
   const modal = document.getElementById("modal");
   function closeSheet() { modal.hidden = true; modal.innerHTML = ""; document.body.classList.remove("sheet-open"); }
   // One listener for the page: adding one per opened pack left old ones behind after a tap on Close.
-  document.addEventListener("keydown", e => { if (e.key === "Escape") modal.querySelector(".close")?.click(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !ask.open) modal.querySelector(".close")?.click(); });
   function packLink(id) { return location.origin + location.pathname + "?pack=" + encodeURIComponent(id); }
   // The Android app registers stickerdock://pack/<id> (see app/androidApp AndroidManifest). A phone without the
   // app installed simply does nothing on that scheme, so the sheet always offers the download beside it.
@@ -381,11 +409,42 @@
   // An iPhone can't install the Android file, and there is no App Store page yet: say so instead of offering it.
   // (An iPad calls itself a Mac; the touch points tell them apart.)
   const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  // Report link: email when site/contact.js has an address, otherwise the terms' takedown section (use the app).
-  const CONTACT = window.StickerDockContact || { email: "", mailto: () => "" };
-  const reportLink = (meta, id) => CONTACT.email
-    ? `<a class="report" href="${esc(CONTACT.mailto("Report pack: " + (meta.title || id), "Pack id: " + id + "\nReason: "))}">Report</a>`
-    : `<a class="report" href="terms.html#report" title="Use the Report button on this pack in the app">Report</a>`;
+
+  // Reports go where the app's go (contracts/catalogue.json report_content), with the same reasons and words. Nobody needs the
+  // app, or an account, to say that a sticker shows them.
+  const REASONS = { copyright: "It's my content / copyright", person: "It shows me or someone without consent",
+    hate: "Hateful or abusive", sexual: "Sexual or explicit", minor: "Involves a child", other: "Something else" };
+  const ask = document.getElementById("ask"), askForm = ask.querySelector("form"), askSaid = ask.querySelector(".said");
+  const askSend = ask.querySelector(".send"), askShut = ask.querySelector(".shut"), askMore = document.getElementById("ask-more");
+  ask.querySelector(".reasons").innerHTML = Object.entries(REASONS).map(([key, words]) =>
+    `<label><input type="radio" name="reason" value="${key}" required>${esc(words)}</label>`).join("");
+  let askedAbout = null;
+  function askSay(words) { askSaid.textContent = words; askSaid.hidden = !words; }
+  document.addEventListener("click", e => {
+    const button = e.target.closest?.("button.report");
+    if (!button) return;
+    askedAbout = { target_type: button.dataset.type, target_id: button.dataset.id };
+    document.getElementById("ask-title").textContent = "Report this " + button.dataset.type;
+    askForm.reset(); askForm.classList.remove("done"); askSay("");
+    askSend.disabled = false; askSend.hidden = false; askShut.textContent = "Cancel";
+    ask.showModal();
+  });
+  askShut.addEventListener("click", () => ask.close());
+  askForm.addEventListener("submit", async e => {
+    e.preventDefault();
+    const about = askedAbout;
+    askSend.disabled = true; askSay("Sending…");
+    let sent = false;
+    try {
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/report_content`, { method: "POST", headers: { ...H, "Content-Type": "application/json" },
+        body: JSON.stringify({ ...about, reason: new FormData(askForm).get("reason"), details: askMore.value.trim() }) });
+      sent = r.ok;
+    } catch {}
+    if (about !== askedAbout) return; // closed, and opened for another sticker meanwhile
+    askSay(sent ? "Thanks. We'll review it quickly." : "Couldn't send the report. Check your connection and try again.");
+    askForm.classList.toggle("done", sent); askSend.hidden = sent; askSend.disabled = false;
+    if (sent) { askShut.textContent = "Close"; askShut.focus(); }
+  });
 
   async function openPack(id, packs, push) {
     const meta = (packs || cache.packs || []).find(p => p.id === id) || { id };
@@ -401,7 +460,7 @@
       <p class="actions"><a class="btn open" href="${APP_LINK(id)}">Open in StickerDock</a>
         ${IPHONE ? "" : `<a class="btn ghost get" href="${APK_URL}">Get the app</a>`}</p>
       <p class="note">${meta.sticker_count ?? 0} stickers · "Open in StickerDock" adds this pack to WhatsApp. ${IPHONE ? "The iPhone app isn't on the App Store yet." : "No app yet? Get it first."}
-        · ${reportLink(meta, id)}</p>
+        · ${reportButton("pack", id, meta.title)}</p>
       <div id="sheetbody"><div class="spin"></div></div></div></div>`;
     const bg = modal.querySelector(".sheet-bg");
     const shut = () => { if (new URLSearchParams(location.search).get("pack")) { try { history.pushState({}, "", location.pathname); } catch {} } closeSheet(); };

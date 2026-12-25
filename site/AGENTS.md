@@ -6,7 +6,7 @@ and support pages. This repository is the whole of your work. `STRUCTURE.md` sho
 Plain HTML, CSS and JavaScript, no build step. It reads `contracts/catalogue.json` with the public key and stores nothing about visitors.
 
 ## Must keep
-- 18+ packs hidden until the visitor turns them on. The Report link on every pack.
+- 18+ packs hidden until the visitor turns them on. A Report button on every sticker and pack.
 - Links that people already shared keep working: `?pack=<id>`.
 - An iPhone is not offered the Android file.
 - `privacy.html` and `terms.html` say what really happens to a person's data. The owner reads every change before it is public.

@@ -33,9 +33,9 @@ from .budget import Budget
 API_URL = "https://api.groq.com/openai/v1/chat/completions"
 IMAGE_TOKENS = 2048
 # Extra wait after the reset Groq names. The answer's own tokens are counted after that time is worked out, so a request
-# sent right at the reset came 1 to 4 s too early (24 Dec 2026: 5 to 7 rejections per 10 answers). That is not free: the
-# daily count (TPD) between two rejections adds up only when each rejected try counts with everything it asked for,
-# about 6,200 tokens of the 200,000.
+# sent right at the reset came 1 to 4 s too early (24 Dec 2026: 5 to 7 rejections per 10 answers). A rejected try costs
+# no daily tokens (TPD). The daily count drains steadily (200,000 a day), and an answer adds what it reports plus about
+# IMAGE_TOKENS for each picture: some 8,700 for two, so about 46 pictures a day is the most this model can read.
 RESET_MARGIN_S = 6.0
 MAX_RATE_RETRIES = 5  # bound repeated short 429s so a stuck key stops the stage instead of spinning forever (P14)
 _CODE = re.compile(r"[a-z][a-z0-9_]{0,63}")

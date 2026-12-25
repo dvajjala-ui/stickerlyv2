@@ -70,7 +70,7 @@ CONTRAST = """(selector) => {
 def main():
     httpd, port = serve()
     base = f"http://127.0.0.1:{port}/index.html"
-    errors, failures, asked = [], [], set()
+    errors, failures, asked, reports = [], [], set(), []
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()
@@ -89,6 +89,10 @@ def main():
             elif "fonts.googleapis.com" in u: r.fulfill(status=200, content_type="text/css", body="")
             elif "fonts.gstatic.com" in u: r.fulfill(status=200, content_type="font/woff2", body="")
             elif "/storage/v1/object/public/" in u: r.fulfill(status=200, content_type="image/png", body=PIXEL)
+            elif "/rest/v1/rpc/report_content" in u:
+                reports.append(json.loads(r.request.post_data))
+                if len(reports) == 1: r.abort()  # the first try meets a dead connection
+                else: r.fulfill(status=204)
             elif "supabase.co" in u: r.fulfill(status=200, content_type="application/json", body="[]")
             else: r.continue_()
         page.route("**/*", route)
@@ -122,12 +126,28 @@ def main():
         get = page.query_selector(".sheet a.get")
         if get is None or ".apk" not in (get.get_attribute("href") or ""):
             failures.append("get-the-app link missing or not an APK")
-        # Report: a mail link when site/contact.js sets an address, else the terms' takedown section (use the app).
         email = page.evaluate("(window.StickerDockContact || {}).email || ''")
-        rep = page.query_selector(".sheet a.report")
-        want = "mailto:" + email if email else "terms.html#report"
-        if rep is None or not (rep.get_attribute("href") or "").startswith(want):
-            failures.append(f"report link missing or not {want!r}")
+        # 5a) Report a pack from its sheet: a reason is needed, a failed try says so and can be repeated, and Escape
+        # closes the question but not the pack behind it
+        page.click(".sheet .note .report")
+        if "pack" not in page.inner_text("#ask-title"): failures.append("the report question does not name the pack")
+        page.click("#ask .send"); page.wait_for_timeout(150)
+        if reports: failures.append("a report without a reason was sent")
+        page.check("#ask input[value=copyright]"); page.fill("#ask-more", " my photo ")
+        page.click("#ask .send"); page.wait_for_timeout(200)
+        if "Couldn't send" not in page.inner_text("#ask .said"): failures.append("a report that failed does not say so")
+        page.click("#ask .send"); page.wait_for_timeout(200)
+        if "Thanks" not in page.inner_text("#ask .said"): failures.append("a report that was sent does not say so")
+        page.keyboard.press("Escape"); page.wait_for_timeout(100)
+        if page.query_selector("#ask[open]") or page.query_selector(".sheet") is None:
+            failures.append("Escape did not close only the report question")
+        # 5b) ... and one sticker inside the pack
+        page.click(".sheet figure.tile .report"); page.check("#ask input[value=person]"); page.click("#ask .send"); page.wait_for_timeout(200)
+        if [tuple(x.values()) for x in reports[1:]] != [("pack", "p1", "copyright", "my photo"), ("sticker", "s1", "person", "")]:
+            failures.append(f"reports sent: {reports}")
+        if any(set(x) != set(CONTRACT["functions"]["report_content"]["args"]) for x in reports):
+            failures.append("a report does not have the contract's fields")
+        page.click("#ask .shut")
         page.click(".sheet .close"); page.wait_for_timeout(200)  # close before interacting with the page again
         if page.query_selector(".sheet") is not None: failures.append("sheet did not close")
         # 6) Stickers tab
@@ -178,6 +198,10 @@ def main():
             wide = pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
             if wide > 0: failures.append(f"{w}x{h}: the page is {wide}px too wide")
             pg.click(".pack"); pg.wait_for_timeout(200)
+            pg.click(".sheet .note .report"); box = pg.locator("#ask").bounding_box()
+            if box["x"] < 0 or box["y"] < 0 or box["x"] + box["width"] > w or box["y"] + box["height"] > h:
+                failures.append(f"{w}x{h}: the report question does not fit")
+            pg.click("#ask .shut")
             if pg.evaluate("getComputedStyle(document.querySelector('.sheet a.get')).color === getComputedStyle(document.querySelector('.headline')).color"):
                 failures.append(f"{w}x{h}: 'Get the app' has the dark header's text colour on the light sheet")
             pg.keyboard.press("Escape"); pg.wait_for_timeout(100)
@@ -217,7 +241,7 @@ def main():
     outside = asked - set(CONTRACT["views"]) - set(CONTRACT["functions"])
     if outside or not asked: failures.append(f"asked for something the contract does not name: {sorted(outside)}")
     httpd.shutdown()
-    hard = [e for e in errors if "favicon" not in e.lower()]
+    hard = [e for e in errors if "favicon" not in e.lower() and "net::ERR_FAILED" not in e]  # the aborted report
     print("CONSOLE ERRORS:", hard if hard else "none")
     print("FAILURES:", failures if failures else "none")
     sys.exit(1 if (hard or failures) else 0)

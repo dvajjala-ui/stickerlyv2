@@ -2,8 +2,8 @@
 //
 // THIS IS THE ONE PLACE TO SET IT. Put a real, monitored mailbox between the quotes, e.g. "takedowns@<your-domain>".
 // While it is empty, no address is shown anywhere: every contact spot tells people to use the Report button in the
-// app instead (reports reach the admin's Reports page, and enough of them hide an item automatically), and the web
-// pack sheet's Report link points at the takedown section of the terms.
+// app instead (reports reach the admin's Reports page, and enough of them hide an item automatically). The Report
+// buttons on the website itself (index.html) work with or without an address.
 const TAKEDOWN_EMAIL = "";
 
 (function () {

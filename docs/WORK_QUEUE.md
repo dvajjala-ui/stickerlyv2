@@ -45,8 +45,9 @@ clips without player controls or bars; 48 live stickers remade and 12 hidden; 18
    with its words cut off (`440765e9`, "Time nhi h"). None like the templates has been made since 10 Dec. Hide them?
 10. Storage is over the free 1 GB. Deleting the second copy of HandNavigate's pictures frees 303 MB; the same pictures stay in
     `sources` (`backend/worker/tools/collector_copies.py --apply`). Update HandNavigate on the server first (needs item 2).
-11. Faster reading: 1,172 waiting pictures already have a full reading by Claude. A short second safety check instead of a full
-    reading would do about 110 a day, but needs `budgets.vision_per_day` raised from 60. Wanted?
+11. Faster reading: Groq's free allowance covers about 46 pictures a day, however often the worker runs, and about 1,170 wait: 25 days.
+    They already have a full reading by Claude. Letting that reading count, with a short second safety check on another model, would
+    clear them much sooner. Wanted?
 12. DONE 25 Dec: the wrong words of 28 live stickers are corrected (`backend/worker/tools/sticker_words.py`).
 13. Two live stickers show another app's buttons: `98d4dd38` (mute icon; also a boy without a shirt) and `bd78c98d` ("Search image").
     Hide them?
@@ -55,3 +56,5 @@ clips without player controls or bars; 48 live stickers remade and 12 hidden; 18
     Winnie the Pooh (`f3f92688`) with flirty captions in 18+. Keep or hide? `eb07a6f8` may belong in 18+.
 15. Four stickers were hidden for safety on 25 Dec: `75546707`, `b59613c1`, `0feb51d7`, `bdbe881f`. Restore any in the admin if you disagree.
 16. Correct one more live sticker, `0064fb68`, whose stored words are a misread channel stamp ("STJLICKERS")?
+17. `terms.html`, `privacy.html` and `support.html` still say to report "in the app". The website has its own Report button now. May the
+    text say so?

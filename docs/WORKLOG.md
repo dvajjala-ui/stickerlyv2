@@ -2,6 +2,17 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-25 (night): anyone can report on the website, and what a reading really costs
+
+- **Website:** nobody could report anything there. A pack's Report link only said "use the app", and a sticker had none, so a person who found
+  their own photo needed the app first. Every sticker and pack has a Report button now, with the app's reasons and words and an optional note.
+  It calls `report_content`, which was already public; no database change. `site/smoke.py` sends one that fails, one that works and one from
+  inside a pack, on five screen sizes. No report was sent to the live system as a test.
+- **Groq, corrected:** the "Groq's daily tokens" note below is wrong. Refused requests cost nothing: the ledger between two refusals falls by
+  exactly 200,000 a day. Each answer costs what it reports plus about 2,048 for each picture, 8,700 for two. So about 46 pictures a day is
+  the most this model reads, not 60, however often the worker runs. Groq's own pages: 2,048 a picture whatever its size, no caching for it.
+- Live runs 398 to 402 and GitHub's tests are green; nothing new was published after 01:56 UTC, because of that limit.
+
 ## 2026-12-25 (evening): live stickers against their latest reading, website and admin faults
 
 - **Safety:** 11 of 448 live stickers broke a safety rule under the reading stored now. The bulk tagging of 25 Dec wrote readings without
