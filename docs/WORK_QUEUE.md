@@ -64,5 +64,11 @@ clips without player controls or bars; 48 live stickers remade and 12 hidden; 18
 18. **Apply the waiting database changes** (`python backend/supabase/migrate.py`), all three together: search in Hindi letters
     (`20261225000003`), the public key reads only the catalogue (`20261225000002`), Telegram requests (`20261225000001`). All tested on a local
     database. Undoing the search is written at the top of its file.
+19. Take swear words out of the search words of 25 live stickers ("wtf", "chutiya", "pussy" and the like; the pictures and captions stay),
+    and correct item 16 with the same command: `python tools/sticker_words.py --env ../../.env --status published --apply` in
+    `backend/worker`. Without `--apply` it only lists the changes. It saves the old words first. New stickers are clean.
+18. **Apply the waiting database changes** (`python backend/supabase/migrate.py`), all three together: search in Hindi letters
+    (`20261225000003`), the public key reads only the catalogue (`20261225000002`), Telegram requests (`20261225000001`). All tested on a local
+    database. Undoing the search is written at the top of its file.
 19. Three general stickers have a swear word among their search words, though not in the picture or its caption: `b51e540e` and
     `17fd5184` ("chutiya"), `697c765e` ("bakchod"). Take the word out?

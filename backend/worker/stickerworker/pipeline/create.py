@@ -28,10 +28,10 @@ from ..imaging.layout import lift_from_paper
 from ..imaging.quality import ChatFacts
 from ..imaging.text import letter_height
 from ..imaging.validate import InvalidSticker, require_valid
-from ..lexicon import without_gaali
+from ..lexicon import public_words, without_gaali
 from ..policy import decide, private_child_photo, screen_source
 from ..store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
-from ..textutil import printed_words, unique
+from ..textutil import printed_words
 from ..timeutil import iso
 from . import artrules, marks, stickerfit, taste, theme_gaps, words
 from .analyze import hints, is_animated_source
@@ -449,7 +449,7 @@ def metadata_words(row: Row) -> list[str]:
     words = meta.get("search_words") if isinstance(meta, dict) else None
     if not isinstance(words, list):
         return []
-    return [kept for w in words if isinstance(w, str) and (kept := without_gaali(w).strip())]
+    return public_words(words)
 
 
 def generation_analysis(row: Row, analysis: Analysis) -> Analysis:
@@ -553,9 +553,10 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
     ctx.store.insert_sticker({
         "id": sticker_id, "source_id": row["id"], "recipe": draft.recipe, "kind": draft.kind,
         "rating": decision.rating, "category": analysis.category, "caption": public_caption, "language": language,
-        "tags": list(unique([*analysis.tags, *analysis.mood, *metadata_words(row)], 20)),
+        # Cleaned here too: a reading stored from outside the worker never went through normalize_analysis.
+        "tags": public_words([*analysis.tags, *analysis.mood, *metadata_words(row)], 20),
         "emojis": list((draft.caption.emojis if draft.caption and draft.caption.emojis else analysis.emojis)[:3]),
-        "description": analysis.description or None, "topic": analysis.topic or None,
+        "description": without_gaali(analysis.description or "") or None, "topic": analysis.topic or None,
         "file_path": path, "sha256": sha, "phash": row.get("phash"),
         "bytes": len(draft.data), "ai_generated": draft.ai_generated or artrules.is_art(row), "credit": credit(row),
         "quality": quality,

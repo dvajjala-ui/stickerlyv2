@@ -2,6 +2,18 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-25 (12:00): everyday words read as swear words, and cleaner search words
+
+- The word check folds repeated letters to catch disguises, and so read "chhod de yaar" (leave it) and "chot" (injury) as explicit, "pakki
+  baat" (sure) as a slur and "chhuttiyan" (holidays) as a swear word. These exact spellings are now everyday words (`lexicon._HARMLESS`);
+  "chod", "choot", "chutiyon", "behen chhod" and their disguises count as before. In 2,704 stored readings this changes one picture, which
+  stays refused because it names a protected person. It matters for the captions and pictures to come.
+- A sticker's tags are searched by everyone, and "pussy" went out as a tag of general cat stickers as late as last night. New stickers
+  now lose explicit words and slurs from their tags, as they already lost gaali (`lexicon.public_words`), also when the reading came from
+  outside the worker.
+- `tools/sticker_words.py` does the same for old stickers: 25 live ones carry such a word in their tags or description. Nothing was changed
+  on live (docs/WORK_QUEUE.md item 19).
+
 ## 2026-12-25 (11:30): search in Hindi letters, ready but not applied
 
 - New migration `20261225000003_hindi_search.sql`: a search typed in Hindi letters also looks for the Hinglish spelling ("प्यार" for "pyaar"), for

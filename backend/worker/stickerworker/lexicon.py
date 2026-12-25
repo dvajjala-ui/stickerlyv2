@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -79,6 +80,11 @@ _SLURS = {
 _SLUR_PHRASES = ("neech jaat", "neechi jaat")
 _SLUR_DEVANAGARI = ("चमार", "भंगी", "कटुआ", "रंडी", "हिजड़ा", "हिजडा",
                     "निग्गा", "निगगा", "निग्गर", "निगगर")
+
+# Everyday words that repeated-letter folding turns into a listed one: leave / left (chhod, chhut, chhoot), injury
+# (chot), holidays (chhuttiyan), sure (pakki), put to sleep (sula), a mule. Only these spellings, as whole words:
+# "chod", "choot", "chutiyon" and "behen chhod" count as before (25 Dec 2026: "chhod de yaar" was refused as explicit).
+_HARMLESS = re.compile(r"chh(?:od(?:na|u|e)?|oot|ut)|chot|ch+utt+iy(?:a+n|on)|pakki|sula|mule")
 
 _LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "©": "c"})
 _TOKEN = re.compile(r"[a-z0-9@$©]+")
@@ -446,6 +452,7 @@ def lexical_flags(text: str) -> frozenset[str]:
     text = unmask(text)
     lowered = text.lower()
     raw, gaali = _without_gaali_phrases(_TOKEN.findall(lowered))
+    raw = [w for w in raw if not _HARMLESS.fullmatch(w)]
     words = {w.translate(_LEET) for w in raw} | set(raw)
     words |= {_collapse(w) for w in words}
     joined = " " + " ".join(w.translate(_LEET) for w in raw) + " "
@@ -479,6 +486,8 @@ _LETTERS = re.compile(r"[A-Za-z0-9@$©]+|[\u0900-\u097f\u200c\u200d]+")
 
 def _gaali_word(token: str) -> str:
     """The listed spelling of a gaali token, the token itself for one with an ending ("fucked"), or ""."""
+    if _HARMLESS.fullmatch(token.lower()):
+        return ""
     spellings = _spellings(token.lower())
     found = next((w for w in (token.lower(), *sorted(spellings)) if w in _FORMS), "")
     if not found:
@@ -545,6 +554,12 @@ def without_gaali(text: str) -> str:
     kept = re.sub(r"\s+([,.!?;:])", r"\1", " ".join(kept.split()))
     kept = re.sub(r"[,;:]\s*(?=[,;:.!?])", "", kept).strip(" ,;:-/")
     return kept if re.search(r"[^\W_]", kept) else ""
+
+
+def public_words(words: Iterable[str], limit: int | None = None) -> list[str]:
+    """Tags and search words as the public may read them: no gaali, and no word that is explicit or a slur by itself."""
+    kept = (without_gaali(w).strip() for w in words if isinstance(w, str))
+    return list(dict.fromkeys(w for w in kept if w and not lexical_flags(w) & {"explicit", "slur"}))[:limit]
 
 
 @dataclass(frozen=True)

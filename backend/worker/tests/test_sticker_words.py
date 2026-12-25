@@ -17,6 +17,9 @@ ROW = {"kind": "animated", "recipe": "upload", "caption": None, "picture_text": 
     ({"recipe": "caption", "caption": "@boss dekh", "description": "A grid of frames showing a cat."},
      {"description": "A cat."}),  # our own line stays
     ({"caption": "1 2 3 4 5 6", "kind": "static", "frames": None}, {}),  # a still: its own numbers
+    ({"tags": ["cat", "wtf", "pussy", "chhod do", "cat", "kya bc"]}, {"tags": ["cat", "chhod do", "kya"]}),
+    ({"tags": ["billi", "gussa"], "kind": "static"}, {}),
+    ({"description": "A man says chutiya", "kind": "static"}, {"description": "A man says"}),
 ])
 def test_only_wrong_words_change(row, changes):
     assert corrected({**ROW, **row}) == changes

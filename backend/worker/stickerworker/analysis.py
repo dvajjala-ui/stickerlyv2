@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass, replace
 from typing import Any
 
 from . import vocab
-from .lexicon import without_gaali
+from .lexicon import public_words, without_gaali
 from .textutil import caption_key, clean_tag, clean_text, emoji_list, strip_emoji, tidy_caption, tokens, unique
 
 _FILLER_STOP = frozenset({"the", "and", "with", "for", "from", "this", "that", "his", "her", "are", "picture",
@@ -282,7 +282,7 @@ def normalize_analysis(item: Any, categories: Sequence[str]) -> Analysis:
     mood = unique((clean_tag(without_gaali(m)) for m in _strings(item.get("mood"), 5, 30)), 5)
     seen = without_gaali(strip_emoji(clean_text(item.get("description"), 300)))
     description = clean_text(plain_description(seen), 200)
-    tags = list(unique((clean_tag(without_gaali(t)) for t in _strings(item.get("tags"), 15, 40)), 15))
+    tags = public_words((clean_tag(without_gaali(t)) for t in _strings(item.get("tags"), 15, 40)), 15)
     if len(tags) < 5:  # keep search useful even when the model is terse
         filler = [*mood, kind.replace("_", " "), category.replace("_", " "), *tokens(description)]
         tags = list(unique([*tags, *(clean_tag(f) for f in filler if len(f) > 2 and f not in _FILLER_STOP)], 15))

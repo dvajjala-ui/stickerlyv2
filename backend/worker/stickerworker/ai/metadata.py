@@ -37,7 +37,7 @@ from typing import Any
 import httpx
 
 from .. import vocab
-from ..lexicon import without_gaali
+from ..lexicon import public_words, without_gaali
 from ..textutil import clean_text, tokens
 from .prompts import CONFIRM_MAX_TOKENS, CONFIRM_SYSTEM, METADATA_SYSTEM
 
@@ -204,8 +204,8 @@ def _words(value: Any, limit: int, each: int = 40) -> tuple[str, ...]:
 
 
 def _clean_words(value: Any, limit: int) -> tuple[str, ...]:
-    """`_words` for words that become public tags: no gaali, spelled, masked or short (docs/CONTENT_POLICY.md)."""
-    return tuple(dict.fromkeys(kept for word in _words(value, limit) if (kept := without_gaali(word))))
+    """`_words` for words that become public tags (docs/CONTENT_POLICY.md)."""
+    return tuple(public_words(_words(value, limit)))
 
 
 def _json_object(text: Any) -> dict[str, Any] | None:
@@ -442,11 +442,7 @@ def keep_second_opinion(fresh: Mapping[str, Any], before: Any) -> dict[str, Any]
 
 def new_tags(existing: Sequence[str], meta: Metadata, cap: int = 24) -> list[str]:
     """`existing` sticker tags plus the picture's search words and mood, deduped and capped."""
-    out = [kept for t in existing if isinstance(t, str) and (kept := without_gaali(t)).strip()]
-    for word in (*meta.search_words, *meta.mood):
-        if word and word not in out:
-            out.append(word)
-    return out[:cap]
+    return public_words([*existing, *meta.search_words, *meta.mood], cap)
 
 
 def cloudflare_client(account_id: str, api_token: str, *, model: str = CF_VISION_MODEL, per_run: int = 60,
