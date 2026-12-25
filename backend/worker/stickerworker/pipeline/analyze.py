@@ -7,8 +7,8 @@ with their attempt counter restored.
 A reading is the scarce thing (Groq's daily tokens), and a request's instructions cost as much as four pictures. So
 what create would refuse whatever the model says is refused before the call (a takedown that came in since prescreen,
 a clip that is too short, still, or shows a player's controls), and a picture that drops out makes room for the next
-one instead of leaving its request half empty. A copy of a picture already read goes to the end of the queue
-(copies.py).
+one instead of leaving its request half empty. A copy of a picture already read goes to the end of the queue,
+and so does one whose earlier reading breaks a rule (copies.py).
 """
 from __future__ import annotations
 
@@ -192,21 +192,33 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
     while queue:
         ready: list[Row] = []
         dropped: set[str] = set()
+        moved = 0
         for row in queue:
             if len(ready) == batch_size:
                 break
             if copies and row["id"] not in prepared and not is_marked(row):
-                original = copies.original(row, prepared)
-                if original:
-                    copies.put_last(row, original)
-                    counts["copies_put_last"] += 1
+                note = copies.why_last(row, prepared)
+                if note:
+                    copies.put_last(row, note)
+                    counts["copies_put_last" if "copy_of" in note else "refusals_put_last"] += 1
                     dropped.add(row["id"])
+                    moved += 1
                     continue
             if row["id"] in prepared or make_input(ctx, row, prepared, sampled, counts):
                 ready.append(row)
             else:
                 dropped.add(row["id"])
         queue = [row for row in queue if row["id"] not in dropped]
+        if moved:  # others take the places of those that went last, so the run still reads its share
+            claimed = ctx.store.claim_sources("screened", "analyzing", moved, LEASE_SECONDS, by_score=True)
+            more = [row for row in claimed if not is_marked(row)]
+            for row in claimed:
+                if is_marked(row):  # the end of the queue: these wait for a run that finds nothing else
+                    release(ctx, row)
+            counts["claimed"] += len(more)
+            queue += more
+            if more and len(ready) < batch_size:
+                continue
         if not ready:
             break
         try:

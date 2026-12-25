@@ -2,6 +2,16 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-25 (18:45): pictures that will be refused no longer use up the day's readings
+
+- Every waiting picture has a stored reading (24 Dec). By it, create would refuse 188 of 995 after a second, paid reading: 112 real animals
+  (switched off by the owner on 3 Dec) and 76 that break a safety rule. They now go to the end of the queue once, as copies do
+  (`copies.known_refusal`, `prescreen.refused_as`, `refusals_put_last` in the run's summary). Nothing is refused by this.
+- `prescreen.score_before` keeps the old place, so the animals can come back if the owner allows them again.
+- A run takes six pictures at a time. The places of those that go last are now filled with the next ones, so a run still reads its share.
+- Tried through the live client, reads only: of the first 68 pictures, 12 copies and 10 known refusals go last and 46 are read.
+- Unproven: a live run with it.
+
 ## 2026-12-25 (16:00): a clip that never moves is treated as the still picture it is
 
 - Telegram files can be WebM videos of one frame (33 ms). The reader samples a few frames a second and found none, so four uploads failed with

@@ -184,7 +184,7 @@ them too.
    reading from outside the worker (`analysis.metadata.by`) gets one short safety check by the metadata model instead of a new reading
    (`pipeline/confirm.py`). It only tightens. Any doubt, and every photo of a real child, goes to `analyze`.
 2. **analyze** (budgeted vision): highest `prescreen_score` first. A copy of a picture already read
-   goes to the end of the queue once, whatever the `screening` switches say (`pipeline/copies.py`). The `claim_sources` RPC orders by `collected_at`,
+   or one that its earlier reading says create will refuse goes to the end of the queue once, whatever the `screening` switches say (`pipeline/copies.py`). The `claim_sources` RPC orders by `collected_at`,
    so this stage claims by score with an optimistic conditional PATCH. Images are downscaled to 1024 px, EXIF stripped,
    and sent as JPEG base64. Output: kind, text, language, category, mood, tags (English + romanized Hindi), ≤3 emojis, nsfw, minors_likely,
    real_person, public_figure, violence_or_gore (`none|mild|graphic`), hate_or_slur, sticker_score, best_recipe, crop,
