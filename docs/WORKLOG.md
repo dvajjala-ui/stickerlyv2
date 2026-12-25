@@ -2,6 +2,13 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-25 (12:40): swear words taken out of old live stickers' search words
+
+- With the owner's yes: `tools/sticker_words.py --status published --apply` corrected 26 live stickers. 24 lost words such as "wtf" (14), "pussy"
+  (4) and "chutiya" (2) from their tags, two 18+ ones from their description (one is both), and `0064fb68` lost its misread channel stamp.
+- Checked on live afterwards: 444 stickers as before, no caption, rating or other sticker changed, and the tool finds nothing more. The old
+  words are in `backend/worker/out/sticker-words-20261225-050804.json` (this PC only).
+
 ## 2026-12-25 (12:00): everyday words read as swear words, and cleaner search words
 
 - The word check folds repeated letters to catch disguises, and so read "chhod de yaar" (leave it) and "chot" (injury) as explicit, "pakki

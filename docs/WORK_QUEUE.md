@@ -58,12 +58,10 @@ clips without player controls or bars; 48 live stickers remade and 12 hidden; 18
     `8b05fffa`), a man on fire (`6628fee1`), "me watching my food in the microwave" (`3ae33945`), and SpongeBob (`4abeb2a5`) and
     Winnie the Pooh (`f3f92688`) with flirty captions in 18+. Keep or hide? `eb07a6f8` may belong in 18+.
 15. Four stickers were hidden for safety on 25 Dec: `75546707`, `b59613c1`, `0feb51d7`, `bdbe881f`. Restore any in the admin if you disagree.
-16. Correct one more live sticker, `0064fb68`, whose stored words are a misread channel stamp ("STJLICKERS")?
+16. DONE 25 Dec: `0064fb68` no longer carries the misread channel stamp.
 17. `terms.html`, `privacy.html` and `support.html` still say to report "in the app". The website has its own Report button now. May the
     text say so?
 18. **Apply the waiting database changes** (`python backend/supabase/migrate.py`), all three together: search in Hindi letters
     (`20261225000003`), the public key reads only the catalogue (`20261225000002`), Telegram requests (`20261225000001`). All tested on a local
     database. Undoing the search is written at the top of its file.
-19. Take swear words out of the search words of 25 live stickers ("wtf", "chutiya", "pussy" and the like; the pictures and captions stay),
-    and correct item 16 with the same command: `python tools/sticker_words.py --env ../../.env --status published --apply` in
-    `backend/worker`. Without `--apply` it only lists the changes. It saves the old words first. New stickers are clean.
+19. DONE 25 Dec: swear words are out of the search words and descriptions of 25 live stickers (`backend/worker/tools/sticker_words.py`).
