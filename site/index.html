@@ -29,6 +29,7 @@
   :root {
     --bg: #fbf4e7; --panel: #fffbf3; --ink: #2c2217; --muted: #7c6e58; --line: #e1d0b2;
     --volt: #e04a28; --volt-ink: #fff7ef;
+    --hero: #2c2217; /* dark in both themes: the text on it is always light */
     --shadow: 0 1px 2px rgba(36,27,17,.07), 0 8px 24px rgba(36,27,17,.10);
     --display: "Fraunces", "Hanken Grotesk", Georgia, serif;
     --body: "DM Sans", system-ui, -apple-system, sans-serif;
@@ -48,7 +49,7 @@
   .wrap { max-width: 1120px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left,0px)); padding-right: max(16px, env(safe-area-inset-right,0px)); }
 
   /* Hero */
-  .hero { background: var(--ink); color: #f3efe2; padding-block: 30px 26px; }
+  .hero { background: var(--hero); color: #f3efe2; padding-block: 30px 26px; }
   .hero .top { display: flex; align-items: center; gap: 12px; margin-bottom: 26px; }
   .brand { display: flex; align-items: baseline; gap: 9px; font-family: var(--display); font-weight: 800; font-size: 1.4rem; letter-spacing: -.02em; }
   .brand .dot { width: 11px; height: 11px; border-radius: 3px; background: var(--volt); transform: translateY(-1px); }
@@ -99,6 +100,9 @@
   .thumb img { max-height: 100%; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0,0,0,.18)); }
   .tmeta { padding: 9px 11px 11px; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
   .cap { font-weight: 600; font-size: .9rem; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .cap.said { color: var(--muted); font-weight: 500; } /* no words on the picture: what it says instead */
+  .credit { color: var(--muted); font-size: .74rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  a.credit:hover { color: var(--volt); }
   .row2 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .chip { font-size: .64rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: var(--line); color: var(--muted); }
   .chip.volt { background: var(--volt); color: var(--volt-ink); }
@@ -167,7 +171,7 @@
     .adult { min-height: 40px; }
     .cats button { min-height: 38px; padding-inline: 14px; }
     .sheet .head .copy { min-height: 40px; }
-    .sheet .report, footer a { display: inline-block; padding-block: 9px; }
+    .sheet .report, footer a, a.credit { display: inline-block; padding-block: 9px; }
   }
   /* Phones: two packs side by side, as in the app. */
   @media (max-width: 560px) {
@@ -306,8 +310,25 @@
     if (it.category) out.push(`<span class="chip">${esc(it.category)}</span>`);
     return out.join(" ");
   }
-  const matchesQ = (s) => !q || [(s.caption||""), (s.tags||[]).join(" "), (s.emojis||[]).join(" "), s.category||"", s.title||"", s.description||""].join(" ").toLowerCase().includes(q);
+  const matchesQ = (s) => !q || [(s.caption||""), (s.tags||[]).join(" "), (s.emojis||[]).join(" "), s.category||"", s.title||"", s.description||"", s.film||"", s.dialogue||"", s.song||"", s.occasion||"", s.reaction||"", s.situation||""].join(" ").toLowerCase().includes(q);
   const visible = (list) => list.filter(x => (adult || !isAdult(x)) && (!cat || (x.category||"").toLowerCase() === cat) && matchesQ(x));
+
+  // A picture without words is named by its reaction ("facepalm"); a screen reader also hears when it is sent.
+  const label = (s) => s.caption ? `<span class="cap">${esc(s.caption)}</span>` : s.reaction ? `<span class="cap said">${esc(s.reaction)}</span>` : "";
+  const alt = (s) => esc(s.caption || [s.reaction, s.situation].filter(Boolean).join(": ") || "sticker");
+  // Where the picture came from. contracts/catalogue.json: must be shown when present.
+  const SITES = { pinterest: "Pinterest", imgflip: "Imgflip", wikimedia: "Wikimedia", openverse: "Openverse", reddit: "Reddit", "t.me": "Telegram" };
+  function credit(s) {
+    const c = s.credit || {};
+    const name = c.author ? "By " + c.author : c.site ? "From " + (SITES[c.site] || c.site) : c.url ? "Source" : "";
+    if (!name) return "";
+    let url = "";
+    try { const u = new URL(c.url); if (u.protocol === "https:" || u.protocol === "http:") url = u.href; } catch {}
+    return url ? `<a class="credit" href="${esc(url)}" target="_blank" rel="noopener nofollow">${esc(name)}</a>` : `<span class="credit">${esc(name)}</span>`;
+  }
+  const tile = (s) => `
+        <figure class="tile"><div class="thumb"><img loading="lazy" src="${img(s.file_path)}" alt="${alt(s)}"></div>
+        <figcaption class="tmeta">${label(s)}<div class="row2">${chips(s)}</div>${credit(s)}</figcaption></figure>`;
 
   function renderCats(list) {
     const found = [...new Set(list.map(x => (x.category||"").toLowerCase()).filter(Boolean))].sort();
@@ -342,9 +363,7 @@
         </button>`).join("") + `</div>`;
       view.querySelectorAll(".pack").forEach(el => el.addEventListener("click", () => openPack(el.dataset.id, src)));
     } else {
-      view.innerHTML = `<div class="grid">` + items.map(s => `
-        <figure class="tile"><div class="thumb"><img loading="lazy" src="${img(s.file_path)}" alt="${esc(s.caption)||"sticker"}"></div>
-        <figcaption class="tmeta"><span class="cap">${esc(s.caption) || "&nbsp;"}</span><div class="row2">${chips(s)}</div></figcaption></figure>`).join("") + `</div>`;
+      view.innerHTML = `<div class="grid">` + items.map(tile).join("") + `</div>`;
     }
     foot.textContent = `${items.length} ${tab === "packs" ? "pack" : "sticker"}${items.length>1?"s":""} shown`;
   }
@@ -396,33 +415,48 @@
     try {
       const stickers = await rpc("discover_pack_stickers", { p_pack: id });
       const body = document.getElementById("sheetbody");
-      if (body) body.innerHTML = stickers.length ? `<div class="grid">` + stickers.map(s => `
-        <figure class="tile"><div class="thumb"><img loading="lazy" src="${img(s.file_path)}" alt="${esc(s.caption)}"></div>
-        ${s.caption ? `<figcaption class="tmeta"><span class="cap">${esc(s.caption)}</span></figcaption>` : ""}</figure>`).join("") + `</div>`
+      if (body) body.innerHTML = stickers.length ? `<div class="grid">` + stickers.map(tile).join("") + `</div>`
         : `<p class="note">This pack has no published stickers yet.</p>`;
     } catch { const body = document.getElementById("sheetbody"); if (body) body.innerHTML = `<p class="note">Couldn't load this pack's stickers.</p>`; }
   }
 
-  function syncFromUrl() {
-    const id = new URLSearchParams(location.search).get("pack");
-    if (id) openPack(id, cache.packs, false); else closeSheet();
+  async function syncFromUrl() {
+    const shared = () => new URLSearchParams(location.search).get("pack");
+    if (!shared()) return closeSheet();
+    await list("packs").catch(() => {}); // the pack's name and count; without them it still opens
+    if (shared()) openPack(shared(), cache.packs, false);
   }
   window.addEventListener("popstate", syncFromUrl);
 
+  // Each list is read when its tab is first opened, all of it: the platform answers at most 1000 rows at a time.
+  const LISTS = {
+    packs: "discover_packs?select=*&order=updated_at.desc,id",
+    stickers: "discover_stickers?select=id,kind,rating,category,caption,tags,emojis,file_path,credit,published_at,film,dialogue,song,occasion,reaction,situation&order=published_at.desc,id",
+  };
+  async function list(kind) {
+    if (cache[kind]) return cache[kind];
+    const all = [];
+    for (let page = 0; ; page++) {
+      const some = await api(`${LISTS[kind]}&limit=1000&offset=${page * 1000}`);
+      all.push(...some);
+      if (some.length < 1000) return cache[kind] = all;
+    }
+  }
   async function load(force) {
-    view.innerHTML = skeletons();
+    const wanted = tab;
+    if (force) cache = { packs: null, stickers: null };
+    if (!cache[wanted]) { view.innerHTML = skeletons(); foot.textContent = ""; }
     try {
-      if (force || !cache.packs) cache.packs = await api("discover_packs?select=*&order=updated_at.desc&limit=200");
-      if (force || !cache.stickers) cache.stickers = await api("discover_stickers?select=*&order=published_at.desc&limit=400");
-      renderCats(tab === "packs" ? cache.packs : cache.stickers);
-      render();
-    } catch { view.innerHTML = errorState(); wire(); }
+      const found = await list(wanted);
+      if (tab !== wanted) return; // the other tab was opened meanwhile
+      renderCats(found); render();
+    } catch { if (tab === wanted) { view.innerHTML = errorState(); wire(); } }
   }
   function setTab(t) {
     tab = t; cat = ""; store.set("sd-tab", t);
     document.getElementById("tab-packs").setAttribute("aria-selected", t === "packs");
     document.getElementById("tab-stickers").setAttribute("aria-selected", t === "stickers");
-    renderCats(cache[t] || []); render();
+    renderCats(cache[t] || []); load();
   }
   document.getElementById("tab-packs").addEventListener("click", () => setTab("packs"));
   document.getElementById("tab-stickers").addEventListener("click", () => setTab("stickers"));
@@ -441,7 +475,7 @@
     document.documentElement.setAttribute("data-theme", next); store.set("sd-theme", next);
   });
   let t; document.getElementById("q").addEventListener("input", e => { clearTimeout(t); t = setTimeout(() => { q = e.target.value.trim().toLowerCase(); render(); }, 160); });
-  load(false).then(syncFromUrl);  // open a shared ?pack=<id> once the catalog has loaded
+  load(false).then(syncFromUrl); // open a shared ?pack=<id> once the catalog has loaded
 </script>
 </body>
 </html>

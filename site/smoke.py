@@ -49,7 +49,23 @@ PACKS = rows("discover_packs", [
 STICKERS = rows("discover_stickers", [
     {"id": "s1", "caption": "kya baat hai", "kind": "static", "rating": "general", "category": "reactions",
      "tags": ["wow"], "emojis": [], "file_path": "a.webp", "published_at": FRESH},
+    {"id": "s2", "kind": "static", "rating": "general", "category": "reactions", "tags": [], "emojis": [],
+     "file_path": "b.webp", "published_at": OLD, "reaction": "facepalm", "situation": "when the plan fails",
+     "credit": {"site": "pinterest", "url": "https://example.org/pin/1"}},
+    {"id": "s3", "caption": "bas", "kind": "static", "rating": "general", "category": "reactions", "tags": [], "emojis": [],
+     "file_path": "c.webp", "published_at": OLD, "credit": {"author": "<b>Asha</b>", "url": "javascript:alert(1)"}},
 ])
+
+# The contrast of an element's text with the first solid background behind it, as WCAG counts it.
+CONTRAST = """(selector) => {
+  const parts = (c) => c.match(/[\\d.]+/g).map(Number);
+  const light = (c) => { const [r, g, b] = parts(c).slice(0, 3).map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+    return .2126 * r + .7152 * g + .0722 * b; };
+  const el = document.querySelector(selector); let back = el;
+  while (back && (parts(getComputedStyle(back).backgroundColor)[3] ?? 1) < 1) back = back.parentElement;
+  const [a, b] = [light(getComputedStyle(el).color), light(back ? getComputedStyle(back).backgroundColor : "rgb(255,255,255)")];
+  return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+}"""
 
 def main():
     httpd, port = serve()
@@ -116,7 +132,19 @@ def main():
         if page.query_selector(".sheet") is not None: failures.append("sheet did not close")
         # 6) Stickers tab
         page.click("#tab-stickers"); page.wait_for_timeout(300)
-        if len(page.query_selector_all("figure.tile")) < 1: failures.append("stickers tab rendered none")
+        tiles = page.query_selector_all("figure.tile")
+        if len(tiles) != 3: failures.append(f"stickers tab rendered {len(tiles)} of 3")
+        else:
+            # 6a) No words on the picture: its reaction is the label. The credit is shown, and only a web address is a link
+            said, by = tiles[1].inner_text().lower(), tiles[2].query_selector(".credit")
+            if "facepalm" not in said or "from pinterest" not in said: failures.append(f"wordless sticker shows {said!r}")
+            if (tiles[1].query_selector("img").get_attribute("alt") or "") != "facepalm: when the plan fails":
+                failures.append("wordless sticker's picture is not described")
+            if tiles[1].query_selector("a.credit[href='https://example.org/pin/1']") is None: failures.append("credit does not link to its source")
+            if by is None or by.inner_text() != "By <b>Asha</b>" or by.get_attribute("href"): failures.append("a credit's name or link is not safe")
+            page.fill("#q", "plan fails"); page.wait_for_timeout(300)
+            if len(page.query_selector_all("figure.tile")) != 1: failures.append("search does not read what a sticker says without words")
+            page.fill("#q", ""); page.wait_for_timeout(250)
         # 6b) Theme toggle sets data-theme and persists across reload
         page.click("#theme"); page.wait_for_timeout(150)
         theme = page.evaluate("document.documentElement.getAttribute('data-theme')")
@@ -155,6 +183,28 @@ def main():
             pg.keyboard.press("Escape"); pg.wait_for_timeout(100)
             if pg.query_selector(".sheet") is not None: failures.append(f"{w}x{h}: Escape did not close the sheet")
             pg.close()
+        # 9b) Every page's header can be read in light and in dark, as the phone asks and as the visitor chose
+        for scheme in ("light", "dark"):
+            ctx = browser.new_context(color_scheme=scheme)
+            for name, spots in (("index.html", (".headline", ".tagline", ".brand", ".nav a", ".hero .btn.ghost", ".hero .btn")),
+                                *((n, (".topbar .brand", "h1")) for n in ("privacy.html", "support.html", "about.html", "terms.html"))):
+                pg = ctx.new_page(); pg.route("**/*", route)
+                pg.goto(f"http://127.0.0.1:{port}/{name}", wait_until="networkidle")
+                for chosen in (None, "light", "dark"):
+                    if chosen: pg.evaluate("(t) => document.documentElement.setAttribute('data-theme', t)", chosen)
+                    for spot in spots:
+                        seen = pg.evaluate(CONTRAST, spot)
+                        if seen < 3: failures.append(f"{name} {scheme}/{chosen}: {spot} cannot be read ({seen:.1f}:1)")
+                pg.close()
+            ctx.close()
+        # 9c) More stickers than one answer holds are all shown
+        many = [{**STICKERS[0], "id": f"m{n}"} for n in range(1001)]
+        pg = browser.new_page(); pg.route("**/*", route)
+        pg.route("**/rest/v1/discover_stickers*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(
+            many[int(re.search(r"offset=(\d+)", r.request.url)[1]):][:1000])))
+        pg.goto(base, wait_until="networkidle"); pg.click("#tab-stickers"); pg.wait_for_timeout(1500)
+        if len(pg.query_selector_all("figure.tile")) != 1001: failures.append("stickers past the first 1000 are missing")
+        pg.close()
         # 10) An iPhone can't install the Android file, so it is not offered one
         ctx = browser.new_context(user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15")
         pg = ctx.new_page(); pg.route("**/*", route)
