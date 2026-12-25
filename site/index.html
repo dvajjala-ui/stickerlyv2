@@ -111,6 +111,7 @@
   .ask { width: min(420px, calc(100vw - 32px)); max-height: 92vh; max-height: 92dvh; overflow: auto; border: 1px solid var(--line); border-radius: 18px; padding: 20px; background: var(--panel); color: var(--ink); }
   .ask::backdrop { background: rgba(10,10,6,.55); }
   .ask h2 { font-family: var(--display); font-weight: 800; font-size: 1.25rem; margin: 0 0 8px; }
+  .ask p { margin: 0 0 8px; }
   .ask label { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
   .ask input { accent-color: var(--volt); width: 18px; height: 18px; flex: none; margin: 0; }
   .ask .more { display: block; margin-top: 8px; color: var(--muted); font-size: .85rem; }
@@ -284,6 +285,12 @@
 
 <div id="modal" hidden></div>
 
+<dialog class="ask" id="age" aria-labelledby="age-title">
+  <h2 id="age-title">Show 18+ stickers?</h2>
+  <p>Double meanings, dark jokes and strong language. No nudity. Confirm you are 18 or older to see them. You can turn this off any time.</p>
+  <p class="actions"><button class="btn yes" type="button">I'm 18 or older</button><button class="btn ghost no" type="button">Not now</button></p>
+</dialog>
+
 <dialog class="ask" id="ask" aria-labelledby="ask-title">
   <form method="dialog">
     <h2 id="ask-title">Report this sticker</h2>
@@ -308,7 +315,7 @@
   const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } },
                   set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
   let tab = store.get("sd-tab") === "stickers" ? "stickers" : "packs";
-  let adult = store.get("sd-adult") === "1";
+  let adult = store.get("sd-adult") === "18"; // "18": the visitor said so; an older "1" was only the switch
   let cat = "", q = "";
   let cache = { packs: null, stickers: null };
   const skeletons = (n=8) => `<div class="grid${tab==="packs"?" packgrid":""}">` +
@@ -360,7 +367,7 @@
         <figcaption class="tmeta">${label(s)}<div class="row2">${chips(s)}</div><div class="tfoot">${credit(s)}${reportButton("sticker", s.id, s.caption || s.reaction)}</div></figcaption></figure>`;
 
   function renderCats(list) {
-    const found = [...new Set(list.map(x => (x.category||"").toLowerCase()).filter(Boolean))].sort();
+    const found = [...new Set(list.filter(x => adult || !isAdult(x)).map(x => (x.category||"").toLowerCase()).filter(Boolean))].sort();
     catsEl.innerHTML = [`<button data-c="" aria-pressed="${cat===""}">All</button>`]
       .concat(found.map(c => `<button data-c="${esc(c)}" aria-pressed="${cat===c}">${esc(c)}</button>`)).join("");
     catsEl.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { cat = b.dataset.c; render(); }));
@@ -400,7 +407,7 @@
   const modal = document.getElementById("modal");
   function closeSheet() { modal.hidden = true; modal.innerHTML = ""; document.body.classList.remove("sheet-open"); }
   // One listener for the page: adding one per opened pack left old ones behind after a tap on Close.
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && !ask.open) modal.querySelector(".close")?.click(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) modal.querySelector(".close")?.click(); });
   function packLink(id) { return location.origin + location.pathname + "?pack=" + encodeURIComponent(id); }
   // The Android app registers stickerdock://pack/<id> (see app/androidApp AndroidManifest). A phone without the
   // app installed simply does nothing on that scheme, so the sheet always offers the download beside it.
@@ -475,7 +482,11 @@
     try {
       const stickers = await rpc("discover_pack_stickers", { p_pack: id });
       const body = document.getElementById("sheetbody");
-      if (body) body.innerHTML = stickers.length ? `<div class="grid">` + stickers.map(tile).join("") + `</div>`
+      if (body && !adult && [meta, ...stickers].some(isAdult)) { // a shared link is no way past the 18+ choice
+        body.innerHTML = `<div class="state"><h2>This pack is 18+</h2><p>Double meanings, dark jokes and strong language. No nudity.</p>
+          <button class="btn agegate" type="button">I'm 18 or older</button></div>`;
+        body.querySelector(".agegate").addEventListener("click", () => { setAdult(true); openPack(id, packs, false); });
+      } else if (body) body.innerHTML = stickers.length ? `<div class="grid">` + stickers.map(tile).join("") + `</div>`
         : `<p class="note">This pack has no published stickers yet.</p>`;
     } catch { const body = document.getElementById("sheetbody"); if (body) body.innerHTML = `<p class="note">Couldn't load this pack's stickers.</p>`; }
   }
@@ -522,7 +533,19 @@
   document.getElementById("tab-stickers").addEventListener("click", () => setTab("stickers"));
   const adultBox = document.getElementById("adult");
   adultBox.checked = adult;
-  adultBox.addEventListener("change", e => { adult = e.target.checked; store.set("sd-adult", adult ? "1" : "0"); render(); });
+  function setAdult(on) {
+    adult = adultBox.checked = on; store.set("sd-adult", on ? "18" : "0");
+    if (!cache[tab]) return;
+    if (!on) cat = ""; // it may be a category only 18+ stickers have
+    renderCats(cache[tab]); render();
+  }
+  const age = document.getElementById("age");
+  adultBox.addEventListener("change", () => {
+    if (!adultBox.checked) return setAdult(false);
+    adultBox.checked = false; age.showModal(); // off until the visitor answers
+  });
+  age.querySelector(".yes").addEventListener("click", () => { age.close(); setAdult(true); });
+  age.querySelector(".no").addEventListener("click", () => age.close());
   document.getElementById("tab-packs").setAttribute("aria-selected", tab === "packs");
   document.getElementById("tab-stickers").setAttribute("aria-selected", tab === "stickers");
 

@@ -2,6 +2,14 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-25 (09:40): the website asks for the age before 18+
+
+- The 18+ switch turned on without a question, and a shared `?pack=` link opened an 18+ pack with the switch off. The contract says 18+ is
+  shown only after the person says they are 18 or older. No 18+ pack was public yet; 59 18+ stickers were, behind the switch.
+- Now the switch and a shared link both ask, in the app's words, and nothing 18+ is loaded before the yes. Someone who only used the old switch
+  is asked once. A category that only 18+ stickers have is no longer listed for everyone. `site/smoke.py` checks all of it.
+- Not checked: whether the app's own `stickerdock://pack/<id>` link asks too (mobile work is paused).
+
 ## 2026-12-25 (later that night): a short check for pictures that already have a reading, switched off
 
 - New stage `confirm` (`pipeline/confirm.py`, `settings.metadata.confirm`, off): a waiting picture with a complete reading by Claude gets one

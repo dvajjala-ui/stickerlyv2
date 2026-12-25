@@ -105,10 +105,18 @@ def main():
         if len(cards) != 1: failures.append(f"expected 1 general pack, got {len(cards)}")
         # 2) NEW badge present on the fresh pack
         if page.query_selector(".chip.new") is None: failures.append("NEW badge missing on fresh pack")
-        # 3) 18+ toggle reveals the adult pack
-        page.click("label.adult"); page.wait_for_timeout(200)
-        if len(page.query_selector_all(".pack")) != 2: failures.append("18+ toggle did not reveal adult pack")
+        # 3) The 18+ switch asks for the age first, and only a yes reveals the adult pack and its category
+        dark = "#cats button[data-c=dark]"
+        if page.query_selector(dark): failures.append("a category only 18+ packs have is shown without 18+")
+        for answer, shown in ((".no", 1), (".yes", 2)):
+            page.click("label.adult"); page.wait_for_timeout(150)
+            if len(page.query_selector_all(".pack")) != 1: failures.append("18+ is shown before the age question is answered")
+            page.click("#age " + answer); page.wait_for_timeout(150)
+            if (len(page.query_selector_all(".pack")), page.is_checked("#adult")) != (shown, shown == 2):
+                failures.append(f"18+ is wrong after {answer}")
+        if page.query_selector(dark) is None: failures.append("the 18+ packs' category is missing with 18+ on")
         page.click("label.adult"); page.wait_for_timeout(150)
+        if len(page.query_selector_all(".pack")) != 1: failures.append("18+ cannot be turned off")
         # 4) Search filters
         page.fill("#q", "monday"); page.wait_for_timeout(300)
         if len(page.query_selector_all(".pack")) != 1: failures.append("search did not filter to 1")
@@ -176,6 +184,21 @@ def main():
         page2 = browser.new_page(); page2.route("**/*", route)
         page2.goto(base + "?pack=p1", wait_until="networkidle"); page2.wait_for_timeout(500)
         if page2.query_selector(".sheet") is None: failures.append("?pack= deep link did not open sheet on load")
+        # 7b) A shared link to an 18+ pack asks too, also when an older visit left the switch on without an answer
+        page3 = browser.new_page(); page3.route("**/*", route); pictures = []
+        page3.route("**/rpc/discover_pack_stickers*", lambda r: r.fulfill(status=200, content_type="application/json",
+            body=json.dumps([{**STICKERS[0], "rating": "adult", "file_path": "adult.webp"}])))
+        page3.on("request", lambda q: pictures.append(q.url) if "adult.webp" in q.url else None)
+        page3.add_init_script("if (!localStorage.getItem('sd-adult')) localStorage.setItem('sd-adult', '1')")
+        page3.goto(base + "?pack=p2", wait_until="networkidle"); page3.wait_for_timeout(300)
+        if pictures or page3.query_selector(".sheet figure.tile") or page3.query_selector(".sheet .agegate") is None:
+            failures.append("a shared link shows an 18+ pack without asking the age")
+        else:
+            page3.click(".sheet .agegate"); page3.wait_for_timeout(300)
+            if page3.query_selector(".sheet figure.tile") is None: failures.append("the 18+ pack does not open after the answer")
+            page3.reload(wait_until="networkidle"); page3.wait_for_timeout(300)
+            if page3.query_selector(".sheet figure.tile") is None: failures.append("the 18+ answer is not remembered")
+        page3.close()
         # 8) Content pages load with no JS errors and a heading, and link back home
         for name in ("privacy.html", "support.html", "about.html", "terms.html"):
             pg = browser.new_page(); pg.route("**/*", route)
