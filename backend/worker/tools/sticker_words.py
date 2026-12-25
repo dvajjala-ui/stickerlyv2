@@ -1,0 +1,74 @@
+"""Corrects the public words of stickers made before 25 Dec 2026.
+
+A clip is shown to the AI as a grid of numbered frames, and some readings copied our numbers ("1 2 3 4 5 6"), the grid
+("A grid of six frames showing...") or a channel's corner stamp ("STJCKERS") as if they were the sticker's own words.
+New stickers are right (analysis.strip_frame_numbers, textutil.printed_words); this puts the same rules on old ones.
+
+    python tools/sticker_words.py --env ../../.env            prints each change, changes nothing
+    python tools/sticker_words.py --env ../../.env --apply    writes them (the owner must agree)
+
+Only `caption`, `picture_text` and `description` change; a caption we wrote ourselves is never touched, nor the picture.
+Search follows by its own trigger.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from collector_copies import read_env  # noqa: E402
+
+from stickerworker.analysis import plain_description, strip_frame_numbers  # noqa: E402
+from stickerworker.pipeline.analyze import FILMSTRIP_FRAMES  # noqa: E402
+from stickerworker.textutil import printed_words  # noqa: E402
+
+READ_WORDS = ("direct", "upload")  # recipes whose caption is what the picture itself says
+ROWS = """
+select s.id::text as id, s.status, s.kind, s.recipe, s.caption, s.picture_text, s.description,
+       (i.analysis->>'frames_analyzed')::int as frames
+from public.stickers s left join public.source_images i on i.id = s.source_id
+where s.status <> 'taken_down' order by s.created_at"""
+
+
+def corrected(row: dict[str, Any]) -> dict[str, str | None]:
+    """The columns of one sticker that should change, with their new values."""
+    # An uploaded pack recorded the file's own frame count, which can be more than the grid held.
+    frames = min(int(row.get("frames") or FILMSTRIP_FRAMES), FILMSTRIP_FRAMES) if row["kind"] == "animated" else None
+    new: dict[str, str | None] = {}
+    for key in ("caption", "picture_text"):
+        if row[key] and row["recipe"] in READ_WORDS:
+            new[key] = printed_words(strip_frame_numbers(row[key], frames)) or None
+    if row["description"] and row["kind"] == "animated":
+        new["description"] = plain_description(row["description"])
+    return {key: value for key, value in new.items() if value != " ".join(row[key].split())}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--env", type=Path, required=True)
+    parser.add_argument("--apply", action="store_true")
+    args = parser.parse_args()
+    env = read_env(args.env)
+    import psycopg  # only here: the worker itself never needs it (pip install "psycopg[binary]")
+    from psycopg.rows import dict_row
+
+    with psycopg.connect(host=env["SUPABASE_DB_HOST"], port=env["SUPABASE_DB_PORT"], user=env["SUPABASE_DB_USER"],
+                         password=env["SUPABASE_DB_PASSWORD"], dbname=env["SUPABASE_DB_NAME"], sslmode="require",
+                         options="" if args.apply else "-c default_transaction_read_only=on",
+                         row_factory=dict_row) as db:
+        changed = 0
+        for row in db.execute(ROWS).fetchall():
+            new = corrected(row)
+            for key, value in new.items():
+                print(f"{row['id'][:8]} {row['status']} {key}: {row[key]!r} -> {value!r}")
+            changed += bool(new)
+            if new and args.apply:
+                sets = ", ".join(f"{key} = %({key})s" for key in new)  # the three names in corrected()
+                db.execute(f"update public.stickers set {sets} where id = %(id)s", {**new, "id": row["id"]})
+        print(f"{changed} stickers " + ("corrected" if args.apply else "would change; nothing was written"))
+
+
+if __name__ == "__main__":
+    main()

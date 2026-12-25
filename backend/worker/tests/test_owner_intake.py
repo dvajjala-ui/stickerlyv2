@@ -20,6 +20,7 @@ from stickerworker.owner_intake import (
     parse_owner_settings,
     refusal,
 )
+from stickerworker.pipeline.analyze import sample_clip_frames
 from stickerworker.pipeline.context import Context
 from stickerworker.settings import parse_settings
 from stickerworker.store.supabase import SupabaseStore
@@ -144,6 +145,20 @@ def test_a_passing_file_is_published_exactly_as_uploaded():
     assert not {"kind", "rating", "category", "credit", "ai_generated"} & set(made["p_sticker"])  # from the pack row
     # Clips are off in these settings, yet the moving sticker was judged on all its frames.
     assert server.done[rows[1]["id"]]["p_source"]["analysis"]["frames_analyzed"] == 3
+
+
+def test_frame_numbers_and_the_channels_stamp_are_no_caption():
+    still, moving = sticker(1), sticker(2, frames=3)
+    rows = [row_of(still), row_of(moving)]
+    server = Server(list(zip(rows, (still, moving), strict=True)))
+    numbers = " ".join(str(n + 1) for n in range(len(sample_clip_frames(moving, "image/webp"))))
+    reader = Reader(make_analysis(has_text=True, text="STJCKERS", language="en"),
+                    make_analysis(has_text=True, text=f"{numbers} @ARC021", language="en"))
+    assert run(server, reader) == {"public": 2}
+    for row, stamp in zip(rows, ("STJCKERS", "@ARC021"), strict=True):
+        made = server.done[row["id"]]
+        assert (made["p_sticker"]["caption"], made["p_sticker"]["language"]) == (None, None)
+        assert made["p_source"]["analysis"]["text"] == stamp
 
 
 def test_free_checks_refuse_before_any_reading():

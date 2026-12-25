@@ -27,7 +27,7 @@ from ..ai.metadata import FILM_KEYS, Metadata, decade, film_title, short_quote, 
 from ..lexicon import lexical_flags, without_gaali
 from ..policy import ADULT_SIGNALS, mentions_protected, name_matches
 from ..store.base import StoreError
-from ..textutil import clean_text, normalize_name, strip_emoji, tidy_caption
+from ..textutil import clean_text, normalize_name, printed_words, strip_emoji, tidy_caption
 from ..timeutil import iso
 from .context import Context
 
@@ -117,7 +117,7 @@ def details_of(analysis: Any, *, rating: str, protected: Sequence[str] = (),
     sure = {key: _sure(meta, key, min_confidence) for key in FILM_KEYS}
     song = song_title(meta.get("song")) if sure["song"] else ""
     printed = analysis.get("text") if clean_text(analysis.get("text"), 10) else meta.get("text")
-    printed = strip_emoji(tidy_caption(clean_text(printed, 1000)))
+    printed = strip_emoji(tidy_caption(printed_words(clean_text(printed, 1000))))
     found = {
         "film": film_title(meta.get("film")) if sure["film"] else "",
         "dialogue": short_quote(meta.get("dialogue")) if sure["dialogue"] else "",

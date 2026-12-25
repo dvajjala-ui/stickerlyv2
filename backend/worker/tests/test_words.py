@@ -13,13 +13,14 @@ from stickerworker.ai.base import AIUnavailable, Ranking
 from stickerworker.ai.fake import FakeAI
 from stickerworker.ai.prompts import ANALYZE_SYSTEM
 from stickerworker.ai.schemas import analysis_schema
-from stickerworker.analysis import Caption, normalize_analysis, plain_description
+from stickerworker.analysis import Caption, normalize_analysis, plain_description, without_frame_numbers
 from stickerworker.imaging import clip, compose
 from stickerworker.pipeline import create, words
 from stickerworker.pipeline.gate import QualityGate
 from stickerworker.pipeline.rank import feed_rank
 from stickerworker.pipeline.recipes import plan_recipes
 from stickerworker.settings import parse_settings
+from stickerworker.textutil import printed_words
 
 CLAP = {"kind": "reaction", "sticker_score": 9, "mood": ("smug",), "description": "A man in a suit claps slowly.",
         "works_without_words": None}
@@ -97,10 +98,35 @@ def test_the_new_analysis_field_is_asked_for_and_optional():
     ("A six-panel grid showing a bald man.", "A bald man."),
     ("A man points to his temple in a sequence of frames.", "A man points to his temple."),
     ("A man is shown in a six-panel grid, typing fast.", "A man, typing fast."),
+    ("A numbered grid displaying six variations of a pink cat with heart eyes.", "A pink cat with heart eyes."),
+    ("Six variations of a brown cartoon cat face.", "A brown cartoon cat face."),
     ("A woman clips a grid of wires.", "A woman clips a grid of wires."),
 ])
 def test_the_label_describes_the_picture_and_not_the_grid(said, kept):
     assert plain_description(said) == kept
+
+
+@pytest.mark.parametrize(("read", "frames", "kept"), [
+    ("1 2 3 4 5 6", 6, ""),
+    ("1 2 3 4 5 6 @ARC021", 6, "@ARC021"),       # the stamp stays in the reading: the credit check needs it
+    ("1\n2\n3\n4 Chal hat", 4, "Chal hat"),
+    ("Bas 5 minute", 6, "Bas 5 minute"),
+    ("1 2 3 GO", 6, "1 2 3 GO"),                 # the clip's own count, not our row of six
+    ("1 2 3 4 5 6 7", 6, "1 2 3 4 5 6 7"),
+    ("1 2 3 4 5 6", None, "1 2 3 4 5 6"),        # a still has no numbers of ours
+])
+def test_our_frame_numbers_are_not_the_stickers_words(read, frames, kept):
+    out = without_frame_numbers(make_analysis(has_text=True, text=read, language="en"), frames)
+    assert (out.text, out.has_text, out.language) == (kept, bool(kept), "en" if kept else "none")
+
+
+@pytest.mark.parametrize(("read", "kept"), [
+    ("STICKERS", ""), ("STJCKERS @ARCO21", ""), ("@mydhav", ""), ("", ""),
+    ("jorge @NoOneCorrectMe Legit batman", "jorge Legit batman"), ("Stickers chahiye?", "Stickers chahiye?"),
+    ("Achaaaaaa jiii 😂", "Achaaaaaa jiii 😂"),
+])
+def test_a_channels_stamp_is_not_the_stickers_words(read, kept):
+    assert printed_words(read) == kept
 
 
 def add_clip(store, seed: int, **fields) -> dict:

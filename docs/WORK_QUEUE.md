@@ -46,3 +46,7 @@ clips without player controls or bars; 48 live stickers remade and 12 hidden; 18
     `sources` (`backend/worker/tools/collector_copies.py --apply`). Update HandNavigate on the server first (needs item 2).
 11. Faster reading: 1,172 waiting pictures already have a full reading by Claude. A short second safety check instead of a full
     reading would do about 110 a day, but needs `budgets.vision_per_day` raised from 60. Wanted?
+12. Correct the words of old live stickers ("1 2 3 4 5 6", a channel's stamp, "A grid of six frames showing")? The list is what
+    `backend/worker/tools/sticker_words.py` prints; `--apply` writes it. Pictures do not change.
+13. Two live stickers show another app's buttons: `98d4dd38` (mute icon; also a boy without a shirt) and `bd78c98d` ("Search image").
+    Hide them?

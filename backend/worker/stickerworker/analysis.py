@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Any
 
 from . import vocab
@@ -208,16 +208,41 @@ def normalize_template(value: Any) -> str:
 # showing a man..."). The description is the label of a sticker without words, so only the picture is kept.
 _GRID_RE = re.compile(
     r"^(?:an?|the)\s+(?:(?:\w+|\d+)[- ](?:panel|frame)\s+)?(?:(?:animated|anime|numbered|short|video)\s+)*"
-    r"(?:grid|clip|filmstrip|collage)\s+(?:of\s+(?:\w+\s+)?(?:frames|panels)\s+)?(?:showing|shows|depicting|of)\s+",
+    r"(?:grid|clip|filmstrip|collage)\s+(?:of\s+(?:\w+\s+)?(?:frames|panels)\s+)?"
+    r"(?:showing|shows|displaying|displays|depicting|of)\s+",
     re.IGNORECASE)
 _IN_GRID_RE = re.compile(r"\s+in a (?:sequence|grid|series) of (?:\w+ )?frames\b", re.IGNORECASE)
+# "Six variations of a brown cat": the frames of one clip, counted.
+_VARIATIONS_RE = re.compile(r"^(?:two|three|four|five|six|[2-6])\s+(?:variations|versions)\s+of\s+",
+                            re.IGNORECASE)
 _SHOWN_IN_RE = re.compile(r"\s+is shown in an? (?:[\w-]+ )?grid,", re.IGNORECASE)
 
 
 def plain_description(text: str) -> str:
     """The description without the grid of frames the model was shown."""
-    rest = _SHOWN_IN_RE.sub(",", _IN_GRID_RE.sub("", _GRID_RE.sub("", text, count=1))).strip()
+    rest = _VARIATIONS_RE.sub("", _GRID_RE.sub("", text, count=1), count=1)
+    rest = _SHOWN_IN_RE.sub(",", _IN_GRID_RE.sub("", rest)).strip()
     return text if rest == text.strip() else rest[:1].upper() + rest[1:]
+
+
+def strip_frame_numbers(text: str, frames: int | None) -> str:
+    """The words read from a grid of `frames` numbered pictures, without those numbers: the model copied our own labels
+    as the sticker's text ("1 2 3 4 5 6"). Only the whole row, in order, is ours: a clip that counts "1 2 3" itself
+    keeps it, unless exactly three frames were shown."""
+    if not frames or frames < 2:
+        return text
+    gap = r"[\s,.|/-]+"
+    row = gap.join(str(n) for n in range(1, frames + 1))
+    kept, found = re.subn(rf"(?<!\S){row}(?!\S|{gap}{frames + 1}\b)", " ", text, count=1)
+    return " ".join(kept.split()) if found else text
+
+
+def without_frame_numbers(analysis: Analysis, frames: int | None) -> Analysis:
+    """`analysis` with strip_frame_numbers applied; one that had no other words has no text."""
+    text = strip_frame_numbers(analysis.text, frames)
+    if text == analysis.text:
+        return analysis
+    return replace(analysis, text=text, has_text=bool(text), language=analysis.language if text else "none")
 
 
 def _optional_bool(value: Any) -> bool | None:

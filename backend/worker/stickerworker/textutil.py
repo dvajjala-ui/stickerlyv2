@@ -87,6 +87,16 @@ def tidy_caption(text: str) -> str:
     return " ".join(cleaned.split())
 
 
+# A channel's stamp in the corner, read as if it were the sticker's words (Telegram packs, Dec 2026).
+_STAMP_WORDS = frozenset({"sticker", "stickers", "stjcker", "stjckers"})
+
+
+def printed_words(text: str) -> str:
+    """The words on a picture, spelled as they are there, without @handles and links; "" when only a stamp is left."""
+    words = " ".join(_URL.sub(" ", _HANDLE.sub(" ", text or "")).split())
+    return words if any(t.casefold() not in _STAMP_WORDS for t in tokens(words)) or not tokens(words) else ""
+
+
 def caption_key(value: str) -> str:
     """Normalize a caption for comparisons without changing what is rendered."""
     text = clean_text(tidy_caption(value), 500).casefold()

@@ -2,6 +2,18 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-25 (later): a sticker's words are its own, and fewer wasted Mac builds
+
+- **Found by looking at the 78 stickers published in 60 hours:** nine live stickers have "1 2 3 4 5 6" as their words. Those are the frame numbers `analyze`
+  draws on a clip's grid; the model copied them. Eight more have only a Telegram channel's stamp ("STICKERS") for a caption.
+- **Fixed for new pictures:** `analysis.without_frame_numbers` drops the whole row of numbers, and only when it is exactly as long as the
+  grid; `textutil.printed_words` keeps stamps, @handles and links out of the public words (the reading keeps them for the credit check).
+  The description no longer starts with "A numbered grid displaying six variations of".
+- **Old stickers:** `backend/worker/tools/sticker_words.py` lists every change and writes only with `--apply`. **Not applied: the owner decides.**
+- The crop box is asked to leave out app buttons on still pictures (two live ones show a mute icon and "Search image"). Unproven.
+- **Release builds** start only for `app/`, `contracts/` or the workflow. Every worker change used to ask GitHub for a Mac and cancel the
+  iPhone build already waiting for one.
+
 ## 2026-12-25 (morning): readings kept, Groq's allowance, storage
 
 - **Readings:** `analyze` keeps a picture's `analysis.metadata` when it reads the picture again, and the stricter safety answer of the two

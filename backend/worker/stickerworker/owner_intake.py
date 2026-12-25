@@ -22,7 +22,7 @@ from PIL import Image
 from . import vocab
 from .ai.base import AIError, AIUnavailable, PackName, VisionInput
 from .ai.groq import RequestTooLarge
-from .analysis import Analysis
+from .analysis import Analysis, without_frame_numbers
 from .imaging import ocr
 from .imaging.decode import decode_image, vision_jpeg
 from .imaging.encode import ANIMATED_LIMIT, STATIC_LIMIT
@@ -40,7 +40,7 @@ from .pipeline.stickerfit import words_on_picture
 from .policy import decide, involves_minor, private_child_photo, screen_source
 from .store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
 from .store.supabase import SupabaseStore
-from .textutil import unique
+from .textutil import printed_words, unique
 
 DEFAULT_READS = 20  # a day; about 34 to 52 pictures can be read in all (Groq's daily token limit, Dec 2026)
 MAX_READS = 1000
@@ -72,6 +72,7 @@ class Ready:
     duration_ms: int
     ocr_text: str
     vision: VisionInput
+    grid: int = 0  # how many numbered frames the model saw; 0 for a still
 
 
 def parse_owner_settings(raw: Any) -> OwnerSettings:
@@ -133,9 +134,11 @@ def prepare(ctx: Context, row: Row, data: bytes) -> Ready:
         raise Refused("duplicate")
     # A moving sticker is always judged on several frames, whatever settings.recipes.clip says about collected clips:
     # one frame would let the rest of the animation through unseen.
-    seen = filmstrip(sample_clip_frames(data, "image/webp")) if frames >= MOVING_MIN_FRAMES else first
+    sampled = sample_clip_frames(data, "image/webp") if frames >= MOVING_MIN_FRAMES else []
+    seen = filmstrip(sampled) if sampled else first
     text = ocr.read_text(first) or ""
-    return Ready(row, data, phash, frames, duration, text, VisionInput(row["id"], vision_jpeg(seen), (), 0.0, text))
+    return Ready(row, data, phash, frames, duration, text, VisionInput(row["id"], vision_jpeg(seen), (), 0.0, text),
+                 grid=len(sampled))
 
 
 def refusal(analysis: Analysis, row: Row, ctx: Context) -> str:
@@ -171,7 +174,7 @@ def sticker_fields(ready: Ready, analysis: Analysis, path: str) -> Row:
     """The stickers columns the reading fills in. Kind, lane, category, credit and AI label come from the pack row."""
     # Gaali on the picture stays on the picture (18+ lane only); the public caption and search words leave it out.
     # refusal() judged the full text before this.
-    text = without_gaali(analysis.text[:200]).strip() if analysis.has_text else ""
+    text = without_gaali(printed_words(analysis.text[:200])).strip() if analysis.has_text else ""
     fields: Row = {
         "file_path": path, "caption": text or None, "language": analysis.language if text else None,
         "tags": list(unique([*analysis.tags, *analysis.mood], 20)), "emojis": list(analysis.emojis[:3]),
@@ -220,6 +223,7 @@ class Queue:
 
 
 def decide_one(ctx: Context, queue: Queue, ready: Ready, analysis: Analysis) -> str:
+    analysis = without_frame_numbers(analysis, ready.grid)
     source = source_facts(ctx, ready, analysis)
     reason = refusal(analysis, ready.row, ctx)
     if reason:

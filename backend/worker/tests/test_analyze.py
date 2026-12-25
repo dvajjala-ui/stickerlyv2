@@ -209,6 +209,17 @@ def test_short_clips_record_how_few_frames_the_model_saw(ctx, store):
     assert 2 <= frames < analyze.FILMSTRIP_FRAMES
 
 
+def test_a_clips_frame_numbers_are_not_stored_as_its_words(ctx, store):
+    source = add_gif_source(store, 65, 9.0)
+    ctx.ai = StubAI()
+    ctx.ai.analyze = lambda items, categories, protected: [
+        make_analysis(has_text=True, text="1 2 3 4 5 6", language="en") for _ in items]
+    analyze.run(ctx, 10)
+    row = store.source(source)
+    assert (row["analysis"]["text"], row["analysis"]["has_text"], row["language"]) == ("", False, "none")
+    assert not row["has_text"]
+
+
 def test_animated_sources_stay_parked_while_clips_are_off(ctx, store):
     parked = add_gif_source(store, 63, 9.0)
     ctx.settings = parse_settings({"recipes": {"clip": False}})

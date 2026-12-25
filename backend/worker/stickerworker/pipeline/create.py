@@ -31,7 +31,7 @@ from ..imaging.validate import InvalidSticker, require_valid
 from ..lexicon import without_gaali
 from ..policy import decide, private_child_photo, screen_source
 from ..store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
-from ..textutil import unique
+from ..textutil import printed_words, unique
 from ..timeutil import iso
 from . import artrules, marks, stickerfit, taste, theme_gaps, words
 from .analyze import hints, is_animated_source
@@ -539,7 +539,7 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
                           if made.get(key)}
     # Gaali printed on a collected picture stays on the picture (18+ lane); the public caption, which search reads, has
     # none. Every check above saw the full words. Our own captions are masked already (policy.own_caption).
-    public_caption = caption_text if draft.caption else (without_gaali(caption_text or "") or None)
+    public_caption = caption_text if draft.caption else (without_gaali(printed_words(caption_text or "")) or None)
     sticker_id = sticker_id or str(uuid.uuid4())
     path = f"{sticker_id}.webp"
     trend_id = next((t.id for t in trends if draft.caption and draft.caption.trend

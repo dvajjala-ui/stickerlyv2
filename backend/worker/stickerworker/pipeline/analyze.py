@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw
 from ..ai.base import AIError, AIUnavailable, VisionInput
 from ..ai.groq import RequestTooLarge
 from ..ai.metadata import keep_second_opinion
-from ..analysis import Analysis
+from ..analysis import Analysis, without_frame_numbers
 from ..imaging import checkerboard, clip
 from ..imaging.decode import VIDEO_MIMES, DecodeError, decode_image, flatten, sniff_mime, vision_jpeg
 from ..imaging.text import LATIN_FONT, load_font
@@ -217,6 +217,7 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
             queue = queue[len(ready):]
             continue
         for row, analysis in zip(ready, analyses, strict=True):
+            analysis = without_frame_numbers(analysis, sampled.get(row["id"]))
             ctx.store.update_source(row["id"], analysis_fields(ctx, analysis, sampled.get(row["id"]),
                                                                     sticker_frames=True, before=row.get("analysis")))
             counts["analyzed"] += 1
