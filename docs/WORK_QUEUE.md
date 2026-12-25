@@ -65,3 +65,6 @@ clips without player controls or bars; 48 live stickers remade and 12 hidden; 18
     (`20261225000003`), the public key reads only the catalogue (`20261225000002`), Telegram requests (`20261225000001`). All tested on a local
     database. Undoing the search is written at the top of its file.
 19. DONE 25 Dec: swear words are out of the search words and descriptions of 25 live stickers (`backend/worker/tools/sticker_words.py`).
+20. "Scan collected images" in the admin (Settings, Collection filters) is off since 20 Dec, so copies, tiny or blank pictures and clips
+    that do not move are no longer refused. 45 exact copies came in that way, and some pictures are live twice. Copies are now read last, but
+    they still become stickers in the end. Switch it back on? Takedowns and the safety rules work either way.

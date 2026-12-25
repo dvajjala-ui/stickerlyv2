@@ -2,6 +2,20 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-25 (13:30): copies of pictures already read wait at the end of the queue
+
+- Correction to the entry of 24 Dec (late night): on live the factory does not refuse copies. The admin's "Scan collected images" switch has
+  been off since 20 Dec, and it also switches off the duplicate check. 76 sources came through as "same template", 45 of them with exactly the
+  same picture hash as one we had; some of those pictures are live twice.
+- 12 of the next 46 pictures to be read, a day's allowance, were copies of pictures already read or refused for their content.
+- The reading step now puts such a copy at the end of the queue, once (`pipeline/copies.py`, `prescreen.copy_of`, `copies_put_last` in the run's
+  summary). Nothing is refused, so the owner's switch still means what it says. The same picture with other words keeps its place, and so do
+  people's own uploads and our drawings.
+- Tried on the live queue, read only: 42 of 748 waiting pictures would go last. Of 16 looser matches looked at side by side, 14 are the
+  same picture or moment and two are another frame of the same scene.
+- Unproven: a live run with it. The next one shows `copies_put_last`.
+- Whether the switch goes back on is the owner's choice (docs/WORK_QUEUE.md item 20).
+
 ## 2026-12-25 (12:40): swear words taken out of old live stickers' search words
 
 - With the owner's yes: `tools/sticker_words.py --status published --apply` corrected 26 live stickers. 24 lost words such as "wtf" (14), "pussy"

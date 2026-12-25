@@ -7,7 +7,8 @@ with their attempt counter restored.
 A reading is the scarce thing (Groq's daily tokens), and a request's instructions cost as much as four pictures. So
 what create would refuse whatever the model says is refused before the call (a takedown that came in since prescreen,
 a clip that is too short, still, or shows a player's controls), and a picture that drops out makes room for the next
-one instead of leaving its request half empty.
+one instead of leaving its request half empty. A copy of a picture already read goes to the end of the queue
+(copies.py).
 """
 from __future__ import annotations
 
@@ -28,6 +29,7 @@ from ..textutil import tokens
 from ..timeutil import iso
 from . import details
 from .context import Context
+from .copies import Copies, is_marked
 
 LEASE_SECONDS = 900
 MAX_ATTEMPTS = 3
@@ -182,6 +184,7 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
     batch_size = max(1, ctx.ai.images_per_request())
     prepared: dict[str, VisionInput] = {}
     sampled: dict[str, int | None] = {}
+    copies = Copies(ctx) if queue else None
     stopped = ""
     while queue:
         ready: list[Row] = []
@@ -189,6 +192,13 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
         for row in queue:
             if len(ready) == batch_size:
                 break
+            if copies and row["id"] not in prepared and not is_marked(row):
+                original = copies.original(row, prepared)
+                if original:
+                    copies.put_last(row, original)
+                    counts["copies_put_last"] += 1
+                    dropped.add(row["id"])
+                    continue
             if row["id"] in prepared or make_input(ctx, row, prepared, sampled, counts):
                 ready.append(row)
             else:
