@@ -2,6 +2,16 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-25 (14:15): a stuck package download no longer loses a GitHub run
+
+- GitHub's test of the copies change (Sticker worker 406) never ran: installing ffmpeg hung until the job's 15 minutes were up. It takes
+  14 seconds on other days. The tests had passed on this PC.
+- The live run installed its packages the same way, without a limit, and GitHub starts it only about four times a day. Both jobs now use
+  `backend/worker/tools/apt-install.sh`: a download is stopped after 75 seconds and tried again, up to three times, from the second time on
+  without GitHub's nearest mirror. Installing itself is never interrupted. The cut-out model's download has five minutes; without it the run
+  goes on and makes captioned stickers.
+- Tested with stand-ins for sudo and apt-get (`tests/test_apt_install.py`): normal, hanging, one mirror only, old package list, server down.
+
 ## 2026-12-25 (13:30): copies of pictures already read wait at the end of the queue
 
 - Correction to the entry of 24 Dec (late night): on live the factory does not refuse copies. The admin's "Scan collected images" switch has
