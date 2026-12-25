@@ -237,7 +237,7 @@ jobs:
           def count(stage, key):
               part = report.get(stage)
               return part.get(key, 0) if isinstance(part, dict) and isinstance(part.get(key, 0), int) else 0
-          made = count("prescreen", "screened") + count("analyze", "analyzed")
+          made = count("prescreen", "screened") + count("confirm", "confirmed") + count("analyze", "analyzed")
           made += max(0, count("create", "claimed") - count("create", "errors"))
           print("yes" if made > 0 else "no")
           PY

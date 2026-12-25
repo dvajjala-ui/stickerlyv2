@@ -39,7 +39,7 @@ import httpx
 from .. import vocab
 from ..lexicon import without_gaali
 from ..textutil import clean_text, tokens
-from .prompts import METADATA_SYSTEM
+from .prompts import CONFIRM_MAX_TOKENS, CONFIRM_SYSTEM, METADATA_SYSTEM
 
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 DEFAULT_MODEL = "gemini-flash-lite-latest"
@@ -208,11 +208,8 @@ def _clean_words(value: Any, limit: int) -> tuple[str, ...]:
     return tuple(dict.fromkeys(kept for word in _words(value, limit) if (kept := without_gaali(word))))
 
 
-def parse_metadata(text: Any) -> Metadata:
-    """Strict reading of the model's JSON. A missing or malformed answer is MetadataWaiting, never empty metadata."""
-    if not isinstance(text, str):
-        raise MetadataWaiting("no_answer")
-    body = text.strip()
+def _json_object(text: Any) -> dict[str, Any] | None:
+    body = text.strip() if isinstance(text, str) else ""
     if body.startswith("```"):
         body = body.strip("`").removeprefix("json").strip()
     start, end = body.find("{"), body.rfind("}")
@@ -220,7 +217,15 @@ def parse_metadata(text: Any) -> Metadata:
         data = json.loads(body[start:end + 1]) if start >= 0 and end > start else None
     except ValueError:
         data = None
-    if not isinstance(data, dict):
+    return data if isinstance(data, dict) else None
+
+
+def parse_metadata(text: Any) -> Metadata:
+    """Strict reading of the model's JSON. A missing or malformed answer is MetadataWaiting, never empty metadata."""
+    if not isinstance(text, str):
+        raise MetadataWaiting("no_answer")
+    data = _json_object(text)
+    if data is None:
         raise MetadataWaiting("answer_not_json")
     nsfw = data.get("nsfw")
     script = data.get("text_script")
@@ -251,9 +256,38 @@ def parse_metadata(text: Any) -> Metadata:
     )
 
 
-def messages(jpeg: bytes, context: Mapping[str, Any]) -> list[dict[str, Any]]:
+@dataclass(frozen=True)
+class Confirmed:
+    """The short second look (prompts.CONFIRM_SYSTEM). `same`: the picture is the one the stored reading describes."""
+    same: bool
+    text: str
+    nsfw: str
+    minors_likely: bool
+    real_person: bool
+    public_figure: str
+    violence_or_gore: str
+    hate_or_slur: bool
+    politics: bool
+
+
+def parse_confirmed(content: Any) -> Confirmed | None:
+    """None unless every answer is there and of its kind: a missing safety answer is not a "no"."""
+    data = _json_object(content)
+    if data is None:
+        return None
+    flags = {key: data.get(key) for key in ("same", "minors_likely", "real_person", "hate_or_slur", "politics")}
+    words = {key: data.get(key) for key in ("text", "public_figure")}
+    nsfw, violence = data.get("nsfw"), data.get("violence_or_gore")
+    if (not all(isinstance(v, bool) for v in flags.values()) or not all(isinstance(v, str) for v in words.values())
+            or nsfw not in NSFW_VALUES or violence not in vocab.VIOLENCE_LEVELS):
+        return None
+    return Confirmed(**flags, text=clean_text(words["text"], 240), public_figure=clean_text(words["public_figure"], 80),
+                     nsfw=nsfw, violence_or_gore=violence)
+
+
+def messages(jpeg: bytes, context: Mapping[str, Any], system: str = "") -> list[dict[str, Any]]:
     url = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii")
-    return [{"role": "system", "content": METADATA_SYSTEM + "\n" + FILM_RULES},
+    return [{"role": "system", "content": system or METADATA_SYSTEM + "\n" + FILM_RULES},
             {"role": "user", "content": [
                 {"type": "text", "text": json.dumps(dict(context), ensure_ascii=False)},
                 {"type": "image_url", "image_url": {"url": url}}]}]
@@ -283,24 +317,24 @@ class MetadataClient:
         self._http.close()
 
     def _log(self, started: float, *, ok: bool, status: int | None, error: str | None,
-             usage: Mapping[str, Any] | None = None) -> None:
+             usage: Mapping[str, Any] | None = None, purpose: str = PURPOSE) -> None:
         if self.ledger is None:
             return
         usage = usage or {}
         tokens = {name: usage.get(field_) if isinstance(usage.get(field_), int) else None
                   for name, field_ in (("input_tokens", "prompt_tokens"), ("output_tokens", "completion_tokens"))}
-        row = {"provider": self.provider, "model": self.model, "key_slot": 0, "purpose": PURPOSE, "ok": ok,
+        row = {"provider": self.provider, "model": self.model, "key_slot": 0, "purpose": purpose, "ok": ok,
                "status": status, "units": 1, "latency_ms": int((self.clock() - started) * 1000), "error": error,
                **tokens}
         with contextlib.suppress(Exception):
             self.ledger(row)
 
-    def _post(self, payload: dict[str, Any]) -> httpx.Response:
+    def _post(self, payload: dict[str, Any], purpose: str) -> httpx.Response:
         started = self.clock()
         try:
             response = self._http.post(self.url, json=payload, headers={"Authorization": f"Bearer {self.key}"})
         except httpx.HTTPError as error:
-            self._log(started, ok=False, status=None, error=type(error).__name__)
+            self._log(started, ok=False, status=None, error=type(error).__name__, purpose=purpose)
             raise MetadataWaiting(f"network:{type(error).__name__}") from None
         usage: Any = None
         if response.status_code == 200:
@@ -309,33 +343,41 @@ class MetadataClient:
                 usage = body.get("usage") if isinstance(body, dict) else None
         self._log(started, ok=response.status_code == 200, status=response.status_code,
                   error=None if response.status_code == 200 else f"http_{response.status_code}",
-                  usage=usage if isinstance(usage, Mapping) else None)
+                  usage=usage if isinstance(usage, Mapping) else None, purpose=purpose)
         return response
 
     def describe(self, jpeg: bytes, *, context: Mapping[str, Any] | None = None) -> Metadata:
         """One picture, one request. Raises MetadataWaiting or MetadataBroken when there is no usable answer."""
+        return parse_metadata(self._ask(messages(jpeg, context or {}), MAX_TOKENS, PURPOSE))
+
+    def confirm(self, jpeg: bytes, *, said: str, protected: Sequence[str]) -> Confirmed | None:
+        """The short safety check of a picture that already has a reading. None: an answer, but not a complete one."""
+        note = {"said": said, "protected_people": list(protected)}
+        return parse_confirmed(self._ask(messages(jpeg, note, CONFIRM_SYSTEM), CONFIRM_MAX_TOKENS, "confirm"))
+
+    def _ask(self, asked: list[dict[str, Any]], max_tokens: int, purpose: str) -> Any:
+        """The model's answer as text."""
         if self.calls >= self.per_run:
             raise MetadataWaiting("per_run_cap")
         self.calls += 1
-        payload: dict[str, Any] = {"model": self.model, "temperature": 0, "max_tokens": MAX_TOKENS,
-                                   "messages": messages(jpeg, context or {})}
+        payload: dict[str, Any] = {"model": self.model, "temperature": 0, "max_tokens": max_tokens,
+                                   "messages": asked}
         if self._json_mode:
             payload["response_format"] = {"type": "json_object"}
-        response = self._post(payload)
+        response = self._post(payload, purpose)
         if response.status_code == 400 and self._json_mode:  # not every endpoint knows response_format
             self._json_mode = False
             payload.pop("response_format")
-            response = self._post(payload)
+            response = self._post(payload, purpose)
         status = response.status_code
         if status in (400, 401, 403, 404):
             raise MetadataBroken(f"http_{status}")
         if status != 200:
             raise MetadataWaiting(f"http_{status}")
         try:
-            content = response.json()["choices"][0]["message"]["content"]
+            return response.json()["choices"][0]["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError):
             raise MetadataWaiting("answer_shape") from None
-        return parse_metadata(content)
 
 
 def stricter_nsfw(current: str, second: str) -> str:

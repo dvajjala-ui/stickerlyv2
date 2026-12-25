@@ -127,7 +127,7 @@ def analysis_fields(ctx: Context, analysis: Analysis, frames_analyzed: int | Non
             "attempts": 0}  # success: create gets a fresh attempt budget (P2)
 
 
-def _release(ctx: Context, row: Row) -> None:
+def release(ctx: Context, row: Row) -> None:
     ctx.store.update_source(row["id"], {"status": "screened", "locked_until": None,
                                         "attempts": max(0, int(row.get("attempts", 1)) - 1)})
 
@@ -138,7 +138,7 @@ def _retry_or_fail(ctx: Context, row: Row, error: str) -> str:
     return status
 
 
-def _prepared(ctx: Context, row: Row, prepared: dict[str, VisionInput], sampled: dict[str, int | None],
+def make_input(ctx: Context, row: Row, prepared: dict[str, VisionInput], sampled: dict[str, int | None],
               counts: Counter[str]) -> bool:
     """Make this source's vision input. False when it needs no reading; its row then already says why."""
     def drop(status: str, why: str) -> bool:
@@ -189,7 +189,7 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
         for row in queue:
             if len(ready) == batch_size:
                 break
-            if row["id"] in prepared or _prepared(ctx, row, prepared, sampled, counts):
+            if row["id"] in prepared or make_input(ctx, row, prepared, sampled, counts):
                 ready.append(row)
             else:
                 dropped.add(row["id"])
@@ -223,7 +223,7 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
             counts["analyzed"] += 1
         queue = queue[len(ready):]
     for row in queue:
-        _release(ctx, row)
+        release(ctx, row)
     counts["released"] += len(queue)
     if reclaimed:
         counts["reclaimed"] = reclaimed

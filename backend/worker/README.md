@@ -180,6 +180,9 @@ them too.
    picture is never rejected, its score only ranks it lower. A source ends here only for a takedown match, a duplicate,
    or a technical problem (unreadable, too small or too long and thin for the 512 px square, blank, or a clip with no
    motion).
+   **confirm** (`metadata.confirm`, off by default; `metadata.confirm_per_day` 100, 25 a run): a screened picture that already has a complete
+   reading from outside the worker (`analysis.metadata.by`) gets one short safety check by the metadata model instead of a new reading
+   (`pipeline/confirm.py`). It only tightens. Any doubt, and every photo of a real child, goes to `analyze`.
 2. **analyze** (budgeted vision): highest `prescreen_score` first. The `claim_sources` RPC orders by `collected_at`,
    so this stage claims by score with an optimistic conditional PATCH. Images are downscaled to 1024 px, EXIF stripped,
    and sent as JPEG base64. Output: kind, text, language, category, mood, tags (English + romanized Hindi), ≤3 emojis, nsfw, minors_likely,

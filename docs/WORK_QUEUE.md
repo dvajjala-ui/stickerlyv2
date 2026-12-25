@@ -31,6 +31,10 @@ clips without player controls or bars; 48 live stickers remade and 12 hidden; 18
 (code); release, admin and site builds.
 
 ## Needs the owner
+0. **First: 46 stored pictures may show a child unclothed or in a sexual way.** They are blocked (`rejected`), private, and never became a
+   sticker, but the files are still stored. 38 came with the packs uploaded through the admin on 24-25 Dec, 8 from Pinterest. The ids are in
+   list 1 of `backend/worker/out/tagging-2026-12-25/REVIEW.md` (this PC only). Permanent deletion needs your yes. If you kept the
+   downloaded packs somewhere, those may hold the same pictures.
 1. Telegram bot token from @BotFather as the Supabase secret `TELEGRAM_BOT_TOKEN` (functions/telegram-pack/README.md).
 2. The VPS key `handnavigate_oracle_20261105` in `C:\Users\dvajj\.ssh`. The server itself is running.
 3. `JUDGE_API_KEY`; Workers AI permission on the Cloudflare token; Gemini terms.
@@ -45,9 +49,10 @@ clips without player controls or bars; 48 live stickers remade and 12 hidden; 18
    with its words cut off (`440765e9`, "Time nhi h"). None like the templates has been made since 10 Dec. Hide them?
 10. Storage is over the free 1 GB. Deleting the second copy of HandNavigate's pictures frees 303 MB; the same pictures stay in
     `sources` (`backend/worker/tools/collector_copies.py --apply`). Update HandNavigate on the server first (needs item 2).
-11. Faster reading: Groq's free allowance covers about 46 pictures a day, however often the worker runs, and about 1,170 wait: 25 days.
-    They already have a full reading by Claude. Letting that reading count, with a short second safety check on another model, would
-    clear them much sooner. Wanted?
+11. Faster reading, **built and switched off** (`metadata.confirm`): 872 of 1,172 waiting pictures already have a full reading by Claude and
+    would need only a short safety check, up to 100 a day. 215 photos of real children keep the full reading (46 a day); 85 are known to be
+    unsafe and are refused. It sends those 872 to Gemini's free tier, which may use them to improve Google's products; the worker sends it the
+    other collected pictures already. The check has not run on the real model yet: its key is only in GitHub. Start with 10 a day?
 12. DONE 25 Dec: the wrong words of 28 live stickers are corrected (`backend/worker/tools/sticker_words.py`).
 13. Two live stickers show another app's buttons: `98d4dd38` (mute icon; also a boy without a shirt) and `bd78c98d` ("Search image").
     Hide them?

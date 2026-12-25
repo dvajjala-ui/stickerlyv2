@@ -33,6 +33,7 @@ const STAGE: Record<string, string> = {
   collect: 'Collect pictures',
   harvest: 'Search for pictures',
   prescreen: 'First check',
+  confirm: 'Second look',
   analyze: 'Read pictures',
   make: 'Make stickers',
   create: 'Make stickers',

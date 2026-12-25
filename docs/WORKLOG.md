@@ -2,6 +2,16 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-25 (later that night): a short check for pictures that already have a reading, switched off
+
+- New stage `confirm` (`pipeline/confirm.py`, `settings.metadata.confirm`, off): a waiting picture with a complete reading by Claude gets one
+  short safety check by Gemini instead of a whole new reading by Groq. The questions are `analyze`'s own lines, the protected people
+  included, which the outside readings never checked. The stricter answer wins; a missing answer is a doubt, and a doubt means the
+  full reading. Photos of real children and users' own uploads are never sent.
+- Read-only count on live: 872 for the short check, 215 full reading, 85 refused as they are. **Not run on the real model**: the key is only
+  in GitHub's secrets. Turning it on is the owner's choice (docs/WORK_QUEUE.md item 11).
+- docs/WORK_QUEUE.md item 0 is new: 46 stored pictures that may show a child unclothed or sexualised are blocked but not deleted.
+
 ## 2026-12-25 (night): anyone can report on the website, and what a reading really costs
 
 - **Website:** nobody could report anything there. A pack's Report link only said "use the app", and a sticker had none, so a person who found

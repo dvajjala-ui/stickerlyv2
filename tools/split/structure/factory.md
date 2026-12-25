@@ -23,6 +23,7 @@ Beside it: `backend/worker/tests/`, `backend/worker/README.md` (every step and s
 | `trends`, `plan` | Topics of the day, and what to look for |
 | `harvest`, `library`, `art` | New pictures: from permitted sources, from the collected library, drawn (off) |
 | `prescreen` | Free checks: readable, not a duplicate, never taken down |
+| `confirm` | A short safety check of a picture that already has a full reading (off by default) |
 | `analyze` | A vision model reads the picture; the policy decides whether it may go on |
 | `metadata` | Search words, film, song |
 | `create` | Makes the sticker, checks it again and publishes it |

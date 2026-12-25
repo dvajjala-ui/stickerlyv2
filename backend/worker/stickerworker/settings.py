@@ -104,7 +104,9 @@ DEFAULT_ROWS: dict[str, Any] = {
     # Picture metadata (ai/metadata.py; worker `metadata` command). `enabled` off until a GEMINI_API_KEY is set and
     # the owner turns it on; `per_day` caps calls so a free tier is not blown; `backfill` enriches already-published
     # stickers' pictures first. Collected public pictures only; never a user's own upload or the 18+ vault.
-    "metadata": {"enabled": False, "per_day": 60, "backfill": True},
+    # `confirm`: a waiting picture that already has a complete reading from outside the worker gets a short safety check
+    # by the same model instead of a whole new reading (pipeline/confirm.py); the owner turns it on.
+    "metadata": {"enabled": False, "per_day": 60, "backfill": True, "confirm": False, "confirm_per_day": 100},
     # Film details and film packs (owner, 23 Dec 2026; pipeline/details.py, titles.py, pipeline/packs.py). `fields`
     # writes the film, line, song, reaction and printed words to published stickers: migration 20261224000005 adds the
     # columns and turns it on, so it stays off here. `wikidata` checks a title's name on Wikidata; `packs` makes packs
@@ -351,6 +353,8 @@ class Metadata:
     enabled: bool = False
     per_day: int = 60
     backfill: bool = True
+    confirm: bool = False
+    confirm_per_day: int = 100
 
 
 @dataclass(frozen=True)
@@ -647,6 +651,8 @@ def parse_settings(rows: Mapping[str, Any]) -> Settings:
             enabled=_bool(metadata.get("enabled"), defaults["metadata"]["enabled"]),
             per_day=_int(metadata.get("per_day"), defaults["metadata"]["per_day"], 0, 5000),
             backfill=_bool(metadata.get("backfill"), defaults["metadata"]["backfill"]),
+            confirm=_bool(metadata.get("confirm"), defaults["metadata"]["confirm"]),
+            confirm_per_day=_int(metadata.get("confirm_per_day"), defaults["metadata"]["confirm_per_day"], 0, 5000),
         ),
         film=Film(
             fields=_bool(film.get("fields"), defaults["film"]["fields"]),
