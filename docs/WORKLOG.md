@@ -10,7 +10,7 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
   full reading. Photos of real children and users' own uploads are never sent.
 - Read-only count on live: 872 for the short check, 215 full reading, 85 refused as they are. **Not run on the real model**: the key is only
   in GitHub's secrets. Turning it on is the owner's choice (docs/WORK_QUEUE.md item 11).
-- docs/WORK_QUEUE.md item 0 is new: 46 stored pictures that may show a child unclothed or sexualised are blocked but not deleted.
+- docs/WORK_QUEUE.md item 0 is new: blocked pictures that wait for the owner's yes to be deleted.
 
 ## 2026-12-25 (night): anyone can report on the website, and what a reading really costs
 

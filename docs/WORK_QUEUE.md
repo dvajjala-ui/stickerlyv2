@@ -31,10 +31,8 @@ clips without player controls or bars; 48 live stickers remade and 12 hidden; 18
 (code); release, admin and site builds.
 
 ## Needs the owner
-0. **First: 46 stored pictures may show a child unclothed or in a sexual way.** They are blocked (`rejected`), private, and never became a
-   sticker, but the files are still stored. 38 came with the packs uploaded through the admin on 24-25 Dec, 8 from Pinterest. The ids are in
-   list 1 of `backend/worker/out/tagging-2026-12-25/REVIEW.md` (this PC only). Permanent deletion needs your yes. If you kept the
-   downloaded packs somewhere, those may hold the same pictures.
+0. **First:** delete the blocked pictures in list 1 of the review of 25 Dec (`backend/worker/out/tagging-2026-12-25/REVIEW.md`, this PC
+   only). Permanent, so it needs your yes.
 1. Telegram bot token from @BotFather as the Supabase secret `TELEGRAM_BOT_TOKEN` (functions/telegram-pack/README.md).
 2. The VPS key `handnavigate_oracle_20261105` in `C:\Users\dvajj\.ssh`. The server itself is running.
 3. `JUDGE_API_KEY`; Workers AI permission on the Cloudflare token; Gemini terms.
