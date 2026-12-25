@@ -264,6 +264,26 @@ def test_a_new_sticker_inherits_metadata_search_words(ctx):
     assert metadata_words({"id": "x", "analysis": None}) == []
 
 
+@pytest.mark.parametrize("changes, rating, why", [
+    ({"nsfw": "suggestive", "minors_likely": True}, "general", "minor_unsafe"),
+    ({"nsfw": "suggestive"}, "general", "adult_in_general"), ({"nsfw": "suggestive"}, "adult", ""),
+    ({"minors_likely": True}, "adult", "minor_in_adult"), ({"minors_likely": True}, "general", "")])
+def test_the_safety_check_reports_live_stickers_and_hides_only_the_named_ones(ctx, changes, rating, why):
+    source = add_analyzed_with_analysis(ctx.store, 4)
+    row = ctx.store.source(source)
+    ctx.store.update_source(source, {"analysis": {**row["analysis"], **changes}})
+    ctx.store.insert_sticker({"source_id": source, "recipe": "direct", "kind": "static", "rating": rating,
+                              "category": "reactions", "caption": "hi", "file_path": "t.webp", "sha256": "b" * 64,
+                              "bytes": 100, "status": "published", "tags": []})
+    (made,) = ctx.store.rows("stickers")
+    report = stage.safety_check(ctx, ["not-this-one", made["id"][:3]])  # too short to name a sticker
+    assert [f["why"] for f in report["found"]] == ([why] if why else []) and report["hidden"] == 0
+    assert ctx.store.rows("stickers")[0]["status"] == "published"
+    assert stage.safety_check(ctx, [made["id"][:8]])["hidden"] == int(bool(why))
+    after = ctx.store.rows("stickers")[0]
+    assert (after["status"], after["hidden_reason"]) == (("hidden", f"safety:{why}") if why else ("published", None))
+
+
 @pytest.mark.parametrize("person, rating, status, why", [
     (True, "adult", "hidden", "real_person_sexualised"), (False, "adult", "published", ""),
     (False, "general", "hidden", "adult_in_general")])

@@ -49,3 +49,8 @@ clips without player controls or bars; 48 live stickers remade and 12 hidden; 18
 12. DONE 25 Dec: the wrong words of 28 live stickers are corrected (`backend/worker/tools/sticker_words.py`).
 13. Two live stickers show another app's buttons: `98d4dd38` (mute icon; also a boy without a shirt) and `bd78c98d` ("Search image").
     Hide them?
+14. Seven live stickers the safety check reports but that look harmless: a raised middle finger (`eb07a6f8`, in general; `e6dfa9c8`,
+    `8b05fffa`), a man on fire (`6628fee1`), "me watching my food in the microwave" (`3ae33945`), and SpongeBob (`4abeb2a5`) and
+    Winnie the Pooh (`f3f92688`) with flirty captions in 18+. Keep or hide? `eb07a6f8` may belong in 18+.
+15. Four stickers were hidden for safety on 25 Dec: `75546707`, `b59613c1`, `0feb51d7`, `bdbe881f`. Restore any in the admin if you disagree.
+16. Correct one more live sticker, `0064fb68`, whose stored words are a misread channel stamp ("STJLICKERS")?

@@ -121,7 +121,7 @@ def test_our_frame_numbers_are_not_the_stickers_words(read, frames, kept):
 
 
 @pytest.mark.parametrize(("read", "kept"), [
-    ("STICKERS", ""), ("STJCKERS @ARCO21", ""), ("@mydhav", ""), ("", ""),
+    ("STICKERS", ""), ("STJCKERS @ARCO21", ""), ("STJLICKERS", ""), ("Stinkers", "Stinkers"), ("@mydhav", ""), ("", ""),
     ("jorge @NoOneCorrectMe Legit batman", "jorge Legit batman"), ("Stickers chahiye?", "Stickers chahiye?"),
     ("Achaaaaaa jiii 😂", "Achaaaaaa jiii 😂"),
 ])

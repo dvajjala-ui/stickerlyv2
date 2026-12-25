@@ -123,6 +123,11 @@ def build_parser() -> argparse.ArgumentParser:
     redo.add_argument("--apply", action="store_true", help="publish the new ones and hide the old ones")
     redo.add_argument("--out", type=Path, help="where a dry run puts the new stickers (default backend/worker/out)")
     redo.add_argument("--local", type=Path, metavar="DIR", help="an offline run's output folder instead of live")
+    safe = sub.add_parser("safety-check", help="published stickers whose stored reading now breaks a safety rule; "
+                          "reports only, unless --hide names some of them")
+    safe.add_argument("--hide", nargs="+", default=[], metavar="ID", help="hide these reported stickers (first 8 or "
+                      "more characters of the id); an admin can restore them")
+    safe.add_argument("--local", type=Path, metavar="DIR", help="an offline run's output folder instead of live")
     gaps = sub.add_parser("theme-gaps", help="read only: which reactions of each curated theme the published catalog "
                           "covers, which are missing, and which analysed sources could fill them")
     gaps.add_argument("--themes", type=Path, metavar="FILE",
@@ -477,6 +482,17 @@ def cmd_remake(args: argparse.Namespace, env: Env) -> int:
     return 0
 
 
+def cmd_safety_check(args: argparse.Namespace, env: Env) -> int:
+    from .pipeline import metadata as metadata_stage
+
+    store: Store | None = LocalStore(args.local) if args.local else _supabase(env)
+    if store is None:
+        return 2
+    ctx = Context(store=store, settings=parse_settings(store.load_settings()), env=env)
+    _print(metadata_stage.safety_check(ctx, args.hide))
+    return 0
+
+
 def cmd_theme_gaps(args: argparse.Namespace, env: Env) -> int:
     """Read-only coverage of the curated reaction themes over the real catalog (pipeline/theme_gaps.py)."""
     from .pipeline import theme_gaps
@@ -610,6 +626,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_twins(args, env)
         if args.command == "remake":
             return cmd_remake(args, env)
+        if args.command == "safety-check":
+            return cmd_safety_check(args, env)
         if args.command == "theme-gaps":
             return cmd_theme_gaps(args, env)
         return cmd_pending(args, env)

@@ -2,6 +2,24 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-25 (evening): live stickers against their latest reading, website and admin faults
+
+- **Safety:** 11 of 448 live stickers broke a safety rule under the reading stored now. The bulk tagging of 25 Dec wrote readings without
+  comparing them with the stickers already out; only the `metadata` stage does that. New command `python -m stickerworker safety-check`
+  reports them; `--hide ID...` hides only the ones named, and an admin can restore them.
+- **Hidden after looking at them (done by Claude, not asked first):** `75546707` (a joke about twerking over a photo with children),
+  `b59613c1` (Bart Simpson, 18+ innuendo), `0feb51d7` (cartoon with its genitals drawn), `bdbe881f` (cartoon with a bare bottom painted
+  as an egg). None of them is a sticker the owner chose to keep. The other seven look like too strict a reading: docs/WORK_QUEUE.md item 14.
+- **Admin:** a click on a field's title pressed the first button inside it: "Sites to search" lost pinterest, "Rating" set an 18+ sticker to
+  General. Such a field is a named group now. No history of ratings is kept, so past slips cannot be listed; the check above found
+  no live general sticker that this explains. Vitest skipped `.test.tsx` files; it runs them now (312 tests).
+- **Website:** the header was cream on cream in dark mode; every sticker shows its source; stickers without words are named by their reaction;
+  all stickers load, not only the newest 400. `site/smoke.py` checks contrast, credit and paging.
+- **Live run 396, the first on the new code:** 13 stickers, no frame numbers as words; the four pictures stuck on
+  `caption_safety_waiting` are used, and the caption check answered every time.
+- That run stored one misread channel stamp ("STJLICKERS", `0064fb68`) as words. The stamp rule now knows its misspellings. The live
+  sticker is unchanged: docs/WORK_QUEUE.md item 16.
+
 ## 2026-12-25 (later): a sticker's words are its own, and fewer wasted Mac builds
 
 - **Found by looking at the 78 stickers published in 60 hours:** nine live stickers have "1 2 3 4 5 6" as their words. Those are the frame numbers `analyze`

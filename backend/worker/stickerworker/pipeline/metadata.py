@@ -20,6 +20,7 @@ only: a user's own upload or the 18+ vault is never sent to a free tier that may
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
 
@@ -48,6 +49,40 @@ def unsafe_now(ctx: Context, row: dict[str, Any], merged: dict[str, Any]) -> str
     except InvalidAnalysis:
         return ""
     return ",".join(r for r in verdict.reasons if r.startswith(SAFETY_REASONS))
+
+
+def broken_rule(unsafe: str, rating: Any, merged: dict[str, Any]) -> str:
+    """Why a sticker of this picture may not stay public, or "". `unsafe` is unsafe_now of the picture.
+    18+ humour is never public in the general lane; an admin may re-rate it 18+ and restore it."""
+    return unsafe or ("adult_in_general" if rating == "general" and merged.get("nsfw") == "suggestive" else "")
+
+
+def safety_check(ctx: Context, hide: Sequence[str] = ()) -> dict[str, Any]:
+    """Every published sticker against the reading stored now. A reading that was not written by `run` (a bulk import,
+    an admin's edit) is otherwise never compared with the stickers already out: 11 of 448 on 25 Dec 2026.
+
+    Reports, and hides only the reported stickers whose id starts with one of `hide`: a reading can be too strict."""
+    stickers = ctx.store.published_stickers()
+    sources = ctx.store.source_analyses([str(s["source_id"]) for s in stickers if s.get("source_id")])
+    rows = {str(r["id"]): r for r in sources}
+    found, hidden = [], 0
+    for sticker in stickers:
+        row = rows.get(str(sticker.get("source_id")))
+        if row is None or not isinstance(row.get("analysis"), dict):
+            continue
+        merged = row["analysis"]
+        why = broken_rule(unsafe_now(ctx, row, merged), sticker.get("rating"), merged)
+        if not why and sticker.get("rating") == "adult" and merged.get("minors_likely"):
+            why = "minor_in_adult"
+        if not why:
+            continue
+        chosen = any(len(prefix) >= 8 and str(sticker["id"]).startswith(prefix) for prefix in hide)
+        if chosen and not ctx.dry_run:
+            ctx.store.hide_sticker(sticker["id"], f"safety:{why}", f"Safety check: {why}")
+            hidden += 1
+        found.append({"id": sticker["id"], "rating": sticker.get("rating"), "why": why, "hidden": chosen,
+                      "caption": sticker.get("caption"), "description": merged.get("description")})
+    return {"checked": len(stickers), "found": found, "hidden": hidden}
 
 
 def check_titles(ctx: Context, meta: Metadata) -> Metadata:
@@ -145,9 +180,7 @@ def run(ctx: Context, limit: int = PER_RUN) -> dict[str, Any]:
         stickers = ctx.store.stickers_of_source(row["id"])
         details.reopen(ctx, (s["id"] for s in stickers))
         for sticker in stickers:
-            # 18+ humour is never public in the general lane; an admin may re-rate it 18+ and restore it.
-            broken = unsafe or ("adult_in_general" if sticker.get("rating") == "general"
-                                and merged.get("nsfw") == "suggestive" else "")
+            broken = broken_rule(unsafe, sticker.get("rating"), merged)
             if broken and sticker.get("status") == "published":
                 ctx.store.hide_sticker(sticker["id"], f"safety:{broken}", f"Second safety check: {broken}")
                 summary["stickers_hidden"] += 1
