@@ -1,229 +1,168 @@
-# Fresh start for the sticker factory
+# Start from zero: 10,000 real stickers as the teacher
 
-Proposal, 25 Dec 2026. Nothing is built yet. The numbers were read from the live project on 25 Dec, without changing anything.
+Proposal, 25 Dec 2026. Nothing is built yet. I tried the idea today on 1,276 real stickers from 16 packs, and on the 95 stickers you marked good
+or bad.
 
-**In short.** Start with an empty catalogue on your PC and about 10,000 reference stickers. Don't learn from all of them: sort them
-into families, you say which families you like, and the factory learns from those. What it learns goes into short topic files that
-the caption writer, HandNavigate and the image model all read. Then it makes whole packs on purpose, instead of hoping that 12
-matching stickers turn up. It goes public only after it beats today's stickers in a blind test by you.
+## 1. The answer
 
-A **family** is a set of stickers that belong together: the same character, face, film or drawing style. A human-made pack is
-usually one family.
+**Yes, your 10,000 popular stickers can teach the new StickerDock.** We read them once and write down what they teach, in files. HandNavigate uses
+these files to find better pictures, and the image AI uses them to make new stickers. When a better AI comes out, it uses the same files. So
+the work is not lost.
 
-This is work on one service, the factory, with HandNavigate as its collector. The app, website, admin and database stay as they are.
-
-## 1. What today's numbers say
-
-| Checked | Result | What it means |
+| File | What is in it | What it is for |
 |---|---|---|
-| Your 95 grades | 62% good: 37 of 60 factory stickers, 22 of 35 human-made ones | Human-made is not automatically better. Learning from all 10,000 would teach the average |
-| What decides your grade | The pack: "Mood Off Gang" 10 of 10 good, "Kitty Love" 1 of 11 | Ask you about families, not about single stickers |
-| Does the AI know your taste? | Take one sticker you liked and one you didn't. The picture reader scores the liked one higher 54% of the time, the nightly GPT review 50%. A coin gets 50% | The factory sorts by scores that say almost nothing about your taste |
-| How it was made | As found: 17 of 35 good. With our line: 17 of 22. Cut out: 3 of 3 | Using a picture as found is the weakest way. Small numbers, so a direction and not proof |
-| Packs | None of the 73 draft packs has the 12 stickers it needs, and 42 have two or fewer. 201 of 427 public stickers are in no public pack | Packs have to be planned |
-| Reading | About 85 pictures a day on the free limits | 10,000 one by one would take about four months |
-| HandNavigate | 38 fixed Pinterest searches; pictures are taken in the order shown. 537 of 1,471 became stickers | It has to choose better. Size is solved for stills (491 of the last 610 are 512 px or more), not for clips (17 of 113) |
-| Storage | 1.07 GB stored; Supabase's free plan includes 1 GB | The references stay on your PC |
-| Use by people | 3 uses in the last week, no likes | Too little to learn from. For now your grades are the teacher |
+| **1. Sticker list** | One line per sticker: what it says, who is in it, words, language, length, family, pack, downloads | All the rest is made from it |
+| **2. Map** | What stickers say, in how many packs, and with which kind of picture | With 0 stickers, it tells us what to make first |
+| **3. Topic files** (`.md`) | One page per topic: what to take, what to leave out, what to search, example pictures | HandNavigate and the factory |
+| **4. Drawing instructions** | The picture, the movement, the words | The image AI |
+| **5. Pack plans** | Which messages and which family make a good pack | The pack builder |
+| **6. Exam** | Real packs and marks that the AI has never seen | A new AI or a new rule must pass it first |
 
-## 2. The loop
+**Message** means what a sticker says, like "sorry" or "love you".
 
-```
- your packs ─► library on this PC ─► families ─► you: more / some / no
-                                                     │
-                     topic files ◄───────────────────┤
-                     taste score ◄───────────────────┘
-                          │
-                          ▼
- pack plan ─► fill the gaps: 1 what we have, 2 HandNavigate, 3 draw ─► safety checks ─► your grade ─► Discover
-     ▲                                                                                      │
-     └────────────────────────── what you liked and refused, with counts ◄──────────────────┘
-```
+**Family** means stickers that belong together: same character, same show or same style. A family is good for a pack when its stickers say many
+different things. In the test, "cute cat clips" said 12 different things, "couple hug drawings" only 2.
 
-## 3. What you give me
+**Do we make pictures from your stickers? Yes, but we don't copy them.** The AI reads them and writes down what works: the message, the face, the
+movement. It takes only what at least three stickers have in common. The image AI gets these words and our own character. It gets the sticker itself
+only if the sticker is yours, or its maker said yes.
 
-**Packs, not loose files.** One folder per pack, named like the pack. The pack name and the order are the best lesson in how people
-group stickers. Loose pictures are fine too; the computer then builds the families by likeness.
+## 2. What I need from you
 
-```
-D:\sticker-lab\refs\
-  Mood Off Gang\   01.webm  02.webm ...  about.txt
-```
+1. **Mostly Indian packs.** They are very different from the others (section 6). 1,000 stickers are enough to begin.
+2. **One folder per pack**, with the pack's name, inside `D:\sticker-teacher\packs\`. If the same sticker is in two packs, leave it in both.
+3. **The link and the number of downloads**, if you see them. One list for all packs is enough. Without downloads we can't know what is really
+   popular.
+4. **Some packs that are not popular**, about 1 in 5. Only then can we see what the popular ones do better.
+5. **18+ packs in a folder of their own.** Leave out packs with nude pictures and packs that are mainly about children. If a normal pack has a few
+   pictures with a child, the AI takes those out first.
+6. **Not through the upload page in the admin.** That page is for publishing.
+7. **Your marks, good or bad.** About 320 before we open: 60, then 100, then 160. After that 20 a week. You get a simple page with one picture and two
+   buttons. Your 95 marks already count.
 
-`about.txt` has up to three lines: the link, the maker, and one of these words:
+## 3. What you decide
 
-| Word | Meaning | What the factory may do |
-|---|---|---|
-| `mine` | You made it, or the maker said yes | Learn from it, draw from it, publish it with credit |
-| `open` | Free licence, such as CC0 or CC BY | The same, with credit |
-| `study` | Everything else, and every folder without a word | Look and measure, to write the topic files. Never published, never given to an image model, never used to train anything |
+1. **Where do the packs come from?** They belong to other people. Telegram does not allow using its content to train or test AI [1]. Our own rule of
+   9 Dec keeps Sticker.ly packs away from AI. Safe are your own packs, and packs whose maker said yes. Please decide this before you collect. It is
+   also about the packs of today's test (`DETAILS.md`).
+2. **Only learn, or also publish?** My advice: only learn. Publish a pack only if it is yours or its maker said yes. Then write "mine" in the
+   folder name. The 1,014 files you uploaded on 25 Dec are from the same packs. Today's factory makes stickers from them and publishes what passes
+   its checks.
+3. **Animals again?** They are off since 3 Dec by your decision. But you marked 13 of 14 real animals good, and the drawing instructions I have are
+   for a cat. If you say no, I first write another topic for step 1.
 
-Why `study` exists: Telegram's terms forbid using its content to train AI models, and our own rule of 9 Dec says the same for
-Sticker.ly ([stickerly-reference-pull.md](research/stickerly-reference-pull.md)). This is not legal advice.
+## 4. Steps
 
-**Not through the admin.** 1,014 pictures and clips came in on its Sources page on 25 Dec. That page keeps no pack name, file name or
-link, and it treats them as raw material: those that pass the checks would go public one by one, without a link or maker, some with
-our line on them.
-
-## 4. How it learns
-
-### First: topic files
-
-One short file per topic, written from the families you liked. Example, with made-up values:
-
-```
----
-topic: office
-lane: general
-send_when: [boss writes on Sunday, one more meeting, salary came]
-reactions: [fake smile, slow clap, not my job, on my way, silent rage, dead inside,
-            Friday dance, kal karta hoon, leave me alone, money rain, nodding, gone home]
-looks: one tired character or one film face, close up
-words: none, or 2 to 5 in Hinglish
-search: [tired cat waiting reaction, fake smile boss face, friday dance gif]
-like_these: [links of stickers you graded good]
-refuse: [meeting photos, charts, screenshots, more than 6 words]
-draw: round tired clerk, big eyes, thick white outline, no text
----
-Learned: <date>, <what>, <good out of how many>
-```
-
-HandNavigate reads `search`, `like_these` and `refuse`. The pack builder reads `reactions`, the caption writer `send_when` and
-`words`, the image model `looks` and `draw`.
-
-- One page at most, and every learned line carries a count and a date. A line without numbers does not go in.
-- Safety rules are not in these files. They stay in code, so no topic file can loosen them.
-- First ten: office, friends, family group, love and fights, mood off, sleepy, month end, exams, savage replies, festivals and cricket.
-  The 18+ topics follow with files of their own.
-- Beside them: one file on what a good sticker looks like, one on how packs are built, one per source, and one on what you refused.
-
-### Second: your taste
-
-- You mark each family **more**, **some** or **no**. About 500 families at five seconds each is 40 minutes, in any number of sittings.
-- Then about 300 single grades of our own stickers on the existing Grade page: 200 to learn from, 100 to test with.
-- A small model learns from the pictures themselves, not from another AI's opinion. Research on photos and artworks found that about
-  100 grades from one person are enough for this, and that asking an AI for a score works worse [1]. It also found that the
-  learned taste does not carry over to another art style, so every kind of family needs some grades.
-- **Pass mark:** on families it has never seen, it puts the liked sticker first at least 75% of the time (today 50 to 54%). If it
-  fails, it is dropped and your family marks decide alone.
-
-### Later: its own drawing style
-
-Training an image model needs 12 GB of graphics memory [2]; this PC has 4 GB, so it means renting a computer. It uses only `mine`,
-`open` and our own drawings that you graded good. Not before the first two work.
-
-## 5. HandNavigate: the best 20, not the first 20
-
-1. **Search for the gap.** "Tired cat waiting reaction" for a pack that lacks it, not "funny memes" every day.
-2. **Search by example.** Start at the Pinterest page of a sticker you liked and look at what is shown beside it. The collector can
-   already open an exact page; this use is not tried yet.
-3. **Look first, download later.** Read about 200 small previews, drop copies, walls of text and what the taste score puts low, then
-   take the best 20 in full size.
-4. **Clips:** take the original GIF or MP4. Small size alone is no reason to refuse: 11 of the 14 smallest Pinterest pictures you
-   graded were good.
-5. **One file per source:** what is allowed, which searches work, what fails. Pinterest first, then Imgflip templates and Wikimedia
-   clips. Flickr and Reddit go out; they have brought nothing.
-6. **Count what you graded good**, not what became a sticker.
-
-It still stops at a login wall, a block or a human check. The daily number goes up only after the good share does.
-
-## 6. Packs on purpose
-
-- A pack plan names one family, 12 to 15 reactions, moving or still, the lane and the title.
-- It is filled in this order: stickers we have, HandNavigate, drawing. It goes public when 12 are in.
-- At most ten plans are open at a time, so packs get finished.
-- How many stickers, how many with words, which one comes first and how names are written: your packs will show it. Step 1 measures
-  that instead of guessing.
-
-## 7. Drawing what is missing
-
-Only for gaps, and for our own invented characters: one character in 12 poses.
-
-| | FLUX.2 klein on Cloudflare | Gemini Nano Banana 3 |
-|---|---|---|
-| Price | Free, about 230 a day with three reference pictures (estimate) | About $0.034 a picture, half in batch [3] |
-| Reference pictures | Up to 4 | Up to 14 [4] |
-| Transparent background | No, we cut it out | Yes [4] |
-| Missing today | The Cloudflare token lacks the permission | A paid key |
-
-Both get the same 20 orders, and you choose without knowing which is which. Our own code draws the words, because image models
-misspell Hinglish. The rules in `artrules.py` stay: no real person, child, brand or known character.
-
-## 8. The blind test
-
-50 new stickers and 50 from today's Discover, mixed. You grade them without knowing which is which. The new ones must reach 80% good
-(today 62%). If it is close, another 50 of each. Until they pass, nothing new goes public and nothing old is hidden.
-
-## 9. Steps
-
-| # | Step | From you | Done when |
+| # | Step | Your part | Done when |
 |---|---|---|---|
-| 0 | Hold the 1,014 uploads | A yes | None can go public, none is lost |
-| 1 | Library on this PC: read in, find copies, build families, one sheet per family. A report on how human packs are built | Packs as folders. The 1,014 are enough to start | You can look through the families, and the report has numbers |
-| 2 | Your taste | Mark the families, then 300 grades | The taste score passes, or is dropped |
-| 3 | Ten topic files | Read them, correct them | Each has reactions, searches and refusals from families you liked |
-| 4 | First five pack plans, filled from what we have and HandNavigate | Sign in to Pinterest on this PC | Five packs of 12 or more, each one family |
-| 5 | Drawing test, then the first drawn pack | Choose. A yes if the paid one wins | One way is chosen |
-| 6 | Blind test | 100 grades | 80% good |
-| 7 | Fresh Discover | A yes | New packs are public. Old ones are hidden, not deleted |
-| 8 | Keep learning | About 20 grades a day | A weekly report: good share, finished packs, refusals |
+| 1 | **Small trial first.** 20 new drawings, 20 pictures from new searches (10 chosen by the AI, 10 simply the first ones) and 20 of today's stickers, all mixed | The four things below. Choose our cat: I show four drawings, you pick one. Mark the 60 | At least 10 of the 20 drawn and 10 of the 20 found are good |
+| 2 | **Collect.** This can run at the same time | Packs in folders | The folders are on this PC |
+| 3 | **Safety first, then read.** An AI takes out what breaks our safety rules. Then it reads the rest and makes the list and the map | A yes before anything is deleted | The AI reads some stickers twice and gives the same message for 77 of 100, as in the test |
+| 4 | **Exam** | Mark 100 stickers from packs the AI has not seen | The AI sees one good and one bad sticker and picks the good one, at least 68 times out of 100. Guessing gives 50 |
+| 5 | **First ten topic files**, with drawing instructions and pack plans | Look at the picture sheets and say what is wrong | Every rule says where it comes from: your marks, the packs, or a guess |
+| 6 | **First ten packs, made by hand** | Mark the 120 new stickers, mixed with 40 of today's | At least 3 of 4 new ones are good (today 6 of 10) |
+| 7 | **Make it automatic**, one service after the other | A yes for each live change | One job runs alone, from the search to the chosen pictures |
+| 8 | **Start from zero** | A yes | The new packs are open. The old stickers are hidden, not deleted |
+| 9 | **Every week** | 20 marks | The exam is passed again and weak searches are off |
 
-Steps 0 and 1 don't depend on any other decision below.
+**If step 1 fails, we repair the drawing or the searching first.** More real stickers would not help then.
 
-## 10. Cost
+**What step 1 needs from you**
 
-| Job | Free | Paid |
-|---|---|---|
-| Read all 10,000 one by one | About four months | About $5 to $15 once (Gemini Flash-Lite; estimate) |
-| Read one sheet per liked family | A few days | About $1 |
-| Draw a pack: 12 stickers, 4 tries each | Yes, FLUX | $0.80 to $1.60 |
-| Train a drawing style | Not on this PC | A rented computer for one to three hours; price not checked |
+1. **Cloudflare, free:** give our key the permission "Workers AI". With this alone I can already test the drawing.
+2. **A yes to about $3:** a second image AI (Gemini, needs payment switched on, about $2) and a video AI (about $1).
+3. **HandNavigate:** its server key file is missing on this PC. Copy it here. Don't send it in the chat.
+4. **Pinterest:** sign in once for HandNavigate. I show you where.
 
-The plan works without paying. I would pay for one thing first: reading, once your families are marked.
+**Cost.** Reading runs in Claude on this PC, so there is no new bill. 1,276 stickers took three and a half minutes. 10,000 use a lot of your Claude
+plan, so it may take some days. If the daily choosing must run without your PC later, it costs about $8 to $16 a month (calculated, not measured).
 
-## 11. Your decisions
+## 5. Look at a sample
 
-1. **The 1,014 uploads:** hold them? The factory runs a few times a day and would start on them in its next run.
-2. **Where do the 10,000 come from?** Folders from Telegram or Sticker.ly are `study`. If you made them or have the makers' yes, they
-   are `mine`, and the factory can do much more with them.
-3. **Animals:** they are switched off since 3 Dec, and 72 pictures were refused for it. But 10 of the 11 animal stickers you graded
-   were good, and more cat packs of yours are waiting. Allow animals as reaction characters?
-4. **Storage:** 0.34 GB is the same 1,471 Pinterest pictures stored twice. Remove the second copy, after checking that nothing reads it?
-5. **Money:** nothing now. Later up to $20 for reading and drawing, if the free way is too slow or too weak.
+I made these today. They are in `work/teacher-pilot/` on this PC, not on GitHub.
 
-## 12. What could go wrong
+- `map.md`: 29 messages, and in how many packs they are
+- `sticker-list.csv`: all 1,276 stickers, opens in Excel
+- `topics/real-animals.md`: one topic file, with 12 first drawing instructions, a pack plan and two picture sheets
+- `movements.md`: how 38 real stickers move
 
-- **95 grades are few.** The pack finding rests on five packs. Step 2 tests it before anything depends on it.
-- **The taste score may fail.** Then your family marks do the sorting, which still works.
-- **Pinterest can block the account.** You accepted that risk on 3 Dec. One browser, small numbers, no way around a block.
-- **Free limits can change**, so reading and drawing each keep a second provider.
-- **This repository is public.** The topic files and your taste belong in the private `stickerdock-factory` repository, where this is built.
-- **Not measured yet:** how fast this PC reads pictures into the library. The first 100 will tell.
+**You can help at once:** open `topics/real-animals-check.jpg`. The AI would leave these 20 out. Tell me the numbers of the good ones.
 
-## For the builder
+**In a hurry? You can stop reading here.**
 
-- New package in `stickerdock-factory`; the live worker keeps running unchanged until step 7. Data in `D:\sticker-lab`, outside Git and
-  outside Supabase, on top of `LocalStore`.
-- One table of references: sha256, file, pack, position, link, maker, use word, kind, size, frames, duration, phash, vector, family,
-  mark. One function answers "may this be published, drawn from, trained on"; no word means `study`.
-- Vectors: SigLIP 2 base (Apache 2.0 [5]) on this PC; moving stickers as the mean of three frames. Families: the pack first, then
-  near neighbours across packs, with the threshold set so that known packs come out whole.
-- Taste: logistic regression on the vectors. Split by family, never by sticker, or the result looks better than it is: with your five
-  packs in the data, plain measurements seemed to predict your grades (70%); without them it was 58%.
-- Family sheets go to an outside model only after you marked the family **more** or **some**, and never to a free tier that may train on them.
-- Reuse: safety (`policy.py`, `lexicon.py`), `imaging/`, copies (`twins.py`), cut-out, words on stickers, `theme_gaps.py`, `artrules.py`.
-  Replace: sorting by AI score, the fixed topics, packs by keyword (`grouping.py`).
+## 6. What the test showed
 
-## Sources
+**Indian packs are different.** So your Indian packs decide, not the others.
 
-Read on 25 Dec 2026, except where noted.
+| | 14 other packs | 2 Indian packs | Made by our factory |
+|---|---|---|---|
+| Move | 74% | 18% | 18% |
+| Have words | 16% | 67% | 70% |
 
-1. Ryu and Yanaka, [What Do Vision-Language Models Encode for Personalized Image Aesthetics Assessment?](https://aclanthology.org/2026.findings-acl.1706/),
-   Findings of ACL 2026. Photos and artworks, not stickers.
-2. [Black Forest Labs, FLUX.2 klein training](https://docs.bfl.ai/flux_2/flux2_klein_training)
-3. [Gemini API pricing](https://aistudio.google.com/docs/pricing). Check it again before paying.
-4. [Gemini image generation](https://aistudio.google.com/docs/image-generation)
-5. [SigLIP 2 base](https://huggingface.co/google/siglip2-base-patch16-256)
-6. Telegram: [content licensing and AI](https://telegram.org/tos/content-licensing), [bot developer terms, 4.3](https://telegram.org/tos/bot-developers).
-   Stickers are not named on either page.
-7. [Supabase pricing](https://supabase.com/pricing) · [Cloudflare Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) (read 23 Dec)
+**Your marks teach the AI your taste.** It sees one sticker you like and one you don't. How often does it pick the right one?
+
+| Who picks | Right |
+|---|---|
+| A coin | 50% |
+| The factory's own score today | 51% |
+| Claude without your marks | 58 to 66% |
+| Claude after seeing about 63 of your marks | 76 to 78% |
+
+These are only 95 marks from one person. The true number can be anything from 53 to 89%. And it learned which **kinds** you like: between two stickers
+of the same kind, your marks did not help yet.
+
+**Your mark is stronger than any rule.** The AI wanted to leave out animals that are only cute. You had marked five of them, all good. So a rule
+without your marks is only a guess. A guess alone never forbids a kind of picture: you see examples first.
+
+**Packs are collections.** 10 of the 16 packs say 20 or more different things. None has only one character. There is no "best first" order.
+
+**Rare or missing:** hello, bye, good night, sorry and well done are together 59 of 1,276. "Good morning" and "thank you" are not there at all.
+Your Indian packs will show if people want them.
+
+## 7. What each service does
+
+All services stay separate. **We start in one only, the factory.** HandNavigate is second. The app and the website are last.
+
+| Service | What changes |
+|---|---|
+| **Factory** | Keeps the six files. Chooses, makes and packs with them |
+| **HandNavigate** | Gets a clearer task: what to search, how many to look at, how many to keep. The one that runs today does not read our job list. Connecting the two is the biggest job |
+| **Database, backend** | One fixed list of messages, and a place for the clearer task |
+| **Admin** | Shows the map, and which messages have too few stickers |
+| **App, website** | Search by message. Later, what your users save and share counts more than your marks |
+
+## 8. HandNavigate: the best 20, not the first 20
+
+Today it has 31 general searches like "funny memes" and takes the pictures in the order Pinterest shows them.
+
+1. **Search for a message and who shows it:** "dog crying looking at phone".
+2. **Look first, download later.** It brings about 60 small previews. The AI picks the best 20. Only these are downloaded, in full size.
+3. **Find the best moment of a clip.** Today the factory takes the first 3 seconds. Better: the 3 seconds around the change.
+4. **One short file per source:** what works there, what fails, what is allowed. Pinterest first, then Imgflip.
+5. **Count what is good**, not what was downloaded. A search is switched off when the AI finds fewer than 1 good in 3. You check some of them every
+   week.
+
+It still stops when a site asks to sign in, sets a limit or checks for robots. It still keeps the source of every picture.
+
+## 9. Drawing new stickers
+
+- **Two drawings per sticker:** the message, and the calm moment before it. About half of the 84 clips I looked at work like this: calm for about 0.8
+  seconds, then one quick change. Your Indian packs must show if it is true for India too.
+- **The first picture already shows the message**, for a very short time. WhatsApp stops a moving sticker on its first picture [2].
+- **Two ways to move:** our own program switches between the two drawings (free), or a video AI draws the movement (about $0.02 a second [3]).
+- **Like a photo, or with a very strong face:** big eyes, open mouth. In the pack with soft drawn cats you marked only 1 of 11 good.
+- **Our own characters**, no real people and no known characters. 6 of 10 real stickers show people. HandNavigate has to find those.
+- **Our program writes the Hinglish words.** You marked 17 of 22 stickers with our own line good. One drawing gives both: with and without words.
+
+## 10. What is not proven yet
+
+- **That people will send the new stickers more.** I know only your marks.
+- **That popular stickers teach more than others.** The test packs had no download numbers.
+- **That the AI can pick the best of similar pictures**, that the new searches bring better ones, and that our drawings are good. Nothing was downloaded
+  or drawn yet. Step 1 tests all three.
+
+**For the builder:** test results, limits and technical notes are in `work/teacher-pilot/DETAILS.md` on this PC.
+
+Sources, read on 25 Dec 2026: [1] [Telegram: content licensing](https://telegram.org/tos/content-licensing). [2]
+[WhatsApp: rules for sticker packs](https://github.com/WhatsApp/stickers/blob/main/Android/README.md). [3]
+[Cloudflare: P-Video](https://developers.cloudflare.com/ai/models/pruna/p-video/).

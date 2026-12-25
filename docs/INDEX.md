@@ -24,7 +24,7 @@ research/architecture-and-patterns → UX_RESEARCH_AND_GAPS → WORK_QUEUE**. Up
   [research/animated-stickers.md](research/animated-stickers.md) · [research/deduplication.md](research/deduplication.md).
 
 ## Quality, reliability & plan
-- [FRESH_START_PLAN.md](FRESH_START_PLAN.md) — proposal of 25 Dec: rebuild the factory around human-made packs (families, topic files, packs on purpose, blind test). Nothing built yet.
+- [FRESH_START_PLAN.md](FRESH_START_PLAN.md) — proposal of 25 Dec: start from zero with 10,000 real stickers as the teacher (sticker list, map, topic files, drawing instructions, pack plans, exam). Nothing built yet.
 - [MODELS_AND_SOURCING.md](MODELS_AND_SOURCING.md) — decisions of 23 Dec: which model does which job, image sources and daily targets, metadata, order of work.
 - [GPT_EDITOR.md](GPT_EDITOR.md) — the GPT editor on the Oracle VPS (Codex CLI, the owner's ChatGPT login): news trends, the daily review, GPT captions; never on GitHub Actions.
 - [REVIEW_2026-11-07.md](REVIEW_2026-11-07.md) — the "car wash": ~60 verified code findings (admin/worker/app) + status.
