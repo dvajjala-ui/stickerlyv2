@@ -2,6 +2,16 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-25 (10:30): the website searches like the app
+
+- The website looked for the exact text typed, inside what it had loaded: "good morning" found nothing and "no" matched all 385 stickers. It
+  now asks the platform (`search_stickers_v2`, `search_packs`), as the app does, best match first: 19 and 124. If that cannot be reached, the
+  old text match is used. What a visitor types in the search box is therefore sent to our server, as in the app.
+- Checked: a late answer never replaces a newer search, and a change of tab or 18+ never leaves the old results on screen (`site/smoke.py`;
+  the new checks fail on the old page). Category names lose their underscore ("old movies").
+- Open: a search typed in Hindi letters finds nothing anywhere, app included, because stickers are described in Latin letters.
+  Also checked: every link on the site and all 444 live sticker files are fine, and the factory uses all of Groq's daily allowance.
+
 ## 2026-12-25 (09:40): the website asks for the age before 18+
 
 - The 18+ switch turned on without a question, and a shared `?pack=` link opened an 18+ pack with the switch off. The contract says 18+ is

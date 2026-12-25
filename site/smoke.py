@@ -47,7 +47,7 @@ PACKS = rows("discover_packs", [
      "category": "dark", "sticker_count": 4, "cover_path": "y.webp", "updated_at": OLD},
 ])
 STICKERS = rows("discover_stickers", [
-    {"id": "s1", "caption": "kya baat hai", "kind": "static", "rating": "general", "category": "reactions",
+    {"id": "s1", "caption": "kya baat hai", "kind": "static", "rating": "general", "category": "old_movies",
      "tags": ["wow"], "emojis": [], "file_path": "a.webp", "published_at": FRESH},
     {"id": "s2", "kind": "static", "rating": "general", "category": "reactions", "tags": [], "emojis": [],
      "file_path": "b.webp", "published_at": OLD, "reaction": "facepalm", "situation": "when the plan fails",
@@ -66,6 +66,39 @@ CONTRAST = """(selector) => {
   const [a, b] = [light(getComputedStyle(el).color), light(back ? getComputedStyle(back).backgroundColor : "rgb(255,255,255)")];
   return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
 }"""
+
+def found(request):
+    """What the platform's search answers here. "good morning" is in no field of any row: only the platform knows it."""
+    q = json.loads(request.post_data)
+    if "search_packs" in request.url:
+        return [p for p in PACKS if q["q"] in p["title"].lower() and (q["include_adult"] or p["rating"] != "adult")]
+    return {"good morning": [STICKERS[2], STICKERS[0]], "kya": [STICKERS[0]], "plan fails": [STICKERS[1]]}.get(q["q"], [])
+
+def check_search(browser, route, base, failures):
+    """4b) The platform's search is used, in its order; the last thing typed wins; without it the page's own text match."""
+    pg = browser.new_page(); pg.route("**/*", route); sent = []
+    pg.on("request", lambda r: sent.append(json.loads(r.post_data)) if "search_stickers_v2" in r.url else None)
+    names = lambda: [el.inner_text() for el in pg.query_selector_all("figure.tile .cap")]
+    def search(words, wait=450): pg.fill("#q", words); pg.wait_for_timeout(wait); return names()
+    pg.goto(base, wait_until="networkidle"); pg.click("#tab-stickers"); pg.wait_for_timeout(300)
+    if (got := search("good morning")) != ["bas", "kya baat hai"]: failures.append(f"search shows {got}, not the platform's results in order")
+    if [(s["q"], s["include_adult"]) for s in sent] != [("good morning", False)]: failures.append(f"search asked {sent}")
+    if pg.inner_text("#cats button[data-c=old_movies]").lower() != "old movies": failures.append("a category shows its underscore")
+    pg.click("#cats button[data-c=reactions]"); pg.wait_for_timeout(200)
+    if names() != ["bas"] or len(sent) != 1: failures.append("a category within the results asks again or loses them")
+    pg.click("#cats button[data-c='']")
+    if len(search("")) != 3: failures.append("an emptied search does not show everything again")
+    # A slow answer to an earlier word must not replace the later one.
+    pg.add_init_script("""{ const real = fetch; window.fetch = async (...a) => {
+      if (String(a[1]?.body).includes("good morning")) await new Promise(r => setTimeout(r, 700)); return real(...a); }; }""")
+    pg.reload(wait_until="networkidle"); search("good morning", 250)
+    if (got := search("kya", 1000)) != ["kya baat hai"]: failures.append(f"a late answer replaced the newer search: {got}")
+    pg.click("#tab-packs"); pg.wait_for_timeout(400)
+    if pg.query_selector("figure.tile"): failures.append("the other tab still shows stickers after a search")
+    pg.click("#tab-stickers"); pg.wait_for_timeout(400)
+    pg.route("**/rpc/search_*", lambda r: r.fulfill(status=503, body=""))
+    if (got := search("plan fails")) != ["facepalm"]: failures.append(f"without the platform's search the page finds {got}")
+    pg.close()
 
 def main():
     httpd, port = serve()
@@ -88,6 +121,7 @@ def main():
             # "Refused to apply style ... MIME type" as a console error, which fails this test, so stub it as CSS.
             elif "fonts.googleapis.com" in u: r.fulfill(status=200, content_type="text/css", body="")
             elif "fonts.gstatic.com" in u: r.fulfill(status=200, content_type="font/woff2", body="")
+            elif "/rest/v1/rpc/search_" in u: r.fulfill(status=200, content_type="application/json", body=json.dumps(found(r.request)))
             elif "/storage/v1/object/public/" in u: r.fulfill(status=200, content_type="image/png", body=PIXEL)
             elif "/rest/v1/rpc/report_content" in u:
                 reports.append(json.loads(r.request.post_data))
@@ -123,6 +157,7 @@ def main():
         page.fill("#q", "zzzznomatch"); page.wait_for_timeout(300)
         if page.query_selector(".state") is None: failures.append("no empty-state on no-match search")
         page.fill("#q", ""); page.wait_for_timeout(250)
+        check_search(browser, route, base, failures)
         # 5) Open a pack -> sheet + URL deep link + copy button
         page.click(".pack"); page.wait_for_timeout(300)
         if page.query_selector(".sheet") is None: failures.append("pack sheet did not open")

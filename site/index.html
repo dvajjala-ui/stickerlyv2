@@ -237,7 +237,7 @@
     <div class="row">
       <label class="search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-        <input id="q" type="search" placeholder="Search captions, moods, tags…" autocomplete="off" aria-label="Search stickers">
+        <input id="q" type="search" placeholder="Search captions, moods, tags…" autocomplete="off" maxlength="80" aria-label="Search stickers">
       </label>
       <div class="tabs" role="tablist" aria-label="View">
         <button role="tab" id="tab-packs" aria-selected="true">Packs</button>
@@ -341,11 +341,28 @@
     if (isNew(it)) out.push('<span class="chip new">NEW</span>');
     if (isGif(it)) out.push('<span class="chip volt">GIF</span>');
     if (isAdult(it)) out.push('<span class="chip adult">18+</span>');
-    if (it.category) out.push(`<span class="chip">${esc(it.category)}</span>`);
+    if (it.category) out.push(`<span class="chip">${esc(it.category.replace(/_/g, " "))}</span>`);
     return out.join(" ");
   }
+  // The platform's search knows spellings, moods and situations ("good morning"), best match first, as in the app.
+  let found = { key: "", rows: null }, asking = "", drawn = "";
+  const searchKey = () => [tab, adult, q].join("|");
+  async function search() {
+    const key = searchKey();
+    if (asking === key) return;
+    asking = key;
+    // The old results stay while a word is typed, but not after a change of tab or 18+.
+    if (drawn !== tab + adult) view.innerHTML = skeletons();
+    let rows = null;
+    try { rows = await rpc(tab === "packs" ? "search_packs" : "search_stickers_v2", { q, include_adult: adult, max_rows: 200 }); } catch {}
+    if (asking === key) asking = "";
+    if (key !== searchKey()) return; // something else was typed or chosen meanwhile
+    found = { key, rows }; render();
+  }
+  // Only used when that search cannot be reached: the exact text, in what the page already has.
   const matchesQ = (s) => !q || [(s.caption||""), (s.tags||[]).join(" "), (s.emojis||[]).join(" "), s.category||"", s.title||"", s.description||"", s.film||"", s.dialogue||"", s.song||"", s.occasion||"", s.reaction||"", s.situation||""].join(" ").toLowerCase().includes(q);
-  const visible = (list) => list.filter(x => (adult || !isAdult(x)) && (!cat || (x.category||"").toLowerCase() === cat) && matchesQ(x));
+  const visible = (list) => (q && found.rows || list.filter(matchesQ))
+    .filter(x => (adult || !isAdult(x)) && (!cat || (x.category||"").toLowerCase() === cat));
 
   // A picture without words is named by its reaction ("facepalm"); a screen reader also hears when it is sent.
   const label = (s) => s.caption ? `<span class="cap">${esc(s.caption)}</span>` : s.reaction ? `<span class="cap said">${esc(s.reaction)}</span>` : "";
@@ -369,7 +386,7 @@
   function renderCats(list) {
     const found = [...new Set(list.filter(x => adult || !isAdult(x)).map(x => (x.category||"").toLowerCase()).filter(Boolean))].sort();
     catsEl.innerHTML = [`<button data-c="" aria-pressed="${cat===""}">All</button>`]
-      .concat(found.map(c => `<button data-c="${esc(c)}" aria-pressed="${cat===c}">${esc(c)}</button>`)).join("");
+      .concat(found.map(c => `<button data-c="${esc(c)}" aria-pressed="${cat===c}">${esc(c.replace(/_/g, " "))}</button>`)).join("");
     catsEl.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { cat = b.dataset.c; render(); }));
   }
   function emptyState(filtered) {
@@ -388,6 +405,8 @@
   function render() {
     const src = cache[tab];
     if (!src) { view.innerHTML = `<div class="spin"></div>`; return; }
+    if (q && found.key !== searchKey()) return void search();
+    drawn = tab + adult;
     const items = visible(src);
     if (!items.length) { view.innerHTML = emptyState(!!(q || cat)); wire(); foot.textContent = "StickerDock — fresh WhatsApp stickers for India."; return; }
     if (tab === "packs") {
