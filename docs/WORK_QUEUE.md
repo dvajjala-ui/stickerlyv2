@@ -36,7 +36,8 @@ clips without player controls or bars; 48 live stickers remade and 12 hidden; 18
 3. `JUDGE_API_KEY`; Workers AI permission on the Cloudflare token; Gemini terms.
 4. Editorial account, staging project, CAPTCHA, Sticker.ly terms (import by link), Apple Developer account.
 5. Approve the cut-out samples; confirm the 5 stickers hidden for content.
-6. Switches: weekly packs, cloud backup, AI restyle, trending AI.
+6. Switches: weekly packs (`packs.weekly`: 16 draft packs hold 6 or more stickers and would go public; 204 of 444 live stickers are
+   in no public pack, 25 Dec), cloud backup, AI restyle, trending AI.
 7. TODO 21 says owners never upload; bulk upload has replaced it. Confirm, then delete TODO 21.
 8. Stickers that joke with a faith and were collected as found: `bb5f5e5d` (cat, "Allah se daro beta"), `3a9a4150`
    ("Bahub-Ali"). Keep or hide?
