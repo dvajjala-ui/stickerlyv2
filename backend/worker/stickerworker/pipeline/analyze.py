@@ -48,6 +48,9 @@ def hints(row: Row) -> tuple[str, ...]:
 
 
 def is_animated_source(row: Row) -> bool:
+    """False for a GIF or video in which prescreen saw nothing move: it is a still picture in a clip's file."""
+    if (row.get("prescreen") or {}).get("motion") is False:
+        return False
     return row.get("mime") in VIDEO_MIMES or int(row.get("frames") or 1) > 1
 
 

@@ -2,6 +2,18 @@
 
 Resume here after any interruption. Each entry: what changed, how it was verified, what is next.
 
+## 2026-12-25 (16:00): a clip that never moves is treated as the still picture it is
+
+- Telegram files can be WebM videos of one frame (33 ms). The reader samples a few frames a second and found none, so four uploads failed with
+  "no_frames"; 24 more files this short were waiting. `clip.video_frames` now takes the first frame when a video is shorter than one tick.
+- With "Scan collected images" off, a clip that does not move is let through, but reading it then refused it as a clip ("too short", "no
+  visible motion"). It now goes on as a still and becomes a still sticker; 15 such files were waiting. With the switch on it is refused, as before.
+- Tested from upload to finished sticker with a real one-frame WebM, a frozen WebM and a frozen GIF (`tests/test_still_clips.py`).
+- The four failed files stay failed: by their earlier reading two show a real child and one is a medical photo (docs/WORK_QUEUE.md item 21).
+- Live runs seen since the last entry: 08:55 to 09:31 UTC, five, all green. Eight cat stickers from the uploaded packs went live and look right.
+  `copies_put_last` worked (1). Groq's day count rose about 22,000 tokens more than our calls explain (five pictures' worth); before
+  today the two agreed within 3,500. Nothing in our code explains it. Watch whether it happens again.
+
 ## 2026-12-25 (14:15): a stuck package download no longer loses a GitHub run
 
 - GitHub's test of the copies change (Sticker worker 406) never ran: installing ffmpeg hung until the job's 15 minutes were up. It takes

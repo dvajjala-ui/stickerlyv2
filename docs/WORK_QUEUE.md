@@ -68,3 +68,5 @@ clips without player controls or bars; 48 live stickers remade and 12 hidden; 18
 20. "Scan collected images" in the admin (Settings, Collection filters) is off since 20 Dec, so copies, tiny or blank pictures and clips
     that do not move are no longer refused. 45 exact copies came in that way, and some pictures are live twice. Copies are now read last, but
     they still become stickers in the end. Switch it back on? Takedowns and the safety rules work either way.
+21. Four uploaded files failed only because they hold a single frame (fixed 25 Dec): `6b1f4880` (a cartoon man) could go back in the queue;
+    `a592fce3` and `32e2f843` show a real small child and `269cbba4` is a disturbing medical photo. Put only the first one back?

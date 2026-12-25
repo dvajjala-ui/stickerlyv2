@@ -83,6 +83,16 @@ def resample(frames: list[tuple[Image.Image, int]], fps: int = FPS, max_ms: int 
 
 
 def video_frames(data: bytes, mime: str, fps: int = FPS, max_ms: int = MAX_CLIP_MS) -> list[Image.Image]:
+    """`fps` frames a second. A video shorter than one tick has none at that rate: Telegram files hold a single frame of
+    33 ms, and four uploads failed with "no_frames" on 24 and 25 Dec 2026. Its first frame is taken as it is."""
+    frames = _decode_video(data, mime, f"fps={fps},", max_ms, max_ms * fps // 1000) or _decode_video(
+        data, mime, "", max_ms, 1)
+    if not frames:
+        raise ClipError("no_frames")
+    return frames
+
+
+def _decode_video(data: bytes, mime: str, rate: str, max_ms: int, count: int) -> list[Image.Image]:
     if mime not in VIDEO_MIMES:
         raise ClipError("not a video")
     ffmpeg = ffmpeg_exe()
@@ -93,8 +103,8 @@ def video_frames(data: bytes, mime: str, fps: int = FPS, max_ms: int = MAX_CLIP_
         source.write_bytes(data)
         args = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-protocol_whitelist", "file,pipe",
                 "-i", str(source), "-t", f"{max_ms / 1000:.2f}", "-an", "-vf",
-                f"fps={fps},scale={CANVAS}:{CANVAS}:force_original_aspect_ratio=decrease",
-                "-frames:v", str(max_ms * fps // 1000), str(Path(temp) / "%03d.png")]
+                f"{rate}scale={CANVAS}:{CANVAS}:force_original_aspect_ratio=decrease",
+                "-frames:v", str(count), str(Path(temp) / "%03d.png")]
         try:
             subprocess.run(args, check=True, capture_output=True, timeout=90)
         except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
@@ -103,8 +113,6 @@ def video_frames(data: bytes, mime: str, fps: int = FPS, max_ms: int = MAX_CLIP_
         for path in sorted(Path(temp).glob("*.png")):
             with Image.open(path) as frame:
                 frames.append(frame.convert("RGBA"))
-    if not frames:
-        raise ClipError("no_frames")
     return frames
 
 

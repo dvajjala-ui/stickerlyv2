@@ -22,7 +22,7 @@ from ..ai.base import TrendBrief
 from ..analysis import Analysis, Caption, Crop, InvalidAnalysis, analysis_from_row
 from ..editor import mailbox
 from ..imaging import checkerboard, clip, compose, cutout, motion, ocr, stamps
-from ..imaging.decode import DecodeError, decode_image, open_image, sniff_mime
+from ..imaging.decode import VIDEO_MIMES, DecodeError, decode_image, open_image, sniff_mime
 from ..imaging.encode import EncodeError, encode_animated, encode_static
 from ..imaging.layout import lift_from_paper
 from ..imaging.quality import ChatFacts
@@ -389,7 +389,7 @@ def render(ctx: Context, row: Row, analysis: Analysis, plan: Plan, data: bytes,
     if is_submitted(row):  # intake already re-encoded it as a WhatsApp sticker: rendering again would add an outline
         return [Draft("direct", "static", data, ai_generated=False, text=analysis.text,
                       facts=ChatFacts(stickerfit.words_on_picture(analysis)))]
-    image = decode_image(data).image
+    image = clip.poster(data, mime) if mime in VIDEO_MIMES else decode_image(data).image
     drawn = artrules.is_art(row)
     if drawn:
         subject = art_subject(ctx, image)
