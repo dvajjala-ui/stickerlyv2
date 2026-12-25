@@ -7,13 +7,17 @@ New stickers are right (analysis.strip_frame_numbers, textutil.printed_words); t
     python tools/sticker_words.py --env ../../.env            prints each change, changes nothing
     python tools/sticker_words.py --env ../../.env --apply    writes them (the owner must agree)
 
+`--status published` keeps to the live ones. `--apply` first saves the old words in `out/` (not in Git).
+
 Only `caption`, `picture_text` and `description` change; a caption we wrote ourselves is never touched, nor the picture.
 Search follows by its own trigger.
 """
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +33,7 @@ ROWS = """
 select s.id::text as id, s.status, s.kind, s.recipe, s.caption, s.picture_text, s.description,
        (i.analysis->>'frames_analyzed')::int as frames
 from public.stickers s left join public.source_images i on i.id = s.source_id
-where s.status <> 'taken_down' order by s.created_at"""
+where s.status <> 'taken_down' and (%(status)s::text is null or s.status = %(status)s) order by s.created_at"""
 
 
 def corrected(row: dict[str, Any]) -> dict[str, str | None]:
@@ -49,6 +53,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--env", type=Path, required=True)
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--status", help="only stickers with this status, e.g. published")
     args = parser.parse_args()
     env = read_env(args.env)
     import psycopg  # only here: the worker itself never needs it (pip install "psycopg[binary]")
@@ -58,9 +63,15 @@ def main() -> None:
                          password=env["SUPABASE_DB_PASSWORD"], dbname=env["SUPABASE_DB_NAME"], sslmode="require",
                          options="" if args.apply else "-c default_transaction_read_only=on",
                          row_factory=dict_row) as db:
+        rows = [(row, corrected(row)) for row in db.execute(ROWS, {"status": args.status}).fetchall()]
+        if args.apply:
+            backup = Path("out") / f"sticker-words-{datetime.now(UTC):%Y%m%d-%H%M%S}.json"
+            backup.parent.mkdir(exist_ok=True)
+            old = [{"id": row["id"], **{key: row[key] for key in new}} for row, new in rows if new]
+            backup.write_text(json.dumps(old, ensure_ascii=False, indent=1), encoding="utf-8")
+            print(f"old words saved in {backup}")
         changed = 0
-        for row in db.execute(ROWS).fetchall():
-            new = corrected(row)
+        for row, new in rows:
             for key, value in new.items():
                 print(f"{row['id'][:8]} {row['status']} {key}: {row[key]!r} -> {value!r}")
             changed += bool(new)

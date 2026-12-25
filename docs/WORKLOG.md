@@ -9,7 +9,9 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
 - **Fixed for new pictures:** `analysis.without_frame_numbers` drops the whole row of numbers, and only when it is exactly as long as the
   grid; `textutil.printed_words` keeps stamps, @handles and links out of the public words (the reading keeps them for the credit check).
   The description no longer starts with "A numbered grid displaying six variations of".
-- **Old stickers:** `backend/worker/tools/sticker_words.py` lists every change and writes only with `--apply`. **Not applied: the owner decides.**
+- **Old stickers:** `backend/worker/tools/sticker_words.py` lists every change and writes only with `--apply`. **Applied to the 28
+  live ones (owner, 25 Dec)**, checked after: nothing left to change. Old words: `backend/worker/out/sticker-words-20261225-014535.json`
+  (not in Git). Hidden and rejected stickers were left.
 - The crop box is asked to leave out app buttons on still pictures (two live ones show a mute icon and "Search image"). Unproven.
 - **Release builds** start only for `app/`, `contracts/` or the workflow. Every worker change used to ask GitHub for a Mac and cancel the
   iPhone build already waiting for one.
