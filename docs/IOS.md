@@ -186,7 +186,7 @@ Kotlin/Native links the Compose framework inside that daemon, so on a Mac (and i
 
 ## Install the latest build on an iPhone
 
-Every push to `main` builds an unsigned device `.ipa` in `.github/workflows/release.yml` and attaches it to the
+Every push to `main` that changes `app/` or `contracts/` builds an unsigned device `.ipa` in `.github/workflows/release.yml` and attaches it to the
 rolling [`latest` release](https://github.com/dvajjala-ui/stickerlyv2/releases/tag/latest) as
 `StickerDock-ios-unsigned.ipa`. iOS only runs signed apps, so the file needs signing on the way in:
 

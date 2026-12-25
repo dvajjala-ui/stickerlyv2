@@ -40,7 +40,7 @@ Actions secrets, either through `gh` or by copying each value to the clipboard f
 powershell -ExecutionPolicy Bypass -File .\tools\ci-signing.ps1
 ```
 
-Then push anything to `main` (or run **Actions → Release builds → Run workflow**).
+Then push an app change to `main` (or run **Actions → Release builds → Run workflow**).
 </details>
 
 ## What it does

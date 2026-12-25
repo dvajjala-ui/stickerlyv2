@@ -1,7 +1,7 @@
 name: Release builds
 
-# Every push to main builds the Android APK and the iPhone app and publishes them on one rolling GitHub release
-# tagged `latest`, so the README's download links always point at the newest build:
+# Every push to main that changes the app or the contracts builds the Android APK and the iPhone app and publishes
+# them on one rolling GitHub release tagged `latest`, so the README's download links always point at the newest build:
 #   https://github.com/<owner>/<repo>/releases/download/latest/StickerDock-android.apk
 #   https://github.com/<owner>/<repo>/releases/download/latest/StickerDock-ios-unsigned.ipa
 #
@@ -18,7 +18,9 @@ name: Release builds
 on:
   push:
     branches: [main]
-    paths-ignore: ['docs/**']
+    # Only what the apps are built from. GitHub is short of Macs, and a push also cancels an iPhone build that is
+    # still waiting for one, so a change to another service must not start a release.
+    paths: ['app/**', 'contracts/**', '.github/workflows/release.yml']
   workflow_dispatch:
 
 permissions:

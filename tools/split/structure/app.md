@@ -37,7 +37,7 @@ A build gets them as `-PdiscoverUrl` and `-PdiscoverAnonKey`.
 |---|---|---|
 | `app.yml` | Every change to the code | Tests and a debug build |
 | `ios.yml` | Shared or iPhone code, once `LIVE` is `on`, or by hand | iPhone build on a Mac |
-| `release.yml` | Every change to `main`, once `LIVE` is `on` | Android and iPhone files on the release `latest` |
+| `release.yml` | Changes to `app/` or `contracts/` on `main`, once `LIVE` is `on` | Android and iPhone files on the release `latest` |
 
 Signing needs the four `ANDROID_…` secrets; `tools/ci-signing.ps1` puts them in place. Without them the build is a preview app that installs beside
 the real one. On this computer: `tools/release.ps1`.
