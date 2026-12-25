@@ -166,6 +166,17 @@ Resume here after any interruption. Each entry: what changed, how it was verifie
   in `sources` when its own is gone; the server needs that version first.
 - **iPhone builds:** a second Java source when Temurin's site is down (it was, 25 Dec); the tests no longer run after a failed set-up.
 
+## 2026-12-25 (02:15): every picture tagged and rated
+
+- Owner: analyse, tag and rate every picture in Supabase. 2,335 were read by Claude, not by the worker's models: 1,585 never read before
+  (1,014 of them the owner's uploads of 25 Dec) and 750 that lacked metadata. Users' own uploads (4) and taken-down pictures (2) were left out.
+- Stored as the worker stores them (`analysis`, `analysis.metadata`, tags, `sticker_score`), marked `metadata.by = claude`. 273 stickers
+  got more search words; `film-backfill --apply` filled 176 public ones. Nothing was published, hidden or deleted.
+- 95 queued pictures that break a hard safety rule went to `rejected` (`last_error` `policy:...`). No other status changed.
+- Real people were not named from their faces: `metadata.identity_checked = false` (1,261). The protected-people check still needs the worker.
+- **Open:** the analyze stage reads a `screened` picture again and overwrites this reading.
+- Backup, readings and the review list: `backend/worker/out/tagging-2026-12-25/` (not in Git).
+
 ## 2026-12-25 (night): one repository per service, made
 
 - Owner: make the GitHub repositories, app, HandNavigate, backend and database apart, each knowing only itself. Six private ones:
