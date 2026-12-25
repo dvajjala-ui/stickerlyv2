@@ -318,7 +318,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
               <EmojiInput value={form.emojis ?? []} onChange={(emojis) => edit({ emojis })} />
             </Field>
             <Field label="Tags">
-              <ChipsInput value={form.tags ?? []} onChange={(tags) => edit({ tags })} placeholder="office, monday, chai…" />
+              <ChipsInput label="Tags" value={form.tags ?? []} onChange={(tags) => edit({ tags })} placeholder="office, monday, chai…" />
             </Field>
             <div className="form-row">
               <Field label="Category">

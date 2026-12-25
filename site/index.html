@@ -29,6 +29,7 @@
   :root {
     --bg: #fbf4e7; --panel: #fffbf3; --ink: #2c2217; --muted: #7c6e58; --line: #e1d0b2;
     --volt: #e04a28; --volt-ink: #fff7ef;
+    --on-line: #62553f; --tag: #c93c1c; /* small words on --line, and the accent behind small words */
     --hero: #2c2217; /* dark in both themes: the text on it is always light */
     --shadow: 0 1px 2px rgba(36,27,17,.07), 0 8px 24px rgba(36,27,17,.10);
     --display: "Fraunces", "Hanken Grotesk", Georgia, serif;
@@ -36,11 +37,11 @@
   }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
     --bg: #201a12; --panel: #2f271d; --ink: #f3e9d7; --muted: #c6b7a0; --line: #42372a;
-    --volt: #ff8a66; --volt-ink: #511806;
+    --volt: #ff8a66; --volt-ink: #511806; --on-line: #c6b7a0; --tag: #ff8a66;
     --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 30px rgba(0,0,0,.45); color-scheme: dark; } }
   :root[data-theme="dark"] {
     --bg: #201a12; --panel: #2f271d; --ink: #f3e9d7; --muted: #c6b7a0; --line: #42372a;
-    --volt: #ff8a66; --volt-ink: #511806;
+    --volt: #ff8a66; --volt-ink: #511806; --on-line: #c6b7a0; --tag: #ff8a66;
     --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 30px rgba(0,0,0,.45); color-scheme: dark; }
   * { box-sizing: border-box; }
   html, body { margin: 0; }
@@ -78,7 +79,7 @@
   .search input { flex: 1; border: 0; background: none; color: inherit; font: inherit; outline: none; min-width: 0; }
   .search svg { flex: none; opacity: .5; }
   .tabs { display: flex; gap: 4px; background: var(--line); padding: 3px; border-radius: 999px; }
-  .tabs button { font: inherit; font-weight: 600; font-size: .85rem; color: var(--muted); background: none; border: 0; padding: 7px 15px; border-radius: 999px; cursor: pointer; }
+  .tabs button { font: inherit; font-weight: 600; font-size: .85rem; color: var(--on-line); background: none; border: 0; padding: 7px 15px; border-radius: 999px; cursor: pointer; }
   .tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg); }
   .adult { display: inline-flex; align-items: center; gap: 7px; font-size: .82rem; font-weight: 600; cursor: pointer; user-select: none; }
   .adult input { position: absolute; opacity: 0; width: 0; height: 0; }
@@ -104,8 +105,8 @@
   .credit { color: var(--muted); font-size: .74rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   a.credit:hover { color: var(--volt); }
   .row2 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .chip { font-size: .64rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: var(--line); color: var(--muted); }
-  .chip.volt { background: var(--volt); color: var(--volt-ink); }
+  .chip { font-size: .64rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: var(--line); color: var(--on-line); }
+  .chip.volt { background: var(--tag); color: var(--volt-ink); }
   .chip.new { background: #241b11; color: #ff8a66; } /* dark pill + coral reads on both themes */
   .chip.adult { background: #ffe1e1; color: #8a1c1c; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chip.adult { background: #3a1414; color: #ffb4b4; } }

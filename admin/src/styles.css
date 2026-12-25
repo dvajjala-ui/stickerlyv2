@@ -15,7 +15,7 @@
   --line-2: #d2cfc3;
   --text: #12130f;
   --muted: #64665c;
-  --faint: #9a9c91;
+  --faint: #6e7066;
 
   --ok: #23651f;
   --ok-bg: #e2f3dd;
@@ -2105,7 +2105,7 @@ fieldset.form {
   border-top: 0;
 }
 .trend.is-off .trend-main {
-  opacity: 0.5;
+  opacity: 0.8;
 }
 .trend-main {
   display: flex;

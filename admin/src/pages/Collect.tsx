@@ -126,7 +126,7 @@ function HarvestCard({ s }: { s: SettingsBundle }) {
         </div>
       </Field>
       <Field label="Your searches" hint="Tried before the built-in themes. At least 3 characters each; Enter or comma adds one.">
-        <ChipsInput value={v.topics} onChange={(topics) => set({ topics })} max={TOPICS_MAX} placeholder="owl reactions, diwali diya…" />
+        <ChipsInput label="Your searches" value={v.topics} onChange={(topics) => set({ topics })} max={TOPICS_MAX} placeholder="owl reactions, diwali diya…" />
       </Field>
     </Card>
   )
@@ -160,10 +160,10 @@ function CollectCard({ s }: { s: SettingsBundle }) {
         </Field>
       </div>
       <Field label="Sites to search" hint="Short names such as pinterest, reddit, imgflip, flickr (at most 8)">
-        <ChipsInput value={v.sources} onChange={(sources) => set({ sources })} max={8} placeholder="pinterest, reddit…" />
+        <ChipsInput label="Sites to search" value={v.sources} onChange={(sources) => set({ sources })} max={8} placeholder="pinterest, reddit…" />
       </Field>
       <Field label="Your topics" hint="Queued before the generated ones. At least 3 characters each.">
-        <ChipsInput value={v.owner_topics} onChange={(owner_topics) => set({ owner_topics })} max={TOPICS_MAX} placeholder="indian wedding dance…" />
+        <ChipsInput label="Your topics" value={v.owner_topics} onChange={(owner_topics) => set({ owner_topics })} max={TOPICS_MAX} placeholder="indian wedding dance…" />
       </Field>
     </Card>
   )

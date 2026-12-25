@@ -47,7 +47,7 @@ function AddTopic({ day, onAdded }: { day: string; onAdded: (t: Trend) => void }
         <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Diwali bonus kab aayega?" required maxLength={120} />
       </Field>
       <Field label="Keywords" hint="Enter or comma after each">
-        <ChipsInput value={keywords} onChange={setKeywords} placeholder="diwali, bonus, office" />
+        <ChipsInput label="Keywords" value={keywords} onChange={setKeywords} placeholder="diwali, bonus, office" />
       </Field>
       <div className="form-row">
         <Field label="Category">

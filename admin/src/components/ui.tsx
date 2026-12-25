@@ -1,6 +1,7 @@
-import { type ReactNode } from 'react'
+import { isValidElement, type ReactNode } from 'react'
 import { statusLabel } from '../lib/labels'
 import type { Issue } from '../lib/stickerRules'
+import { ChipsInput, EmojiInput } from './ChipsInput'
 import { Icon } from './Icon'
 
 export type Tone = 'neutral' | 'ok' | 'warn' | 'danger' | 'info' | 'volt' | 'ink'
@@ -68,13 +69,24 @@ export function ErrorNote({ error, onRetry }: { error: Error | string; onRetry?:
   )
 }
 
+/** Inputs made of several buttons. A <label> around one passes a click on its words to the first button: the title "Tags"
+ * removed the first tag, and "Rating" set an 18+ sticker to General. */
+const MANY_BUTTONS: readonly unknown[] = [ChipsInput, EmojiInput, Segmented]
+
 export function Field({ label, hint, error, children }: { label: string; hint?: ReactNode; error?: string | null; children: ReactNode }) {
-  return (
-    <label className="field">
+  const inside = (
+    <>
       <span className="field-label">{label}</span>
       {children}
       {error ? <span className="field-error">{error}</span> : hint ? <span className="field-hint">{hint}</span> : null}
-    </label>
+    </>
+  )
+  return isValidElement(children) && MANY_BUTTONS.includes(children.type) ? (
+    <div className="field" role="group" aria-label={label}>
+      {inside}
+    </div>
+  ) : (
+    <label className="field">{inside}</label>
   )
 }
 

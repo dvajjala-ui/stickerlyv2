@@ -4,6 +4,7 @@ import { Icon } from './Icon'
 
 /** Free-text chips (tags, keywords, site names). Enter or comma adds; Backspace on empty removes. */
 export function ChipsInput({
+  label,
   value,
   onChange,
   placeholder,
@@ -11,6 +12,7 @@ export function ChipsInput({
   max = 30,
   id,
 }: {
+  label: string
   value: string[]
   onChange: (v: string[]) => void
   placeholder?: string
@@ -48,6 +50,7 @@ export function ChipsInput({
       ))}
       <input
         id={id}
+        aria-label={`Add to ${label}`}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={onKey}
