@@ -14,6 +14,7 @@ What changed, how it was checked, what is next. Entries stay about two weeks; ol
 - Before a release: recording tried on a phone, and the privacy page, which says the app has no access to the microphone (WORK_QUEUE.md item 25).
 - First test pack, "Chai Bolta Hai": 6, then 10 drawn stickers of a talking chai glass (`work/sound-pilot` on the owner's PC). On the S24 it was opened from its pack
   file and passed the checks. Its voice is a stand-in from Windows and may not be published. The app "Sound test" on the phone holds it.
+- Second test pack, "Chai Reactions": 6 stickers with free recordings (CC0, BigSoundBank). It passed the checks on the S24; not yet heard in a chat.
 - Next: the owner records the ten lines, and the pack is made again with that voice for the pilot. Sounds in Discover come only if people like it.
 
 ## 2026-12-25: Telegram links gone, documents per service, a key plan, a main repository
