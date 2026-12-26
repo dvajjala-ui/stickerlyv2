@@ -1,82 +1,85 @@
 # Name the film, never pack the face
 
-**Status (9 Dec 2026):** asked by the owner on 9 Dec 2026 as TODO point 18(c) ("update the metadata to give more info
-about an image than current, like movie name or song name" and "make movie-based sticker packs"). It extends the 3 Dec
-2026 metadata requirements. Nothing is built. The finding: the
-worker can carry film, character, dialogue and song fields at little new cost, because its vision model already sees
-every picture and Qwen-class models name public figures; no source gives an accuracy number for Indian cinema, so an
-owner-labelled test set comes before any pack is built from these fields. The cheapest paid call that names a public
-figure is **Gemini 2.5 Flash-Lite at about $0.0001 per sticker-sized image**; Claude refuses to name people by
-documented policy and OpenAI models refuse in practice.
+**State, 25 Dec 2026:** the factory reads the film, a famous line, the song's name and the decade off a picture and they
+can be searched; film packs and the Wikidata check are built and off; nothing listens to a clip's music, and there is no
+library of meme templates.
+
+The owner asked on 9 Dec 2026 (TODO 18) to "update the metadata to give more info about an image than current, like
+movie name or song name" and to "make movie-based sticker packs". The finding: Qwen-class models name public figures,
+but no source gives an accuracy number for Indian cinema, so an owner-labelled test set comes before any pack is built
+from these fields. The cheapest paid call that names a public figure is **Gemini 2.5 Flash-Lite at about $0.0001 per
+sticker-sized image**; Claude refuses to name people by documented policy and OpenAI models refuse in practice.
 Tesseract, the runner's OCR today, reads **2% of words** end to end on Indian scene text; Google Cloud Vision OCR reads
 41% and is free for 1,000 images a month. Songs can be fingerprinted from clips only (AudD, 300 free calls, then $5 a
 month), never from stills. The law sets the pack rule: Delhi High Court orders for Anil Kapoor (2023), Jackie Shroff
 (2024) and Karan Johar (2025, with GIPHY and Tenor as defendants) protect an actor's face, voice and catchphrases
-against commercial GIFs and memes, so packs group by film, dialogue, emotion or era and the actor is credit metadata
-only. Wikidata and MusicBrainz are the only licence-clean metadata sources; TMDB and IMDb data cannot feed an app with
-revenue without a written agreement.
+against commercial GIFs and memes, so packs group by film, dialogue, emotion or era and never by actor. Wikidata and
+MusicBrainz are the only licence-clean metadata sources; TMDB and IMDb data cannot feed an app with revenue without a
+written agreement.
 
 ## Problem
 
 The owner wants each collected picture to say which film, scene, character, dialogue or song it comes from, and packs
-built from that: "Hera Pheri dialogues", "old Bollywood", "Telugu mass scenes". Today the analysis names a meme template
-and a famous person but has no field for a film, year, character, dialogue line or song, so compose cannot group by any
-of them. Three things make this harder than adding fields: the worker runs on a GitHub Actions CPU runner with a free
-Groq tier and a seeded vision budget of 60 pictures a day, so every extra call has to be free or near free; naming a
-person is the one thing some vision providers will not do, and no pack is ever built around a real person's face; and
-Indian law draws a line between "a sticker from a film" and "a sticker of an actor" that the design has to keep.
+built from that: "Hera Pheri dialogues", "old Bollywood", "Telugu mass scenes". Three things make this harder than
+adding fields: the worker runs on a GitHub Actions CPU runner with a free Groq tier that reads about 46 pictures a day,
+so every extra call has to be free or near free; naming a person is the one thing some vision providers will not do, and
+no pack is ever built around a real person's face; and Indian law draws a line between "a sticker from a film" and "a
+sticker of an actor" that the design has to keep.
 
 ## How it works today
 
-**The analysis.** Stage 2 (`backend/worker/stickerworker/pipeline/analyze.py`) sends up to three pictures per vision
-call, highest prescreen score first, and a clip as a numbered six-frame filmstrip in one call. The system prompt
-(`ANALYZE_SYSTEM` in `ai/prompts.py`) asks for one JSON object per picture: `kind` (meme, reaction, scene, cartoon,
-text_post, animal, baby, couple, other); `has_text` and `text` (words on the picture, watermarks and @handles left out);
-`language` (en, hi, hinglish, other, none); `category` from the enabled list; `mood`; `topic` (a situation such as
-"monday office", never a bare feeling); `template` (the meme template's common name, added 9 Dec 2026); 5 to 15 search
-`tags`; up to three `emojis`; a `description` that must "never guess who an ordinary person is"; `reply_context`; the
-safety fields `nsfw`, `minors_likely`, `real_person`, `violence_or_gore`, `hate_or_slur`, `politics`; `public_figure`
-("full name of a famous person you clearly recognise, else empty", protected-people spelling enforced);
-`sticker_score`; `best_recipe`; `crop`; `caption_ideas`. `analysis.py` normalises it all into the source's `analysis`
-JSONB with the model name. There is no field for a film, character, dialogue line, year, era or song. The general/adult
-rating is not a vision output; `policy.py` sets it from the analysis and the caption.
+**The analysis.** Stage 2 (`backend/worker/stickerworker/pipeline/analyze.py`) sends two pictures per vision call (what
+fits Groq's free minute), highest prescreen score first, and a clip as a numbered six-frame filmstrip in one call. The
+system prompt (`ANALYZE_SYSTEM` in `ai/prompts.py`) asks for one JSON object per picture: `kind` (meme, reaction, scene,
+cartoon, text_post, animal, baby, couple, other); `has_text` and `text` (words on the picture, watermarks and @handles
+left out); `language` (en, hi, hinglish, other, none); `category` from the enabled list; `mood`; `topic` (a situation
+such as "monday office", never a bare feeling); `template` (the meme template's common name); 5 to 15 search `tags`; up
+to three `emojis`; a `description` that must "never guess who an ordinary person is"; `reply_context`; the safety fields
+`nsfw`, `minors_likely`, `real_person`, `violence_or_gore`, `hate_or_slur`, `politics`; `public_figure` ("full name of a
+famous person you clearly recognise, else empty", protected-people spelling enforced); `sticker_score`; `best_recipe`;
+`crop`; `caption_ideas`. `analysis.py` normalises it all into the source's `analysis` JSONB with the model name. The
+general/adult rating is not a vision output; `policy.py` sets it from the analysis and the caption.
+
+**The film details.** A second reading (`ai/metadata.py`, Gemini's free tier) adds `film`, `dialogue` (a printed film
+line, at most 12 words), `song` (its name, never the lyrics) and `era` (a decade), each with a 0-to-1 confidence, and
+"unknown" when the picture does not say. `pipeline/details.py` copies a value to the sticker from 0.8 up
+(`film.min_confidence`), drops any value that names an actor and never replaces what an admin typed. The prompt never
+asks for the actor.
 
 **Captions and packs.** `pipeline/captions.py` asks the text model for two-to-six-word Hinglish replies in three forms,
-ranks them, and since 9 Dec 2026 hands the writer three to five of our own published lines on the same meme template.
-`pipeline/packs.py` gives every published sticker one theme: its situation (eleven fixed buckets such as office, chai,
-cricket), else one of ten fixed feelings (Shock Laga, Savage Replies, Purani Yaadein and so on), else its category. A
-pack goes public at 12 stickers and closes at 15. The module docstring states the rule: packs never group by a real
-person's face. The enabled categories already include `movies`, `old_movies` and `songs` (migration
-`20261105000001_core.sql`, line 45), so a category pack of film stills can exist today, but it is a grab-bag with no
-film in the metadata. One more constraint sits in the pack namer prompt (`PACK_SYSTEM`): a title may carry "no real
-people's names, film or show titles, or brands". A film-named pack needs that rule relaxed for the film series only.
+ranks them, and hands the writer three to five of our own published lines on the same meme template. `pipeline/packs.py`
+gives every published sticker one theme: its situation (eleven fixed buckets such as office, chai, cricket), else one of
+ten fixed feelings (Shock Laga, Savage Replies, Purani Yaadein and so on), else its category. A pack goes public at 12
+stickers and closes at 15. The module docstring states the rule: packs never group by a real person's face. With
+`film.packs` on, a film with 12 free stickers of one kind and rating gets its own pack, "Hera Pheri reactions"; code
+names it (`naming.film_pack_name`), because the pack namer prompt (`PACK_SYSTEM`) allows "no real people's names, film
+or show titles, or brands". With it off, film stills go to a feeling or to the mixed `movies`, `old_movies` and `songs`
+packs.
 
 **Fingerprints and OCR.** `pipeline/fingerprints.py` keeps sha256, source URL and a 64-bit pHash per picture; a takedown
-blocks anything within Hamming distance 8, and finished stickers are compared at 6. That is the "template fingerprint"
-TODO point 1 refers to; the model's `template` string is a separate, free-text key. OCR (`imaging/ocr.py`) is optional
-Tesseract, and the worker job installs only the English and Hindi packs (`.github/workflows/worker.yml`, line 143). Its
-text reaches the vision prompt as a 200-character hint. `docs/research/watermark-handling.md` records that watermark
-lines are filtered out of names but never located or removed.
+blocks anything within Hamming distance 8, and finished stickers are compared at 6. The model's `template` string is a
+separate, free-text key. OCR (`imaging/ocr.py`) is optional Tesseract, and the worker job installs only the English and
+Hindi packs (`.github/workflows/worker.yml`). Its text reaches the vision prompt as a 200-character hint. A site name or
+handle it reads marks the picture; the mark stays on it ([watermark-handling.md](watermark-handling.md)).
 
 **Policy.** `policy.py` holds the court-order aliases ("jhakaas" and "jhakas" to Anil Kapoor, "bhidu" and "jaggu dada"
 to Jackie Shroff, "big b" to Amitabh Bachchan) and `find_protected` checks `public_figure`, `text`, `description`,
 `tags` and `template` against the `protected_people` table. A real person with any sexual signal is rejected
 (`real_person_sexualised`); the `celebrities` setting defaults to `publish` and can only block. `docs/CONTENT_POLICY.md`
 allows famous film dialogue "as short quotes" and bars verbatim song lyrics beyond a short phrase; every published
-sticker carries credit and the takedown flow blocks re-ingestion. The 3 Dec 2026 requirements kept relationship,
-reaction intent and occasion as fields to add (none has shipped), kept `real_person` and `public_figure` as safety
-signals rather than a tagging feature, and constrained "stickers built around real actors" to generic, non-sexual
-reactions that clear policy.
+sticker carries credit and the takedown flow blocks re-ingestion. `real_person` and `public_figure` are safety signals,
+not a tagging feature, and "stickers built around real actors" are limited to generic, non-sexual reactions that clear
+policy.
 
 **The models.** The worker calls four Groq models: vision `qwen/qwen3.8-27b`, text `openai/gpt-oss-120b`, small text
 `openai/gpt-oss-20b` and safety `openai/gpt-oss-safeguard-20b`, set as defaults in `config.py`, in the repo-root
 `.env.example` (there is no `backend/worker/.env.example`) and in `.github/workflows/worker.yml`, where a repository
-variable `GROQ_VISION_MODEL` can override the default. No `.py` file under `stickerworker` mentions "llama", "scout" or
-"maverick". Against the notes read on 9 Dec 2026, the configured vision model is the one Groq lists today and
-`gpt-oss-120b` is the replacement Groq itself named for Llama 4 Scout; the two 20b models are not covered by the notes
-(not verified), though live calls to both were made on 9 Dec 2026. The client's `IMAGE_TOKENS = 2048`
-matches Groq's rule for this model. Groq marks it a preview id that can rotate, so the first thing to verify against a
-live run is the `model` string stored in the newest `analysis` rows and the value of the Actions variable.
+variable `GROQ_VISION_MODEL` can override the default. Against the notes read on 9 Dec 2026, the configured vision model
+is the one Groq lists today and `gpt-oss-120b` is the replacement Groq itself named for Llama 4 Scout; the two 20b
+models are not covered by the notes (not verified), though live calls to both were made on 9 Dec 2026. The client's
+`IMAGE_TOKENS = 2048` matches Groq's rule for this model. Groq marks it a preview id that can rotate, so the first thing
+to verify against a live run is the `model` string stored in the newest `analysis` rows and the value of the Actions
+variable.
 
 ## What competitors and research say
 
@@ -231,38 +234,32 @@ and Sony Music India's Tenor page tagged by actor and singer ([Tenor](https://te
 
 ## Gaps
 
-No source measures how well any vision model names a Hindi, Tamil, Telugu, Malayalam or Kannada film, scene or
-character from a still; the only proxy is multiple-choice celebrity identification at 63% to 69%, so free-form naming
-of Indian actors will be worse and must be measured on an owner-labelled set. Whether the worker's current Qwen model
-on Groq names Indian actors at a useful rate is untested, as is whether Claude will name a film or a fictional
-character rather than a person. Gemini's free-tier daily limits were not on the pages read. No VLM has been measured
-on Tamil, Telugu, Bengali or Kannada captions beyond GPT-4o's 0.13, and no benchmark covers romanised-Hindi captions.
-No published precision exists for CLIP template
-matching on Indian memes, and Know Your Meme's terms were unreadable. Cloud Vision Web Detection's accuracy on Indian
-stills needs a pilot. AudD's and ACRCloud's coverage of Indian film music is undocumented, ACRCloud's price is behind a
-login, and JioSaavn and Gaana have no official API found. Wikidata's and TMDB's coverage of Indian films was not
-counted, and no licensed dialogue database exists. No Indian judgment treats memes or sticker packs as fair dealing,
-the Karan Johar hearings from 19 Feb 2026 were not checked, and no studio notice to a sticker app was found. In the
-repository, the analysis has no film, character, dialogue, year, era or song field, the `template` key has no exemplar
-table to join to, OCR covers only English and Hindi, and the pack namer forbids film titles.
+No source measures how well any vision model names a Hindi, Tamil, Telugu, Malayalam or Kannada film, scene or character
+from a still; the only proxy is multiple-choice celebrity identification at 63% to 69%, so free-form naming of Indian
+actors will be worse and must be measured on an owner-labelled set. Whether the worker's current Qwen model on Groq
+names Indian actors at a useful rate is untested, as is whether Claude will name a film or a fictional character rather
+than a person. Gemini's free-tier daily limits were not on the pages read. No VLM has been measured on Tamil, Telugu,
+Bengali or Kannada captions beyond GPT-4o's 0.13, and no benchmark covers romanised-Hindi captions. No published
+precision exists for CLIP template matching on Indian memes, and Know Your Meme's terms were unreadable. Cloud Vision
+Web Detection's accuracy on Indian stills needs a pilot. AudD's and ACRCloud's coverage of Indian film music is
+undocumented, ACRCloud's price is behind a login, and JioSaavn and Gaana have no official API found. Wikidata's and
+TMDB's coverage of Indian films was not counted, and no licensed dialogue database exists. No Indian judgment treats
+memes or sticker packs as fair dealing, the Karan Johar hearings from 19 Feb 2026 were not checked, and no studio notice
+to a sticker app was found. In the repository, the `template` key has no exemplar table to join to, OCR covers only
+English and Hindi, and nobody has measured how often the film details are right.
 
 ## Resolution path (easiest first)
 
 1. **Confirm the model names on a live run.** Read the `model` string in the newest `analysis` rows and the Actions
    variable `GROQ_VISION_MODEL`; expect `qwen/qwen3.8-27b`. No code change unless the variable points elsewhere.
-2. **Add the fields to the prompt and schema.** Extend `ANALYZE_SYSTEM`, `schemas.py` and `Analysis` with
-   `film_title`, `film_language`, `release_year`, `character`, `actor` (credit only, never a theme), `dialogue_text`
-   (script as written plus a romanisation), `song_title` and `era`, each with a 0-to-1 confidence and empty when
-   unsure. Keep `public_figure` as the safety signal it is. Qwen-class models name public figures, so the current Groq
-   call can try this at no new cost; the extra output tokens shrink the batch on the 8,000 tokens-per-minute free tier.
-   If accuracy on a 100-still owner-labelled set is poor, the cheapest provider that names public figures is Gemini 2.5
-   Flash-Lite at about $0.0001 per 512 px image (paid; owner approval). Claude and OpenAI are not candidates for the
-   naming fields. The prompt keeps "never guess who an ordinary person is": a name is asked only for a famous actor in
-   a film still, never for a private person.
+2. **Measure the film details.** The fields are built (see above). Score them on 100 stills the owner has labelled
+   before `film.packs` goes on. Not read today: the film's language, its year, the character, and how the people in the picture belong together (couple, friends, family, boss; asked for on 3 Dec 2026). If the free tier is too
+   small, the paid call is Gemini 2.5 Flash-Lite at about $0.0001 per 512 px image (owner approval). Claude and OpenAI
+   are not candidates for the naming fields.
 3. **OCR of burned-in captions.** For Hindi the current Tesseract pass stays as the free fallback. For Tamil, Telugu,
    Bengali and Kannada the measured choice is Google Cloud Vision OCR (1,000 free units a month, then $1.50 per 1,000);
-   for Devanagari a Gemini 2.5 Flash call reads best. Send the OCR text to the analysis as it does today, add
-   `dialogue_text` from it, and normalise romanised Hindi with the text model. Beyond 1,000 a month is an owner question.
+   for Devanagari a Gemini 2.5 Flash call reads best. Send the OCR text to the analysis as it does today and normalise
+   romanised Hindi with the text model. Beyond 1,000 a month is an owner question.
 4. **An in-house template library.** Keep a table of exemplars (pHash, CLIP embedding, template name, film, scene,
    character), seeded from Imgflip's free list and grown from our own collected pictures: pHash within 8 bits for
    re-posts, CLIP nearest neighbour for recaptions, and a human confirming each new exemplar because automatic clusters
@@ -270,31 +267,24 @@ table to join to, OCR covers only English and Hindi, and the pack namer forbids 
    fields. CLIP on the CPU runner is untimed; run it as a batch step and measure.
 5. **Song identification for clips only.** Send a 12-second excerpt of a HandNavigate MP4 to AudD's free 300 calls as a
    coverage test on Hindi, Tamil and Telugu film songs; store the MusicBrainz id it returns, never Spotify fields. For
-   stills, `song_title` can only come from a lyric line, a "song:" caption or a label watermark, stored with the note
-   "inferred from caption". The $5 a month tier is an owner question.
-6. **Movie packs.** Add fixed series keys beside today's situation and feeling buckets: `film:` (one film), `dialogue:`
-   (one line) and `era:` (pre-1966, 70s to 90s, 2000s), with the emotion buckets already there. Never a key for an
-   actor; the actor stays in credit metadata and search. Relax the namer rule so a `film:` pack may carry the title.
-   Films first published up to 1965 are out of copyright and the safest first lane, though their songs are not. The
-   personality-rights orders (Anil Kapoor, Jackie Shroff, Karan Johar, Rajinikanth) target exactly the "actor plus
-   catchphrase" pack, and the Karan Johar court left parody and caricature alone, so film and emotion packs sit on the
-   right side of that line while an actor pack does not. Source credit, the takedown flow, re-ingestion blocking and
-   the `protected_people` table stay as they are.
-7. **Licence-clean metadata.** Enrich `film_title` from Wikidata (CC0: title, language, year, cast with character
-   role) and `song_title` from MusicBrainz (CC0). TMDB permits no commercial use without a written agreement and caps
-   caching at six months; IMDb's datasets are non-commercial and forbid building a film database; OMDb is CC BY-NC.
-   None may feed an app that earns revenue unless the owner signs an agreement.
+   stills, `song` can only come from a lyric line, a "song:" caption or a label watermark. The $5 a month tier is an
+   owner question.
+6. **Movie packs.** The series key `film:` (one film) is built and waits for its switch; `dialogue:` (one line) and
+   `era:` (pre-1966, 70s to 90s, 2000s) are not built. Never a key for an actor. Films first published up to 1965 are
+   out of copyright and the safest first lane, though their songs are not. The personality-rights orders (Anil Kapoor,
+   Jackie Shroff, Karan Johar, Rajinikanth) target exactly the "actor plus catchphrase" pack, and the Karan Johar court
+   left parody and caricature alone, so film and emotion packs sit on the right side of that line while an actor pack
+   does not. Source credit, the takedown flow, re-ingestion blocking and the `protected_people` table stay as they are.
+7. **Licence-clean metadata.** The Wikidata check (CC0) of a film's or song's name and year is built and off
+   (`titles.py`, `film.wikidata`); MusicBrainz (CC0) is not used. TMDB permits no commercial use without a written
+   agreement and caps caching at six months; IMDb's datasets are non-commercial and forbid building a film database;
+   OMDb is CC BY-NC. None may feed an app that earns revenue unless the owner signs an agreement.
 
 ## Open questions for the owner
 
-1. Stay on Groq's Qwen for the film and actor fields (free, accuracy on Indian cinema untested) or add Gemini 2.5
-   Flash-Lite at about $0.0001 per image, a paid service needing approval?
-2. Who labels the 100-still test set that decides whether step 2 can drive packs, and which languages come first?
-3. Google Cloud Vision OCR for Tamil and Telugu captions: 1,000 free a month, then $1.50 per 1,000. Approve paid use?
-4. AudD for clips: 300 free, then $5 a month for 1,000. Approve the paid tier if the coverage test passes?
-5. Pack naming: may a film pack carry the film's title (today's namer rule forbids it), and should the first movie
-   packs be by film, by dialogue or by era (pre-1966 first)?
-6. Reverse image search for stills our library does not know: Cloud Vision Web Detection ($3.50 per 1,000 after
+1. Who labels the 100-still test set that decides whether the details can drive packs, and which languages come first?
+2. Google Cloud Vision OCR for Tamil and Telugu captions: 1,000 free a month, then $1.50 per 1,000. Approve paid use?
+3. AudD for clips: 300 free, then $5 a month for 1,000. Approve the paid tier if the coverage test passes?
+4. Reverse image search for stills our library does not know: Cloud Vision Web Detection ($3.50 per 1,000 after
    1,000 free) or Google Lens through a scraper (the same risk class as the Pinterest decision of 3 Dec 2026)?
-7. Should the actor credit be visible to users in search and on the credit line, or stored only for admins?
-8. Should TMDB be approached for a written agreement, or is Wikidata-only metadata acceptable for the first year?
+5. Should TMDB be approached for a written agreement, or is Wikidata-only metadata acceptable for the first year?

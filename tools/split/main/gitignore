@@ -1,0 +1,9 @@
+# The services beside this file are repositories of their own (tools/all.mjs)
+/stickerdock-*/
+/handNavigation/
+
+# Keys never go into Git
+.env
+.env.*
+
+.DS_Store

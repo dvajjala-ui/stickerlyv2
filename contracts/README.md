@@ -11,7 +11,7 @@ What passes between StickerDock's services. A service knows its own code and the
 | `admin-actions.json` | admin → database | Named admin actions, and the tables the admin still uses directly |
 | `RULES.md` | everyone | The content and safety rules every service keeps |
 
-A service's repository may hold only the files it needs.
+A repository may hold only the files it needs. The backend is not live yet, so today the collector writes into the database itself.
 
 **The database service owns this folder, and the backend owns `intake.json`.** To change something: first in the owner's repository, with
 its tests; then in the services that use it. Adding a field or a call is safe. Removing or renaming one breaks app versions people already

@@ -1,5 +1,8 @@
 # Cheap vision-judge LLM APIs, read 10 Dec 2026
 
+**State, 25 Dec 2026:** the judge is built and would use Google's `gemini-flash-lite-latest`, but it has never run,
+because there is no `JUDGE_API_KEY` yet (owner).
+
 Research notes for the sticker judge (`backend/worker/stickerworker/ai/sticker_judge.py`, TODO 20), gathered by a
 research agent on 10 Dec 2026. Nothing here was tested with a real key. Prices change: read the provider's own
 pricing page before paying. The judge takes any OpenAI-compatible endpoint, so the model is a setting

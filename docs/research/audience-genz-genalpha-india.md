@@ -1,11 +1,13 @@
 # Young India wants humour, honesty and safe trends
 
-**Status (9 Dec 2026).** Asked by the owner on 9 Dec 2026 as TODO point 18(e) (how Gen Z, "in,asot" and Gen Alpha
-would like the app; maybe support a cause) and the trend half of 18(f) (politics, movies and other trending topics as
-sticker content). The owner's word "in,asot" is unclear and was read as millennials. This page is research only:
-nothing is built, no setting was changed, and no proof of concept starts until the owner answers the questions at the
-end. Sources are the research notes of 9 Dec 2026 (web, every fact dated and linked) and the repository files named
-below. Claims the notes could not confirm at a primary source are marked "(not verified)". Not legal advice.
+**State, 25 Dec 2026:** research only; "For you" and the weekly summary are worked out on the phone and GPT brings
+news topics without politics, but the store's age group, a cause, more languages and a politics check on Google's
+trends are open.
+
+Asked by the owner on 9 Dec 2026 (TODO 18): how Gen Z, "in,asot" (unclear, read as millennials) and Gen Alpha would
+like the app, whether it could support a cause, and which trending topics can become stickers. Sources are the
+research notes of 9 Dec 2026 (web, every fact dated and linked) and the repository files named below. Claims the notes
+could not confirm at a primary source are marked "(not verified)". Not legal advice.
 
 **Short answer.** Young Indians will like StickerDock for the reason it was built: WhatsApp is where they already are
 (**94% of Indian monthly WhatsApp users open it daily, about 38 minutes a day**, Sensor Tower for Nov 2025) and
@@ -19,22 +21,21 @@ causes are the least accepted by Indians of every age. Trending topics split cle
 art, festivals and short film-dialogue remakes are safe; film stills and IPL frames "as found" carry copyright
 exposure that the mandatory credit-and-takedown flow must absorb inside the 3-hour window the Feb 2026 IT Rules set;
 altered politician likenesses are the one lane where people were arrested in 2025-2026. The worker's trends stage
-already reads the best free India signal (Google Trends RSS, live on 9 Dec 2026); the next free additions are
-YouTube's India chart and Tenor's trending terms, and the paid ones (X at $0.010 per trends request) are owner
-questions.
+already reads the best free India signal (Google Trends RSS, live on 9 Dec 2026); the next free addition is YouTube's
+India chart, and the paid ones (X at $0.010 per trends request) are owner questions.
 
 ## Problem
 
-The owner's 9 Dec 2026 message (read line by line in `docs/TODO.md`, point 18) asks how Gen Z, millennials and Gen
-Alpha would like the app, whether it could support a cause, and whether politics, movies and other trending topics can
-become sticker content. The repository answers none of this directly. The product page describes the user as someone
-in India with more than one WhatsApp who sends Hinglish reactions all day; no page says who that is by age, which
-languages beyond Hindi matter, or what a sixteen-year-old on a parent's phone should see. The 18+ adult-humour lane
-and the owner's wish for anonymous-only accounts (18(a)) pull the store rating towards adults; the wish to reach Gen
-Alpha pulls the other way, and Indian data law since 14 Nov 2025 treats everyone under 18 as a child. "Support a
-cause" has no format, partner or legal check. Trending topics already feed the worker, but the politics switch
-defaults to publish, the politician filter runs at create time rather than when a trend is stored, and since 9 Dec
-2026 nothing is held for review, so every lane's risk lands on the hard rules and the takedown flow.
+The owner's 9 Dec 2026 message (`docs/TODO.md`, point 18) asks how Gen Z, millennials and Gen Alpha would like the
+app, whether it could support a cause, and whether politics, movies and other trending topics can become sticker
+content. The repository answers none of this directly. The product page describes the user as someone in India with
+more than one WhatsApp who sends Hinglish reactions all day; no page says who that is by age, which languages beyond
+Hindi matter, or what a sixteen-year-old on a parent's phone should see. The 18+ adult-humour lane and the owner's
+wish for anonymous-only accounts (18(a)) pull the store rating towards adults; the wish to reach Gen Alpha pulls the
+other way, and Indian data law since 14 Nov 2025 treats everyone under 18 as a child. "Support a cause" has no format,
+partner or legal check. Trending topics already feed the worker, but the politics switch defaults to publish, the
+politician filter runs at create time rather than when a trend is stored, and since 9 Dec 2026 nothing is held for
+review, so every lane's risk lands on the hard rules and the takedown flow.
 
 ## How it works today
 
@@ -43,20 +44,20 @@ stickers every day, for people in India who send mostly Hinglish reactions and a
 lost stickers, ads and paywalls (`docs/PRODUCT.md`). The content strategy sets the voice: India and Hinglish first,
 "Hinglish > English > Hindi", the romanised spellings people type, captions of a few words in Anton or Noto Sans
 Devanagari, and local situations (chai, office, exams, salary, traffic, shaadi, cricket, festivals) over generic
-humour (`docs/CONTENT_STRATEGY.md`). No regional language beyond Hindi is in the pipeline. Accounts, payments and
-community uploads are out of this release; points 16 and 18(a) ask for anonymous-only accounts later.
+humour (`docs/CONTENT_STRATEGY.md`). No regional language beyond Hindi is in the pipeline. People can upload stickers
+without a name (`docs/research/anonymous-accounts.md`); there are no payments.
 
 **The 18+ lane and the hard rules.** `docs/CONTENT_POLICY.md` fixes six never-publish rules: sexually explicit
 material; anything sexual about a real identifiable person; anything not wholesome involving a child, with no adult
 label near a possible minor; hate, caste or religious abuse, harassment and gore; people under standing court orders;
 jokes about tragedy victims and false claims about real people. The 18+ lane is adult humour on clothed art (double
-meaning, flirty and spicy lines, savage roasts, mild gaali humour, dark and drinking jokes), self-declared 18+,
-blurred until opted in, never in the default feed and never mixed into general packs; users' own explicit imports live
-in an offline vault. Every published sticker carries a source credit and an AI-generated label where AI made or
-captioned it. A report from the app hides an item after three different reporters, and a takedown stores the hashes so
-the image is never ingested again, with a target of hours (3 for court or government orders, 2 for non-consensual
-intimate imagery). Since 9 Dec 2026 a plain photo of a private child is never published unchanged (TODO point 3). Film
-dialogue is fine as a short quote; song lyrics only as a short phrase.
+meaning, flirty and spicy lines, savage roasts, gaali humour, dark and drinking jokes), self-declared 18+, blurred
+until opted in, never in the default feed and never mixed into general packs; users' own explicit imports live in an
+offline vault. Every published sticker carries a source credit and an AI-generated label where AI made or captioned
+it. A report from the app hides an item after three different reporters, and a takedown stores the hashes so the image
+is never ingested again, with a target of hours (3 for court or government orders, 2 for non-consensual intimate
+imagery). Since 9 Dec 2026 a plain photo of a private child is never published unchanged (TODO point 3). Film dialogue
+is fine as a short quote; song lyrics only as a short phrase.
 
 **Politics and famous people.** `backend/worker/stickerworker/policy.py` keeps the hard rules as pure functions.
 Court-protected people (the `protected_people` table, seeded with the Delhi and Bombay High Court names and their
@@ -82,20 +83,20 @@ traffic, and deactivates fetched trends older than 48 hours while leaving owner-
 press-release feed has a parser but has been off by default since 8 Dec 2026: its address began serving an HTML page
 and its titles never became a sticker topic. A trend reaches a sticker by an explicit trend id or by a phrase match on
 caption, description or tags. Nothing in this stage checks for politicians; that check happens at create time under
-the "publish" default above.
+the "publish" default above. The topics that GPT finds in the news twice a day leave politics out
+(`stickerworker/editor/trends.py`).
 
-**First run and engagement.** TODO point 13 (done 9 Dec 2026) gives a first run of one page (pick moods, optional 18+,
-Skip at the top, stickers visible from the first second), an 18+ switch in the top bar that asks the age question once
-when turned on and is one tap to turn off, a "For you" row built from the moods picked and from words that recur on
-stickers the user sends (two sends or more), and a weekly "Your sticker week" recap with no streaks and no reminders,
-written to respect India's 2023 dark-pattern rules. A language pick was in the plan; the done note lists moods and 18+
-only. TODO point 2 records that the three 18+ collection topics (dark_memes, adult_humor, dirty_jokes) were verified
-on 9 Dec 2026 and are now in the daily rotation.
+**First run and engagement.** The first run is one page (pick moods, optional 18+, Skip at the top); there is no
+language pick. The 18+ switch at the top of Profile asks the age question when turned on and is one tap to turn off. A
+"For you" row follows the moods picked and the stickers the user sends, likes and saves, and a weekly "Your sticker
+week" recap has no streaks and no reminders, written to respect India's 2023 dark-pattern rules. Both are worked out
+on the phone. The three 18+ collection topics (dark_memes, adult_humor, dirty_jokes) were verified on 9 Dec 2026 and
+are in the daily rotation.
 
 **Already researched.** Indian pack taste, the Hinglish register, the 2027 occasion calendar and the
-personality-rights case list are in `docs/research/pack-curation-india.md`; trend selection for packs (a shortlist
-with event date, a verified context line and an expiry, 6-12 stickers per drop, the 48-hour window as the first cut)
-is in `docs/research/sticker-factory-plan.md`. This page does not repeat them.
+personality-rights case list are in `docs/research/pack-curation-india.md`. For trend packs an earlier plan set a
+shortlist with event date, a verified context line and an expiry, 6-12 stickers per drop, and the 48-hour window as
+the first cut.
 
 ## What competitors and research say
 
@@ -142,8 +143,8 @@ from companies that speak out on causes ([Sprout Social, 16 Oct
 2025](https://sproutsocial.com/insights/brand-activism/), country not stated); over half of India's young workforce
 lives paycheck to paycheck ([Deloitte India, 22 May
 2025](https://www.deloitte.com/in/en/about/press-room/on-the-job-learning-drives-career-growth-for-94-precent-of-genzs.html));
-and the r/ThirtiesIndia thread cited in `sticker-factory-plan.md` shows thirty-somethings saving stickers friends send
-and making their own from reaction images
+and an r/ThirtiesIndia thread shows thirty-somethings saving stickers friends send and making their own from reaction
+images
 ([Reddit](https://www.reddit.com/r/ThirtiesIndia/comments/1xbn4xo/millennials_where_do_you_get_your_whatsapp/)).
 
 ### Teens have a phone at home but often not their own; Gen Alpha is seen only through parents
@@ -350,10 +351,11 @@ $0.24 per 1,000 calls in 2023 (secondary sources; Reddit's wiki returned 403) ([
 2023](https://www.theregister.com/2023/04/18/reddit_charging_ai_api/);
 [Zuplo](https://zuplo.com/blog/2024/10/01/reddit-api-guide)). Tenor v2 refreshes trending terms hourly, takes country
 and locale parameters and a content filter, and searches in 45+ languages ([Tenor
-endpoints](https://developers.google.com/tenor/guides/endpoints)); GIPHY's trending must be called client-side, shown
-unreordered with "Powered by GIPHY" and never mixed with other content, and new keys are beta keys at 100 calls an
-hour (search summary) ([GIPHY trending](https://developers.giphy.com/docs/api/endpoint/trending/); [GIPHY
-docs](https://developers.giphy.com/docs/api)). Sticker.ly's home feed has been a trending scroll since 2020
+endpoints](https://developers.google.com/tenor/guides/endpoints)), but its API shut down on 30 Jun 2026
+([9to5Google](https://9to5google.com/2026/06/30/google-tenor-api-gif-updates/)); GIPHY's trending must be called
+client-side, shown unreordered with "Powered by GIPHY" and never mixed with other content, and new keys are beta keys
+at 100 calls an hour (search summary) ([GIPHY trending](https://developers.giphy.com/docs/api/endpoint/trending/);
+[GIPHY docs](https://developers.giphy.com/docs/api)). Sticker.ly's home feed has been a trending scroll since 2020
 ([YourStory, Jan 2020](https://yourstory.com/2020/01/app-friday-photo-editing-stickerly-whatsapp-stickers)).
 
 ## Gaps
@@ -370,9 +372,7 @@ young Indians' appetite for political memes; no court ruling settles whether sat
 protected; the gazette text of the Feb 2026 amendment and the list of two-hour removals were not retrieved.
 Sticker.ly's trending algorithm is undocumented; GIPHY and Tenor publish no India editorial feed; X's trends coverage
 for Indian places was not checked; Reddit's official terms returned 403. On the repository side: the trends stage
-filters tragedies and protected people but not politicians; the first run has no language pick; and nothing read for
-this page says whether the "For you" row and the weekly recap are computed on the phone only, which decides their DPDP
-exposure.
+filters tragedies and protected people but not politicians, and the first run has no language pick.
 
 ## Resolution path (easiest first)
 
@@ -391,24 +391,22 @@ already fits a habit where 94% open WhatsApp daily. Treat the phone as shared: w
 should survive a sign-out. For millennials the notes are thin; the office, payday and family-group situations in
 `pack-curation-india.md` match "over half ... paycheck to paycheck" and the r/ThirtiesIndia habit of saving friends'
 stickers, and nothing else need change for them. Gen Alpha reaches the app through a parent's phone (18.5% have their
-own social accounts; 78.1% of parents set rules), so wholesome family-group content (the Cute Kids theme in
-`sticker-factory-plan.md`: original art, never a private child's photo, never near the 18+ lane) serves them without
-building for children.
+own social accounts; 78.1% of parents set rules), so wholesome family-group content (a Cute Kids theme: original art,
+never a private child's photo, never near the 18+ lane) serves them without building for children.
 
 ### 2. The minors question: options with their costs, no decision here
 
 | Option | What it means | Cost and risk |
 | --- | --- | --- |
-| A. Adults only, as today | Declare an adult target audience on Play; the self-declared 18+ switch stays the only gate; no Families obligations. | The rating questionnaire will likely put the app at Mature 17+ on Play and 18+ on Apple because of the 18+ lane; "mild gaali humour" sits next to Play's profanity ban, which has no adult carve-out; under-18s are officially out, though they still see the general feed on a parent's phone. |
+| A. Adults only, as today | Declare an adult target audience on Play; the self-declared 18+ switch stays the only gate; no Families obligations. | The rating questionnaire will likely put the app at Mature 17+ on Play and 18+ on Apple because of the 18+ lane; gaali humour sits next to Play's profanity ban, which has no adult carve-out; under-18s are officially out, though they still see the general feed on a parent's phone. |
 | B. Neutral age screen at first run, mixed audience | Ask age neutrally (no nudging), then hide the 18+ switch and usage-based personalisation for anyone under 18. | Triggers Play Families: the neutral screen, no interest-based ads, an "adult action" before adult areas, and no anonymous-chat targeting of children (18(a) accounts only upload, there is no chat, so this is workable). Knowing a user is a child creates DPDP duties: verifiable parental consent under Rule 10, enforced from about May 2027. Apple accepts declared age (1.2.1(a)). |
 | C. Teen/13+ build without the 18+ lane | Split the lane into a separate adult app, or drop it. | Matches Sticker.ly's 4+ positioning and loses the differentiator the notes identify; two builds double the release work. |
 
 Whatever the option, the DPDP point is the same: s.9(3) bars tracking and behavioural monitoring of anyone under 18,
 and the app cannot know ages. The weekly recap and the "For you" words taken from stickers a user sends are
 usage-derived; the moods picked on first run are declared and contextual, which commentators treat as outside the ban.
-Two cheap defaults exist: keep every usage-derived feature on the phone with nothing sent to the server, or switch
-usage-based personalisation on only after the 18+ declaration. Which the app does today is an open question below. No
-tracking of under-18s also rules out a behavioural ad SDK in every option.
+The app works both out on the phone and sends nothing about the person for them. No tracking of under-18s also rules
+out a behavioural ad SDK in every option.
 
 ### 3. "Support a cause": formats ranked by risk and cost
 
@@ -439,19 +437,18 @@ performative activism, so a cause without a partner, a number and a ledger does 
 ### 5. Trend sources to add to the trends stage, free ones first
 
 Google Trends RSS stays the base; the 9 Dec 2026 fetch shows it already carries cricket, regional film and TV, with
-India news links to verify a context line. Four free changes come first. Add a politics check at trend time by reusing
+India news links to verify a context line. Two free changes come first. Add a politics check at trend time by reusing
 `POLITICS_RE`, so a political search spike never enters `trends` unless the owner types it in as an owner topic. Add
 YouTube's `videos.list` with `chart=mostPopular` and `regionCode=IN`: a free key, one unit per call out of 10,000 a
 day, and since 21 Jul 2025 it returns Music, Movies and Gaming, which maps onto the movies and songs categories the
-migration already seeds. Add Tenor v2 trending terms with `country=IN` and a Hindi locale as a keyword signal only
-(free key, hourly refresh, content filter on); Tenor's media is not ingested, and a Tenor-to-GIPHY migration guide
-exists, so treat the endpoint as something that may move. Owner topics (`source=owner`) already exist and remain the
-cheapest trend of all. GIPHY's trending endpoint is not for the worker: it must be called client-side, shown
-unreordered and never mixed. The paid sources are owner questions with their prices: X trends at $0.010 per request
-and $0.005 per post read with no minimum (eight polls a day is about $2.40 a month before any post reads; India place
-coverage unchecked); Reddit's commercial tier at about $0.24 per 1,000 calls (2023, secondary), the free tier being
-non-commercial; the Google Trends API alpha (application only, no price, and no Trending Now, so of little use for
-this purpose). Supabase Pro matters only if polling and stored rows grow; its price is not in these notes.
+migration already seeds. Tenor's trending terms were the third idea, until its API shut down on 30 Jun 2026. Owner
+topics (`source=owner`) already exist and remain the cheapest trend of all. GIPHY's trending endpoint is not for the
+worker: it must be called client-side, shown unreordered and never mixed. The paid sources are owner questions with
+their prices: X trends at $0.010 per request and $0.005 per post read with no minimum (eight polls a day is about
+$2.40 a month before any post reads; India place coverage unchecked); Reddit's commercial tier at about $0.24 per
+1,000 calls (2023, secondary), the free tier being non-commercial; the Google Trends API alpha (application only, no
+price, and no Trending Now, so of little use for this purpose). Supabase Pro matters only if polling and stored rows
+grow; its price is not in these notes.
 
 What this changes: the audience question is mostly answered by things the app already does (WhatsApp-first, Hinglish,
 humour, no streaks) plus restraint in copy and a language plan; the two real decisions are the store rating the 18+
@@ -462,23 +459,20 @@ lane forces and whether politics stays on "publish" while the law gives three ho
 1. Who is the audience on the store: adults only (declare an adult target audience, accept Mature 17+/18+ ratings), a
    mixed audience with a neutral age screen, or a Teen/13+ build with the 18+ lane split out? The page does not decide
    this.
-2. Should the "For you" row and the weekly recap stay on the phone only, with nothing sent to the server, and should
-   usage-based personalisation wait until 18+ is switched on? The repository files read here do not say where they are
-   computed.
-3. "Mild gaali humour" is allowed in the 18+ lane today; Play's profanity ban has no adult carve-out. Keep it, soften
-   it, or keep it out of anything a reviewer sees?
-4. Politics: the switch defaults to "publish". Set it to "block" for auto-built packs given the arrests and the 3-hour
+2. Gaali stays in the 18+ lane (owner, 10 and 23 Dec 2026), but Play's profanity ban has no adult carve-out. Who checks
+   this with a lawyer or against Play's policy before a public release?
+3. Politics: the switch defaults to "publish". Set it to "block" for auto-built packs given the arrests and the 3-hour
    takedown rule, or keep it on and accept the risk? Either way, should the trends stage filter political topics at
    fetch time (free change)?
-5. Film stills and IPL frames "as found": keep publishing them with credit and takedown (the standing decision), or
+4. Film stills and IPL frames "as found": keep publishing them with credit and takedown (the standing decision), or
    restrict trending film and cricket content to remakes, cut-outs and original art?
-6. A cause: which lane (education, environment, health; never politics), which named partner, and which format from
+5. A cause: which lane (education, environment, health; never politics), which named partner, and which format from
    the ranked table? A revenue pledge needs revenue, and payments are out of this release.
-7. Paid trend sources: approve X at $0.010 per trends request plus $0.005 per post read, Reddit's commercial tier
+6. Paid trend sources: approve X at $0.010 per trends request plus $0.005 per post read, Reddit's commercial tier
    (about $0.24 per 1,000 calls, 2023, secondary), or neither? Apply for the Google Trends API alpha (no price listed,
    no Trending Now)? Supabase Pro only if needed; price not researched here.
-8. Which languages after Hindi? Telugu items appear in the trends feed; the strategy today is Hinglish, English and
+7. Which languages after Hindi? Telugu items appear in the trends feed; the strategy today is Hinglish, English and
    Hindi only.
-9. Does "in,asot" mean millennials? If it meant something else, this page covers the wrong cohort.
-10. Gen Alpha: serve them only through parents' phones with wholesome family content (no Families regime, no
-    children's data), or build for under-13s and take on Play Families and verifiable parental consent?
+8. Does "in,asot" mean millennials? If it meant something else, this page covers the wrong cohort.
+9. Gen Alpha: serve them only through parents' phones with wholesome family content (no Families regime, no
+   children's data), or build for under-13s and take on Play Families and verifiable parental consent?

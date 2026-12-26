@@ -1,25 +1,24 @@
 # StickerDock on iPhone
 
 The iPhone app is the same Kotlin Multiplatform library and Compose UI as Android (`app/shared`), plus an iOS
-host (`app/shared/src/iosMain`) and a thin SwiftUI shell (`app/iosApp`). Nothing here is verified on an iPhone yet:
-say so until a device check has been done, and name the `ios.yml` run that passed.
-
-**State on 24 Dec 2026.** The code covers what Android's app does, apart from
+host (`app/shared/src/iosMain`) and a thin SwiftUI shell (`app/iosApp`). It does what Android's app does, apart from
 "What stays impossible on iPhone" and "Known gaps" below.
-The Kotlin side (`iosMain`, `iosTest`) type-checks on Windows; the iosTest suite has not been run, because it needs a
-simulator. The Swift files (app shell, keyboard, Share extension), `project.yml` and the asset catalog have not been
-compiled: the first macOS CI run is their first real check.
+
+**Nobody has seen it on a real iPhone yet.** Say so until a device check has been done. The newest `ios.yml` run that
+passed is 51533732577 of 24 Dec 2026 (commit 39e8e6e): the whole app, Swift included, builds on a Mac and the simulator
+tests pass. What came later, mainly sending in a sticker, compiles on the PC and waits for the next Mac run.
 
 ## Files
 
 | Path | What |
 | --- | --- |
-| `app/shared/src/iosMain/kotlin/app/stickerdock/ios/MainViewController.kt` | `MainViewController()` (Compose UI + iOS host) and `openUrl(url)` for everything iOS opens the app with: files, `stickerdock://pack/<id>`, `stickerdock://reply`; toast-style message overlay |
-| `.../ios/IosGraph.kt` | Database driver, `Library`, sticker files, prefs (NSUserDefaults), Discover client from Info.plist, event log |
+| `app/shared/src/iosMain/kotlin/app/stickerdock/ios/MainViewController.kt` | `MainViewController()` (Compose UI + iOS host) and `openUrl(url)` for everything iOS opens the app with: files, `stickerdock://pack/<id>`, `stickerdock://reply`; short messages |
+| `.../ios/IosGraph.kt` | Database driver, `Library`, sticker files, prefs (NSUserDefaults), Discover, sync and creator clients from Info.plist, event log |
 | `.../ios/IosHost.kt` | `HostActions` for iOS: WhatsApp, imports (queue, progress, pause, resume), send and save, creators, profile photo, reply finder, reading words, keyboard, backup, diagnostics, maintenance |
 | `.../ios/Presenter.kt` | File and photo pickers, share sheet, alerts, action sheet, the app's Settings page |
 | `.../ios/PhotoLibrary.kt`, `FolderBookmark.kt` | Saving to Photos (add-only); remembering the folder of a paused import |
-| `.../ios/create/` | Photo, video and text creators, and the WebP encoder (Skia's libwebp, already in the app for Compose) |
+| `.../ios/IosCreatorPhone.kt` | Sending in a sticker: the file picker and the remembered creator |
+| `.../ios/create/` | What the shared sticker maker (`commonMain/.../create/`) needs from iOS: pickers, cut-out (Vision), video frames, WebP encoder (Skia's libwebp) |
 | `.../ios/text/`, `.../ios/reply/` | Text recognition (Vision), the queue that reads words on stickers; the Share extension's inbox |
 | `.../ios/keyboard/` | Copies the library to the App Group folder for the keyboard |
 | `.../ios/NativeIo.kt`, `Images.kt` | NSData ↔ ByteArray, memory-mapped file reader, POSIX file writer, folders; tray PNG, dHash, PNG and GIF copies, downscaled photos |
@@ -27,11 +26,11 @@ compiled: the first macOS CI run is their first real check.
 | `.../ios/imports/` | Archive import (all Android formats), folder import with the resumable journal, WebP checks (pure Kotlin) |
 | `.../ios/export/Archives.kt` | `.wastickers` pack share and library backup writers (pure Kotlin) |
 | `.../ios/zip/` | ZIP reader/writer (pure Kotlin) and raw-DEFLATE through the system zlib |
-| `app/shared/src/iosTest/` | Simulator tests: ZIP (incl. a `java.util.zip` fixture), imports, backup round trip, WhatsApp JSON, UIKit image work |
+| `app/shared/src/iosTest/` | Simulator tests: ZIP (incl. a `java.util.zip` fixture), imports, backup round trip, WhatsApp JSON, UIKit images, keyboard copy, reply inbox, sticker maker, creator |
 | `app/iosApp/project.yml` | XcodeGen spec (`xcodegen generate` → `StickerDock.xcodeproj`, not committed) |
 | `app/iosApp/iosApp/` | `StickerDockApp.swift`, `ContentView.swift`, `Info.plist`, `StickerDock.entitlements` (App Group), `Assets.xcassets` (app icon), `PrivacyInfo.xcprivacy` |
 | `app/iosApp/Keyboard/`, `app/iosApp/Share/` | Keyboard and Share extensions (Swift only) |
-| `.github/workflows/ios.yml` | macOS CI: framework link, unsigned simulator app build, simulator tests |
+| `.github/workflows/ios.yml` | macOS CI: framework link, unsigned simulator app build, check of both extensions, simulator tests |
 
 ## How the iPhone host works
 
@@ -44,7 +43,6 @@ compiled: the first macOS CI run is their first real check.
   `STICKERDOCK_DISCOVER_URL` / `STICKERDOCK_DISCOVER_KEY` (empty by default = offline). Pass them on the
   `xcodebuild` command line or in an untracked `*.local.xcconfig`; never commit keys. (In an xcconfig, `//` starts a
   comment: write `https:/$()/host`.)
-- **Messages**: `showMessage` shows a short overlay above the bottom bar (Android uses a Toast).
 - **Send and save**: one or more stickers through the share sheet (as WebP, or PNG for still ones), a Discover sticker,
   a pack file to Files, stickers to Photos (PNG; moving ones as GIF, because Photos shows only the first picture of a
   moving WebP). Vault stickers and packs are refused everywhere. A sticker counts as used only when the sheet reports it
@@ -113,7 +111,7 @@ Exactly what WhatsApp's official iOS sample does (github.com/WhatsApp/stickers, 
 ## What stays impossible on iPhone
 
 - **No live updates.** WhatsApp stores its own copy of the pack. Edits in StickerDock don't reach it; send the pack
-  again. Whether WhatsApp then replaces the old copy or adds another is WhatsApp's choice — check on a device.
+  again. Whether WhatsApp then replaces the old copy or adds another is WhatsApp's choice: check on a device.
 - **No "added" state.** iOS gives no way to ask WhatsApp which packs it has, so the app never shows a pack as added.
 - **No choice between WhatsApp and WhatsApp Business.** Both register `whatsapp://`; iOS decides which one opens.
   StickerDock shows one "WhatsApp" target.
@@ -122,7 +120,6 @@ Exactly what WhatsApp's official iOS sample does (github.com/WhatsApp/stickers, 
 - **One pack per send**, through the pasteboard; nothing runs in the background and there is no ContentProvider.
 - **No access to WhatsApp's files.** Received stickers can't be imported from WhatsApp on iPhone; use a backup,
   `.wastickers` files or a folder copied from Android.
-
 - **Whether the keyboard is on.** iOS doesn't tell the app, so the app explains the steps and never claims it is on or off.
 - **Sending a sticker straight from the keyboard.** A keyboard can only insert text; pictures go through copy and paste.
 - **Choosing the keyboard for the person**, or opening the exact Settings page for it: the app opens its own page.
@@ -130,7 +127,7 @@ Exactly what WhatsApp's official iOS sample does (github.com/WhatsApp/stickers, 
 ## Known gaps
 
 - WebM video stickers (Telegram) can't be read on iPhone. An import counts them and says so.
-- Web links shared from Safari and other apps don't arrive; text that holds a Telegram link does.
+- Web links shared from Safari and other apps don't arrive.
 - Text recognition works only while the app is open; there is no background job as on Android.
 - ZIP writing is STORED only and without ZIP64: at most 65 535 files and 4 GB per archive. Reading supports STORED,
   DEFLATE, data descriptors and ZIP64; encrypted archives are rejected.
@@ -142,18 +139,19 @@ Exactly what WhatsApp's official iOS sample does (github.com/WhatsApp/stickers, 
 
 ## Build
 
-### CI — `.github/workflows/ios.yml` (macos-15; pushes/PRs touching `app/shared`, `app/iosApp` or the Gradle setup, or manual)
+### CI: `.github/workflows/ios.yml` (macos-15; pushes/PRs touching `app/shared`, `app/iosApp` or the Gradle setup, or manual)
 
-macOS runner minutes count 10× against the Actions quota of a private repository, so Android-only changes don't
-trigger this workflow.
+GitHub is short of Macs: on 24 Dec 2026 two runs waited 15 minutes and never started. So changes to Android alone don't
+start this workflow. Mac minutes are free in a public repository; in a private one each counts ten times.
 
-1. JDK 21 (Temurin), Gradle cache, newest stable Xcode on the runner (Kotlin 2.4 targets the Xcode 26 SDKs;
-   macos-15 defaults to 16.4).
+1. JDK 21 (Temurin, or Azul when Temurin's site is down), Gradle cache, newest stable Xcode on the runner (Kotlin 2.4
+   targets the Xcode 26 SDKs; macos-15 defaults to 16.4).
 2. `./gradlew :shared:linkDebugFrameworkIosSimulatorArm64`.
 3. `brew install xcodegen`, `xcodegen generate` in `app/iosApp`.
 4. `xcodebuild build -scheme StickerDock -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO`;
    the target's pre-build script runs `./gradlew :shared:embedAndSignAppleFrameworkForXcode` from `app/`.
-5. `./gradlew :shared:iosSimulatorArm64Test` — iosTest on the simulator (also runs when step 4 failed).
+5. Both extensions must be inside the app, with its version number; iOS ignores them otherwise.
+6. `./gradlew :shared:iosSimulatorArm64Test`: iosTest on the simulator (also runs when step 4 or 5 failed).
 
 Nothing is signed, uploaded or deployed. `app/gradlew` is committed without the executable bit, so CI runs
 `chmod +x` and the Xcode script calls it through `/bin/sh`.
@@ -180,14 +178,14 @@ cd iosApp && xcodegen generate && open StickerDock.xcodeproj
 ```
 
 Run the `StickerDock` scheme on an iPhone simulator. For a device, set your team in `DEVELOPMENT_TEAM`
-(project.yml or Xcode → Signing). `app/gradle.properties` caps the Gradle daemon at 2 GB for the 8 GB Windows PC;
-Kotlin/Native links the Compose framework inside that daemon, so on a Mac (and in CI) put
-`org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g` in `~/.gradle/gradle.properties` if the link runs out of memory.
+(project.yml or Xcode → Signing). The project gives Gradle only 2 GB, for the 8 GB Windows PC. If linking runs out of
+memory, put `org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g` in `~/.gradle/gradle.properties`, as CI does.
 
 ## Install the latest build on an iPhone
 
-Every push to `main` that changes `app/` or `contracts/` builds an unsigned device `.ipa` in `.github/workflows/release.yml` and attaches it to the
-rolling [`latest` release](https://github.com/dvajjala-ui/stickerlyv2/releases/tag/latest) as
+Every push to `main` that changes `app/` or `contracts/` builds an unsigned device `.ipa` in
+`.github/workflows/release.yml` and attaches it to the rolling
+[`latest` release](https://github.com/dvajjala-ui/stickerlyv2/releases/tag/latest) as
 `StickerDock-ios-unsigned.ipa`. iOS only runs signed apps, so the file needs signing on the way in:
 
 1. Install [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) on a PC or Mac. Both sign with your own
@@ -196,17 +194,16 @@ rolling [`latest` release](https://github.com/dvajjala-ui/stickerlyv2/releases/t
 3. On the iPhone, trust the developer profile (Settings → General → VPN & Device Management) and turn on Developer Mode
    if iOS asks.
 
-TestFlight replaces all of this once there is an Apple Developer account (below). The release build is untested on
-a device until someone does these steps, so treat it as a preview.
+TestFlight replaces all of this once there is an Apple Developer account (below). Until then the build is a preview.
 
 ## Needs a Mac and an Apple developer account
 
 - Signing and provisioning (team id, the `app.stickerdock` bundle id), running on an iPhone.
-- TestFlight / App Store: review of `PrivacyInfo.xcprivacy` (declares
-  UserDefaults, file timestamps, boot time and disk space; no tracking; since 24 Dec also the data a person can choose
-  to send: email, account id, stickers and their words, likes. The App Store privacy answers must say the same), export compliance
-  (`ITSAppUsesNonExemptEncryption = false`: HTTPS only), age rating and App Review rules for the 18+ lane and any
-  user-generated content, the App Store link for `STICKERDOCK_APP_STORE_LINK`.
+- TestFlight / App Store: review of `PrivacyInfo.xcprivacy`. It declares UserDefaults, file timestamps, boot time and
+  disk space, no tracking, and the data a person can choose to send: email, account id, stickers and their words, likes.
+  The App Store privacy answers must say the same. Also export compliance (`ITSAppUsesNonExemptEncryption = false`: HTTPS
+  only), age rating and App Review rules for the 18+ lane and any user-generated content, and the App Store link for
+  `STICKERDOCK_APP_STORE_LINK`.
 - The App Group `group.app.stickerdock` registered for the app and both extensions.
 
 ## Device checks before claiming anything
@@ -224,11 +221,13 @@ a device until someone does these steps, so treat it as a preview.
 9. Set, change and remove the profile photo; update the app and check the photo is still there.
 10. Find a reply from a screenshot in English and in Hindi; share a message and a picture from WhatsApp to StickerDock.
 11. Search for a word printed on a sticker. Does diagnostics say Hindi is read?
-12. Turn on the keyboard with Allow Full Access; copy and paste a still and a moving sticker in WhatsApp.
+12. Turn on the keyboard with Allow Full Access; paste a still and a moving sticker in WhatsApp: as sticker or as photo?
 13. Back up with the vault, restore on another phone, and check the vault pack is still private.
+14. Submit a sticker (Profile) with the file picker; close the app, open it again: is it still the same creator?
 
-## Shared-code changes recommended (not made here)
+## Code that could still be shared
 
-- A message flow on `HostActions` the shared Scaffold shows as a snackbar, instead of each platform drawing its own.
-- Move the pure-Kotlin ZIP, archive import/export and WhatsApp-JSON code from `iosMain` to `commonMain`, so Android
-  and iOS share one implementation and `jvmTest` covers it.
+- Short messages (`HostActions.showMessage`): the iPhone draws an overlay above the bottom bar, Android uses a Toast. The
+  shared Scaffold could show them.
+- The pure-Kotlin ZIP, archive import and export, and WhatsApp JSON in `iosMain`. In `commonMain` both phones would use
+  them and `jvmTest` would cover them. What decides the packs of a ZIP (`imports/ArchivePlan.kt`) is shared already.

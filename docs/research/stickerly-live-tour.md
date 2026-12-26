@@ -1,9 +1,13 @@
 # Sticker.ly live tour: measured UI, feature gaps and build plan
 
-This page adds to [stickerly-apk-ui-review.md](stickerly-apk-ui-review.md), a static read of the APK, and
-[competitor-teardown.md](competitor-teardown.md), which covers architecture, monetisation and the WhatsApp contract. It
-records what the running app does on a real phone, corrects the APK review's inferred values, and turns the gaps into a
-build plan for StickerDock.
+**State, 25 Dec 2026:** most of the "do first" items (P0) and of 6.9 are built, some in another shape; still open are
+the automatic cut-out, lasso and redo in the maker, movable text and more fonts there, "Start from a look" in the Create sheet, short pack codes, "Not for me" on a pack, sorting in search,
+source pages, round category pictures in Discover and tabs that keep their place.
+
+This page adds to [competitor-teardown.md](competitor-teardown.md), which covers architecture, monetisation and the
+WhatsApp contract. It records what the running app does on a real phone, corrects the values read from its APK on 4
+Dec 2026 ("the APK review"), and turns the gaps into a build plan for StickerDock. "Ours" is our app on 4 Dec
+(sections 3 to 5) and 8 Dec 2026 (section 6), not today's.
 
 **Copy structure and patterns only.** Sticker.ly's name, logo, art, illustrations, icons, palette and copy are theirs.
 Nothing from the app is copied into this repo, and every plan item below uses our own tokens (`Theme.kt`), our own icons
@@ -130,8 +134,8 @@ and our own words.
   - a 2-line centred bio;
   - five 54 dp sticker previews;
   - a 144 × 40 dp Follow pill.
-- **Why it works.** It makes people the unit of discovery. We have no accounts in this release (`docs/PRODUCT.md`), so
-  the takeaway is the card *shape*, which could be used for a source or collection, not the follow mechanic.
+- **Why it works.** It makes people the unit of discovery. Nobody can be followed in StickerDock, so the
+  takeaway is the card *shape*, which could be used for a source or collection, not the follow mechanic.
 
 ### 2.4 Trending tab
 - A 3-column grid of single stickers: 128 dp cells, an 80 dp image, and an outline heart (34 dp hit area) at the
@@ -315,8 +319,8 @@ and our own words.
 
 ## 3. Feature inventory
 
-"Ours" uses yes, partial or no, and names the file. Paths are under `app/shared/src/commonMain/kotlin/app/stickerdock/`
-unless they start with `app/androidApp` or `backend/`.
+"Ours" (4 Dec 2026) uses yes, partial or no, and names the file. Paths are under
+`app/shared/src/commonMain/kotlin/app/stickerdock/` unless they start with `app/androidApp` or `backend/`.
 
 | Feature | Where in Sticker.ly | How it works there | Ours |
 |---|---|---|---|
@@ -367,7 +371,7 @@ unless they start with `app/androidApp` or `backend/`.
 | 18+ lane with gate and blur | Not seen | — | **Yes**: `AgeGateDialog`, and `blurred` thumbnails in `RemotePackCard` |
 | Source credit and AI label | Creator identity only | — | **Yes**: credit and "AI-generated" in the Discover sticker sheet |
 
-## 4. Honest comparison
+## 4. Honest comparison (4 Dec 2026)
 
 ### What they do better than us
 1. **Discovery has no dead ends.**
@@ -425,11 +429,11 @@ These are the rules for every item:
 - Use our tokens: Spacing xs 4, sm 8, md 12, lg 16, xl 20, xxl 28 · Radius sm 10, md 14, lg 20, xl 28, pill 50 · type
   `titleMedium` 15/20, `bodySmall` 12/16, `labelSmall` 11/13.
 - Use our icons and our palette (ink, volt, paper and violet).
-- Backend changes are additive migrations, each tested in `backend/supabase/test/migrations.test.mjs`.
-- UI changes get a `UiSnapshotTest.kt` case. A feature is claimed in `docs/STATUS.md` only after its test or device
-  check.
+- Backend changes are additive migrations, each tested in `backend/supabase/test/`.
+- UI changes get a `UiSnapshotTest.kt` case. A feature is claimed in `docs/status/app.md` only after its test or
+  device check.
 
-### P0: do first
+### P0: do first (built, except the automatic cut-out, lasso, redo and save counts)
 
 **P0-1 `PackRow` and the formatters.** This replaces `RemotePackCard` (`ui/ReactionHome.kt`).
 - **Layout** (384 dp):
@@ -462,8 +466,6 @@ These are the rules for every item:
     `packStickers` call per card.
   - Add a `pack_saves` counter column, with an anonymous `count_pack_save(p_pack uuid)` RPC that has the same
     flood guard as `report_content`. No user ids are stored.
-- **Files:** `ui/ReactionHome.kt`, `ui/DiscoverScreen.kt`, `discover/DiscoverClient.kt` (`RemotePack.previewPaths`,
-  `saves`, `credit`), the new `core/Formats.kt`, and a new migration.
 
 **P0-2 Discover becomes a vertical pack feed.** In `ui/DiscoverScreen.kt`:
 - Replace the 280 dp `LazyRow` of cards with a single `LazyColumn`, in this order:
@@ -511,9 +513,6 @@ These are the rules for every item:
   - Keep the per-WhatsApp status text and the under-3 and over-30 states.
 - **Backend:** add `related_packs(p_pack uuid, include_adult bool, max_rows int)`. It matches the same category first,
   then tag overlap, excludes the pack itself, and orders by saves, then recency.
-- **Files:** `ui/PackScreen.kt` (extract `PackHeader` and the grid so local and remote packs share them),
-  `ui/DiscoverScreen.kt`, `ui/Root.kt`, `ui/Components.kt` (`framed` parameter and placeholder), `ui/Brand.kt`
-  (collapsing `DockTopBar` title), `discover/DiscoverClient.kt`, and a new migration.
 
 **P0-4 A sticker page with "More like this".** In `ui/DiscoverScreen.kt`, used by the Library sheet later:
 - **Container.** A full-height sheet (`skipPartiallyExpanded`), or a route. The page keeps an internal back stack, so
@@ -528,7 +527,6 @@ These are the rules for every item:
 - **Swiping.** Swipe left or right to move through the grid the user came from (they cannot).
 - **Backend:** add `related_stickers(p_sticker uuid, include_adult bool, max_rows int)`. It uses tag and category
   overlap, excludes the same `sha256`, and orders by similarity, then recency.
-- **Files:** `ui/DiscoverScreen.kt`, `discover/DiscoverClient.kt`, and a new migration.
 
 **P0-5 The creator: cut first, then pick a look.** In `app/androidApp/src/main/kotlin/app/stickerdock/android/create/`:
 - **Step 1, Cut.**
@@ -549,8 +547,6 @@ These are the rules for every item:
   - Tapping a tile applies it. A "Use as is" outlined button skips the step.
 - **Step 3, Finish.** The current caption field, top or bottom, and Save to pack.
   - Add a **discard dialog** on back: "Leave without saving?" with "Keep editing" and "Leave".
-- **Files:** `CreateStickerActivity.kt` (step state), `StickerComposer.kt` (extend `CreateRecipe` with `outlineWidth`
-  and `background`), `TouchUp.kt` (lasso, redo), `BrushMath.kt`, `CaptionLayer.kt`.
 - **Tests:** composer determinism (preview equals saved), and `BrushMath` redo.
 
 **P0-6 Search that remembers and finds packs.** In `ui/DiscoverScreen.kt`:
@@ -562,10 +558,8 @@ These are the rules for every item:
 - **No results.** "Nothing for “{q}” yet. Try a mood like gussa, or an emoji" with mood chips. Never an empty screen.
 - **Backend:** add a `search_packs(q, include_adult, max_rows)` RPC that uses the same trigram, full-text and substring
   matching as `search_stickers`, over the pack title, category and its stickers' `search_text`.
-- **Files:** `ui/DiscoverScreen.kt`, `ui/Brand.kt` (`SearchPill` focus state), `discover/DiscoverClient.kt`, and a new
-  migration.
 
-### P1: next
+### P1: next (P1-12 is built except in Mine, P1-9 and P1-10 on Home only, P1-11 in part: emoji stamps, caption looks and coloured cards)
 
 **P1-7 Per-tab back stacks and reselect.** In `ui/Root.kt` and `ui/Brand.kt`:
 - Give each `HomeTab` its own `NavHost` and `NavController`, kept in the existing `rememberSaveableStateHolder`. Pack
@@ -615,7 +609,7 @@ These are the rules for every item:
   profile.
 - Undo snackbar: "Hidden. You won't see this pack here again."
 
-### P2: later
+### P2: later (P2-15 and P2-18 are built in another shape)
 
 - **P2-14 Search filters.** A sheet with Sort (relevant, new, most saved), Still or moving, a minimum-stickers slider
   (5–30) and Language (Hinglish, Hindi, English, Tamil, Telugu…). This needs language tags from the worker
@@ -630,8 +624,7 @@ These are the rules for every item:
   creator with the look preselected.
 - **P2-18 "From Discover" history.** In the Library Packs tab, group saved Discover packs under month headers
   (`labelSmall` caps). **Files:** `ui/LibraryScreen.kt`.
-- **P2-19 Not worth building.** A Unicode font tab, follower and like counts (we have no accounts), PLUS-style paid
-  locks, promo carousels, and ad-gated saves.
+- **P2-19 Not worth building.** Follower counts, PLUS-style paid locks, promo carousels, and ad-gated saves.
 
 ### Top 10 by value
 
@@ -686,10 +679,10 @@ contradicts them, 6.8 says so.
 - **Look-alike packs are still live.** A pack titled "Stickers+Audio" (11 days old, 22.8K downloads, 189.1K views) is
   made of clips from a short-video app, with that app's watermark and no credit. Another, titled "con audio", was
   22 hours old. The app drew no speaker badge on either; any speaker icon is part of the art.
-- **Ours today.** `StickerTile` (`ui/Components.kt`) puts a "GIF" badge on moving stickers, and pack meta lines add
+- **Ours on 8 Dec.** `StickerTile` (`ui/Components.kt`) puts a "GIF" badge on moving stickers, and pack meta lines add
   "· moving". Mine has Still and Moving filters; Discover has none. A single moving sticker can be sent, shared and
-  saved to the gallery as an animated WebP (`AndroidHost.kt`). On the QA build on 8 Dec, Send on a moving sticker
-  opened the system chooser with the WebP.
+  saved to the gallery as an animated WebP (`AndroidHost.kt`). On the QA build on 8 Dec, Send on a moving sticker opened
+  the system chooser with the WebP.
 
 ### 6.3 Animated stickers: how they are made
 The path is Create → Animated → pick → Trim → Cut → editor → Save.
@@ -716,10 +709,10 @@ The path is Create → Animated → pick → Trim → Cut → editor → Save.
 - **Exit.** A "Discard edits?" dialog with Cancel and Discard buttons, 53.9 dp tall. I discarded.
 - **GIF tab.** The third-party GIF search still showed a connection error, even after a search, while the network
   worked.
-- **Ours today** (`app/androidApp/.../create/CreateVideoStickerActivity.kt`): a start slider with a readout such as
-  "Start at 0.0 s of 12.0 s", length chips of 1, 2 or 3 s, 10 fps, a caption of up to 60 characters on every frame,
-  then Preview and Save. There is no filmstrip, no on-screen back and no discard guard. On the QA build, a 2 s test
-  sticker came out as a 512 × 512 animated WebP of 20 frames × 100 ms, 167,654 bytes.
+- **Ours on 8 Dec** (`app/androidApp/.../create/CreateVideoStickerActivity.kt`): a start slider with a readout such as
+  "Start at 0.0 s of 12.0 s", length chips of 1, 2 or 3 s, 10 fps, a caption of up to 60 characters on every frame, then
+  Preview and Save. There is no filmstrip, no on-screen back and no discard guard. On the QA build, a 2 s test sticker
+  came out as a 512 × 512 animated WebP of 20 frames × 100 ms, 167,654 bytes.
 
 ### 6.4 18+ and sensitive content
 - **Nothing in the app.** There is no setting, age gate, blur, warning or label anywhere I looked.
@@ -732,7 +725,7 @@ The path is Create → Animated → pick → Trim → Cut → editor → Save.
 - **In practice.** A search for "18+" returns many packs titled "+18" with normal, unblurred thumbnails, and the
   Stickers tab is not blurred either. The top result (55.2K downloads) is an adult-titled pack whose art includes a
   photo of a toddler. The search filter (6.5) has no sensitivity option.
-- **Ours today.** 18+ stays off until the user passes `AgeGateDialog`, and adult items are blurred until then. The
+- **Ours on 8 Dec.** 18+ stays off until the user passes `AgeGateDialog`, and adult items are blurred until then. The
   worker never pairs adult text with a picture where minors may appear (`involves_minor` in
   `backend/worker/stickerworker/policy.py`, `minors_likely` in `ai/prompts.py`, tested in
   `backend/worker/tests/test_policy.py`). This is a real difference, and it should stay.
@@ -756,9 +749,9 @@ The path is Create → Animated → pick → Trim → Cut → editor → Save.
   - there is no sensitivity or 18+ option.
 
   I closed it without applying.
-- **Ours today.** Discover search finds stickers only and keeps no recent list. No results is a single line
-  ("No stickers match … yet."). On the QA build on 8 Dec, the typo "drma" found nothing, although a live sticker's
-  caption contains "drama".
+- **Ours on 8 Dec.** Discover search finds stickers only and keeps no recent list. No results is a single line ("No
+  stickers match … yet."). On the QA build on 8 Dec, the typo "drma" found nothing, although a live sticker's caption
+  contains "drama".
 
 ### 6.6 Pack page details
 - **Placeholders do exist.** Each 80 dp slot shows a light grey (#E8E8E8) 60.8 dp smiley until the image loads. On
@@ -772,7 +765,7 @@ The path is Create → Animated → pick → Trim → Cut → editor → Save.
   offered "Add to WhatsApp", and the page does not say whether the pack is already in WhatsApp *(not verified either
   way)*.
 - **Pack ⋮ on Android.** See pack info, Hide and Report (56 dp rows), as in 2.7.
-- **Ours today.** The pack page shows "N/30 stickers", the WhatsApp state ("Not in WhatsApp yet") and a Cover badge
+- **Ours on 8 Dec.** The pack page shows "N/30 stickers", the WhatsApp state ("Not in WhatsApp yet") and a Cover badge
   on the tray sticker.
 
 ### 6.7 Creators, profiles and collections
@@ -792,7 +785,7 @@ The path is Create → Animated → pick → Trim → Cut → editor → Save.
 
   A collection is a pack the user curates from many creators, capped at WhatsApp's 30.
 - **Category circles.** The 5th circle is now "Give Feedback" (not opened).
-- **Ours today.** No accounts, by design. ★ Saved marks favourites in the library. Discover's Save puts a sticker in
+- **Ours on 8 Dec.** No accounts, by design. ★ Saved marks favourites in the library. Discover's Save puts a sticker in
   a "Saved stickers" pack instead, which the ★ Saved filter does not show (QA build, 8 Dec).
 
 ### 6.8 Corrections to the first tour
@@ -807,7 +800,7 @@ The path is Create → Animated → pick → Trim → Cut → editor → Save.
 | 2.14 About Content | Not opened | Opened (6.4) |
 | 2.14 GIF search, "Suggested For You" | An error; blank | Unchanged |
 
-### 6.9 Worth adding to StickerDock
+### 6.9 Worth adding to StickerDock (1 to 6 are built)
 In order of value. S is about a day of work and M a few days. Every item follows the rules at the top of section 5.
 
 1. **One "saved" that reaches WhatsApp** (M).
@@ -817,8 +810,8 @@ In order of value. S is about a day of work and M a few days. Every item follows
    - *Why:* their collection page does exactly this, so the pattern is proven. On our QA build, Save from Discover
      went to a "Saved stickers" pack that ★ Saved did not show.
 2. **"Moving" as one word, and a Still/Moving filter in Discover** (S).
-   - *What:* Still and Moving chips in Discover (both tabs) and in search, as Mine already has. Use one word: today
-     the tile badge says "GIF", pack meta says "moving", and the library's pack picker and the WhatsApp screen say
+   - *What:* Still and Moving chips in Discover (both tabs) and in search, as Mine already has. Use one word: on
+     8 Dec the tile badge said "GIF", pack meta "moving", and the library's pack picker and the WhatsApp screen
      "animated".
    - *Why:* they show motion nowhere, so their creators write "GIF" in titles and users must open the filter screen.
      A clear label and filter cost little. The filter can start on the client; a `kind` argument on the feed and
@@ -837,7 +830,7 @@ In order of value. S is about a day of work and M a few days. Every item follows
      "audio" packs misled them. Our video creator has neither.
 5. **No-results that keep going** (S, part of P0-6).
    - *What:* under the no-results line, mood chips and trending stickers, on every tab.
-   - *Why:* their Stickers tab dead-ends, and so does ours today.
+   - *Why:* their Stickers tab dead-ends, and so did ours.
 6. **Placeholders with retry** (S, part of P1-12).
    - *What:* placeholders in every loading grid, then a tap-to-retry state on any tile or header image that has not
      loaded after about 5 s.

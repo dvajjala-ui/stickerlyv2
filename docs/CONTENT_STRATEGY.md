@@ -1,87 +1,73 @@
-# StickerDock content strategy
+# Content strategy: what we collect, what we make of it, and the voice
 
-What we collect, what we make from it, and the voice. Kept current as topics and rules change.
-Owner direction (6–7 Nov 2026): India/Hinglish-first, actually funny, memes + adult **humour** (not porn),
-movies/series/songs, relationship/bro-code/love, and animated GIFs. AI output goes live to users without manual
-confirmation (`publish_policy.auto_publish = true`); the quality gate and the safety policy are the only filters.
+India and Hinglish first, and really funny: reactions, films, series and songs, love, friends, office, and adult
+**humour** (not porn). Still and moving. What passes the fixed checks goes public without anybody looking at it first;
+three reports from different people hide it. What may never be published: [CONTENT_POLICY.md](CONTENT_POLICY.md). What
+a good sticker, caption and pack are: [STICKER_RULES.md](STICKER_RULES.md).
 
-## The pipeline in one line
-HandNavigate (VM, daily) → Supabase `collected_images` + private bucket → worker `library` copies them to
-`source_images` → `prescreen` ranks → `analyze` (Groq vision) tags/crops/rates → `create` cuts out + captions →
-quality gate holds weak ones → `compose` builds packs → **Discover** in the app → user library → WhatsApp.
+## From picture to pack
+HandNavigate (on the server, twice a day) collects → `library` copies the pictures into the factory's queue →
+`prescreen` sorts them → `analyze`: Groq reads them → `metadata`: Gemini adds search words and looks at safety once
+more → `create` picks how to make the sticker, takes a line from GPT or Groq where one helps, checks it and publishes
+it → `compose` puts it into a pack → Discover → the person's library → WhatsApp.
 
-## Collection topics (HandNavigate `collection_topics`)
-Each topic has a Pinterest search URL and a top-of-month subreddit. A topic is only collected after a **signed-in
-run on that exact URL is imported** (earned verification), so a wrong subreddit name simply never earns and is
-skipped — it never breaks a run.
+A picture that is no sticker is kept and not published (`sticker_fit`). A line whose safety check gives no answer
+waits.
+
+## Topics (the collector's table `collection_topics`)
+Each topic has one Pinterest page. It is collected only after one signed-in batch of 20 pictures from exactly that page
+was checked and imported, so a wrong page never gets in. Which topics are on is a switch in the table.
 
 | Group | Topics (keys) | Lane |
 | --- | --- | --- |
-| General (seeded, verified on Pinterest) | animals, architecture, art, food, nature, travel | general |
-| Core memes | memes, indian_memes, hinglish_memes, reaction_memes, bollywood_memes, funny_animals, dank_memes, funny | general |
-| Adult **humour** (18+) | dark_memes, adult_humor, dirty_jokes | adult |
-| Screen & music | series_memes, movie_memes, old_movie_memes, song_memes | general |
-| People & relationships | girls_memes, boys_memes, bro_code, love_memes | general |
-| Animated | reaction_gifs, funny_gifs, movie_gifs | general/animated |
+| Faces, ready-cut stickers | reaction_faces, funny_expressions, bollywood_reactions, indian_meme_faces, cartoon_reactions, sticker_png, whatsapp_stickers | general |
+| Memes | memes, indian_memes, hinglish_memes, reaction_memes, bollywood_memes, dank_memes, funny | general |
+| Films and music | series_memes, movie_memes, old_movie_memes, song_memes | general |
+| People | girls_memes, boys_memes, bro_code, love_memes | general |
+| Moving | reaction_gifs, funny_gifs, movie_gifs | general |
+| Adult **humour** | dark_memes, adult_humor, dirty_jokes; moving: adult_humor_gifs, dark_humor_gifs, double_meaning_gifs | 18+ |
 
-Add a topic by adding a row (new migration in `hand/windows-agent/migrations`), then earning it on the VM. Keys are
-lowercase; the worker turns `topic_key` into a `topic_hint` by replacing `_` with spaces, which seeds the AI's context.
+Off: travel, architecture, nature, food and art, because pictures like these are no stickers (8 Dec 2026: 0 of 40, 0 of
+40, 0 of 30 and 1 of 20 were used; art was not counted). And both animal topics: no animals as a theme (owner, 3 Dec).
 
-## Source options for the pilot
+**To add one:** a new row in a migration in `windows-agent/migrations` of the repository `handNavigation`, then
+`tools/earn-sticker-topics.sh` on the server ([ORACLE_VM.md](ORACLE_VM.md)). Keys are lowercase. The factory reads
+`old_movie_memes` as "old movie memes" and gives that to the AI as a hint. The key of an 18+ topic needs words that
+the factory knows as 18+ (`create.adult_topic`), or its stickers can land in the general lane.
 
-The December 2026 catalog audit found Pinterest credits across the general
-catalog. The HandNavigate notes also list Reddit, Flickr, Openverse, and Imgflip. Use multiple sources to bring in
-distinct material for each brief, starting with the following routes.
+## Where pictures come from
+Rights and reasons: [MODELS_AND_SOURCING.md](MODELS_AND_SOURCING.md) and
+[research/sourcing-and-selection.md](research/sourcing-and-selection.md).
+- **Uploads** by people and by the owner. Best for real Hinglish, office, festival and family moments.
+- **Pinterest**, through HandNavigate, is the main source. Its rules forbid this; the owner accepts the risk (3 Dec).
+  Naming the source and taking a picture down when asked are a must.
+- **Imgflip** gives empty meme templates. We write the joke, in Hinglish.
+- **Wikimedia Commons** gives short clips. The maker and the licence go with them.
+- **Not used:** photos from Openverse and Wikimedia (`harvest.stock` is off: of the 47 published by 10 Dec, 41 were no
+  stickers), Flickr, Reddit, Imgur, and GIPHY, whose rules forbid keeping copies.
+- **By hand:** `source-search` lists pictures from Openverse and Wikimedia, `stage-commons` fetches one from Wikimedia
+  ([the factory's README](../backend/worker/README.md)). Look up the licence on the picture's page. Page, maker and
+  licence stay with the file.
 
-| Source | What it adds | Pilot route |
-| --- | --- | --- |
-| **Wikimedia Commons** | Animal reactions, historical material, illustrations, and original WebM clips. | Search by theme. Stage selected JPEG, PNG, GIF, WebP, MP4 or WebM files with the creator, file page and stated license. Check attribution and any share-alike obligations on the file page. [Commons reuse guidance](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia) |
-| **Openverse** | Image discovery across sources such as Flickr and Commons. | Search for candidates and verify the license on the original page. Bring cleared files into the existing inbox with their sidecars. [Openverse license guidance](https://openverse.org/about/) |
-| **Owner and creator uploads** | Original Hinglish, office, festival and family reactions with genuine motion. | Use the existing Admin upload or local intake. Record the creator and the scope of permission. This is the best first source for a themed reaction shoot. [Worker intake](../backend/worker/README.md#how-handnavigate-posts-images) |
-| **Reddit and Pinterest** | Conversation cues, recent jokes, and older meme formats. | Use selected posts and Pins for editorial ideas and trace the original author. Public sticker use depends on the rights of the specific asset and the platform's permitted use. [Reddit Data API terms](https://redditinc.com/policies/data-api-terms) · [Pinterest developer guidelines](https://policy.pinterest.com/en/developer-guidelines) |
-| **Imgflip and GIPHY** | Familiar meme templates and motion references. | Consider creator-owned or independently cleared originals for the sticker pilot. Imgflip's catalog includes user submissions, and GIPHY's API integration rules restrict storing the media. [Imgflip API](https://imgflip.com/api) · [GIPHY rules](https://developers.giphy.com/docs/#best-practices) |
+## The voice
+What a friend would type back at this picture. The rules for a line are in [STICKER_RULES.md](STICKER_RULES.md).
+- Good: *Aaj mujhse baat mat karna, Chai ke bina system down, Main kuch nahi bolunga*. Too general, because they fit
+  any picture: *Mood off hai, Kya scene hai*.
+- Hinglish first, then English, spelled the way people type: *nahi, kya, bhai, yaar, scene, bakwaas*.
+- The day's topics come from Google Trends and from GPT, which reads the news. Topics that always work fill the rest.
+- **18+ is humour:** double meaning, spicy, flirty, savage, dark, with clothed art. A real person gets only savage or
+  dark ones. Nothing adult near a child.
+- Lines are drawn in Anton, and in Noto Sans Devanagari if they have Hindi letters.
 
-The [worker source commands](../backend/worker/README.md#find-and-stage-source-material) take one editorial query at
-a time. Review how many results from each source become usable, on-theme replies before choosing a collection mix.
-Start with Commons or creator uploads for motion and Openverse for still-art discovery. Keep source-page URLs, creator
-credits and license details in the intake record so takedown or attribution can follow the asset.
+## Settings that decide the most
+All of them: [the factory's README](../backend/worker/README.md). What is set live: [LIVE_DATA.md](LIVE_DATA.md).
+- `publish_policy`: `adult_lane` (18+ on or off), `celebrities` and `politics` (`publish` or `block`), `gaali_captions`
+  (`masked`, `short` or `off`). People on the protected list are never published, whatever is set here.
+- `sticker_fit`: how strict "is this a sticker?" is. The quality score is only noted down and holds nothing back.
+- `budgets`: per day 60 pictures read, 400 text requests, 120 new stickers. Groq's free allowance ends sooner, at about
+  46 pictures.
+- `categories.enabled`: what may be made. While `animals` is not in the list, a plain picture of an animal is refused.
 
-## What makes a good sticker (the generator's job)
-- **Reaction-first.** The best stickers are a face/pose + 1–4 word punchline people actually send in chat: *kya baat
-  hai, scene kya hai, bas kar, chal nikal, haan bhai, mood off, ded, savage, oye hoye*.
-- **Hinglish > English > Hindi.** Romanised Hinglish lands hardest in WhatsApp. Keep captions short; the image
-  carries the joke.
-- **Local and current.** Chai/office/exam/monday/salary/traffic/shaadi/cricket/festival beats generic stock humour.
-  Trends come from the `trends` stage; evergreen topics fill the rest.
-- **Clean cut-out, readable caption.** Subject cut from the background, caption in Anton (Latin) / Noto Sans
-  Devanagari, 512 px, under the WhatsApp size limits. The gate rejects blurry, tiny or unreadable results.
-
-## Caption voice
-- Punchy, spoken, a little savage; never a full sentence when three words do.
-- Hinglish spellings people type (*nahi, kya, bhai, yaar, scene, bakwaas*), not textbook Hindi.
-- Emoji sparingly (0–1), only if it adds.
-- **Adult lane = adult humour**, double-meaning/flirty/savage/dark on clothed, non-explicit images. Never sexual
-  captions on real identifiable people; never anything adult near a minor.
-
-## Hard safety rules (not adjustable — `stickerworker/policy.py`)
-- No sexually explicit images or captions. No nudity-as-sticker. "Porn" is not a content lane and is not collected.
-- Nothing involving minors is ever adult, and never carries adult text.
-- No hate or slurs. No real-world threats or gore.
-- Protected public figures (Delhi/Bombay HC personality-rights orders — Bachchans, Anil Kapoor, Jackie Shroff,
-  Arijit Singh, etc.) are handled per `publish_policy.celebrities`; the default is cautious.
-- Adult stickers go to the adult lane only when `publish_policy.adult_lane = true`.
-
-## Settings that shape output (the `settings` table / admin → Settings)
-- `publish_policy.auto_publish = true` — good stickers publish straight to Discover, no manual step.
-- `publish_policy.min_quality`, `quality_gate.min_score` — raise to be pickier, lower for more volume.
-- `budgets.vision_per_day` (60), `text_per_day` (400), `max_new_stickers_per_day` (120) — the daily AI ceiling; with
-  one Groq key paced at ~24/min this is comfortable. Raise once we confirm quota headroom.
-- `categories.enabled` — which categories the generator may use (reactions, funny, hinglish, movies, old_movies,
-  songs, memes, dark, relationship, office, festivals, baby, trending, adult). Owner decision 2026-12-03: `animals`
-  is removed by default; while it is off, a plain animal source (analysis kind `animal`) is rejected at create
-  (`policy:animal_content_off`). Re-adding `animals` to the list turns animal stickers back on.
-
-## Daily volume target
-~100 images/day collected, prescreen keeps the top slice within the vision budget, aim for 40–80 published
-stickers/day grouped into a few packs. Watch the first 7 days for duplicates, login challenges and flops before
-trusting the number.
+## How much a day
+About 40 pictures arrived a day from 14 to 22 Dec 2026, and 5 to 20 of each day's became stickers. The factory can read
+about 46. So better topics bring more than more pictures.

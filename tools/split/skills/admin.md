@@ -14,7 +14,7 @@ description: What lies behind the admin, in short. Use for a task about data, se
   stickers and packs. The panel never runs it. It writes rows in `settings`, and the next run reads them.
 - **Owner uploads** wait in the private `sources` bucket until a run has checked them against the content rules, a limited number a day.
 - **Reports:** the database hides an item by itself after enough reports from different people. Restore and take down are named actions.
-- **Take down** also records the picture's fingerprints, so it can't come back. It is final.
+- **Take down** is final. A sticker's fingerprints are kept, so it can't come back. A pack taken down leaves its stickers public.
 - **Pack counts and versions** are kept by the database.
 
 ## When a page fails

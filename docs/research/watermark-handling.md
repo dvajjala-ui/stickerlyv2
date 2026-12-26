@@ -1,21 +1,20 @@
 # Watermarks & handles on collected images
 
+**State, 25 Dec 2026:** pictures with a mark are found, read later and ranked lower; nothing is covered or removed,
+because a creator's mark stays.
+
 ## Problem
 Collected memes often carry a watermark or creator handle (Pinterest/Instagram marks, an "@username", a logo, or an
 AI-generator tag). The first live batch baked "@theangryop" into a finished sticker. These look unprofessional, can be
 someone's brand, and shrink the usable image.
 
 ## How it works today
-- The worker reads on-image text with OCR (`imaging/ocr.py`) and uses it for tags/captions; `naming.py` filters out
-  obvious watermark lines so they don't become the sticker's name.
-- There is **no detection of where** a watermark sits and **no removal**. The crop step (`crop` from analysis) can cut
-  a corner mark only if the AI's crop box happens to exclude it.
-- Result: a watermark that sits over the subject survives into the sticker.
-
-**Since 24 Dec 2026** (`pipeline/marks.py`, `imaging/stamps.py`): marks are not removed. A picture with a web address,
-@handle or stock name is read later (`screening.mark_penalty`), ranks lower in Discover, and gives way to a clean copy
-that arrives before a sticker was made. The only thing cut is a hosting site's address that is alone in a flat bar. The
-covering and inpainting below stay unbuilt: they would take off creators' marks.
+- `pipeline/marks.py` looks for a web address, an @handle or a stock name on the whole picture and again, enlarged, in
+  the strips at the top and bottom (tesseract). A mark without letters (a logo, a signature) is not found.
+- A marked picture is read later (`screening.mark_penalty`, 1.5 points), loses 4 of the 30 rank points in Discover, and
+  while `screening.scan` is on (off on the live database since 20 Dec) also gives way to a clean copy that arrives before a sticker was made. A mark never counts as words on the picture.
+- Only a hosting site's address alone in a flat bar is cut away (`imaging/stamps.py`). Any other mark goes into the
+  sticker with the picture.
 
 ## What research says (open source; links below)
 Two stages — **detect the region**, then **inpaint it away**.
@@ -35,28 +34,32 @@ Two stages — **detect the region**, then **inpaint it away**.
     cheaper and cleaner than ML when the mark is constant.
 
 ## Gaps
-1. No watermark detection or removal at all.
+1. Marks without letters are not found, and no mark on the picture itself is removed.
 2. The 10–12 MB download + decode happens with no awareness of marks.
 3. Heavy ML (LaMa/Florence) is too big for the 1 GB Oracle VM and slow for the free Groq-only worker box.
 
 ## Resolution path (easiest first)
+Steps 1, 2 and 4 take creators' marks off: not built, and only for our own, licensed or CC pictures.
+
 1. **Cheapest, ship first — OCR-box + crop/cover.** We already OCR. If a short text token (an "@handle", a known site
    name, or a lone word in a corner band) is detected near an edge, **crop it out**; if it's over the subject, **cover
    it** with a small matched-colour bar or blur. No new model. Catches most meme handles like "@theangryop".
 2. **Known-logo templates (DeMark-style).** Keep a tiny set of frequent source marks (Pinterest, common meme-site
    logos) and remove by template match — fast, deterministic, no ML.
 3. **Prefer cleaner sources.** Reddit `i.redd.it` originals and Imgflip are usually mark-free vs Pinterest re-uploads;
-   weight collection toward them (the collector decides that).
+   weight collection toward them (the collector decides that). Reddit is ruled out by
+   [MODELS_AND_SOURCING.md](../MODELS_AND_SOURCING.md).
 4. **Full ML removal, opt-in, offline batch.** Run IOPaint+LaMa (+ Florence-2 detection) as a separate batch tool on a
    bigger machine (not the VM/worker), feeding cleaned images back as sources. Admin button "clean watermark" per image
    using the same tool.
 5. **Reject, don't publish, when unsure.** If a watermark overlaps the subject and can't be cleanly removed, hold the
-   sticker for review rather than shipping a defaced one.
+   sticker for review rather than shipping a defaced one. (There are no review rounds: today it goes out and ranks
+   lower.)
 
 ## Rights caveat (important)
 Removing a watermark does **not** grant rights to the image, and stripping a creator's mark can increase legal/ethical
 exposure. Keep this to our own/licensed/CC content and reaction memes handled under the takedown flow; never advertise
-"we remove watermarks from any image". This aligns with the AGENTS.md rights guardrail. Decision for the owner.
+"we remove watermarks from any image". Decided: a creator's mark stays ([STICKER_RULES.md](../STICKER_RULES.md)).
 
 ## Sources
 - IOPaint (LaMa, batch, Apache-2.0): https://github.com/jnzlab/IOPaint · lama-cleaner: https://www.pypi.org/project/lama-cleaner/0.18.0/

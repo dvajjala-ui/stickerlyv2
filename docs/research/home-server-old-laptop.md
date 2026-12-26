@@ -1,5 +1,7 @@
 # An old laptop as a free home server (owner, 10 Dec 2026)
 
+**State, 25 Dec 2026:** researched only; nothing is bought, installed or moved.
+
 **Owner's idea:** an old laptop (4 GB RAM, 1 TB hard disk, weak battery, barely works on Windows) becomes an
 always-on server at home. Strip what it does not need (the screen), run it from the mains through something that
 protects it from bad power, and install Ubuntu instead of Windows.

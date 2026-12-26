@@ -1,13 +1,15 @@
-# Playful Reactions pilot
+# The "Playful Reactions" pack (pilot)
 
-Use a copy of the sticker catalog or a read-only preview with the worker's dry-run store. Set `pack_themes` to
-include the theme below in the pilot environment. The first phrase in each slot is its label for the compose
-report. The worker searches caption, tags and description within the general-rated, published catalog for the
-theme's category. Static and animated stickers are selected separately. The current pack-size and publication
-settings apply.
+Twelve different reactions for family chats, one pack of stills and one of moving stickers: 24 places.
+
+**25 Dec 2026: 3 places are covered** (still: Laugh, Confused; moving: Laugh), and no picture already read could fill
+another. A pack goes public with 12 stickers, so it needs all 12 places. It can't be made yet.
+
+## Check again
+Save this as `pilot.json`. The first word of a place is its name. The others count too.
 
 ```json
-{
+[{
   "id": "playful-reactions",
   "category": "baby",
   "title": "Playful Reactions",
@@ -20,18 +22,22 @@ settings apply.
     ["Thankful", "thank you", "shukriya"], ["Comfort", "hug", "koi baat nahi"],
     ["Curious", "tell me more"], ["Goodbye", "bye", "see you"]
   ]
-}
+}]
 ```
 
-Review selected stickers at chat size and check that each fits its assigned reaction. Review
-`theme_reaction_gaps["playful-reactions:static"]` before making new static stickers. For each missing reaction,
-use its brief below. The composer reports gaps and leaves generation to the pilot operator.
+In `backend/worker`: `python -m stickerworker theme-gaps --themes pilot.json`. It only reads, with the database key in
+`.env`. It lists what is covered, what is missing, and pictures already read that would fit (`fillable_now`). A sticker
+counts when it is public, not 18+, in the category `baby`, and has one of the words in its caption, tags or description.
 
-For the separate 10-prompt generation benchmark, use one output per brief with the same model and settings.
-Use original illustrated characters, clean silhouettes, transparent backgrounds and family-safe expressions.
-Keep each expression legible at roughly 140 px.
+## Make it
+- Write the same list into the table `settings`, row `pack_themes`. The admin shows it (Settings, Themed packs) but
+  can't enter reactions. The factory then fills and publishes the pack by itself, and `baby` stickers go into no other.
+- `create_focus.gaps` (off) makes fitting pictures first.
+- The factory's own drawing knows only fixed subjects, so what is missing must be drawn in another way: one picture
+  for each line below, with the same model and settings. Our own drawn characters, a clean outline, a see-through
+  background, faces fit for a family, clear at about 140 px.
 
-| Reaction | Brief |
+| Reaction | Picture |
 | --- | --- |
 | Excited | Jump with both fists up after hearing a surprise outing is happening. |
 | Laugh | A laugh that starts as a failed attempt to keep a straight face. |
@@ -43,8 +49,9 @@ Keep each expression legible at roughly 140 px.
 | Playful no | Cross both arms and shake your head at the idea of sharing the last ladoo. |
 | Thankful | Clutch a small handmade card with a relieved, grateful smile. |
 | Comfort | Offer a bandage and a reassuring smile after a scraped knee. |
+| Curious, Goodbye | Lean in and listen. A big wave with both hands. |
 
-If the pilot needs Curious or Goodbye, use a leaning-in, listening expression or a big two-handed wave.
-Ask several consenting adults to score each output independently from 1 to 5 for reaction relevance and how specific
-the expression feels. Score variety across the set, and record whether they would send each sticker and in what
-situation. Report reviewer counts and agreement alongside the usable fraction.
+## Judge it
+Look at each sticker at chat size: does it fit its place? Then ask several adults who agreed to help, each alone, to
+give 1 to 5 for how well it fits and how special the face feels, and to say if they would send it, and when. Note how
+different the set is, how many people judged, how far they agree, and how many stickers are usable.

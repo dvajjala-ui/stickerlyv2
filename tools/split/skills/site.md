@@ -13,7 +13,7 @@ page calls it from the browser with the public key. There is no server of our ow
 - A pack appears once it is published and disappears when it is hidden or taken down. A shared `?pack=<id>` link can therefore point at a pack
   that is gone: say so kindly and show others.
 - Pictures come from the public `stickers` bucket at `file_path`.
-- `report_content` is send and forget. Enough reports from different people hide an item by themselves.
+- `report_content` takes a report. Say whether it was sent, and let the visitor try again. Enough reports from different people hide an item.
 - An empty answer or an error must leave a page that still explains the app and links to the terms.
 
 ## If the website needs something new

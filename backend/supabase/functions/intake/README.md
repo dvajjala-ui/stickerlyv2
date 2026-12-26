@@ -1,7 +1,12 @@
 # `intake` Edge Function
 
-`POST /functions/v1/intake` lets a trusted collector drop one
-collected image into the pipeline. The function:
+`POST /functions/v1/intake` lets a trusted collector hand in one collected picture, or ask for a collecting job and
+say how it goes ([below](#collecting-jobs)).
+
+**It is not on the live system** (checked 25 Dec 2026). What is missing is in
+[docs/status/backend.md](../../../../docs/status/backend.md).
+
+With a picture, the function:
 
 1. checks the `x-intake-token` header against the `INTAKE_TOKEN` secret (constant-time, both sides hashed first);
 2. validates the JSON body and decodes the base64 image (max **8 MiB** decoded, 12 MiB request body);
@@ -50,18 +55,42 @@ x-intake-token: <INTAKE_TOKEN>
 | --- | --- | --- |
 | 201 | `{"id", "duplicate": false, "mime", "mime_corrected"?}` | stored and queued (`status = new`) |
 | 200 | `{"id", "duplicate": true}` | already collected (same SHA-256); nothing changed |
-| 400 | `{"error": "bad_request" \| "bad_json" \| "bad_base64", "detail", "field"}` | fix the request |
+| 400 | `{"error": "bad_request", "detail", "field"}`, or only `bad_json` or `bad_base64` | fix the request |
 | 401 | `{"error": "unauthorized"}` | missing or wrong `x-intake-token` |
 | 405 | `{"error": "method_not_allowed"}` | only `POST` (and CORS `OPTIONS`) |
 | 409 | `{"error": "taken_down"}` | hash or source URL was taken down: never collect it again |
 | 413 | `{"error": "too_large"}` | decoded image over 8 MiB, or body over 12 MiB |
 | 415 | `{"error": "unsupported_media"}` | not PNG/JPEG/WebP/GIF/MP4/WebM by magic bytes |
-| 500 | `{"error": "server_error"}` | logged server-side (`supabase functions logs intake`), no internals in the reply |
+| 500 | `{"error": "server_error"}` | the reason is in the function's log in Supabase, never in the reply |
 | 503 | `{"error": "not_configured"}` | `INTAKE_TOKEN` is missing or shorter than 16 characters |
 
 Collectors should treat 200 and 409 as "done, don't retry", retry 500/503 with backoff, and log 4xx.
 
-## Setup and deploy (owner approval needed; not done by the agents)
+## Collecting jobs
+
+The factory writes what it wants collected into `collection_queue`. A collector asks for a job at the same address,
+with the same token. A body with an `action` is a job call, not a picture.
+
+| `action` | what for | answer (200) |
+| --- | --- | --- |
+| `claim` | get the oldest waiting job | `{"job": {"id", "topics", "sources", "image_limit", "cancel_requested"}}` or `{"job": null}` |
+| `report` | say how it goes | `{"job": {"id", "status", "cancel_requested"}}` |
+
+```json
+{"action": "claim", "worker_id": "<the collector's UUID>", "supported_sources": ["pinterest", "reddit"]}
+{"action": "report", "worker_id": "<the same>", "id": "<job id>", "report": {"status": "PARTIAL", "saved": 12, "delivered": 10}}
+```
+
+- `supported_sources`: names, or `{"id": "pinterest"}`, at most 16. A job fits when it has one of them. None means any
+  job.
+- `status`: `RUNNING`, `WAITING_FOR_LOGIN`, `VERIFIED_STORAGE` (done), `PARTIAL`, `AUTH_REQUIRED`, `DELIVERY_FAILED`,
+  `FAILED`, `CANCELLED` or `INTERRUPTED`. A report may also hold `error` (cut to 500 characters), `source_status` and
+  `events` (the last 20 stay).
+- `"cancel_requested": true` asks the collector to stop. 400 `not_your_job` means another collector has the job: stop.
+- A job without a report for 15 minutes is given out again.
+- Any other mistake in a job call is 400 `bad_request`, with the `field`.
+
+## Setup and deploy (needs the owner's yes)
 
 ```bash
 cd backend
@@ -103,7 +132,6 @@ Invoke-RestMethod -Method Post -Uri "https://<project-ref>.supabase.co/functions
 
 ## Tests
 
-`lib.ts` is pure TypeScript (no Deno APIs), so the validation, base64, magic-byte, probing, token and path
-rules run under Node: `cd backend/supabase/functions/test && npm test` (`intake.test.ts`).
-The admin panel keeps a copy of the file for its browser-side upload checks, so both paths share one implementation.
+`lib.ts` is pure TypeScript (no Deno APIs), so its rules run under Node 24 with nothing to install:
+`cd backend/supabase/functions/test && npm test`. The admin panel uses the same file for its upload checks.
 `deno check --no-lock index.ts` type-checks the function itself.

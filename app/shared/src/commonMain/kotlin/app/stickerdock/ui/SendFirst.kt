@@ -11,7 +11,7 @@ import kotlinx.coroutines.launch
 import kotlin.time.TimeSource
 
 /**
- * Send-first glue (docs/flows/send-first-spec.md). Since 9 Dec 2026 a tap opens a sticker and a long press shares
+ * Send-first glue (docs/DESIGN_RULES.md). Since 9 Dec 2026 a tap opens a sticker and a long press shares
  * it ([StickerGestures]); Send on the sticker's page does the same. ★ = Save, ⋯ = power actions.
  * The rules that matter (rolling Saved pack, tray auto-pad) live in [app.stickerdock.library.Library]
  * so they are JVM-tested; these helpers only wire them to the share sheet and the snackbars.

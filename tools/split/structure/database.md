@@ -1,6 +1,6 @@
 # Structure of the database
 
-One hosted Supabase project (Postgres), described completely by the files here.
+One hosted Supabase project (Postgres), described by the files here. The collector has five tables of its own in it (`AGENTS.md` names them).
 
 ## Where things are
 | Path | What it does |
@@ -12,7 +12,9 @@ One hosted Supabase project (Postgres), described completely by the files here.
 | `tools/gmail-sender/` | Sends the sign-in codes: a Google script (`Code.gs`) and its set-up (`setup.py`) |
 | `tools/discover_smoke.py` | Reads the live catalogue like a phone, changes nothing |
 | `backend/supabase/demo/` | How the old open demo was opened and closed. A record only |
-| `docs/` | Content policy, reports and hiding, the email sender |
+| `docs/status/database.md` | What works and what is open |
+| `docs/LIVE_DATA.md` | What is set on the live project, what was changed there by hand, how to undo it |
+| `docs/` | Content policy, reports and hiding, the email sender, research on accounts without a name |
 
 ## What is in it
 | Area | Tables |
@@ -22,7 +24,7 @@ One hosted Supabase project (Postgres), described completely by the files here.
 | Reports and safety | `reports`, `takedowns`, `protected_people`, `moderation_secret` |
 | People | `creator_profiles`, `sticker_submissions`, `creator_pack_proposals`, `creator_pack_reviews`, `sticker_likes`, `sticker_unlikes`, `sync_accounts`, `sync_phones`, `sync_tries`, `cloud_backups`, `backup_files` |
 | Owner | `admins`, `settings`, `sticker_grades`, `owner_packs`, `owner_pack_items`, `trends` |
-| Records and limits | `worker_runs`, `ai_calls`, `auth_email_sends`, `telegram_requests` |
+| Records and limits | `worker_runs`, `ai_calls`, `auth_email_sends` |
 
 **Views:** `discover_stickers`, `discover_packs` and `discover_creators` are public; `library_pending` is not.
 **File storage:** `stickers` is public. `sources`, `submissions` and `backups` are private.

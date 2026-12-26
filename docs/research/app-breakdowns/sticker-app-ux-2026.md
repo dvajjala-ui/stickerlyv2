@@ -1,6 +1,8 @@
 # Sticker app UX: desk research (PARTIAL)
 
-Desk research compiled on 2026-12-03 from web sources only; the session hit a usage limit mid-research, so coverage is partial (see "Coverage gaps"). Sources actually read:
+**State, 25 Dec 2026:** most recommendations in section 5 are built; editing a finished sticker's picture again and saving drafts are not, and the app opens on Home, not on Discover.
+
+Desk research compiled on 2026-12-03 from web sources only, so coverage is partial (see "Coverage gaps"). Sources actually read:
 - Sticker.ly App Store listing (iOS, developer shown as NAVER Z Corporation): https://apps.apple.com/us/app/-/id1458740001
 - Sticker.ly iOS review aggregator: https://justuseapp.com/en/app/1458740001/sticker-ly-sticker-maker/reviews
 - Search-result summary of a 2020 Sticker.ly write-up (page itself returned 403): https://yourstory.com/2020/01/app-friday-photo-editing-stickerly-whatsapp-stickers
@@ -14,7 +16,7 @@ Everything below is tagged VERIFIED (read in a source above), REPORTED (secondha
 
 ## Coverage gaps (be honest about these)
 
-Not obtained: Google Play listings for Sticker.ly and Sticker Maker (pages returned only a title to our fetcher), Android-specific reviews, Sticker Maker (Viko) details, Telegram's help-center pages, any named newer AI sticker app beyond a vendor listicle, and any published UX teardown with screenshots. Sections on tab structure, create-flow step order, pack detail layout and onboarding are therefore thin or UNVERIFIED. An implementer or later session should open the real apps on a device (read-only comparison, structure only) and fill those in before treating them as settled.
+Not obtained: Google Play listings for Sticker.ly and Sticker Maker (pages returned only a title to our fetcher), Android-specific reviews, Sticker Maker (Viko) details, Telegram's help-center pages, any named newer AI sticker app beyond a vendor listicle, and any published UX teardown with screenshots. Sections on tab structure, create-flow step order, pack detail layout and onboarding are therefore thin or UNVERIFIED. For Sticker.ly the real app was looked at on 4 and 8 Dec 2026 ([stickerly-live-tour.md](../stickerly-live-tour.md)); for the others, open them on a device (read-only, structure only) before treating these as settled.
 
 ## 1. Sticker.ly
 
@@ -91,7 +93,7 @@ Grounded where a source is cited; otherwise labelled as judgement. Structural in
 
 1. Reliability of "Add to WhatsApp" beats every other feature. It was the single most frequent complaint on the leading app (about 8 reviews). Budget the most testing here: every WhatsApp variant, animated and static, clear success/failure state, a visible retry, and a plain-language message when WhatsApp refuses. Never gate it behind an ad or login.
 2. Show the user a sendable sticker within the first minute (judgement). Onboarding: no account, no permission wall beyond photo access when needed; land on ready-made popular packs with one big "Add to WhatsApp" button.
-3. Landing screen is Discover with ready-made packs, not a blank "my library" (judgement, supported by users praising the recommended page and catalogue).
+3. Landing screen is Discover with ready-made packs, not a blank "my library" (judgement, supported by users praising the recommended page and catalogue). Decided otherwise: Home with the person's own stickers comes first, and never blank.
 4. Bottom navigation of at most four items (judgement): Discover, Create (centre, prominent plus, matching the central-plus pattern REPORTED for Sticker.ly), My Stickers, Profile/Settings. No developer terms (no "ingest", "pipeline", "worker", "recipe", IDs, JSON, logs) anywhere in user UI.
 5. Search must work first time for plain words and Hinglish/Indian languages (judgement; search failure is a repeated complaint). Provide query suggestions and category chips; never show an empty "no results" without suggested alternatives.
 6. Create flow in five steps, one screen each (judgement, consistent with the verified listing flow of pick, cut out, caption): pick image, auto cutout (with a manual touch-up), caption/text, preview as it will look in a chat, save to a pack and add to WhatsApp. Autosave drafts so a crash never loses work (crashes losing work were reported).

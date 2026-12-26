@@ -80,8 +80,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalFocusManager
-import app.stickerdock.core.DeepLink
-import app.stickerdock.core.DeepLinkInbox
 import app.stickerdock.core.AutoTags
 import app.stickerdock.core.Rating
 import app.stickerdock.core.StickerKind
@@ -145,7 +143,6 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
     var otherPacks by remember { mutableStateOf<List<app.stickerdock.host.OtherAppPack>>(emptyList()) }
     var showOtherPacks by remember { mutableStateOf(false) }
     LaunchedEffect(showImport) { if (showImport) otherPacks = runCatching { host.otherAppPacks() }.getOrDefault(emptyList()) }
-    var pasteTelegram by rememberSaveable { mutableStateOf(false) }
     var newPack by rememberSaveable { mutableStateOf(false) }
     var addToPack by rememberSaveable { mutableStateOf<List<String>?>(null) }
     val focus = LocalFocusManager.current
@@ -437,9 +434,6 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
             ListItem(headlineContent = { Text(if (host.canOpenWhatsAppFolder) "Bring in your WhatsApp stickers" else HomeText.FOLDER) },
                 supportingContent = { Text(if (host.canOpenWhatsAppFolder) "Pick your WhatsApp stickers folder to import stickers saved from chats" else HomeText.FOLDER_LINE) },
                 modifier = Modifier.clickableRow { showImport = false; host.importPhoneFolder() })
-            if (TelegramText.OFFERED) ListItem(headlineContent = { Text(TelegramText.ADD) },
-                supportingContent = { Text("Paste its link, and the pack comes in here") },
-                modifier = Modifier.clickableRow { showImport = false; pasteTelegram = true })
             ListItem(headlineContent = { Text("Open a sticker file") },
                 supportingContent = { Text("Pick a complete .wastickers pack or a ZIP you have on this phone") },
                 modifier = Modifier.clickableRow { showImport = false; host.importArchives() })
@@ -448,8 +442,6 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                 modifier = Modifier.clickableRow { showImport = false; host.importImages() })
         }
     }
-
-    if (pasteTelegram) TelegramLinkDialog(onDone = { name -> pasteTelegram = false; name?.let { DeepLinkInbox.open(DeepLink.Telegram(it)) } })
 
     if (showOtherPacks) OtherAppPacksSheet(otherPacks, onImport = { keys -> showOtherPacks = false; host.importOtherAppPacks(keys) },
         onDismiss = { showOtherPacks = false })

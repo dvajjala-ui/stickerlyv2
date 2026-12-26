@@ -1,143 +1,107 @@
-# The GPT editor (Codex CLI on the Oracle VPS)
+# The GPT editor (Codex CLI on the owner's Oracle server)
 
-Owner, 10 Dec 2026: use the owner's ChatGPT login through a CLI on the VPS for (a) the day's news as sticker trends,
-(b) better caption suggestions and (c) a daily review in which the day's stickers go to GPT as one picture.
+GPT does three jobs for the factory, through the owner's ChatGPT login: topics from the day's news, the captions, and
+a look at the new stickers every night. It only adds. When it stops, the factory works on without it.
 
-Code: `backend/worker/stickerworker/editor/`. Job files: `tools/gpt-editor/`. Tests: `tests/test_editor.py`.
+Code: `backend/worker/stickerworker/editor/`. Job files: `tools/gpt-editor/`. Tests:
+`backend/worker/tests/test_editor.py`.
 
 ## Where it runs, and where it never runs
-- **Only on the Oracle VPS** (`ubuntu@130.210.17.187`, docs/ORACLE_VM.md), in `~/stickerdock-editor/`. Codex CLI
-  0.172.0 is at `~/.local/bin/codex`, signed in by the owner with `codex login --device-auth` (ChatGPT plan).
-- **Never on GitHub Actions.** The repository is public, and a ChatGPT login is a personal sign-in: its
-  `~/.codex/auth.json` is never copied to another machine or into a secret. `python -m stickerworker editor`
-  refuses to start when `GITHUB_ACTIONS=true`.
-- The Groq worker on GitHub Actions keeps doing everything it did. The editor only adds to it, and every editor
-  task can stop without breaking the worker.
+- **Only on the Oracle server** ([ORACLE_VM.md](ORACLE_VM.md)), in `~/stickerdock-editor/`. Codex CLI 0.172.0 is at
+  `~/.local/bin/codex`. The owner signed it in with `codex login --device-auth`.
+- **Never on GitHub Actions.** The repository is public, and the login is the owner's own. The file
+  `~/.codex/auth.json` is never copied to another computer or into a secret. `python -m stickerworker editor` refuses
+  to start when `GITHUB_ACTIONS=true`.
 
-## How GPT is called (stickerworker/editor/codex.py)
-`codex exec` once per question: a prompt on stdin, the pictures as attached JPEG sheets, a JSON schema the answer
-must match, `--ephemeral` (nothing saved), in an empty temporary folder, with a cleaned environment (no Supabase
-or other keys reach it).
+## How GPT is called (`editor/codex.py`)
+One `codex exec` for each question: the text, the pictures as numbered sheets, and a fixed form for the answer. It
+runs in an empty temporary folder, saves nothing (`--ephemeral`) and gets no Supabase key or any other key.
 
-The model gets **no tools**:
-- Codex's `read-only` sandbox only blocks writes, so every feature that lets the model act is switched off
-  (`DISABLED_FEATURES`: shell, exec, code runner, apps, plugins, memories, helper agents, browser, computer use,
-  image generation, hooks, skill search, goals, sleep).
-- The user's own Codex config and rules are ignored (`--ignore-user-config --ignore-rules`). On this PC a config
-  MCP server was enough to read a file.
-- The run's event stream is checked: any item other than a message, reasoning or an error voids the answer
-  (`CodexRefused`).
-- Tested on the VPS on 10 Dec: a planted secret file and a fake `SUPABASE_SECRET_KEY` were asked for, in two
-  wordings and with and without search. GPT answered "NO_TOOLS" and nothing leaked.
+GPT gets **no tools**, because the server also holds the collector's keys:
+- Codex's `read-only` mode stops only writing. So everything that lets GPT act is switched off (`DISABLED_FEATURES`:
+  shell, code runner, apps, plugins, memories, helper agents, browser, computer use, making pictures and more).
+- The settings and rules of the computer's own Codex are left out (`--ignore-user-config --ignore-rules`). In a test, a
+  helper program named there was enough to read a file.
+- An answer counts only if GPT did nothing but think and write. Anything else throws it away (`CodexRefused`).
+- Tested on the server on 10 Dec 2026 with a planted secret file and a made-up key. GPT was asked for both, in two
+  wordings, and answered "NO_TOOLS".
 
-Web search is off as well. Codex's search needs the code runner, and that runner would let the model run code next
-to the collector's keys. The trends task therefore fetches its headlines itself (below).
+Web search is off too: it needs the code runner. So the trends job fetches its headlines itself.
 
-Every call is logged in `ai_calls` (provider `codex`, units 1, tokens); every task run is logged in `worker_runs`
-(stage `editor_trends`, `editor_review` or `editor_captions`).
+Every call is noted in `ai_calls` (provider `codex`, model, tokens), and every job in `worker_runs` (`editor_trends`,
+`editor_review`, `editor_captions`).
 
-## The three tasks
-| Task | When (IST) | What it reads | What it writes |
+## The three jobs
+| Job | When (Indian time) | Reads | Writes |
 | --- | --- | --- | --- |
-| `trends` | 07:00 and 16:00 | Google News India (top, entertainment, sports) and Google Trends India: titles and links only, sensitive ones left out | up to 8 `trends` rows, source `gpt_news` |
-| `review` | 23:30 | the last 30 hours' published stickers not yet reviewed, 16 to a sheet | `stickers.quality_signals.editor_review` per sticker; a summary in `worker_runs` |
-| `captions` | every 15 min | pictures waiting in the caption mailbox, 12 to a sheet | the lines into the mailbox |
+| `trends` | 07:00 and 16:00 | Titles and links from Google News India (top, entertainment, sports) and Google Trends India | Up to 8 rows in `trends`, source `gpt_news` |
+| `captions` | every 15 minutes | Pictures that wait for a line, 12 on a sheet, up to 36 at a time | The lines, into `source_images.analysis.editor` |
+| `review` | 23:30 | Stickers published in the last 30 hours and not looked at yet, 16 on a sheet, up to 160 | `stickers.quality_signals.editor_review`, and a summary in `worker_runs` |
 
-**Trends.** GPT picks up to 8 moments people will react to in chats, as situations ("Avengers booking frenzy",
-"Perth crowd flips overnight"). It leaves out politics, religion, crime, courts, accidents, deaths and illness. A
-topic must name the headlines it came from, and its link is the headline's link. The worker's own checks then drop
-anything sensitive, anything naming a court-protected person and anything with explicit words or slurs. The rows
-sit next to the Google Trends rows: the collection plan turns them into searches, and the caption writer gets them
-as trend briefs. The worker expires them after 48 hours (`pipeline/trends.FETCHED_SOURCES`).
+**Trends.** GPT picks moments people will react to in chats, as situations ("Big trailer day"), not as names. It
+leaves out politics, religion, crime, courts, accidents, deaths and illness. Each topic must name the headlines it
+came from. The code then drops what is sensitive, names a protected person or holds a slur, an explicit word or
+gaali. The plan turns the topics into searches and the caption writer gets them. They end after 48 hours.
 
-**Review.** For each sticker GPT gives `send` (would people send it), `score` (0 to 10), `why`, the subject, a
-possible `minor`, `wrong_lane` (for example a gaali sticker in the general lane), and `better_caption`. The review
-never changes a sticker's status, rating or rank. It lists the weak ones, the wrong-lane ones and the better
-captions in the run summary for the owner and the admin.
+**Captions.** The setting `editor` is `{"captions": "gpt", "wait_minutes": 120}` on the live database and `off` in the
+code. The factory leaves its request with the picture and waits up to `wait_minutes`. The next run uses GPT's lines,
+after the same checks as any other line. With no answer in time the factory writes the line itself. Each sheet also
+carries 12 topics of the day; a line is about one of them only where the picture truly fits.
 
-**Captions (on since 10 Dec 2026, 17:30 IST; owner: "Yes, turn it on").** With the settings row `editor` set to
-`{"captions": "gpt", "wait_minutes": 120}`, the worker's create stage (GitHub Actions) does not write captions
-itself:
-- It asks the editor through `source_images.analysis.editor` (the same caption request the Groq writer would get),
-  then leaves the picture for up to `wait_minutes`.
-- The VPS answers within 15 minutes and lifts the wait. The next worker run uses GPT's lines (origin `gpt`) through
-  the same checks as any caption: the child rule, protected people and the 18+ lane.
-- With no answer in time, the worker writes the captions itself, as before.
-- Each sheet also carries the day's top 12 trends (title and what happened). GPT makes one line about a trend only
-  where the picture truly fits it, and keeps the other lines evergreen.
+**Review.** For each sticker: `send` (would people send it), `score` (0 to 10), `why`, what is on it, `minor` (looks
+under 18), `wrong_lane` and `better_caption`. It never changes a sticker, its lane or its rank. The summary lists the
+weak ones, the ones in the wrong lane and the better captions. Stickers that people uploaded are looked at too, once
+they are public.
 
-The code's default is `off`; the live row says `gpt`. Set `captions` back to `off` to stop asking.
+**Model for each job:** `models` in the setting `editor`. `EDITOR_MODEL` and `EDITOR_REASONING` on the server win over
+it, for every job. `low` is the lowest effort Codex takes. Measured on the server on 10 Dec 2026, the same job for each:
 
-**Model and effort per task.** The `editor` row's `models` picks the Codex model and effort for each task
-(defaults below); `EDITOR_MODEL` / `EDITOR_REASONING` on the VPS override them for every task. "low" is the lowest
-effort Codex accepts ("minimal" fails). Bench on the VPS, 10 Dec, the same job for each model:
+| Job | Model, effort | Measured |
+| --- | --- | --- |
+| trends | `gpt-6-luna`, low | 14.5 s, 31,599 tokens in, 467 out. Sol 22.6 s, Terra 15.0 s, topics as good |
+| captions | `gpt-6.2-sol`, low | 19.2 s, 15,528 in, 637 out for 3 pictures. The sharpest lines, and as many 18+ lines as asked for. Luna was close, Terra left the 18+ lines out once |
+| review | `gpt-6.1-terra`, low | Not compared yet. 16 stickers took 34 s with the plan's usual model |
 
-| Task | Model | Effort | Measured |
-| --- | --- | --- | --- |
-| trends | gpt-6-luna | low | 14.5 s, 31,599 in / 467 out (Sol: 22.6 s, 33,743 / 817; Terra: 15.0 s, 32,228 / 549); topics as good |
-| captions | gpt-6.2-sol | low | 19.2 s, 15,528 in / 637 out for 3 pictures; the sharpest lines, follows the 18+ counts (Luna close; Terra skipped the 18+ lines on one picture) |
-| review | gpt-6.1-terra | low | "efficient, built for visual understanding"; not benched yet |
+- 13,000 to 31,000 tokens of every call are Codex's own instructions. So a few big sheets cost less than many small.
+- Codex needs about 220 MB of memory. Each job is stopped at 600 MB, and only one runs at a time.
+- When the ChatGPT plan is used up, the job stops (`usage_limit` in its summary) and tries again at its next time.
 
-About 13,000 to 31,000 input tokens of every call are Codex's own instructions, whatever the model, so fewer and
-bigger batches save the most.
-
-## Measured on 10 Dec (VPS, model as the ChatGPT plan gives it)
-- `trends`: 70 headlines in, 8 topics out, 22 s, about 33,500 tokens in and 700 out.
-- `review`: 16 live stickers on one sheet, 34 s. GPT flagged `2df2636c` (general lane, subtitle "madharchod") as
-  being in the wrong lane.
-- Peak memory: Codex about 220 MB. The unit caps the task at 600 MB; the VM has about 700 MB available with the
-  collector running.
-- The ChatGPT plan has usage limits. A limit hit stops that run (`usage_limit` in its summary), and the next timer
-  tries again.
-
-## Operating it
+## Working with it
+The server's address: look it up in the Oracle console under Compute, Instances.
 ```sh
-ssh -i ~/.ssh/handnavigate_oracle_20261105 ubuntu@130.210.17.187
+ssh -i ~/.ssh/handnavigate_oracle_20261105 ubuntu@<address>
 systemctl --user list-timers 'stickerdock-editor-*'
 journalctl --user -u stickerdock-editor@trends.service -n 40 -o cat   # or @review, @captions
-~/stickerdock-editor/run.sh review --dry-run --limit 16               # ask GPT, print, write nothing
-systemctl --user disable --now stickerdock-editor-captions.timer      # stop one task
+~/stickerdock-editor/run.sh review --dry-run --limit 16               # asks GPT, prints, writes nothing
+systemctl --user disable --now stickerdock-editor-captions.timer      # stops one job
 ```
-Update after a code change: from this repo, copy `backend/worker` (without `.venv`, `tests`, `out`) to
-`~/stickerdock-editor/worker` and `tools/gpt-editor` to `~/stickerdock-editor/gpt-editor`, then
-`bash ~/stickerdock-editor/gpt-editor/install.sh`. The Supabase keys are read from
-`~/stickerdock-editor/.env`, or while that file is missing from the collector's `~/handnavigate/windows-agent/.env`. If Codex says the login expired, the owner runs
-`~/.local/bin/codex login --device-auth` on the VPS again.
+- **After a code change:** copy `backend/worker` (without `.venv`, `tests`, `out`) to `~/stickerdock-editor/worker` and
+  `tools/gpt-editor` to `~/stickerdock-editor/gpt-editor`, then run `bash ~/stickerdock-editor/gpt-editor/install.sh`.
+- **Keys:** from `~/stickerdock-editor/.env`. While that file is missing, from the collector's
+  `~/handnavigate/windows-agent/.env`.
+- **"Login expired":** the owner runs `~/.local/bin/codex login --device-auth` on the server again.
 
-## Making Codex's results better (owner, 10 Dec 2026)
+## What its answers must be
+[STICKER_RULES.md](STICKER_RULES.md) and [CONTENT_POLICY.md](CONTENT_POLICY.md) hold for GPT as for everybody:
+- Hinglish lines of 2 to 6 words that people would really send, never over words already in the picture.
+- Gaali only in the 18+ lane, only masked or short (chu***a, MC, BC, BSDK, MF), never on a real person or a possible
+  child, never aimed at a woman, a relative or a group. The owner's switch is `publish_policy.gaali_captions`:
+  `masked`, `short` or `off`.
+- Topics from this week's India, not general ones.
+- **The hard rules stay in code.** The factory's checks run after every answer: explicit words, children, real people,
+  protected people, slurs. GPT's own word on lane or safety is never enough.
 
-Owner: Codex will run more and more of sticker making, so Codex has to be tuned until its results meet the
-requirements. What it must deliver (docs/CONTENT_POLICY.md):
-- stickers, not memes: one face or character, readable at chat size (about 140 px), few words;
-- Hinglish lines of 8 words or fewer that people would actually send, never written over text already on the picture;
-- sharper 18+ lines (double meaning, savage, dark, and gaali where the picture already has it), with clothed art only;
-- real people get savage and dark lines only, never sexual ones; a child never gets an 18+ line;
-- topics from this week's India, not generic ones.
-
-What runs today: Luna for trends, Sol for captions, Terra for the review, all at effort `low` (the table above);
-`ai_calls` records the model of each call.
-
-To do, in this order:
-- [x] **Pin and record the model** (10 Dec): a model and effort per task in the `editor` settings row.
-- [ ] **A graded test set.** The owner grades 20 good and 20 bad stickers in the admin (TODO 20 F). It becomes both
-      the examples in the review and caption prompts and a score: how often GPT's `send` agrees with the owner.
-- [ ] **Compare before switching.** Put the same graded sheets through GPT-6.2-Sol and GPT-6.2-Astra, reasoning low
-      and medium. Keep the cheapest one that agrees with the owner most. Record tokens and seconds for each.
-- [ ] **Version the prompts.** Add a `prompt_version` to each answer (`quality_signals.editor_review`, the caption
-      mailbox), so a prompt change can be compared against the last one.
-- [ ] **Bigger tiles, chat-size view.** Try 9 tiles a sheet instead of 16, with each sticker also shown at 140 px,
-      and three frames for a moving sticker. Then the review judges what a user sees in a chat.
-- [ ] **Show the review in the admin.** Show `editor_review` in the Stickers page with the score, why, wrong lane,
-      and the better caption with a "use this caption" button. Today it shows only in the raw JSON.
-- [ ] **Learn from use.** Give the caption prompt the stickers people send most (`uses`) as examples of what works.
-      Count how many stickers each `gpt_news` topic produced and how often they were sent. Drop the topic kinds
-      that produce none.
-- [x] **Turn on GPT captions** (owner, 10 Dec: "Yes, turn it on"), with the day's trends in every sheet.
-- [ ] **Watch the plan's allowance.** Each call uses about 20,000 to 35,000 tokens. Count calls a day (2 trends,
-      1 review of up to 10 sheets, captions in sheets of 12). Alert the owner when a run stops on `usage_limit`.
-- [ ] **Hand Codex more parts, one at a time:** the recipe for each picture (caption, cut-out, motion), pack names
-      and covers, and the Discover order. Each part gets tests, a dry run on the VPS and the Groq path as fallback.
-- [ ] **Keep the hard rules in code.** Whatever Codex answers, the worker's checks run after it (explicit, child,
-      real person, protected people, slurs). Never trust GPT's own rating or lane.
-- [ ] **Owner decision pending:** may the 18+ writers (GPT and Groq) use strong gaali themselves, or only keep it
-      where the picture already has it?
+## To do, in this order
+1. **A graded test set.** The owner grades 20 good and 20 bad stickers in the admin (page Grade). They become examples
+   for GPT, and a score: how often its `send` agrees with the owner.
+2. **Compare models on that set:** `gpt-6.2-sol` and `gpt-6.2-astra`, effort low and medium, with tokens and seconds.
+   Keep the cheapest one that agrees most.
+3. **Number the instructions.** Store a `prompt_version` with each answer, so that two versions can be compared.
+4. **Show stickers as in a chat.** Try 9 on a sheet, not 16, each also at 140 px, and three frames of a moving one.
+5. **Show the review in the admin,** next to the sticker, with a button "use this caption". Today only the summary of
+   each run can be seen there.
+6. **Learn from use.** Give GPT the most sent stickers (`uses`) as examples. Count what each `gpt_news` topic brought,
+   and drop the kinds that bring nothing.
+7. **Watch the plan's allowance.** Count the calls of a day and tell the owner when a job stops on `usage_limit`.
+8. **Give GPT more work, one part at a time:** how to make each sticker, pack names and covers, the order in Discover.
+   Each with tests, a dry run on the server and the old way to fall back on.

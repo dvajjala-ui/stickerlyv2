@@ -20,7 +20,7 @@ bookmark them. They always give you the newest build.
 
 | | Link | Notes |
 | --- | --- | --- |
-| 🤖 **Android** | [**StickerDock-android.apk**](https://github.com/dvajjala-ui/stickerlyv2/releases/download/latest/StickerDock-android.apk) | Open the link on the phone and allow "install unknown apps" once. Installs over the previous build. |
+| 🤖 **Android** | [**StickerDock-android.apk**](https://github.com/dvajjala-ui/stickerlyv2/releases/download/latest/StickerDock-android.apk) | Open the link on the phone and allow "install unknown apps" once. Installs over the build before. |
 | 🍎 **iPhone** | [**StickerDock-ios-unsigned.ipa**](https://github.com/dvajjala-ui/stickerlyv2/releases/download/latest/StickerDock-ios-unsigned.ipa) | Unsigned. Install it with [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) using your Apple ID. See [docs/IOS.md](docs/IOS.md#install-the-latest-build-on-an-iphone). |
 | 🌐 **Website** | [**dvajjala-ui.github.io/stickerlyv2**](https://dvajjala-ui.github.io/stickerlyv2/) | Public Discover storefront. It redeploys automatically when `site/` changes. |
 | 🛠️ **Admin panel** | [**…/stickerlyv2/admin/**](https://dvajjala-ui.github.io/stickerlyv2/admin/) | Sources, stickers, packs, reports and takedowns, trends and settings. |
@@ -47,51 +47,41 @@ Then push an app change to `main` (or run **Actions → Release builds → Run w
 
 | | |
 | --- | --- |
-| **WhatsApp everywhere** | One library that reaches WhatsApp, WhatsApp Business, Samsung Dual Messenger and WhatsApp's second account, and stays in sync. Tap a sticker to send it, star it to save it, and use the keyboard right inside a chat. |
-| **AI sticker factory** | A worker collects images from permitted sources, understands them with Groq vision models, writes Hinglish captions, cuts out and recaptions images, checks quality and safety, then publishes single stickers and themed packs to Discover. |
+| **WhatsApp everywhere** | One sticker library for WhatsApp and WhatsApp Business. Tap a sticker, send it, or use the keyboard right inside a chat. The second WhatsApp of Samsung phones works too and is paused for now. |
+| **Sticker factory** | Reads collected pictures with AI, writes Hinglish captions, makes still and moving stickers, checks them for safety and quality, and publishes stickers and packs to Discover. |
 
-## How the sticker factory chooses content
+## How a sticker is made
 
 ```mermaid
 flowchart LR
-  subgraph Collect
-    T[trends<br/>Google Trends India, PIB, owner topics] --> P[plan<br/>jobs for the HandNavigate collector]
-    H[harvest<br/>Imgflip templates · Openverse · Wikimedia Commons]
-    L[library<br/>HandNavigate imports]
-  end
-  H --> S
-  L --> S
-  S[prescreen<br/>quality · pHash dedup · takedowns · OCR · ranking] --> A[analyze<br/>Groq vision, best first]
-  A --> C[create<br/>captions · recaption · cutout · policy · quality gate]
-  C --> K[compose<br/>themed packs 8–12]
-  K --> D[(Discover)] --> APP[App and site] --> W[Every WhatsApp]
+  C[Collector<br/>pictures with their source] --> Q[(Queue)]
+  O[Uploads by the owner<br/>and by people] --> Q
+  Q --> P[Free checks<br/>readable, new, not taken down]
+  P --> R[AI reads the picture<br/>best ones first]
+  R --> S{Safety rules}
+  S -->|no| X[Kept back]
+  S -->|yes| M[Sticker is made<br/>and checked again]
+  M --> D[(Discover)] --> A[App and website] --> W[WhatsApp]
 ```
 
-- **Only sources we may use.** `harvest` collects Imgflip's most-captioned blank templates, which our recaption
-  recipe turns into new jokes. It also collects CC0, public-domain and CC BY(-SA) images from Openverse and
-  Wikimedia Commons, with the creator and licence kept for credit. Pinterest scraping and the Reddit API are
-  deliberately excluded. [Why](docs/research/sourcing-and-selection.md).
-- **Ranked before download.** Each candidate is scored on popularity at the source, how relevant its title and tags
-  are to the search, licence risk, and whether its shape suits a 512×512 sticker. Picks are spread across searches.
-- **Learns what works.** Each (source, search) pair keeps a record of how many of its images became stickers, and
-  Thompson sampling gives the productive ones more of the daily budget while new ones still get tried. The same
-  record nudges the vision queue, so the 60 vision calls a day go to the most promising images.
-- **No wasted duplicates, no lost jokes.** Near-identical pictures are dropped. The same template with a different
-  caption on it is kept as a new joke.
-- **Safety first.** Protected people, adult content, child safety and takedowns are enforced in code. See the
-  [content policy](docs/CONTENT_POLICY.md).
+- **Safety is code, not a setting.** Nothing explicit, no sexualised real people, children never near adult content. See the [content policy](docs/CONTENT_POLICY.md).
+- **Every sticker shows its source.** Anybody can report one; three reports hide it, and what is taken down never comes back.
+- **It learns.** Searches whose pictures became stickers get more of the daily limit, new ones still get a try.
 
-## Repository map
+## Where things are
 
-| Folder | What lives there |
+| Folder | Service |
 | --- | --- |
-| [`app/`](app) | Kotlin Multiplatform app. `shared/` holds the library, WebP handling, Discover and the Compose UI. `androidApp/` has the WhatsApp provider, keyboard, Dual Messenger companion and imports. `iosApp/` is the SwiftUI shell. |
-| [`backend/worker/`](backend/worker) | Python sticker factory: trends, plan, harvest, library, prescreen, analyze, create, compose. [README](backend/worker/README.md) |
-| [`backend/supabase/`](backend/supabase) | Postgres schema and RLS migrations, the public Discover API, and the `intake` Edge Function. |
-| [`admin/`](admin) | React admin panel. [README](admin/README.md) |
-| [`site/`](site) | Public Discover storefront (static, reads published packs with the publishable key). |
-| [`tools/`](tools) | Dev environment, release signing, Dual Messenger setup, device checks. |
-| [`.github/workflows/`](.github/workflows) | CI for every part, the 30-minute worker cron, Pages deploy and the rolling release. |
+| [`app/`](app) | The app for Android and iPhone, in Kotlin Multiplatform. [How it is built](app/ARCHITECTURE.md) |
+| [`site/`](site) | The website: packs and stickers for everybody, legal pages |
+| [`admin/`](admin) | The admin panel. [Pages and rules](admin/README.md) |
+| [`backend/supabase/`](backend/supabase) | The database: tables, access rules, tests |
+| [`backend/supabase/functions/`](backend/supabase/functions) | The backend: takes in collected pictures |
+| [`backend/worker/`](backend/worker) | The sticker factory, in Python. [Steps, settings, commands](backend/worker/README.md) |
+| [`contracts/`](contracts) | What passes between the services |
+| [`tools/`](tools) | Set-up, release signing, phone checks, and the split into one repository per service |
+
+Each service also has a repository of its own. They take over one by one; until then this one is the live one. [How that works](docs/SERVICE_SPLIT_PLAN.md).
 
 ## Build and run
 
@@ -138,17 +128,9 @@ Use `app.stickerdock.dev` for preview and debug builds. The Dual Messenger copy 
 serves that profile's WhatsApp from the main library.
 </details>
 
-## Docs
+## Documents
 
-| Start here | Plans | Operating |
-| --- | --- | --- |
-| [AI handoff](docs/AI_HANDOFF.md) | [Product](docs/PRODUCT.md) and [review](docs/PRODUCT_REVIEW.md) | [Status: what's verified](docs/STATUS.md) |
-| [Architecture](docs/ARCHITECTURE.md) | [Content strategy](docs/CONTENT_STRATEGY.md) | [Go-live status](docs/GO_LIVE_STATUS.md) |
-| [Content policy](docs/CONTENT_POLICY.md) | [Sourcing and selection research](docs/research/sourcing-and-selection.md) | [Owner to-dos](docs/OWNER_REQUESTS.md) |
-| [Work queue](docs/WORK_QUEUE.md) | [Sticker factory plan](docs/research/sticker-factory-plan.md) | [Deploy](docs/DEPLOY.md) · [iOS](docs/IOS.md) · [Oracle VM](docs/ORACLE_VM.md) |
-| [Worklog](docs/WORKLOG.md) | [UX research](docs/UX_RESEARCH_AND_GAPS.md) | [Operations](docs/OPERATIONS_AND_RELIABILITY.md) |
-
-The full index is [docs/INDEX.md](docs/INDEX.md).
+[All documents](docs/INDEX.md) · [What works, what is open](docs/STATUS.md) · [What comes next](docs/WORK_QUEUE.md) · [What changed](docs/WORKLOG.md)
 
 ---
 

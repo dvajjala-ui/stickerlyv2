@@ -1,100 +1,90 @@
-# Play Store launch readiness
+# Play Store launch: what is ready, what is missing
 
-Getting on Google Play is the #1 growth unlock (sideloading an APK scares non-technical users and kills the funnel). This is the practical checklist: what's ready, what's needed, in order. Planning only.
+Most people never install an app from outside the store. Good stickers and fast sending pay off only once StickerDock
+can be installed from Google Play. This page lists what is ready, what is missing, and in which order.
 
-## Why it matters
-Our target user won't enable "install from unknown sources". No Play listing = no real distribution. Everything else
-(great content, send-first flow) only pays off once people can one-tap install.
+## Account and tracks
+- **Google Play Developer account** (one-time $25): owner.
+- Tracks: **internal testing** (at once, up to 100 testers) → **closed test** → **open test** → **production**. Start
+  internal testing the day the account exists; don't wait for "perfect".
+- A personal account made after 13 November 2023 needs a closed test with at least 12 testers for 14 days in a row
+  before production ([GROWTH_AND_MONETIZATION.md](GROWTH_AND_MONETIZATION.md) links Google's page).
 
-## Account & tracks
-- **Google Play Developer account** (one-time $25) — owner action.
-- Ship via tracks: **internal testing** (instant, up to 100 testers) → **closed/open testing** → **production**. Start
-  internal the day the account exists; don't wait for "perfect".
+## The app
+- ✅ `targetSdk` is 37 (Android 17), `minSdk` 28 (Android 9). Google raises the lowest `targetSdk` it takes every year.
+- ✅ Each pack is checked against WhatsApp's rules before it is offered (`WhatsAppValidator.kt`).
+- ✅ 18+ is off until the person turns it on and says they are 18. Report is on every public sticker and pack.
+- ☐ **Signing key** (owner): [KEYS.md](KEYS.md), "Fix now", point 2. Keep a copy of it in a safe place.
+- ☐ **App Bundle (`.aab`).** Google Play takes no APK, and `tools/release.ps1` and GitHub build only APKs. Missing:
+  `:androidApp:bundleRelease`.
+- ☐ **What Google asks where people upload** ([research](research/anonymous-accounts.md)): rules to accept before the
+  first upload, blocking a person, deleting the account and its data in the app and on a web page. None is built.
+- ☐ **A neutral age question.** Google wants one that doesn't give the answer away. Ours is a button "I'm 18 or older".
+- ☐ **Android 9 to 12.** The code handles what those versions lack, but no such phone has run it. Seen: Android 16 and
+  17 on the S24, Android 15 in an emulator.
 
-## Technical readiness (mostly done)
-- ✅ Signed release build pipeline (`tools/release.ps1`, keystore outside the repo — **back it up**; losing it means you
-  can't update the app).
-- ⚠ **App Bundle (.aab)** — Play requires AAB, not APK. Confirm `:androidApp:bundleRelease` works (we build APK today).
-- ⚠ **targetSdk** must meet Play's current minimum (Play requires a recent targetSdk each year) — verify.
-- ✅ **Android-version guards (review A1)** fixed on 2026-11-11 (SDK_INT 33 guard plus a legacy flag, and a lossy-WebP
-  compatibility value), so WhatsApp detection and the photo creator no longer die on Android 9–12. Compiled in CI
-  only; **never run on a physical Android 9–12 phone**, so treat it as fixed-but-unproven.
-- ⚠ **minSdk 28** is fine in itself.
-- ✅ 512×512 sticker rules, WhatsApp provider contract (verified in review).
+## Pictures for the listing (to make)
+- Icon 512×512, feature graphic 1024×500, at least two phone screenshots. A short video is optional.
+- Screenshots of the real app, in this order: a sticker being sent in a test chat → Discover → the maker in the middle
+  of a cut-out → adding a pack to WhatsApp → My stickers. No real chat, nothing 18+.
+- Category: Communication or Entertainment. Tags: stickers, WhatsApp, Hinglish, memes.
 
-## Store listing assets (need to create)
-- App name, short (80 char) + full (4000 char) description — lean on "one library, every WhatsApp on the phone".
-- **Icon** (512×512), **feature graphic** (1024×500), **phone screenshots** (≥2; use real Discover + send flow).
-- A short promo video (optional, helps).
-- Category: Communication / Entertainment. Tags: stickers, WhatsApp, Hinglish, memes.
-
-## Store listing copy (draft — edit the voice, don't ship it unread)
-
-- **App name (30 chars max):** `StickerDock: Hinglish Stickers` (30). Alternative if that reads long:
-  `StickerDock — Sticker Maker` (27). Do not put "WhatsApp" in the name; WhatsApp's own repository README forbids it.
-- **Short description (80 chars max):**
-  `Hinglish sticker packs that land. Make your own, add to WhatsApp in one tap.` (76)
-- **Full description (opening, the part people actually read):**
+## Text for the listing (a draft: read it, change the voice)
+- **Name (at most 30 characters):** `StickerDock: Hinglish Stickers` (30) or `StickerDock: Sticker Maker` (26). Never put
+  "WhatsApp" in the name; the README of WhatsApp's own sticker code forbids it.
+- **Short description (at most 80):** `Hinglish sticker packs that land. Make your own and add them to WhatsApp.` (73)
+- **Full description (at most 4,000; people read the opening):**
 
   > Stickers that sound like you, not like a translation.
   >
-  > StickerDock is a sticker app built for how India chats. Fresh Hinglish reaction packs land every day — office
-  > moods, Monday, exam week, family group energy, the whole drama. Find one, tap, send.
+  > StickerDock is made for how India chats. Hinglish reactions for office moods, Monday, exam week, the family group,
+  > the whole drama. Find one, tap, send.
   >
-  > **Make your own in seconds.** Pick a photo, let it cut out the subject, add a caption, send. Turn a short video or
-  > GIF into a moving sticker. No account, no sign-up, nothing to fill in.
+  > **Make your own in seconds.** Pick a photo, cut it out, add a caption, send. Turn a short video or GIF into a
+  > moving sticker. No sign-up. Want everybody to use it? Send it in without giving your name.
   >
-  > **Works with both your WhatsApps.** Personal and Business, or a cloned second WhatsApp — one library reaches all
-  > of them, and stays in sync.
+  > **One library for all your WhatsApp packs.**
   >
-  > **Your stuff stays yours.** Your library lives on your phone. The private vault never leaves the device. No ads in
-  > the way, no login, no tracking.
+  > **Your stuff stays yours.** Your library lives on your phone, and the private vault is never uploaded. No ads, no
+  > login, no tracking.
   >
   > Not affiliated with WhatsApp or Meta. Works with WhatsApp through Android's official sticker interface.
 
-- **What to avoid in the listing:** the words pipeline, recipe, Discover feed, provider, AI-generated-at-scale; any
-  WhatsApp or competitor logo; any claim about pack counts we can't currently back (today the live catalogue has
-  **0 packs and 10 stickers**, so wait for real content before promising "thousands").
-- **Screenshots:** take them from the real app once the UX pass lands. Order: a chat with a sticker being sent →
-  Discover with real packs → the create flow mid-cutout → the one-tap add to WhatsApp → My stickers.
+- **Leave out:** inside words (pipeline, recipe, feed, provider); the logo of WhatsApp or of another app; strong swear
+  words, masked or not; numbers we can't back (on 25 Dec 2026: 444 public stickers, 21 packs).
+- **Promise only what was seen on a phone** ([TEST_MATRIX.md](TEST_MATRIX.md)). WhatsApp Business has not been tried yet.
+  The second (cloned) WhatsApp is paused: leave it out. After a check with WhatsApp Business the line may say "One library for WhatsApp and WhatsApp Business".
 
-## Policy & compliance (the parts people miss)
-- **Privacy policy URL** — ready at `site/privacy.html` (host it; replace the placeholder contact). Required.
-- ✅ **Terms of use** — written at `site/terms.html` (3 Dec 2026), linked from the storefront footer and covered by the
-  storefront smoke. Replace the placeholder contact before publishing, same as on the privacy page.
-- **Data safety form** — declare honestly (corrected 24 Dec 2026; the same list is in the iPhone's `PrivacyInfo.xcprivacy`
-  and on `site/privacy.html`). Using the app needs no account and we don't collect contacts, location or camera. What a
-  person can choose to send, never for tracking or ads: submitted stickers and their words, an account id, an email only if
-  they sign in with one; liked stickers with sync; backed-up stickers with cloud backup; the reason of a report. Saves,
-  WhatsApp adds and shares of Discover stickers are counted without saying who.
-- **Content rating questionnaire (IARC)** — the app has an **18+ lane** (adult humour, no nudity). Rate accordingly;
-  keep 18+ **off by default** and behind the toggle (already so). Be truthful or risk removal.
-- **Intellectual property** — the riskiest area for a sticker app. Memes/Pinterest content and celebrity likenesses can
-  draw takedowns/strikes. Mitigations already in place or planned: `celebrities=review`, protected-people list,
-  takedown flow, rights-status labels, prefer licensed/original/CC sources, watermark/handle handling
-  (research/watermark-handling.md). **Prefer original AI-art + clearly-licensed content for the store build** to reduce
-  strike risk; keep reaction-meme content conservative.
-- **WhatsApp trademark** — don't imply official affiliation; "works with WhatsApp", not "WhatsApp Stickers™ app".
-- **Impersonation/brand** — don't use others' logos in the listing.
+## Rules and forms
+- **Privacy page and terms of use** are written and public on the website (`site/privacy.html`, `site/terms.html`). The
+  owner still has to read them and put a mail address into `site/contact.js`; until then both point to the Report button.
+- **Indian law** ([research](research/anonymous-accounts.md)): an app with uploads must name a person for complaints (a
+  grievance officer). The data protection law's duties (notice, security, children, deletion) start on 13 May 2027.
+- **Data safety form:** declare honestly, the same as the iPhone's `PrivacyInfo.xcprivacy` and the privacy page. Using
+  the app needs no account and we don't collect contacts, location or camera. What a person can choose to send, never
+  for tracking or ads: submitted stickers and their words, an account id, an email only if they sign in with one; liked
+  stickers with sync; backed-up stickers with cloud backup; the reason of a report. Saves, WhatsApp adds and shares of
+  Discover stickers are counted without saying who.
+- **Content rating (IARC) and audience:** say that there is an **18+ lane** (adult humour, no nudity). Google's "Mature
+  17+" covers strong language. Leave children out of the target audience, or its Families rules apply
+  ([research](research/audience-genz-genalpha-india.md)). A false answer can get the app removed.
+- **Swear words:** Google's rules list profanity as a violation and name no exception for an age question
+  ([research](research/masked-gaali-and-implied-humour.md)). Decide before production what the store build shows.
+- **Other people's pictures** are the riskiest area. Memes and celebrities are published as found (owner's choice) and
+  can bring complaints and strikes. What protects us: the source is shown, a taken-down picture can't come back, nobody
+  on the list of protected people is published. For the store, prefer our own drawings and licensed pictures.
+- **WhatsApp's name:** "works with WhatsApp", never as if we belonged to it.
 
-## Pre-launch QA (tie to REVIEW + flows)
-- Fix review blockers: A1 (version guards), A2 (creator crash), A3/A4 (backup/restore + vault), A6/A7/A9/A10 (delete/
-  pack integrity). These are crashes/data-loss — must pass before production.
-- Run the send-first flow + onboarding on a range of devices/Android versions (use Play's pre-launch report + Firebase
-  Test Lab, both free, which exercise the app on many devices and catch the A1-type crashes automatically).
-- Verify on both WhatsApp consumer + Business and a Dual Messenger clone.
+## Order
+1. Owner: developer account, signing key, mail address.
+2. Add the `.aab` build and start internal testing, known gaps included, to learn how it goes.
+3. Build what Google asks where people upload, and the neutral age question.
+4. Make the pictures; fill in the data safety and rating forms.
+5. A lawyer's look at the content and Google's rules, before the public release (owner).
+6. Closed test with friends → correct what they find → open test → production.
 
-## Suggested sequence
-1. Create the developer account; set up **internal testing** with the current signed build (even with known gaps) to
-   learn the submission flow.
-2. Fix the **crash/data-loss blockers** (A1/A2/A3/A6/A9) and switch to **.aab**.
-3. Write Terms, host privacy + terms, fill the Data Safety + IARC forms.
-4. Make listing assets from the real app.
-5. Closed test (friends) → fix feedback → open test → production.
-6. Keep the store build **content-conservative** (original/licensed-leaning) while the moderation/rights story matures.
-
-## Acceptance (ready for production when)
-- No known crash or data-loss bug (review blockers closed).
-- AAB builds and installs from internal testing; pre-launch report is clean on Android 9–15.
-- Privacy + Terms hosted and linked; Data Safety + content rating submitted truthfully.
-- The send-first flow + onboarding work for a first-time user with no instructions.
+## Ready for production when
+- No crash and no way to lose stickers is known.
+- The `.aab` installs from internal testing, and Google's pre-launch report is clean on Android 9 to 17. That report and
+  Firebase Test Lab are free and run the app on many phones.
+- Somebody new finds a sticker, sends it and adds a pack without help, in WhatsApp and in WhatsApp Business.

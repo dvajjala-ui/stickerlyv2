@@ -12,16 +12,18 @@ A single page app that runs in the browser. No server of its own.
 | `admin/src/components/` | Parts used by several pages. `Layout.tsx` is the frame and the menu |
 | `admin/src/styles.css` | The one stylesheet. The rules for sideways phones must stay last |
 | `admin/README.md` | Every page and rule in detail |
+| `docs/status/admin.md` | What works and what is open |
+| `docs/CONTENT_POLICY.md` | What may never be published (a copy) |
 | `contracts/admin-actions.json` | The actions and tables the panel may use |
 
 ## Pages
 | Address | Page | For |
 |---|---|---|
 | `/` | Overview | What needs the owner, today's numbers, the last runs |
-| `/sources` | Sources | Pictures that came in |
-| `/stickers`, `/grade` | Stickers, Grade | Look, edit, hide, take down; good or bad, one at a time |
+| `/sources` | Pictures | Pictures that came in |
+| `/stickers`, `/grade` | Stickers, Grade | Look, edit, restore, take down; good or bad, one at a time |
 | `/packs`, `/packs/:id` | Packs | Build and edit packs, look at packs people proposed |
-| `/upload` | Upload packs | The owner's own ZIPs and loose stickers |
+| `/upload` | Upload packs | The owner's own packs and loose stickers |
 | `/collect` | Collect | What to look for, how much a day |
 | `/reports` | Reports | Restore, dismiss or take down |
 | `/trends` | Trends | Topics of the day |

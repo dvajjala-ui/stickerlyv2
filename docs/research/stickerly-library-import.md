@@ -1,16 +1,18 @@
 # No USB route copies Sticker.ly's library
 
-**Status (9 Dec 2026):** asked by the owner on 9 Dec (TODO point 18(d): download Sticker.ly's entire sticker library
-by hand over USB debugging and put it in a database, maybe through StickerDock on the same phone). Researched the
-same day; nothing is built. The finding is that this cannot be done, for a reason no tool changes: the library lives
-on Sticker.ly's servers, and the phone holds only the packs the owner added or made (four, on 8 Dec). On a non-rooted
-Galaxy S24 Ultra, adb reaches none of Sticker.ly's private storage. The one on-device route that exists is the
-provider read StickerDock already ships, and on 8 Dec Sticker.ly answered it with nothing. Whether that is the
-permission's protection level or Sticker.ly's own code is unverified until three read-only `dumpsys` lines run on the
-phone (see "What competitors and research say"). What the owner can legitimately do instead is import their own packs,
-run the agreed private reference pull (TODO point 17), and seed a real library from licensed or open sources. Hard
-rules unchanged: nothing from Sticker.ly is committed, shipped in a build or put in the public catalogue; its art,
-logo and copy are never reproduced; the phone is driven read-only over adb.
+**State, 25 Dec 2026:** nothing was copied from Sticker.ly and nothing is built from this page; importing the owner's
+own packs by their share link waits for the owner (TODO 4), the private reference pull for the phone (TODO 17).
+
+The owner asked on 9 Dec 2026 to download Sticker.ly's entire sticker library by hand over USB debugging and put it in
+a database, maybe through StickerDock on the same phone. The finding is that this cannot be done, for a reason no tool
+changes: the library lives on Sticker.ly's servers, and the phone holds only the packs the owner added or made (four,
+on 8 Dec). On a non-rooted Galaxy S24 Ultra, adb reaches none of Sticker.ly's private storage. The one on-device route
+that exists is the provider read StickerDock already ships, and on 8 Dec Sticker.ly answered it with nothing. Whether
+that is the permission's protection level or Sticker.ly's own code is unverified until three read-only `dumpsys` lines
+run on the phone (see "What competitors and research say"). What the owner can legitimately do instead is import their
+own packs, run the agreed private reference pull, and seed a real library from licensed or open sources. Hard rules:
+nothing from Sticker.ly is committed, shipped in a build or put in the public catalogue; its art, logo and copy are
+never reproduced; the phone is driven read-only over adb.
 
 ## Problem
 
@@ -18,11 +20,10 @@ The owner wants the category leader's whole catalogue in a local database to stu
 whether USB debugging plus the StickerDock app on the same phone can fetch it. Two separate questions hide in that
 ask. First, what is actually reachable on an unrooted Android 14/15 phone: Sticker.ly's internal database, its
 downloaded pack files, its WhatsApp-facing provider, or only the fragments in shared storage. Second, what the project
-may do with whatever it reaches: study it privately, or feed it to the public catalogue. The project already carries
-two conflicting statements on the first question. `docs/TODO.md` point 4 says Sticker.ly's provider answers WhatsApp
-only; `imports/OtherApps.kt` says the guarding permission is protection level normal, so StickerDock holds it too.
-Both are written down as fact and neither was measured. This page separates what is known from what is assumed, and
-keeps the legal line clear.
+may do with whatever it reaches: study it privately, or feed it to the public catalogue. The project assumes two
+things about the first question: that Sticker.ly's provider answers WhatsApp only, and (`imports/OtherApps.kt`) that
+the guarding permission is protection level normal, so StickerDock holds it too. Neither was measured. This page
+separates what is known from what is assumed, and keeps the legal line clear.
 
 ## How it works today
 
@@ -55,32 +56,32 @@ day; the "no sticker app found: N providers visible" warning is the diagnostic i
 
 ### What 8 Dec actually showed on the phone
 
-`docs/WORKLOG.md`, entry 2026-12-08, is the only measurement. Sticker.ly's History listed four downloaded packs. The QA
-build had imported both WhatsApp folders that day (977 stickers, 57 packs) and none of the four was among them as a
-pack, because WhatsApp's folder keeps only stickers that went through a chat, one or two per pack. The provider read
-was then run, and the phone logged "Sticker.ly lists no packs (no answer)"; on that phone only ChatGPT's empty
-provider answered. So the reading that four packs were imported through the provider is wrong: the record says none
-came over, and Sticker.ly's provider returned a null cursor to StickerDock. The worklog explains this as Sticker.ly
-answering nobody but WhatsApp, and still states the permission is normal; neither claim was checked with `dumpsys`.
-`docs/TODO.md` point 4 draws the same conclusion and proposes importing from a Sticker.ly share link instead.
+8 Dec 2026 is the only measurement (old work log, in the repository `stickerlyv2`: `git show db2e7af:docs/WORKLOG.md`, entry of 8 Dec). Sticker.ly's History listed four downloaded
+packs. The QA build had imported both WhatsApp folders that day (977 stickers, 57 packs) and none of the four was
+among them as a pack, because WhatsApp's folder keeps only stickers that went through a chat, one or two per pack. The
+provider read was then run, and the phone logged "Sticker.ly lists no packs (no answer)"; on that phone only ChatGPT's
+empty provider answered. So the reading that four packs were imported through the provider is wrong: the record says
+none came over, and Sticker.ly's provider returned a null cursor to StickerDock. The worklog explains this as
+Sticker.ly answering nobody but WhatsApp, and still states the permission is normal; neither claim was checked with
+`dumpsys`. TODO 4 proposes importing from a Sticker.ly share link instead: its public page lists the pack's pictures.
 
 ### The agreed reference pull, not yet run
 
-`docs/TODO.md` point 17 and `docs/research/stickerly-reference-pull.md` hold the owner's decision of 9 Dec ("Phone +
-pack pages") and the procedure: a read-only `adb pull` of the shared folders, a screen walk of the app by deep link
-with `uiautomator` dumps, then the public pack pages `https://sticker.ly/s/<code>` two hops deep, into
-`work/stickerly-ref/stickerly.sqlite`. `work/` is in `.gitignore` (line 44). That page found the phone gives fragments
-only, that each public page gives nine preview stickers and five related packs, that the one open API call is an empty
+`docs/research/stickerly-reference-pull.md` holds the owner's decision of 9 Dec ("Phone + pack pages") and the
+procedure: a read-only `adb pull` of the shared folders, a screen walk of the app by deep link with `uiautomator`
+dumps, then the public pack pages `https://sticker.ly/s/<code>` two hops deep, into
+`work/stickerly-ref/stickerly.sqlite`. `work/` is in `.gitignore`. That page found the phone gives fragments only,
+that each public page gives nine preview stickers and five related packs, that the one open API call is an empty
 Status feed, and it read Sticker.ly's terms on 9 Dec. It is paused until the phone is connected.
 
 ### What the teardown says about Sticker.ly's provider
 
 `docs/research/competitor-teardown.md` ("The provider (Android)") documents the wire contract both apps implement:
 exported provider, `readPermission` `com.whatsapp.sticker.READ`, the `metadata`, `stickers` and `stickers_asset`
-routes, and the `<queries>` entries for the two WhatsApp packages. `docs/research/stickerly-apk-ui-review.md`
-("Providers.") confirms Sticker.ly's provider is exported behind that permission, refuses writes, serves WebP, and
-that Sticker.ly's own `<queries>` lists WhatsApp, Business, three WhatsApp mods, Telegram, Instagram, Twitter and
-Snapchat. Neither page records what Sticker.ly's `query()` does with a caller that is not WhatsApp.
+routes, and the `<queries>` entries for the two WhatsApp packages. A read of the 3.29.0 APK on 4 Dec confirms that
+Sticker.ly's provider is exported behind that permission, refuses writes and serves WebP, and that Sticker.ly's own
+`<queries>` lists WhatsApp, Business, three WhatsApp mods, Telegram, Instagram, Twitter and Snapchat. Neither records
+what Sticker.ly's `query()` does with a caller that is not WhatsApp.
 
 ## What competitors and research say
 
@@ -108,7 +109,7 @@ simple once the level is known: `normal` is the default and is granted to any ap
 the permission gets a `SecurityException` on the first query
 ([restrict interactions](https://developer.android.com/training/permissions/restrict-interactions)). The level is
 unverified until these read-only diagnostics run on the phone (adb at
-`F:\dwarkesh\.stickerdock-toolchain\android-sdk\platform-tools\adb.exe`; the QA build the phone runs is
+`D:\dev\android-sdk\platform-tools\adb.exe`; the QA build the phone runs is
 `app.stickerdock.qa`, per `app/androidApp/build.gradle.kts`):
 
 ```
@@ -175,24 +176,23 @@ catalogue may show; they are not permission to copy a competitor's UGC into it.
 ### Licensed and open libraries that can seed a real catalogue
 
 If the goal is a large starting library rather than Sticker.ly specifically, documented sources exist, and they split
-cleanly by what may be republished. The open emoji sets are the only ones safe to put in the public catalogue at scale:
-OpenMoji is CC BY-SA 4.0, free for any purpose including commercial, with attribution and ShareAlike
-([OpenMoji FAQ](https://openmoji.org/faq)); Noto Emoji ships under the SIL Open Font License
-([googlefonts/noto-emoji](https://github.com/googlefonts/noto-emoji)); Twemoji graphics are CC-BY 4.0
-([twemojis docs](https://tug.ctan.org/macros/latex/contrib/twemojis/twemojis.pdf)). These are art, not memes, and suit
-a baseline library; they need re-rendering from SVG to 512px WebP. Tenor and GIPHY offer free APIs with commercial use
-allowed, but each requires a visible attribution mark ("Powered By Tenor" / "Powered By GIPHY") and their content is
-mostly animated GIF skewed toward reactions ([Tenor attribution](https://developers.google.com/tenor/guides/attribution),
-[Tenor API terms](https://developers.google.com/tenor/guides/api-terms),
-[GIPHY API docs](https://developers.giphy.com/docs/api)); GIPHY needs a production-key application before launch
-([GIPHY production key](https://support.giphy.com/hc/en-us/articles/360035158592)). Telegram and Signal offer the most
-volume in WhatsApp-ready 512px WebP via documented download (`getStickerSet`; `signal.art` links;
-[Telegram stickers](https://core.telegram.org/stickers), [signalstickers](https://github.com/signalstickers/signalstickers)),
-but their packs are user-made and often re-ported, so per-pack licensing is unresolved: treat them as individually
-vetted imports for a private reference set, not blanket feeds into the public catalogue. The open-source `sticker-convert`
-tool bridges these formats ([sticker-convert](https://github.com/laggykiller/sticker-convert)). In short: OpenMoji, Noto
-and Twemoji can legitimately feed the public catalogue with attribution; Tenor and GIPHY can too, with their marks and
-keys; Telegram, Signal and anything from Sticker.ly may only feed a private, never-published reference set.
+cleanly by what may be republished. The open emoji sets are the only ones safe to put in the public catalogue at
+scale: OpenMoji is CC BY-SA 4.0, free for any purpose including commercial, with attribution and ShareAlike ([OpenMoji
+FAQ](https://openmoji.org/faq)); Noto Emoji ships under the SIL Open Font License
+([googlefonts/noto-emoji](https://github.com/googlefonts/noto-emoji)); Twemoji graphics are CC-BY 4.0 ([twemojis
+docs](https://tug.ctan.org/macros/latex/contrib/twemojis/twemojis.pdf)). These are art, not memes, and suit a baseline
+library; they need re-rendering from SVG to 512px WebP. GIPHY offers a free API with commercial use allowed ([GIPHY
+API docs](https://developers.giphy.com/docs/api)), but it wants a visible "Powered By GIPHY" mark and a production-key
+application ([GIPHY production key](https://support.giphy.com/hc/en-us/articles/360035158592)), and it forbids storing
+copies ([sourcing-and-selection.md](sourcing-and-selection.md)), so it cannot feed a sticker catalogue. Tenor's API
+closed on 30 Jun 2026. Telegram and Signal offer the most volume in WhatsApp-ready 512px WebP via documented download
+(`getStickerSet`; `signal.art` links; [Telegram stickers](https://core.telegram.org/stickers),
+[signalstickers](https://github.com/signalstickers/signalstickers)), but their packs are user-made and often
+re-ported, so per-pack licensing is unresolved: treat them as individually vetted imports for a private reference set,
+not blanket feeds into the public catalogue. The open-source `sticker-convert` tool bridges these formats
+([sticker-convert](https://github.com/laggykiller/sticker-convert)). In short: OpenMoji, Noto and Twemoji can
+legitimately feed the public catalogue with attribution; Telegram, Signal and anything from Sticker.ly may only feed a
+private, never-published reference set.
 
 ## Gaps
 
@@ -206,30 +206,27 @@ keys; Telegram, Signal and anything from Sticker.ly may only feed a private, nev
   `adb backup` conclusion.
 - No source gives Sticker.ly's catalogue size, its India share, or whether the app offers a `.wastickers` share-out
   (the in-app Share generally pushes to WhatsApp, not a file).
-- Tenor/GIPHY free-tier quotas, and authoritative emoji counts for Noto and OpenMoji, were not sourced.
+- GIPHY's free-tier quotas, and authoritative emoji counts for Noto and OpenMoji, were not sourced.
 
 ## Resolution path (easiest first)
 
 1. **Run the device check and a test import of the owner's own packs (minutes, owner present).** Run the three
    read-only `dumpsys` lines to settle `prot=normal` vs `signature` and whether StickerDock holds the permission, then
    open "Packs in your other sticker apps" in Mine → Add and try to import the four Sticker.ly packs through the
-   existing module. If Sticker.ly still answers "no packs", fall back to its share link / public pack page per TODO
-   point 4. This reaches only the owner's own packs by design, and copies nothing else.
+   existing module. If Sticker.ly still answers "no packs", fall back to its share link / public pack page (TODO 4).
+   This reaches only the owner's own packs by design, and copies nothing else.
 2. **Run the agreed reference pull (about 90 minutes, owner present) when the phone is here.** Follow
    `docs/research/stickerly-reference-pull.md`: read-only `adb pull` of the shared folders, the deep-link screen walk,
    then the public pack pages two hops deep, into `work/stickerly-ref/stickerly.sqlite`. This is a private study set
    only; nothing enters the repo, a build or the catalogue, and Sticker.ly's art, logo and copy are not reproduced.
 3. **Seed a real library from licensed or open sources.** For the public catalogue, use OpenMoji (CC BY-SA, ShareAlike),
-   Noto (OFL) and Twemoji (CC-BY) with attribution, and Tenor/GIPHY with their marks and a production key. For a private
-   reference set only, add vetted Telegram and Signal packs. Keep Sticker.ly out of all three repository surfaces.
+   Noto (OFL) and Twemoji (CC-BY) with attribution. For a private reference set only, add vetted Telegram and Signal
+   packs. Keep Sticker.ly out of the repository, the builds and the catalogue.
 
 ## Open questions for the owner
 
-1. The research is clear that the full Sticker.ly catalogue cannot be pulled from the phone. Is the goal still a study
-   of grouping (then the reference pull answers it), or a large usable library (then the licensed/open sources do)?
-2. For the test import, are the owner's four downloaded packs the right ones to try, and is importing packs they already
-   has acceptable to them (the question TODO point 4 left open)?
-3. Which licensed/open sources should seed the public catalogue first? OpenMoji's ShareAlike and the Tenor/GIPHY
-   attribution marks are conditions the owner should accept before they ship.
-4. The notes do not cover whether the owner wants Telegram/Signal packs vetted individually for the catalogue, or kept
-   to the private reference set only; this needs their call.
+1. For the test import, are your four downloaded packs the right ones to try, and is importing packs you already have
+   fine with you (TODO 4)?
+2. Should OpenMoji, Noto or Twemoji seed the public catalogue, and which first? OpenMoji's ShareAlike is a condition to
+   accept before it ships.
+3. Should Telegram and Signal packs be vetted one by one for the catalogue, or stay in the private reference set?

@@ -1,15 +1,16 @@
 # Anonymous accounts: an id, a random name, and the logs Indian law still demands
 
-**Status (9 Dec 2026):** asked by the owner on 9 Dec 2026 as TODO points 16 and 18(a): accounts only to upload stickers,
-"everyone will be anonymous rather than real accounts so no one is traceable", "just id and a random name ... like
-Reddit". Nothing is built and nothing beyond those lines is decided. Finding: Supabase's anonymous sign-in gives the
-Reddit model on the free plan (a real user id with no email, phone or name), and the existing report flow covers most of
-what Google Play and Apple ask of an upload path. "No one is traceable" can mean that no name, email or phone is ever
-collected or shown; it cannot mean no logs, because the IT Rules, CERT-In's 2022 directions and, from 13 May 2027, the
-DPDP Rules make the app keep registration data and logs for 180 days to a year. The identity survives a reinstall only
-through Google's Block Store with the phone's backup on; a recovery code is the fallback. Under-18s are an owner
-decision, set out as options with costs. Two findings reach past accounts (the February 2026 IT Rules amendment, the
-DPDP timeline) and belong in other pages or STATUS.
+**State, 25 Dec 2026:** uploads without a name are built and live, with a made-up name, an optional email and at most
+five stickers a day; deleting such an account, blocking a person, a CAPTCHA and a way back after a reinstall are not.
+
+Asked by the owner on 9 Dec 2026 (TODO 16 and 18): accounts only to upload stickers, "everyone will be anonymous rather
+than real accounts so no one is traceable", "just id and a random name ... like Reddit". Finding: Supabase's anonymous
+sign-in gives the Reddit model on the free plan (a real user id with no email, phone or name), and the existing report
+flow covers most of what Google Play and Apple ask of an upload path. "No one is traceable" can mean that no name, email
+or phone is ever collected or shown; it cannot mean no logs, because the IT Rules, CERT-In's 2022 directions and, from
+13 May 2027, the DPDP Rules make the app keep registration data and logs for 180 days to a year. The identity survives a
+reinstall only through Google's Block Store with the phone's backup on; a recovery code is the fallback. Under-18s are
+an owner decision, set out as options with costs.
 
 ## 1. Problem
 
@@ -23,25 +24,27 @@ Under-18s are a separate set of options, because the DPDP Act calls everyone und
 
 ## 2. How it works today
 
-The app has no user accounts. Nobody signs in on a phone; the only signed-in person is the admin, in the web admin
-panel, through Supabase Auth with an email link or one-time code, never a password, recognised because their Auth user
-id is in `public.admins` (`backend/supabase/migrations/20261105000001_core.sql`; `is_admin()` gates every admin policy).
-Since 9 Dec 2026 that table holds the owner's one account, the open-admin demo policies are gone, and leaked-password
-protection stays off because it needs the paid Pro plan (`docs/TODO.md`, point 0; points 16 and 18 record the ask and
-say "not started; nothing is decided"). `docs/PRODUCT.md` lists accounts and community uploads under "Not in this
-release".
+Browsing, saving and sending need no account. Uploading signs the phone in to Supabase without a name
+(`app/shared/src/commonMain/kotlin/app/stickerdock/creator/CreatorClient.kt`), and the server makes up the public name,
+`maker_` and 12 characters (`20261220000001_creator_submissions.sql`). "Use email instead" signs in with a code sent by
+email. The person ticks that they may share the sticker and that it follows the content rules, and an account may send
+in five stickers in 24 hours. An upload is checked against the takedowns and then takes the same path as a collected
+picture, `policy.py` included (`backend/worker/stickerworker/creator_intake.py`). Once published it shows the made-up
+name, and "Your stickers" lists a person's own uploads. The sign-in stays on the phone and in no backup, so a reinstall
+loses an account that has no email. Syncing phones uses a separate nameless account, which the person can delete in the
+app. Admins sign in with an email link or code, never a password; their user id has to be in `public.admins`
+(`20261105000001_core.sql`).
 
-Phones use the publishable anon key only, and two things already run without identity. Reports: anyone reports a sticker
-or pack through the `report_content` RPC; the row records `sha256(secret salt | target id | uid or client IP)`, so the
-raw IP is never stored and the same person gets a different key on every item (`docs/COMMUNITY_MODERATION.md`). A
-sticker or pack is hidden once open reports come from **three distinct reporters**
-(`20261209000001_three_reports_hide.sql`, down from the five set by `20261204000001_community_moderation.sql`). Hidden
-is unpublished, not deleted; the admin restores or takes down, and a takedown stores sha256, pHash and source URL in
-`takedowns` so the image is never collected or published again. The RPC ignores more than 50 reports an hour on one
-target, and `reporter_key()` already prefers `auth.uid()` over the IP, which is why the moderation page says anonymous
-sign-ins "would give a stable per-install id without any schema change". Use counts: a save, WhatsApp add or share calls
-`count_sticker_use`; the server keeps a key hashed from the secret, the sticker, the caller's address and the day,
-counts a caller once per sticker a day, stores no account, device id or address, and deletes rows older than 30 days
+Two things run without any identity. Reports: anyone reports a sticker or pack through the `report_content` RPC; the row
+records `sha256(secret salt | target id | uid or client IP)`, so the raw IP is never stored and the same person gets a
+different key on every item (`docs/COMMUNITY_MODERATION.md`). A sticker or pack is hidden once open reports come from
+**three distinct reporters** (`20261209000001_three_reports_hide.sql`, down from the five set by
+`20261204000001_community_moderation.sql`). Hidden is unpublished, not deleted; the admin restores or takes down, and a
+takedown stores sha256, pHash and source URL in `takedowns` so the image is never collected or published again. The RPC
+ignores more than 50 reports an hour on one target, and `reporter_key()` prefers `auth.uid()` over the IP when a phone
+is signed in. Use counts: a save, WhatsApp add or share calls `count_sticker_use`; the server keeps a key hashed from
+the secret, the sticker, the caller's address and the day, counts a caller once per sticker a day, stores no account,
+device id or address, and deletes rows older than 30 days
 (`app/shared/src/commonMain/kotlin/app/stickerdock/discover/DiscoverClient.kt`, `countUse`;
 `20261209000003_discover_trending.sql`). That is the one identity-free telemetry that exists, and the model for "no
 tracking" here.
@@ -49,11 +52,10 @@ tracking" here.
 `docs/CONTENT_POLICY.md` sets a never-publish list that is not configurable (sexually explicit material, anything sexual
 with a real identifiable person, anything with a child that is not wholesome, hate, protected people, defamation) and an
 18+ lane of adult humour with clothed art, self-declared age-gated, blurred until opted in, never in the default feed;
-orders in 3 hours, intimate imagery in 2; an "AI-generated" label on AI-made stickers. The public words promise the
-opposite of accounts: the draft listing in `docs/PLAY_STORE_LAUNCH.md` says "No account, no sign-up, nothing to fill in"
-and "no login, no tracking", its Data safety answer is "no account, no personal data collected by the app", and
-`site/terms.html` and `site/privacy.html` say the same. `TAKEDOWN_EMAIL` in `site/contact.js` is empty and no grievance
-officer is named anywhere. All of this needs new wording the day uploads exist.
+orders in 3 hours, intimate imagery in 2; an "AI-generated" label on AI-made stickers. The public words have to name the
+upload account and the optional email: `site/terms.html`, `site/privacy.html` and the Data safety answer in
+`docs/PLAY_STORE_LAUNCH.md` do. `TAKEDOWN_EMAIL` in `site/contact.js` is empty and no grievance officer is named
+anywhere.
 
 ## 3. What competitors and research say
 
@@ -114,7 +116,7 @@ use Block Store APIs" ([Android, Auto Backup](https://developer.android.com/iden
 Google account with backup on and a screen lock, which budget Indian phones often lack. Play Integrity's `deviceRecall`
 (beta) recalls "per-device data even after your app is reinstalled or the device is reset", for abuse flags, within
 10,000 requests a day ([Play Integrity](https://developer.android.com/google/play/integrity/overview)). Apple's
-equivalents were not confirmed (not verified); iPhone is not in this release.
+equivalents were not confirmed (not verified).
 
 ### Generated names collide at a few thousand users unless uniqueness lives on the id
 
@@ -228,11 +230,9 @@ no source confirms that hashed identifiers satisfy the registration-data rule, a
 duties bind every intermediary offering generation tools or only the significant ones is read differently by the two
 outlets. No platform publishes a report-count threshold.
 
-Where the repository is short: no user table, upload path, block-user function, web deletion form or named grievance
-officer, and the takedown email is empty. The public copy, the draft listing and the Data safety answer all say "no
-account". User uploads would skip the `policy.py` safety screen unless routed through the worker like collected images.
-Nothing stores a hashed sign-up IP or device signal, so today's 180-day registration record would be an id and a
-timestamp only.
+Where the repository is short: no block-user function, no deletion of an upload account in the app or on the web, no
+named grievance officer, and the takedown email is empty. Nothing stores a hashed sign-up IP or device signal, so
+today's 180-day registration record would be an id, an email if one was given, and a timestamp.
 
 ## 5. Resolution path (easiest first)
 
@@ -248,19 +248,19 @@ that hashed values satisfy the registration-data rule (design judgement, not ver
 exactly this, because DPDP Rule 3 and Google's deletion policy both require retention to be disclosed. Tracing to a real
 person is a Rule 4 duty above 50 lakh users and does not apply.
 
-**Step 1, the account (about a day; free plan).** Switch on anonymous sign-ins with Turnstile in front. The phone calls
-`signInAnonymously()` the first time the person taps Upload, never at install, so browsing stays account-free and MAU
-grows only with uploaders. Add a `profiles` table keyed to `auth.users.id` with an immutable generated `handle` (unique;
-for deep links and moderation) and a changeable `display_name` (not unique; from a curated adjective-noun list with a
-profanity blocklist; re-roll a few times, never type). Row-level security: a person inserts and updates only their own
-profile, `to authenticated` with `check (id = auth.uid())`; everyone reads handle and display name only; uploads carry
-`owner uuid`, insert is `to authenticated with check (owner = auth.uid())`, the owner may delete their own rows,
-everyone reads only `status = 'published'` as the discover views do, and admin policies stay on `is_admin()`. Do not
-copy Supabase's "permanent users only" restrictive policy: here `is_anonymous = true` is the normal state, so no upload
-policy may test the claim; keep it for a later "verified uploader" tier. The 30-day cleanup of idle anonymous users must
-skip anyone with a profile or an upload. Every upload runs through the same `policy.py` hard rules as a collected image
-before it is published: the never-publish list applies as to the worker's output, an upload showing a child is never
-18+, and 18+ uploads go only to the gated lane.
+**Step 1, the account (built, without the Turnstile, the word-list names and the clean-up).** Switch on anonymous
+sign-ins with Turnstile in front. The phone calls `signInAnonymously()` the first time the person taps Upload, never at
+install, so browsing stays account-free and MAU grows only with uploaders. Add a `profiles` table keyed to
+`auth.users.id` with an immutable generated `handle` (unique; for deep links and moderation) and a changeable
+`display_name` (not unique; from a curated adjective-noun list with a profanity blocklist; re-roll a few times, never
+type). Row-level security: a person inserts and updates only their own profile, `to authenticated` with `check (id =
+auth.uid())`; everyone reads handle and display name only; uploads carry `owner uuid`, insert is `to authenticated with
+check (owner = auth.uid())`, the owner may delete their own rows, everyone reads only `status = 'published'` as the
+discover views do, and admin policies stay on `is_admin()`. Do not copy Supabase's "permanent users only" restrictive
+policy: here `is_anonymous = true` is the normal state, so no upload policy may test the claim; keep it for a later
+"verified uploader" tier. The 30-day cleanup of idle anonymous users must skip anyone with a profile or an upload. Every
+upload runs through the same `policy.py` hard rules as a collected image before it is published: the never-publish list
+applies as to the worker's output, an upload showing a child is never 18+, and 18+ uploads go only to the gated lane.
 
 **Step 2, the words and the store duties (about a day of writing).** A terms screen before the first upload that defines
 objectionable content. In-app account deletion that removes the profile and unpublishes the uploads at once and keeps
@@ -270,15 +270,16 @@ app. A grievance officer's name and contact published in the app and on the site
 7-day disposal in the terms. New wording for the privacy page, terms, listing and Data safety answers. None of this
 costs money.
 
-**Step 3, abuse controls (one to two days).** Per-account upload limits in a `security definer` RPC that counts uploads
-in the last hour and day, like the flood guard in `report_content`. New-account quarantine: the first N uploads of a
-profile younger than X days go to `held` and appear nowhere until an admin publishes them, like Tenor's hold; after
-that, uploads publish straight away and the existing three-reporter hide takes over. Hash matching: sha256 and pHash of
-every upload are checked against `takedowns` before anything is stored, which the takedown rule already demands; PDQ
-later if memes recompress past pHash. Play Integrity standard requests on upload, within the free 10,000 a day, and
-`deviceRecall` set when an account is banned so a reinstall does not clear the slate (beta; check availability first).
-The per-IP sign-up limit stays at Supabase's 30 an hour. A suspended uploader is told why and for how long. No guide
-gives thresholds, so N, X and the limits become `settings` knobs like `auto_hide_reports`.
+**Step 3, abuse controls (the daily limit and the takedown check are built).** Per-account upload limits in a `security
+definer` RPC that counts uploads in the last hour and day, like the flood guard in `report_content`. New-account
+quarantine: the first N uploads of a profile younger than X days go to `held` and appear nowhere until an admin
+publishes them, like Tenor's hold; after that, uploads publish straight away and the existing three-reporter hide takes
+over. Hash matching: sha256 and pHash of every upload are checked against `takedowns` before anything is stored, which
+the takedown rule already demands; PDQ later if memes recompress past pHash. Play Integrity standard requests on upload,
+within the free 10,000 a day, and `deviceRecall` set when an account is banned so a reinstall does not clear the slate
+(beta; check availability first). The per-IP sign-up limit stays at Supabase's 30 an hour. A suspended uploader is told
+why and for how long. No guide gives thresholds, so N, X and the limits become `settings` knobs like
+`auto_hide_reports`.
 
 **Step 4, surviving a reinstall (one to two days, Android only).** Keep the account secret in Block Store with
 `setShouldBackupToCloud(true)` only when `isEndToEndEncryptionAvailable()` is true, and a non-secret "an account exists"
@@ -287,14 +288,13 @@ Store either the Supabase refresh token (one refresh chain; it goes stale if Sup
 app-owned random secret that an Edge Function exchanges for a session (more robust; own inference). Both fail with no
 Google account, no screen lock or backup off, so offer an optional recovery code at creation: a one-time phrase the
 person screenshots; typing it on a fresh install restores the account. No vendor documents that pattern; it is design
-judgement. Passkeys are closed to anonymous users and have no Kotlin SDK, so they are out. iPhone is unknown and not in
-this release.
+judgement. Passkeys are closed to anonymous users and have no Kotlin SDK, so they are out. iPhone is unknown.
 
-**Step 5, the optional email upgrade (half a day).** "Add an email to recover your account" in settings: `updateUser({
-email })`, verify by link or code, `refreshSession()` so `is_anonymous` flips, and the documented merge recipe if the
-email already belongs to another account. Supabase's built-in email sends 2 messages an hour on every plan, so a custom
-SMTP sender comes first. The email is the one piece of personal data the app would then hold, and the first crack in "no
-one is traceable"; whether to offer it is the owner's call.
+**Step 5, the optional email upgrade (half a day; today the email is a choice at the start only).** "Add an email to
+recover your account" in settings: `updateUser({ email })`, verify by link or code, `refreshSession()` so `is_anonymous`
+flips, and the documented merge recipe if the email already belongs to another account. Supabase's built-in email sends
+2 messages an hour on every plan, so the codes go through the owner's Gmail (`docs/GMAIL_SENDER.md`). The email is the
+one piece of personal data the server then holds, and the first crack in "no one is traceable".
 
 **Step 6, record keeping (paper, ongoing).** Write down what the registration record holds (id, handle, created_at,
 hashed IP, hashed device signal) and that it is kept 180 days after deletion; which logs count as CERT-In's "ICT system
@@ -339,15 +339,13 @@ require most of the same mechanics, and the IT Rules' 180-day retention applies 
 
 1. Minors: options A and D as the floor, and then B (neutral age screen), C (parental consent from May 2027), or
    neither?
-2. Is the display name shown next to a sticker in Discover, or only "community", with the name kept for moderation?
-3. Is the optional email upgrade (step 5) allowed at all, given it makes the people who opt in traceable to an email?
-4. Quarantine knobs: how many first uploads are held, and for how many days is an account "new"?
-5. Who is the grievance officer? The IT Rules want a named person with published contact details; the takedown email is
+2. Quarantine knobs: how many first uploads are held, and for how many days is an account "new"?
+3. Who is the grievance officer? The IT Rules want a named person with published contact details; the takedown email is
    still empty.
-6. The recovery code: offer it, knowing people will screenshot it into their gallery, or rely on Block Store alone?
-7. Play Integrity and `deviceRecall`: attest every upload (10,000 a day free; recall is beta), or stay with hashes and
+4. The recovery code: offer it, knowing people will screenshot it into their gallery, or rely on Block Store alone?
+5. Play Integrity and `deviceRecall`: attest every upload (10,000 a day free; recall is beta), or stay with hashes and
    rate limits only?
-8. Supabase Pro: wanted for log retention, leaked-password protection or MAU headroom? It is paid and needs the owner's
+6. Supabase Pro: wanted for log retention, leaked-password protection or MAU headroom? It is paid and needs the owner's
    approval.
-9. The name word list: English only, or Hinglish words too, and who curates it for words that are slurs in Indian
-   languages?
+7. The made-up name is `maker_` and 12 characters. Should it become words, English only or Hinglish too, and who checks
+   the list for slurs in Indian languages?

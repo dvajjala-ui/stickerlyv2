@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.core.content.IntentCompat
 import app.stickerdock.android.dual.Dual
-import app.stickerdock.core.TelegramLinks
 import app.stickerdock.host.ReplyShare
 
 /** The Android Sharesheet destination for chat content. MainActivity keeps the standard import target. */
@@ -28,10 +27,7 @@ class ReplyShareActivity : Activity() {
         when {
             mime == "text/plain" -> {
                 val text = (incoming.getCharSequenceExtra(Intent.EXTRA_TEXT) ?: clipItem?.text)
-                    ?.toString()?.trim()
-                    // A Telegram pack link may stand after a long text; the app needs only the link.
-                    ?.let { all -> TelegramLinks.find(all)?.let { "https://t.me/addstickers/$it" } ?: all }
-                    ?.take(ReplyShare.MESSAGE_LIMIT)?.takeIf { it.isNotBlank() } ?: return
+                    ?.toString()?.trim()?.take(ReplyShare.MESSAGE_LIMIT)?.takeIf { it.isNotBlank() } ?: return
                 target.setType(mime).putExtra(Intent.EXTRA_TEXT, text)
             }
             mime.startsWith("image/") -> {

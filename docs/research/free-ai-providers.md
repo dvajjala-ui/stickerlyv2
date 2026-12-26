@@ -1,5 +1,9 @@
 # Free AI providers for StickerDock, read 10 Dec 2026
 
+**State, 25 Dec 2026:** Gemini reads pictures and compares captions in the live factory; Cloudflare, its stand-in,
+refused our token (403) when last looked at on 23 Dec, drawing with it is built and off, and NVIDIA is for tests on a
+PC only.
+
 Builds on `cheap-vision-models.md` (paid prices, not repeated here). Nothing was tested with a key, no account was
 made. "Not stated" means the page did not say it. Picture counts are my own arithmetic from the stated prices and
 are marked "estimate".

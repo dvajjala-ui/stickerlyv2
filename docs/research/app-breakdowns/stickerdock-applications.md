@@ -1,6 +1,8 @@
 # App Breakdown ideas for StickerDock
 
-The first pass applies these ideas to **Find a reply**. The screen shows the message before matching, offers a synthetic example, and updates a small set of local suggestions when the tone changes. Sticker previews let the user choose when to send. The editable SVG masters are in [reply-art](../reply-art/). The app uses their Compose-compatible vector versions. [Screenshot reply flow](../../flows/screenshot-replies.md) · [Compose resource formats](https://kotlinlang.org/docs/multiplatform/compose-multiplatform-resources-usage.html#images)
+**State, 25 Dec 2026:** Find a reply is built with these ideas; the marketing and beta tests at the end of this page have not run.
+
+The first pass applies these ideas to **Find a reply**. The screen shows the message before matching, offers a synthetic example, and updates a small set of local suggestions when the tone changes. Sticker previews let the user choose when to send. The editable SVG masters are in [reply-art](../reply-art/). The app uses their Compose-compatible vector versions. [Reply privacy rules](../../DESIGN_RULES.md#private-things) · [Compose resource formats](https://kotlinlang.org/docs/multiplatform/compose-multiplatform-resources-usage.html#images)
 
 ## What each review contributes
 
@@ -30,7 +32,7 @@ The first pass applies these ideas to **Find a reply**. The screen shows the mes
 
 ## Product and marketing experiments
 
-- **First-use improvements.** Home offers an image import to empty libraries and shows recently added stickers before users have built up favourites or recents. Next, give Android and iPhone their own setup copy and test the first-use flow with one themed original pack.
+- **First-use improvements.** An empty library shows “Add from WhatsApp” (a folder on iPhone) and “Make one” on Home, and recently added stickers appear before users have built up favourites or recents. Next, test the first-use flow with one themed original pack.
 - **Demo the outcome.** Try two opening lines, “When the office group moves the call again” and “When you know the sticker but can’t find it.” Keep the remaining 15-second cut identical. Show the editable sample message, tap Warm and preview a real local sticker. End with “Join the Android beta.” Compare completed signups from each opening line. [Early-access plan](../../GROWTH_AND_MONETIZATION.md#first-30-days-of-early-access-marketing)
 - **Check whether it helps.** In an owner-present beta, observe time to first preview, whether the user chooses a suggestion and whether they return to search or send again. Ask why a suggestion missed. Use synthetic text in demos and capture task outcomes without storing chat excerpts.
 - **Later retention test.** Once followed packs gain meaningful new stickers, try an in-app updates list. If testers ask for reminders, show an example and offer a weekly opt-in. Keep sign-in, payment and chat-history experiments outside this pass.

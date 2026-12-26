@@ -22,12 +22,9 @@ import app.stickerdock.ios.imports.ArchiveImport
 import app.stickerdock.ios.imports.Checked
 import app.stickerdock.ios.imports.FolderImport
 import app.stickerdock.ios.imports.FolderSource
-import app.stickerdock.ios.imports.IPHONE_FORMATS
 import app.stickerdock.ios.imports.ImportSummary
 import app.stickerdock.ios.imports.ImportTick
 import app.stickerdock.ios.imports.StickerCheck
-import app.stickerdock.host.OutsideSticker
-import app.stickerdock.host.ReadySticker
 import app.stickerdock.ios.imports.readable
 import app.stickerdock.ios.keyboard.KeyboardExport
 import app.stickerdock.ios.reply.ReplyInbox
@@ -236,12 +233,6 @@ internal class IosHost(private val graph: IosGraph, private val presenter: Prese
             pick()
         }
     }
-
-    override val outsideStickers: Set<OutsideSticker> = IPHONE_FORMATS
-
-    override suspend fun readySticker(bytes: ByteArray, format: OutsideSticker): ReadySticker? =
-        if (format !in IPHONE_FORMATS) null
-        else withContext(Dispatchers.Default) { (check.check(bytes) as? Checked.Ok)?.let { ReadySticker(it.bytes, it.dhash) } }
 
     override fun importArchives() {
         presenter.pickDocuments(archiveTypes(), multiple = true, asCopy = true) { urls ->

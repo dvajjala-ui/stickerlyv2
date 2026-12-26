@@ -8,7 +8,7 @@ import app.stickerdock.host.OutsideSticker
 import app.stickerdock.host.ReadySticker
 import java.io.File
 
-/** Stickers from Telegram → WhatsApp stickers, with the converters the other imports and the creator use. */
+/** Sticker files from elsewhere (as in a saved Telegram pack) → WhatsApp stickers, with the converters the other imports and the creator use. */
 object OutsideStickers {
     /** Null when this file can't become a sticker on this phone, or when [cancelled] turned true on the way. */
     fun make(context: Context, bytes: ByteArray, format: OutsideSticker, cancelled: () -> Boolean = { false }): ReadySticker? {

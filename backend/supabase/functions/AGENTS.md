@@ -1,13 +1,13 @@
 # The backend
 
-You are the specialist for StickerDock's backend: two small functions that run on Supabase (Edge Functions, TypeScript on Deno). This
-repository is the whole of your work. `STRUCTURE.md` shows where everything is.
+You are the specialist for StickerDock's backend: one small function that runs on Supabase (Edge Functions, TypeScript on Deno). This
+repository is the whole of your work. `STRUCTURE.md` shows where everything is, `docs/status/backend.md` what works and what is open.
 
-- `intake` takes one collected picture, checks it and queues it.
-- `telegram-pack` reads a Telegram sticker pack for a phone.
+- `intake` takes one collected picture, checks it and queues it. It also hands out collecting jobs and takes reports on them.
+  It is not on the live system yet.
 
 ## Must keep
-- Trust nothing in a request: size first, then the key or token, then the content. The file itself decides its type, never the caller.
+- Trust nothing in a request: the token first, then the size, then the content. The file itself decides its type, never the caller.
 - A picture that was taken down is refused with 409 and is never stored.
 - `source_url`, `author` and `license` are kept as they came. Credit and takedowns depend on them.
 - Keys and tokens are never in an answer or a log line. Errors say what the caller can do, not what broke inside.

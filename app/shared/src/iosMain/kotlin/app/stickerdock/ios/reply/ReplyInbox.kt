@@ -2,7 +2,6 @@
 
 package app.stickerdock.ios.reply
 
-import app.stickerdock.core.TelegramLinks
 import app.stickerdock.host.ReplyShare
 import app.stickerdock.ios.Dirs
 import app.stickerdock.ios.keyboard.AppGroup
@@ -76,9 +75,8 @@ internal object ReplyInbox {
         }
     }
 
-    /** Cut to a chat message's length, unless it brings a Telegram pack link: that may stand at the end, so it goes alone. */
     fun textOf(raw: String?): ReplyShare.Text? =
-        (TelegramLinks.find(raw)?.let(TelegramLinks::url) ?: raw)?.trim()?.take(ReplyShare.MESSAGE_LIMIT)?.takeIf { it.isNotBlank() }?.let { ReplyShare.Text(it) }
+        raw?.trim()?.take(ReplyShare.MESSAGE_LIMIT)?.takeIf { it.isNotBlank() }?.let { ReplyShare.Text(it) }
 
     const val TEMP = "reply"
 }

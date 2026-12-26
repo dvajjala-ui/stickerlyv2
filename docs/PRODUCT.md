@@ -1,44 +1,45 @@
-# StickerDock v2 — product
+# StickerDock: the product today
 
-## Promise
-**One sticker library for every WhatsApp you use, always in sync — plus fresh AI-made reaction stickers every day.**
+**One sticker library for every WhatsApp you use, and new reaction stickers to find and send.**
+
+It is free: no adverts, no watermark, and nobody has to sign in to send. It is not in a store yet. What works, and what
+has been seen on a phone, is in [STATUS.md](STATUS.md).
 
 ## Who it is for
-People in India with more than one WhatsApp on a phone (personal, Business, Samsung Dual Messenger clone, WhatsApp's
-in-app second account) who send stickers all day, mostly Hinglish reactions, and are tired of re-adding packs, losing
-stickers, ads and paywalls (the top complaints about Sticker.ly in its reviews).
+People in India who send stickers all day, mostly Hinglish reactions. Many have more than one WhatsApp: personal,
+Business, a second copy (Samsung Dual Messenger) or a second account inside WhatsApp. They are tired of adding packs
+again, losing stickers, adverts and paywalls, the top complaints in Sticker.ly's reviews.
 
-## Core feature 1 — WhatsApp everywhere
-| Need | How v2 does it |
+## The app
+| For | What it does |
 | --- | --- |
-| Add to WhatsApp and Business fast | Pack screen shows one **Add** button per installed WhatsApp with live "Added ✓" status (WhatsApp's whitelist check). One tap + WhatsApp's own confirm per app. |
-| Keep every account in sync | Packs are served live from the app (WhatsApp's provider contract); every edit bumps `image_data_version`, so WhatsApp reloads by itself. |
-| Dual Messenger / clone WhatsApp | Android forbids other users reading our provider, so a one-time setup installs a StickerDock **companion** inside the clone profile, linked to the main library (cross-user sync provider). Adds to the clone WhatsApp from the main app via `CrossProfileApps`. |
-| WhatsApp's in-app second account | Packs add to the active account only (WhatsApp limitation): switch account, tap Add again. The **StickerDock keyboard** works in any account with no adding at all. |
-| Send any sticker, anywhere | **StickerDock keyboard** (IME): whole library, search by what you just typed, recents/favourites/packs; commits WhatsApp's sticker type (`image/webp.wasticker`) so it arrives as a real sticker. |
-| Manage everything | Sticker-first library: CRUD stickers and packs, multi-select, favourites, tags/emojis, global search, undo delete, static/animated kept separate, 3–30 per pack enforced. |
-| Bring stickers in | Phone's WhatsApp Stickers folder (keeps original pack names from EXIF), ZIP/.wastickers, StickerDock v1 & v2 backups, photos, share-sheet. Resumable background import with dedup. |
-| Get stickers out | Share a pack as `.wastickers` (Sticker Maker compatible), full library backup ZIP. |
+| Bringing stickers in | WhatsApp's own sticker folder and packs of other sticker apps (Android); ZIP and `.wastickers` files, Telegram's too; photos; the share menu; StickerDock backups |
+| Making one | From a photo with the background cut out, from a video or GIF, or from words |
+| Sending one | The StickerDock keyboard holds the whole library and works in every WhatsApp and every account, with no pack to add first. On iPhone it copies the sticker and the person pastes it |
+| Packs in WhatsApp | 3 to 30 stickers, added to WhatsApp or Business; the person confirms there. On Android later changes arrive by themselves. On iPhone the pack is added again. With two accounts in one WhatsApp, a pack goes only to the active one: switch account and add it again |
+| Finding a reply | Paste a message or choose a screenshot and get stickers that fit, all on the phone |
+| Discover | Stickers and packs with search, moods, "For you" and the top of 7 and 30 days. Save, like or report them |
+| Sending in your own | Up to 5 stickers a day under a made-up name, with or without an email. The owner accepts packs made of them |
+| Keeping them | A delete can be undone for 7 days. Backup file; a pack can also be shared or saved as a `.wastickers` file, which other sticker apps open. Likes on up to 10 phones with a code. Cloud backup is built and switched off |
+| Private vault | For stickers nobody else should see. They stay on the phone: never published, synced or shared, and in a backup file only if the person says so |
 
-## Core feature 2 — AI sticker factory
-- Images arrive daily (owner's HandNavigate collector → `intake` endpoint; admin uploads; free sources).
-- **Understand first**: free local pre-screen on every image (pHash dedup, quality, OCR) → budgeted Groq vision for
-  the most promising: meme or not, existing text, emotion, situation, tags in English + Hinglish, safety flags.
-- **Make stickers** with the right recipe: *direct* (already a meme), *caption* (Hinglish caption on a reaction),
-  *cutout*, *motion* (animated variants), *GIF/video* clips; optional *remake* (new original art).
-- **Individual stickers are first-class** in Discover (trending feed + search); **packs are built from them**:
-  growing series packs per category (new stickers flow into WhatsApp automatically for followers), daily trend drops.
-- Categories: trending, reactions, funny, hinglish, movies, old movies, songs, memes, dark, relationship, office,
-  festivals, cute/baby, 18+. (Owner decision 2026-12-03: no animal stickers — "animals" is off by default and a
-  plain animal source is rejected while it stays off.)
-- Admin panel (separate web service): sources with searchable AI metadata, sticker/pack review, reports/takedown,
-  trends, budgets, policy.
+## The stickers in Discover
+The factory makes them from collected pictures: as found, with a short Hinglish line, cut out, or moving from a clip.
+Packs are built from them by theme: public with 12, full at 15. Fixed rules decide what goes public, nobody looks first.
+Reports from three people hide an item. Every collected sticker shows its source.
 
-## 18+ lane (owner decision)
-Adult humor (double meaning, spicy, savage, dark) with clothed imagery, age-gated, blurred until opted in, separate
-Discover lane; private offline **vault** for users' own explicit stickers (never synced, shared or published).
-Hard limits in `CONTENT_POLICY.md` are not configurable.
+Categories: reactions, funny, Hinglish, films, old films, songs, memes, dark, relationship, office, festivals, baby,
+trending, 18+. No animal stickers (owner, 3 Dec 2026).
 
-## Not in this release
-Accounts/cloud sync across phones (companion covers the same phone), iPhone polish (shared code is ready; needs macOS
-CI + Apple account), community uploads, payments.
+**18+** (owner's decision) is adult humour with clothed pictures: double meaning, spicy, savage, dark. It is off until
+the person switches it on and says they are 18 or older. Until then these stickers are left out or blurred.
+What is never published, whatever a setting says, is in [CONTENT_POLICY.md](CONTENT_POLICY.md).
+
+## Website and admin
+The website shows and searches the same stickers, takes reports and opens a pack in the app. In the admin the owner
+uploads packs, hides or takes down, grades stickers and changes settings. See [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Not there
+- **iPhone:** the app is built, but nobody has seen it on a real iPhone.
+- **Second WhatsApp (Dual Messenger):** paused. The keyboard works there. Adding whole packs has never run on a phone.
+- Payments, adverts and notifications. Stickers drawn or restyled by AI are built and switched off.

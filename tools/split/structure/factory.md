@@ -7,7 +7,7 @@ A Python 3.12 program that wakes up, works through its queue in fixed steps and 
 |---|---|
 | `cli.py` | The commands: `run`, `owner-intake`, `creator-intake`, `remake`, `status`, `twins`, `editor` and more |
 | `pipeline/` | The steps (below). `runner.py` runs them in order and writes each one down |
-| `policy.py`, `lexicon.py` | The safety rules and word lists. Fixed code, no settings |
+| `policy.py`, `lexicon.py` | The safety rules and word lists. Fixed code: the owner's settings can forbid more topics, but never switch a safety rule off |
 | `ai/` | The models: reading pictures, writing and judging captions, metadata. `fake.py` is the pretend one for tests |
 | `imaging/` | Decoding, cropping, cut-outs, text, moving pictures, marks, WhatsApp's file rules |
 | `store/` | The only way to the database. `local.py` is the same on this computer |
@@ -15,18 +15,18 @@ A Python 3.12 program that wakes up, works through its queue in fixed steps and 
 | `owner_intake.py`, `creator_intake.py` | Uploads by the owner and by other people |
 | `editor/` | GPT's captions, trends and daily review. Runs only on the owner's server (`tools/gpt-editor/`) |
 
-Beside it: `backend/worker/tests/`, `backend/worker/README.md` (every step and setting), `docs/` (content policy, models, research).
+Beside it: `backend/worker/tests/`, `backend/worker/README.md` (every step and setting), `docs/` (content policy, sticker rules, models, research).
 
 ## The steps, in order
 | Step | Does |
 |---|---|
 | `trends`, `plan` | Topics of the day, and what to look for |
 | `harvest`, `library`, `art` | New pictures: from permitted sources, from the collected library, drawn (off) |
-| `prescreen` | Free checks: readable, not a duplicate, never taken down |
+| `prescreen` | Free checks: readable and never taken down. While `screening.scan` is on also: no copy, not tiny, not blank |
 | `confirm` | A short safety check of a picture that already has a full reading (off by default) |
-| `analyze` | A vision model reads the picture; the policy decides whether it may go on |
-| `metadata` | Search words, film, song |
-| `create` | Makes the sticker, checks it again and publishes it |
+| `analyze` | A vision model reads the picture: what it shows, its words, the mood, what is unsafe in it |
+| `metadata` | Search words, film, song, and a second safety answer that can only make the first one stricter |
+| `create` | Asks the safety rules, makes the sticker, asks them again with the finished words and publishes it |
 | `compose` | Groups stickers into packs |
 | `uses`, `embed` | Popularity; caption vectors for finding near copies |
 

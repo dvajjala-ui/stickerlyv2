@@ -1,22 +1,26 @@
-"""Builds one Git repository per service from this one (docs/SERVICE_SPLIT_PLAN.md, step 6).
+"""Builds one Git repository per service from this one, and the main one that stands above them (docs/SERVICE_SPLIT_PLAN.md).
 
-    python tools/split/split.py <folder>              make every repository in <folder>
+    python tools/split/split.py <folder>              make every repository in <folder>; the main one is <folder> itself
     python tools/split/split.py <folder> --only app   make one
     python tools/split/split.py <folder> --env        also give each its own .env, with only its settings
-    python tools/split/split.py <folder> --shared     copy contracts/ and the borrowed files into repositories made before
+    python tools/split/split.py <folder> --update     bring repositories made before to today's state; look at them, then commit there
 
-It works on this computer only: nothing is uploaded, no GitHub repository is made. A folder that exists is never replaced.
-Only files Git tracks, or would track, are copied, so .env and other ignored files stay out. Each repository starts with one commit: the
-history stays here. Folders keep their names, so a change can be carried over as a patch.
+It works on this computer only: nothing is uploaded, no GitHub repository is made. A repository that exists is never replaced, and an update
+leaves one alone that has open changes. Only files Git tracks, or would track, are copied, so .env and other ignored files stay out. Each
+repository starts with one commit: the history stays here.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,6 +28,7 @@ HERE = "tools/split/"
 COMMON = [".gitignore", ".gitattributes", "contracts/README.md", "contracts/RULES.md"]
 CATALOGUE = ["contracts/catalogue.json", "contracts/catalogue.sample.json"]
 FLOW = ".github/workflows/"
+GITHUB = "https://github.com/dvajjala-ui/"
 
 # own: what the service's repository holds. borrowed: files another service owns, copied to build or test against.
 # env: the settings its own .env.example names. extra: file in the new repository -> template here.
@@ -31,43 +36,59 @@ SERVICES: dict[str, dict] = {
     "app": {
         "guide": "app/AGENTS.md", "about": "StickerDock for Android and iPhone",
         "own": ["app", FLOW + "app.yml", FLOW + "ios.yml", FLOW + "release.yml", "docs/IOS.md", "docs/PLAY_STORE_LAUNCH.md",
-                "docs/flows/send-first-spec.md", "docs/research/ux-review-2026-12-09.md",
+                "docs/DESIGN_RULES.md", "docs/TEST_MATRIX.md", "docs/status/app.md", *(f"docs/research/{name}.md" for name in (
+                    "ux-review-2026-12-09", "ux-study-2026-12-24", "stickerly-live-tour", "competitor-teardown", "usage-insights-and-wrapped",
+                    "app-breakdowns/stickerdock-applications", "app-breakdowns/sticker-app-ux-2026")), "docs/research/logo", "docs/research/reply-art",
                 "tools/ci-signing.ps1", "tools/dev-env.ps1", "tools/dev-env.sh", "tools/dev_discover.py", "tools/device-facts.sh",
                 "tools/droid.py", "tools/keyboard-check.sh", "tools/release.ps1", "tools/setup-dual.ps1"],
         "borrowed": CATALOGUE + ["contracts/account.json"],
         "env": ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"]},
     "site": {
         "guide": "site/AGENTS.md", "about": "StickerDock's website",
-        "own": ["site", FLOW + "site.yml"], "borrowed": CATALOGUE, "env": [], "extra": {FLOW + "pages.yml": "pages-site.yml"}},
+        "own": ["site", FLOW + "site.yml", "docs/status/site.md"], "borrowed": CATALOGUE, "env": [], "extra": {FLOW + "pages.yml": "pages-site.yml"}},
     "admin": {
         "guide": "admin/AGENTS.md", "about": "StickerDock's admin panel",
-        "own": ["admin", FLOW + "admin.yml"],
+        "own": ["admin", FLOW + "admin.yml", "docs/status/admin.md"],
         "borrowed": ["contracts/admin-actions.json", "backend/supabase/functions/intake/lib.ts", "docs/CONTENT_POLICY.md"],
         "env": [], "extra": {FLOW + "pages.yml": "pages-admin.yml"}},
     "database": {
         "guide": "backend/supabase/AGENTS.md", "about": "StickerDock's database",
         "own": ["backend/supabase/migrations", "backend/supabase/demo", "backend/supabase/migrate.py", "backend/supabase/test",
                 FLOW + "schema.yml", "contracts/account.json", "contracts/admin-actions.json", *CATALOGUE, "tools/gmail-sender",
-                "tools/discover_smoke.py", "docs/GMAIL_SENDER.md", "docs/COMMUNITY_MODERATION.md", "docs/CONTENT_POLICY.md"],
+                "tools/discover_smoke.py", "docs/GMAIL_SENDER.md", "docs/COMMUNITY_MODERATION.md", "docs/CONTENT_POLICY.md",
+                "docs/LIVE_DATA.md", "docs/status/database.md", "docs/research/anonymous-accounts.md"],
         "borrowed": [],
         "env": ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_DB_HOST", "SUPABASE_DB_PORT", "SUPABASE_DB_USER",
                 "SUPABASE_DB_PASSWORD", "SUPABASE_DB_NAME"]},
     "backend": {
         "guide": "backend/supabase/functions/AGENTS.md", "about": "StickerDock's backend functions",
-        "own": ["backend/supabase/functions", "backend/supabase/config.toml", FLOW + "functions.yml", "contracts/intake.json"],
+        "own": ["backend/supabase/functions", "backend/supabase/config.toml", FLOW + "functions.yml", "contracts/intake.json",
+                "docs/status/backend.md"],
         "borrowed": [],
         "env": ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "INTAKE_TOKEN", "SUPABASE_ACCESS_TOKEN"]},
     "factory": {
         "guide": "backend/worker/AGENTS.md", "about": "StickerDock's sticker factory",
         "own": ["backend/worker", FLOW + "worker.yml", "tools/gpt-editor", "tools/feed_from_local.py", "docs/GPT_EDITOR.md",
-                "docs/MODELS_AND_SOURCING.md", "docs/CONTENT_STRATEGY.md", "docs/AI_SERVICES_SETUP.md",
-                "docs/ORACLE_VM.md", *(f"docs/research/{name}.md" for name in (
+                "docs/MODELS_AND_SOURCING.md", "docs/CONTENT_STRATEGY.md", "docs/AI_SERVICES_SETUP.md", "docs/STICKER_RULES.md",
+                "docs/REACTION_PACK_PILOT.md", "docs/FRESH_START_PLAN.md", "docs/status/factory.md", *(f"docs/research/{name}.md" for name in (
                     "sourcing-and-selection", "cheap-vision-models", "free-ai-providers", "image-metadata-movies-and-songs",
-                    "masked-gaali-and-implied-humour", "pack-curation-india", "sticker-quality-bottleneck", "watermark-handling"))],
+                    "masked-gaali-and-implied-humour", "pack-curation-india", "sticker-quality-bottleneck", "trending-ai-stickers-poc",
+                    "watermark-handling"))],
         "borrowed": CATALOGUE + ["contracts/intake.json", "backend/supabase/migrations", "docs/CONTENT_POLICY.md"],
         "env": ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "GROQ_API_KEYS", "GROQ_VISION_MODEL", "GROQ_TEXT_MODEL", "GROQ_SAFETY_MODEL",
                 "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN"]},
 }
+# The main repository: documents that belong to no service alone. The rest of it is in main/ beside this file.
+MAIN = {"own": [*(f"docs/{name}.md" for name in (
+            "ARCHITECTURE", "GROWTH_AND_MONETIZATION", "INDEX", "KEYS", "OPERATIONS_AND_RELIABILITY", "PRODUCT", "SERVICE_SPLIT_PLAN", "STATUS", "TODO",
+            "WORKLOG", "WORK_QUEUE")), *(f"docs/research/{name}.md" for name in (
+            "audience-genz-genalpha-india", "home-server-old-laptop", "stickerly-library-import", "stickerly-reference-pull"))],
+        "borrowed": ["docs/CONTENT_POLICY.md"]}
+# The collector's documents belong to its own repository, handNavigation, which this tool does not build (it was split long ago). They are named so a
+# link to them points there, not at stickerlyv2.
+COLLECTOR = ["docs/HANDNAVIGATE_PLAN.md", "docs/ORACLE_VM.md", "docs/status/collector.md", "tools/earn-sticker-topics.sh"]
+# What stays in this repository only: it goes when this repository goes.
+STAYS = ["tools/split", "tools/go-live.ps1", FLOW + "pages.yml", "AGENTS.md", "README.md", ".env.example"]
 
 
 # Changes made only in the new repository, as (file, text here, text there). Nothing is published from a new repository until its
@@ -96,22 +117,46 @@ LAUNCH = {"admin": ("npm", ["--prefix", "admin", "run", "dev", "--", "--port", "
 # How each side proves it keeps its contract.
 PROOF = {"app": "`ContractTest.kt`", "site": "`site/smoke.py`", "admin": "`contract.test.ts`", "factory": "`test_contract.py`",
          "database": "`public-access.test.mjs`", "backend": "`intake-contract.test.mjs`"}
-REFERENCE = re.compile(r"(?<![\w/.*])(?:docs|tools|contracts|backend|admin|site|app)/[\w./-]+\.(?:md|py|ps1|sh|tsx?|sql|yml|json|kt|mjs)\b")
+REFERENCE = re.compile(r"(?<![\w/.*-])(?:docs|tools|contracts|backend|admin|site|app)/[\w./-]+\.(?:md|py|ps1|sh|tsx?|sql|yml|json|kt|mjs)\b")
+LINK = re.compile(r"\]\((?!https?:|mailto:|#)([^)\s#]+)(#[^)\s]*)?\)")
 
 
 def git(*args: str, cwd: Path = ROOT) -> str:
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True, encoding="utf-8").stdout
 
 
+@cache
+def everything() -> tuple[str, ...]:
+    """Every file here that Git tracks, or would track."""
+    return tuple(f for f in git("ls-files", "-co", "--exclude-standard", "-z").split("\0") if f and (ROOT / f).is_file())
+
+
 def files(paths: list[str]) -> list[str]:
-    """Every tracked or trackable file under the paths; a path with none is a mistake in the table above."""
+    """Every file under the paths; a path with none is a mistake in the tables above."""
     found: list[str] = []
     for path in paths:
-        here = [f for f in git("ls-files", "-co", "--exclude-standard", "-z", "--", path).split("\0") if f and (ROOT / f).is_file()]
+        here = [f for f in everything() if f == path or f.startswith(f"{path}/")]
         if not here:
             raise SystemExit(f"nothing to copy at {path}")
         found += here
     return sorted(set(found))
+
+
+def homes() -> dict[str, str]:
+    """The repository that owns each file of this one."""
+    where = {f: f"stickerdock-{name}" for name, service in {**SERVICES, "main": MAIN}.items()
+             for f in files(service["own"] + (["contracts/README.md", "contracts/RULES.md"] if name == "database" else []))}
+    return where | dict.fromkeys(files(COLLECTOR), "handNavigation")
+
+
+def nobodys(where: dict[str, str]) -> list[str]:
+    """Files that no repository would get, as their folders. Each needs a line in the tables above, or has to go."""
+    known = {*where, *files(STAYS), *files(COMMON), *(service["guide"] for service in SERVICES.values())}
+    return sorted({f.rsplit("/", 1)[0] + "/" if "/" in f else f for f in everything() if f not in known})
+
+
+def listing(folder: Path) -> list[str]:
+    return sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
 
 
 def copy(names: list[str], target: Path) -> None:
@@ -135,6 +180,8 @@ def guide(name: str, service: dict) -> str:
         text += f" What lies behind the contract, in short, is in the skill\n`{skill_of(name)[0]}`. Load it only when a task needs it."
     if copies:
         text += "\n\nCopies, never edited here: " + ", ".join(f"`{p}`" for p in copies) + "."
+    if name in ("app", "admin", "database", "factory"):
+        text += f"\n\nA comment like `TODO 14` names a request of the owner by its number:\n{GITHUB}stickerdock-main/blob/main/docs/TODO.md"
     rules = (ROOT / "contracts/RULES.md").read_text(encoding="utf-8").replace("\n## ", "\n### ").replace("# Rules every", "## Rules every", 1)
     return f"{text}\n\n{rules.rstrip()}\n"
 
@@ -182,19 +229,55 @@ def ignore(target: Path) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip() + "\n"
 
 
+def relink(name: str, target: Path, where: dict[str, str]) -> list[str]:
+    """Turns links to documents another repository holds into web links. Returns the links that lead nowhere."""
+    lost: list[str] = []
+    for file in (target / f for f in listing(target) if f.endswith(".md")):
+        text = file.read_text(encoding="utf-8")
+        here = file.relative_to(target).parent.as_posix()
+
+        def web(link: re.Match) -> str:
+            path = os.path.normpath(f"{here}/{link[1]}").replace("\\", "/")
+            if (target / path).exists():
+                return link[0]
+            if (ROOT / path).exists():
+                return f"]({GITHUB}{where.get(path, 'stickerlyv2')}/blob/main/{path}{link[2] or ''})"
+            lost.append(f"{name}: {file.relative_to(target).as_posix()} links to {link[1]}")
+            return link[0]
+        if (new := LINK.sub(web, text)) != text:
+            write(file, new)
+    return lost
+
+
+def say_whose(target: Path, where: dict[str, str], folder: str) -> None:
+    """A document that names a file of another repository says which one: `stickerdock-factory/backend/worker/...`."""
+    names = listing(target)
+
+    def whole(mention: re.Match) -> str:
+        path = mention[0]
+        if any(n == path or n.endswith("/" + path) for n in names):
+            return path
+        there = [path] if path in where else [f for f in where if f.endswith("/" + path)]
+        return f"{where[there[0]]}/{there[0]}" if len(there) == 1 else path
+    for file in (target / n for n in names if n.endswith(".md") and n.startswith(folder)):
+        text = file.read_text(encoding="utf-8")
+        if (new := REFERENCE.sub(whole, text)) != text:
+            write(file, new)
+
+
 def loose_ends(name: str, target: Path) -> list[str]:
     """Mentions of project files this repository does not have. Applied migrations are left alone: they can't be edited."""
     names = git("ls-files", cwd=target).splitlines()
     found = []
     for file in names:
-        if file.startswith("backend/supabase/migrations/") or file in ("contracts/README.md", ".gitignore"):
+        if file.startswith("backend/supabase/migrations/") or file in ("contracts/README.md", ".gitignore") or (name == "main" and file.startswith("tools/")):
             continue
         try:
             text = (target / file).read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
         found += [f"{name}: {file} mentions {m}" for m in sorted(set(REFERENCE.findall(text)))
-                  if not (target / m).exists() and not any(n.endswith("/" + m) for n in names)]
+                  if "..." not in m and not m.startswith("tools/split/") and not (target / m).exists() and not any(n.endswith("/" + m) for n in names)]
     return found
 
 
@@ -206,10 +289,8 @@ def env_example(names: list[str]) -> str:
     return "# Copy to .env (git-ignored) and fill in. Only what this service needs.\n" + "\n".join(lines) + "\n"
 
 
-def make(name: str, target: Path, env: bool = False) -> None:
+def service_files(name: str, target: Path) -> None:
     service = SERVICES[name]
-    if target.exists():
-        raise SystemExit(f"{target} exists already. Nothing was changed; choose another folder or remove it yourself.")
     names = files(service["own"] + service["borrowed"] + COMMON)
     copy([f for f in names if f != service["guide"]], target)
     for out, template in service.get("extra", {}).items():
@@ -222,62 +303,121 @@ def make(name: str, target: Path, env: bool = False) -> None:
     write(target / ".gitignore", ignore(target))
     write(target / "contracts/README.md", contracts_readme(name, target))
     write(target / "AGENTS.md", guide(name, service))
-    write(target / "CLAUDE.md", "@AGENTS.md\n")
     shutil.copyfile(ROOT / HERE / "structure" / f"{name}.md", target / "STRUCTURE.md")
     if skill := skill_of(name):
         write(target / ".claude/skills" / skill[0] / "SKILL.md", skill[1])
     if name in LAUNCH:
-        program, arguments, port = LAUNCH[name]
-        write(target / ".claude/launch.json", json.dumps({"version": "0.0.1", "configurations": [
-            {"name": name, "runtimeExecutable": program, "runtimeArgs": arguments, "port": port}]}, indent=2) + "\n")
+        launch(target, {name: LAUNCH[name]})
     write(target / "README.md", f"# {service['about']}\n\n- [STRUCTURE.md](STRUCTURE.md): what it does, where everything is, how to set it up and release it.\n"
+          f"- [docs/status/{name}.md](docs/status/{name}.md): what works, what is open.\n"
           "- [AGENTS.md](AGENTS.md): the rules for working on it, for people and for assistants.\n"
           "- [contracts/](contracts/README.md): what it promises, or may use, outside this repository.\n")
     if service["env"]:
         write(target / ".env.example", env_example(service["env"]))
-        if env:
-            print(f"{name}: .env made; still empty: {fill_env(service['env'], target)}")
     if name == "app":  # phones refuse a lower version number, and a new repository counts its commits from 1
         base = int((ROOT / "app/version-base.txt").read_text()) + int(git("rev-list", "--count", "HEAD"))
         write(target / "app/version-base.txt", f"{base}\n")
-    git("init", "-q", "-b", "main", cwd=target)
-    git("add", "-A", cwd=target)
+
+
+def main_files(target: Path) -> None:
+    copy(files(MAIN["own"] + MAIN["borrowed"] + [".gitattributes"]), target)
+    pages = ROOT / HERE / "main"
+    for name in listing(pages):
+        text = (pages / name).read_text(encoding="utf-8")
+        write(target / (".gitignore" if name == "gitignore" else name), text)
+    shared = (ROOT / "AGENTS.md").read_text(encoding="utf-8")  # the owner's decisions and the fixed rules are the same everywhere
+    write(target / "AGENTS.md", (pages / "AGENTS.md").read_text(encoding="utf-8") + shared[shared.index("## Owner decisions"):])
+    launch(target, {name: (program, [a.replace("'site'+p", "'stickerdock-site/site'+p") if a != name else f"stickerdock-{name}/{name}" for a in arguments], port)
+                    for name, (program, arguments, port) in LAUNCH.items()})
+
+
+def launch(target: Path, programs: dict[str, tuple[str, list[str], int]]) -> None:
+    write(target / ".claude/launch.json", json.dumps({"version": "0.0.1", "configurations": [
+        {"name": name, "runtimeExecutable": program, "runtimeArgs": arguments, "port": port} for name, (program, arguments, port) in programs.items()]},
+        indent=2) + "\n")
+
+
+def build(name: str, target: Path, where: dict[str, str]) -> list[str]:
+    """Writes every file of one repository into an empty folder. Returns its links that lead nowhere."""
+    main_files(target) if name == "main" else service_files(name, target)
+    write(target / "CLAUDE.md", "@AGENTS.md\n")
+    lost = relink(name, target, where)
+    say_whose(target, where, "" if name == "main" else "docs/")
+    return lost
+
+
+def stage(target: Path, names: list[str]) -> None:
+    subprocess.run(["git", "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"], cwd=target, check=True, capture_output=True,
+                   input="\0".join(names).encode())
     # Windows keeps no "may be run" mark, and app.yml starts ./gradlew directly.
-    runnable = [line.split("\t", 1)[1] for line in git("ls-files", "-s").splitlines() if line.startswith("100755")]
-    for file in runnable:
-        if (target / file).is_file():
-            git("update-index", "--chmod=+x", file, cwd=target)
+    for line in git("ls-files", "-s").splitlines():
+        if line.startswith("100755") and (target / line.split("\t", 1)[1]).is_file():
+            git("update-index", "--chmod=+x", line.split("\t", 1)[1], cwd=target)
+
+
+def make(name: str, target: Path, where: dict[str, str], env: bool) -> list[str]:
+    if (target / ".git").exists() or (name != "main" and target.exists()):
+        raise SystemExit(f"{target} exists already. Nothing was changed there; use --update, or choose another folder.")
+    with tempfile.TemporaryDirectory() as box:
+        lost = build(name, fresh := Path(box) / name, where)
+        names = listing(fresh)
+        if taken := [f for f in names if (target / f).exists()]:
+            raise SystemExit(f"{target} already holds {', '.join(taken)}. Nothing was changed there.")
+        shutil.copytree(fresh, target, dirs_exist_ok=True)
+    said = []
+    if env and name != "main" and SERVICES[name]["env"]:
+        said.append(f"{name}: .env made; still empty: {fill_env(SERVICES[name]['env'], target)}")
+    git("init", "-q", "-b", "main", cwd=target)
+    stage(target, names)
     for key in ("user.name", "user.email"):
         git("config", key, git("config", key).strip(), cwd=target)
-    git("commit", "-q", "-m", f"{service['about']}: its own repository\n\nSplit from stickerlyv2 at {git('rev-parse', '--short', 'HEAD').strip()}; the history stays there.", cwd=target)
-    count = len(git("ls-files", cwd=target).split())
-    print(f"{name}: {target} ({count} files)")
-    print("\n".join(loose_ends(name, target)))
+    about = "StickerDock, all services at once" if name == "main" else SERVICES[name]["about"]
+    git("commit", "-q", "-m", f"{about}: its own repository\n\nSplit from stickerlyv2 at {git('rev-parse', '--short', 'HEAD').strip()}; the history stays there.", cwd=target)
+    return [*said, f"{name}: {target} ({len(names)} files)", *lost, *loose_ends(name, target)]
 
 
-def refresh(name: str, target: Path) -> None:
-    service = SERVICES[name]
+def update(name: str, target: Path, where: dict[str, str]) -> list[str]:
+    """Brings a repository made before to today's state. The changes wait there, staged, for a look and a commit."""
     if not (target / ".git").exists():
-        print(f"{name}: not there, skipped")
-        return
-    copy(files(service["borrowed"] + ["contracts/RULES.md"]), target)
-    write(target / "contracts/README.md", contracts_readme(name, target))
-    print(f"{name}: {git('status', '--short', cwd=target).strip() or 'already the same'}")
+        return [f"{name}: not there, skipped"]
+    if git("status", "--porcelain", cwd=target).strip():
+        return [f"{name}: has open changes, left as it is"]
+    before = {f for f in git("ls-files", "-z", cwd=target).split("\0") if f}
+    with tempfile.TemporaryDirectory() as box:
+        lost = build(name, fresh := Path(box) / name, where)
+        now = set(listing(fresh))
+        for file in now:
+            if not (target / file).is_file() or (target / file).read_bytes() != (fresh / file).read_bytes():
+                (target / file).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(fresh / file, target / file)
+    for file in sorted(before - now):
+        if git("log", "-1", "--format=%h", "--", file).strip():  # it was here once and is not now, so it goes there too
+            (target / file).unlink()
+        else:
+            lost.append(f"{name}: {file} exists only there and was kept")
+    stage(target, sorted(before | now))
+    return [f"{name}: {git('diff', '--cached', '--shortstat', cwd=target).strip() or 'already the same'}", *lost, *loose_ends(name, target)]
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="One Git repository per service.")
+    parser = argparse.ArgumentParser(description="One Git repository per service, and the main one.")
     parser.add_argument("folder", type=Path)
-    parser.add_argument("--only", choices=SERVICES)
-    parser.add_argument("--shared", action="store_true", help="only copy contracts and borrowed files into repositories made before")
+    parser.add_argument("--only", choices=[*SERVICES, "main"])
+    parser.add_argument("--update", action="store_true", help="bring repositories made before to today's state, without committing there")
     parser.add_argument("--env", action="store_true", help="also fill each new repository's git-ignored .env with its own settings from the one here")
     args = parser.parse_args()
     folder = args.folder.resolve()
     if folder == ROOT or ROOT in folder.parents:
         raise SystemExit("Choose a folder outside this repository.")
-    for name in [args.only] if args.only else SERVICES:
-        target = folder / f"stickerdock-{name}"
-        refresh(name, target) if args.shared else make(name, target, args.env)
+    where = homes()
+
+    def one(name: str) -> list[str]:
+        target = folder if name == "main" else folder / f"stickerdock-{name}"
+        return update(name, target, where) if args.update else make(name, target, where, args.env)
+    with ThreadPoolExecutor() as pool:
+        for said in pool.map(one, [args.only] if args.only else [*SERVICES, "main"]):
+            print("\n".join(said))
+    print("\n".join(f"no repository gets {path}" for path in nobodys(where)))
     return 0
 
 

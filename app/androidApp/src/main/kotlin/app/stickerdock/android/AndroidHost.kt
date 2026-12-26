@@ -628,11 +628,6 @@ class AndroidHost(private val activity: ComponentActivity, private val graph: Ap
         showMessage(if (keys.size == 1) "Bringing in 1 pack…" else "Bringing in ${keys.size} packs…")
     }
 
-    override val outsideStickers = app.stickerdock.host.OutsideSticker.entries.toSet()
-
-    override suspend fun readySticker(bytes: ByteArray, format: app.stickerdock.host.OutsideSticker): app.stickerdock.host.ReadySticker? =
-        withContext(Dispatchers.IO) { app.stickerdock.android.media.OutsideStickers.make(activity.applicationContext, bytes, format) }
-
     override fun importArchives() = archiveLauncher.launch(arrayOf("application/zip", "application/x-wastickers",
         "application/x-zip-compressed", "application/octet-stream"))
 

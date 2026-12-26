@@ -1,10 +1,10 @@
 # Competitor teardown — Sticker.ly + open-source makers
 
+**State, 25 Dec 2026:** the WhatsApp contract of Result 2 is built, used on Android and not yet tried on a real iPhone,
+and every pack is checked against its limits before it is offered; no regional sticker app has been taken apart.
+
 What the market leader actually does, the exact WhatsApp export contract we must implement, and which
-open-source code/patterns we can legally reuse. Pairs with
-[architecture-and-patterns.md](architecture-and-patterns.md) (our own system),
-[animated-stickers.md](animated-stickers.md) (WebP limits) and
-[sticker-factory-plan.md](sticker-factory-plan.md) (Discover/AI factory).
+open-source code/patterns we can legally reuse.
 
 Produced 3 Dec 2026 by **read-only static teardown** of two Sticker.ly v3.43.0 APKs plus a shallow read of five
 GitHub repos. No app was installed or executed. Reproducible: see [Method](#method--reproducing-this).
@@ -41,7 +41,7 @@ Clean-architecture, one module per feature, each split `data / domain / ui`:
   (`UserV1 → UserV2_9 → UserV2_20`). **JSON:** Moshi. **Images:** Glide (`StickerlyGlideModule`). **Async:** RxJava +
   Coroutines. **Imaging natives:** OpenCV, libwebp, pngquant, RenderScript toolkit, native filters.
 - *Read vs us:* confirms a per-feature data/domain/ui split and Room-style versioned migrations. We intentionally
-  diverge on stack (KMP + Compose Multiplatform + SQLDelight + on-device ML Kit) — see architecture-and-patterns.md.
+  diverge on stack (KMP + Compose Multiplatform + SQLDelight + on-device ML Kit).
 
 ### Backend surface (from embedded strings)
 - API host **`https://api.sticker.ly`**, with a full environment split: `qa-api.sticker.ly`, `qa.sticker.ly`,
@@ -80,7 +80,7 @@ The owner supplied two repack builds. The genuine Snow code is identical across 
   (base64 blobs decode to "JOIN TELEGRAM", "MOD APK", "Leeapk.com", USDT TRC20/ERC20/BEP20 wallet addresses).
 
 **Rule: never install a cracked/MOD sticker build on the owner's S24.** Static read-only analysis is fine; device
-testing uses the Play Store build only. (Recorded in memory: `competitor-apk-teardown`.)
+testing uses the Play Store build only.
 
 ---
 
@@ -149,7 +149,7 @@ extras  : sticker_pack_id        = <identifier>
 ### iOS note
 No ContentProvider — the pack is passed to WhatsApp as JSON via pasteboard/URL scheme (`tray_image` = base64 PNG,
 `image_data` = base64 WebP), same size/count limits. WhatsApp's README warns Apple tends to reject export-only iOS
-apps. Low priority for us (Android-first) — see [IOS.md](../IOS.md).
+apps. How our iPhone app does it: [IOS.md](../IOS.md).
 
 ---
 
@@ -205,49 +205,34 @@ Third-party sticker-app download data mostly sits behind paid analytics, so trea
 
 ---
 
-## Gaps vs what StickerDock already has
-Per [architecture-and-patterns.md](architecture-and-patterns.md) we already expose a `ContentProvider`. The teardown
-surfaces concrete deltas, not a greenfield:
-1. **Multi-WhatsApp targeting is probably narrow.** We must enumerate the full WhatsApp family (consumer, `w4b`,
-   clones like `com.gbwhatsapp`, Dual-Messenger/second-account package ids) and target each — not just `com.whatsapp`.
-2. **Provider hardening** isn't verified (read-only enforcement, canonical-path guard, DB filename whitelist, pack cap).
-3. **The validator limits** (table above) should be a single enforced publish gate with named exceptions, matching
-   WhatsApp's own error taxonomy.
-4. **`image_data_version` as the sync primitive** — is it bumped on every edit with stable pack IDs?
-5. **Non-destructive originals** — keep source + edit-instructions apart from generated WebP (factory re-exports).
-6. **ZIP interchange** (`.wastickers`/`.stickify`) for backup/sync is absent.
+## What StickerDock has of this
+Android, in `app/androidApp/src/main/kotlin/app/stickerdock/android/whatsapp/`:
+- **Targets** (`WhatsAppDirectory.kt`): `com.whatsapp` and `com.whatsapp.w4b`, in the phone's own profile and in a Dual
+  Messenger profile. That copy has the same package name, so it needs our app in its profile, not a longer list. Clones
+  with their own name, like `com.gbwhatsapp`, are not in the list.
+- **Provider** (`WhatsAppStickerProvider.kt`, `StickerSource.kt`): read only. A file is found by pack and sticker id,
+  never by a path, and nothing from the vault is served. The number of packs has no cap.
+- **Limits** (`WhatsAppValidator.kt`): the pack is read through our own provider, the way WhatsApp reads it, and checked
+  against the table above.
+- **Sync:** pack ids stay, and every change raises the version that WhatsApp sees as `image_data_version`.
+- **Pack files:** `.wastickers` and ZIP go in and out.
+- **Missing:** the original picture and the editing steps of a sticker made in the app are not kept, so it can't be
+  edited again later.
 
-## Resolution path (easiest first)
-1. **Audit our provider** against Result 2: column names, URI paths, `getType`, `exported`/readPermission, `<queries>`.
-   Cheapest, highest-leverage; no new service. → task in [WORK_QUEUE.md](../WORK_QUEUE.md) with the limit table as
-   acceptance criteria.
-2. **Widen the target-package set** to the WhatsApp family + clones + second-account ids; chooser when a pack is in
-   none. Device-check on the S24 (read-only per AGENTS.md).
-3. **Make the validator limits the publish gate** (reuse the BSD validator as reference; our own implementation).
-4. **Harden the provider** (Gloria pattern): read-only throws, canonical-path check, DB whitelist, exposed-pack cap.
-5. **Bump `image_data_version` on every pack edit**; confirm stable IDs → free cross-WhatsApp sync.
-6. **Separate originals + edit-instructions** in storage to make factory re-exports non-destructive.
-7. **ZIP interchange** for backup/sync when convenient.
-
-## Open questions
-- Does our current provider already target clones / second accounts, or only `com.whatsapp`(+`w4b`)? (Needs a device check.)
-- Do we bump `image_data_version` today, and are pack IDs stable across edits?
-- Do we want a `.wastickers` import path (accept packs made elsewhere), or export-only?
+## Open question
 - Worth tearing down a regional leader (an Arabic/Islamic or Indian-regional app) with the same pipeline to compare
   content taxonomy? Owner can drop an APK anytime.
 
 ---
 
 ## Method / reproducing this
-- **Tooling-free:** the D:\dev Android SDK + JDK are usually absent on this PC
-  ([pc-toolchain-reality](../../memory) / AGENTS.md), so no apktool/jadx/aapt was used. A pure-stdlib Python 3.14
-  script opens the APK as a zip **in memory** and extracts the AndroidManifest string pool (permissions, components),
-  the DEX string tables (SDK fingerprint, API hosts, feature/event strings) and the `resources.arsc` global string
-  pool (UI labels). Run Python with `-I` on untrusted APKs; never execute or install them.
+- **Tooling-free:** no apktool, jadx or aapt was used. A pure-stdlib Python script opens the APK as a zip **in memory**
+  and extracts the AndroidManifest string pool (permissions, components), the DEX string tables (SDK fingerprint, API
+  hosts, feature/event strings) and the `resources.arsc` global string pool (UI labels). Run Python with `-I` on
+  untrusted APKs; never execute or install them.
 - **Gotcha:** an Uptodown "download" (`uptodown-com.<pkg>.apk`) is the Uptodown store client (`com.uptodown`), **not**
   the target app. Use APKMirror/APKPure or `adb pull` for the genuine package.
-- Full extracted string dumps for this run were kept in the session scratchpad (ephemeral); re-run the script on a
-  fresh APK to regenerate. Method saved in memory: `competitor-apk-teardown`.
+- The script and the string dumps of this run were not kept.
 
 ## Sources
 - [whatsapp/stickers](https://github.com/whatsapp/stickers) ·

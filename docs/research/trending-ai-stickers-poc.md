@@ -1,8 +1,10 @@
 # Trending AI stickers: a free proof of concept first, paid models second
 
-Status (9 Dec 2026): asked by the owner on 9 Dec 2026 as TODO point 18(f) ("trending topics such as politics and
-movies, and trending stickers made directly through different new AI services; a proof of concept for all of these
-requirements"). Research only. Nothing is built, and no new paid service is used without the owner's approval.
+**State, 25 Dec 2026:** the drawing stage is built and switched off (`settings.art`: fixed prompts, Cloudflare's free
+model, at most 10 pictures a day), 20 samples for the owner to judge come next, and no paid service is used.
+
+The owner asked for this on 9 Dec 2026: "trending topics such as politics and movies, and trending stickers made
+directly through different new AI services; a proof of concept for all of these requirements".
 
 The short answer is that StickerDock can make trending AI stickers today at zero cash, by adding two free trend feeds to
 the existing `trends` stage, having Groq write sticker ideas, drawing the art on the Cloudflare free allowance
@@ -33,34 +35,30 @@ tragedy words (death, accident, blast and similar), drops any trend that names a
 fetched items after 48 hours. PIB's RSS reader still exists but has been off by default since 8 Dec 2026, because the
 address began serving an HTML page. Each trend gets a score from the log of its approximate traffic and a category
 (festivals, movies, songs or trending). The owner can add topics by hand, and those are never expired automatically.
-Trends today only steer collected pictures: `create` matches a sticker to a trend by phrase, it does not draw
-anything new.
+GPT on the owner's server adds topics from Google News headlines (`editor/trends.py`). Trends steer what is collected
+(`plan.py`) and `create` matches a sticker to a trend by phrase. Something new is drawn for a trend only while
+`settings.art.trending` is on (`pipeline/art.py`).
 
 **Recipes and gates.** Every collected picture goes through `prescreen.py` (decode, quality numbers, duplicates,
-takedowns, OCR), then analysis, then `recipes.py`, which picks from five recipes: direct (publish as found), recaption
-(new caption on a reaction picture), cutout (subject cut out with rembg, using only a commercially usable model),
-motion (zoom or pop effect on a still) and remake. A clip route handles real GIF and video sources. `create.py` renders
-and validates to the WhatsApp format, then `gate.py` scores each sticker 0 to 100. Since 9 Dec 2026 the gate only
-records its score and never holds a sticker back. The caption renderer sets Devanagari in a bundled Noto Sans
-Devanagari font, so Hindi captions are drawn by the worker, not by an image model. The worker has no Tamil font.
+takedowns, OCR), then analysis, then `recipes.py`, which picks from five recipes: direct (publish as found), caption (a
+new line on a reaction picture), cutout (subject cut out with rembg, using only a commercially usable model), clip
+(real GIF and video) and motion (zoom or pop effect on a still, off). `create.py` renders and validates to the WhatsApp
+format, then `gate.py` scores each sticker 0 to 100. The score is only recorded. Two other checks do keep a sticker
+back: `stickerfit.py` (is this a sticker at all?) and the sticker judge, which waits for its key. The caption renderer
+sets Devanagari in a bundled Noto Sans Devanagari font, so Hindi captions are drawn by the worker, not by an image
+model. The worker has no Tamil font.
 
 **Policy.** `policy.py` holds the content gate: no protected people (names from standing court orders), no politician,
 party, election or government as the subject when the owner's politics switch is on "block", no sexualising a real
 person, and nothing with a child in the 18+ lane. `docs/CONTENT_POLICY.md` repeats these rules and also requires an
 "AI-generated" label on every sticker AI made or captioned, citing the February 2026 IT Rules amendment. The worker
-already stores an `ai_generated` flag per sticker, but the notes did not check whether Discover shows it.
+stores an `ai_generated` flag per sticker, and Discover shows "AI-generated" beside its credit.
 
-**Keys.** The worker's configuration reads Groq keys (vision, text and a safety judge) and Supabase keys. The root
-`.env.example` also lists `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, described as "original sticker art
-(Cloudflare Workers AI FLUX.1 schnell)". A search of the worker package finds no code that uses them. The plan to draw
-original art is old (BACKLOG item 15, v1's `tools/original_artwork.py`, "not run yet") and the worker has a budget
-named `image_gen_per_day` that is set to 0 and read by nothing. Whether the owner has filled in the Cloudflare token is
-not known from the repository.
-
-**Already planned.** `docs/research/sticker-factory-plan.md` covers themed packs, trend shortlists and a 6 to 12
-sticker trend drop, and `docs/research/animated-stickers.md` covers real motion, the WhatsApp animated limits and the
-encoder quality ladder. This page does not repeat them. TODO point 9 (better generated stickers) is about captions on
-collected pictures. Point 18 only lists the request and says no POC is built until the owner picks from these pages.
+**Drawing.** `ai/cloudflare_image.py` asks Cloudflare for FLUX.2 klein 4B with `CLOUDFLARE_ACCOUNT_ID` and
+`CLOUDFLARE_API_TOKEN` ([AI_SERVICES_SETUP.md](../AI_SERVICES_SETUP.md)). The same free 10,000 neurons a day also pay
+for the stand-in that reads pictures, so drawing stops at 5,000 (`settings.art.neurons_per_day`). A drawing costs about
+110. The old setting `image_gen_per_day` is read by nothing. `python -m stickerworker art-samples` makes samples and
+publishes nothing.
 
 ## What competitors and research say
 
@@ -195,10 +193,9 @@ price is third-party only, and Wan-Alpha's hosted price was not fetched. No tran
 Cloudflare, BFL or Recraft raster. Whether Cloudflare returns PNG or JPEG is not stated, and CPU speed of klein 4B is
 unknown. Real refusal behaviour for public-figure prompts was not tested on any API. The notes found nothing on
 WhatsApp's own policy toward AI-made stickers or on Sticker.ly AI features. Whether the April 2026 label draft was
-notified is unconfirmed, and the gazette text of G.S.R. 120(E) was not read. Google's terms for consuming the Trends RSS
-in a product and the Google News RSS terms were not researched. In the repository, nobody has checked whether Discover
-shows the `ai_generated` flag, whether the WebP encoder keeps any metadata, or whether the Cloudflare token is filled in.
-The worker also never calls Cloudflare, so image generation code does not exist yet.
+notified is unconfirmed, and the gazette text of G.S.R. 120(E) was not read. Google's terms for consuming the Trends
+RSS in a product and the Google News RSS terms were not researched. Our own WebP encoder keeps no file metadata; only
+the stored picture, as the model returned it, keeps its marks.
 
 ## Resolution path (easiest first)
 
@@ -210,6 +207,10 @@ and run again on the finished sticker. Nothing from the POC goes into the 18+ la
 AI-made sticker gets a visible label and stored metadata (step 1, item 7).
 
 ### 1. Free POC on the keys the worker already has
+Items 3 to 7 are built, off. Item 2 is built another way: the code picks one of eleven fixed topics, or the festival of
+the day, and a fixed prompt (`pipeline/artrules.py`), so a headline's own words never reach the image model. Of item 1,
+English Google News headlines are read; Wikimedia's top pages are not.
+
 1. **Wider trend input.** Add two feeds beside Google Trends India: Wikimedia top articles for hi, ta and en
    Wikipedia (gives film, cricketer and election entities by name) and Google News RSS in Hindi and Tamil (gives
    headline text). The `trends.py` feed table already takes a parser per source, so each is one small parser. Keep
@@ -235,13 +236,13 @@ AI-made sticker gets a visible label and stored metadata (step 1, item 7).
    metadata. Do not remove or hide the label anywhere. Re-encoding to WebP drops file metadata (OpenAI warns that
    conversion loses credentials), so the database record and the visible label are the provenance. Keep the 3-hour
    takedown path working for these stickers.
-8. **Volume and rollout.** Wire the existing `image_gen_per_day` budget (today 0) to the free allowance, set it near
-   90 images, and plan for about 30 accepted stickers a day, because the gate's rejection rate for this model is
-   unknown. Publish a trend drop of 6 to 12 stickers (the size in the sticker-factory plan) under a fixed theme.
+8. **Volume and rollout.** The cap is `settings.art.per_day` (10, at most 90). Plan for about 30 accepted stickers a
+   day at the most, because the gate's rejection rate for this model is unknown. Publish a trend drop of 6 to 12
+   stickers under a fixed theme.
 
-Cost of step 1: **$0 cash a day**, plus Groq calls already inside `text_per_day` (400) and `vision_per_day` (60). The
-vision budget of 60 is the tightest limit, since each check spends one call per image. Worker compute is not priced
-here. A real build is a few days of engineering, which the notes do not estimate.
+Cost of step 1: **$0 cash a day**, plus Groq calls already inside `text_per_day` (400) and `vision_per_day` (60).
+Reading the drawn picture is the tightest limit: Groq reads about 46 pictures a day, and collected ones wait in the
+same queue. Worker compute is not priced here.
 
 ### 2. Paid step up: Nano Banana 3 or Ideogram (owner question)
 Nano Banana 3 returns a true RGBA PNG, so rembg is not needed, and it is the model with the only Hindi evidence. It
@@ -263,12 +264,12 @@ paid service. Keep the cap in settings, so a bug cannot spend more than the day'
 
 ### 3. Animated trend stickers, later
 No commercial API outputs alpha video, so the route is clip, frames, per-frame matting (rembg, already a worker
-dependency), 512 px, then animated WebP stepped down in fps and quality until it is 500 KB or less, as the animated
-stickers page describes. A 4-second clip costs about $0.17 on Kling 2.5 Turbo, $0.20 on Runway Gen-4 Turbo, $0.24 on
-FLUX 3 Video Draft and $0.28 on Omni Flash at 720p (arithmetic from the per-second prices above). **100 clips cost about
-$17 to $28 (₹1,530 to ₹2,520)**. Wan-Alpha gives true alpha from a still but its price is unknown. The April 2026
-draft rule on continuous labels, if notified, would apply to animated stickers first. The same person-free rule holds,
-and a clip with no frame check can drift into a real face, so check several frames.
+dependency), 512 px, then animated WebP stepped down in fps and quality until it is 500 KB or less, as the worker's
+encoder does today (`imaging/encode.py`). A 4-second clip costs about $0.17 on Kling 2.5 Turbo, $0.20 on Runway Gen-4
+Turbo, $0.24 on FLUX 3 Video Draft and $0.28 on Omni Flash at 720p (arithmetic from the per-second prices above). **100
+clips cost about $17 to $28 (₹1,530 to ₹2,520)**. Wan-Alpha gives true alpha from a still but its price is unknown. The
+April 2026 draft rule on continuous labels, if notified, would apply to animated stickers first. The same person-free
+rule holds, and a clip with no frame check can drift into a real face, so check several frames.
 
 ### 4. What to measure, and for how long
 Run the free POC for **14 days**, long enough to see two news cycles and a weekend. Measure four things. The first is
@@ -282,19 +283,14 @@ stickers a human found showing a recognisable real person (the target is zero). 
 
 ## Open questions for the owner
 
-1. May the worker call Cloudflare's free FLUX.2 klein allowance for the POC, and is the Cloudflare token already filled
-   in `.env`? The old `.env.example` names FLUX.1 schnell, and the notes price only klein 4B and 9B.
-2. Do you approve a Google AI Studio billing key (card needed) to test Nano Banana 3? The test costs about $3.36 a day
-   (about ₹302) for 100 stickers at 1K, or about $50 for 30 days at 50 a day. Is ₹90 per dollar a fair rate for your card?
-3. Do you accept that politics and movie stickers are about the event, dialogue and mood, with generic or original
-   characters, and never a likeness of a politician, actor or cricketer? Every provider forbids likenesses.
-4. Is the 18+ lane out of scope for AI-made art in the POC? The hard rules still apply: never sexual, never a real person,
-   never a child.
-5. Is a visible "AI-generated" label on every generated sticker in Discover and in pack metadata acceptable, even where a
-   flat cartoon may not meet the Rules' "appears real" test? Does StickerDock count as an intermediary that offers a
-   generation tool? That is a legal question the notes cannot settle, so ask a lawyer before launch.
-6. Is a 14-day run at about 30 accepted stickers a day the right size, and should animated stickers and Tamil (which
+1. Do you approve a Google AI Studio billing key (card needed) to test Nano Banana 3? The test costs about $3.36 a day
+   (about ₹302) for 100 stickers at 1K, or about $50 for 30 days at 50 a day. Is ₹90 per dollar a fair rate for your
+   card?
+2. Does StickerDock count as an intermediary that offers a generation tool? Every AI-made sticker already carries the
+   visible label, also a flat cartoon that may not meet the Rules' "appears real" test. That is a legal question the
+   notes cannot settle, so ask a lawyer before launch.
+3. Is a 14-day run at about 30 accepted stickers a day the right size, and should animated stickers and Tamil (which
    needs a font and has no model evidence) wait until the results of steps 1 and 2 are in?
-7. Who owns what we publish? Providers assign or disclaim output rights, but copyright in a purely prompted sticker is
-   weak in the US and EU and unresolved in India. Are you content that the value lies in curation and brand, and
-   should WhatsApp's own position on AI-made stickers (no source covers it) be checked before Discover promotes them?
+4. Who owns what we publish? Providers assign or disclaim output rights, but copyright in a purely prompted sticker is
+   weak in the US and EU and unresolved in India. Are you content that the value lies in curation and brand, and should
+   WhatsApp's own position on AI-made stickers (no source covers it) be checked before Discover promotes them?

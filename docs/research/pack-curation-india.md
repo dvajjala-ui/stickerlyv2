@@ -1,4 +1,8 @@
-Desk research compiled on 2026-12-03. Web only; nothing in the repo was changed except this file. Evidence is thin in places and says so. "Synthesis" means my recommendation, not a sourced fact.
+# Indian sticker packs: grouping, names, occasions and captions
+
+**State, 25 Dec 2026:** packs by theme, the naming rules, the caption rules and the occasion calendar are built (public at 12 stickers, full at 15); five different reactions per pack and taking seasonal packs away after their date are not.
+
+Desk research of 3 Dec 2026, web only. Evidence is thin in places and says so. "Synthesis" means a recommendation, not a sourced fact.
 
 ## Sources actually read (fetched, or search-snippet only, as marked)
 - COMI-LINGUA paper (fetched HTML): https://arxiv.org/html/2503.21670
@@ -110,4 +114,4 @@ Little published evidence. Observed pattern: catalogues pick a narrow situation 
 - Counterweight: in 2026 the court said personality rights should not be used to suppress caricature, lampooning or parody absent commercial exploitation, and decrees have carved out news, criticism, satire, parody, caricature and fan expression (https://www.livelaw.in/high-court/delhi-high-court/personality-rights-cant-extinguish-caricature-lampooning-parody-unless-commercial-exploitation-546926 , https://www.verdictum.in/amp/delhi-high-court/abhishek-sharma-v-ashok-kumar-and-others-2026dhc10534-personality-rights-1626680). Per snippets; I did not read the orders. Not legal advice.
 - Higher risk for us (synthesis from the above): AI-generated or morphed faces of real people, cloned voices, merchandise-like use (a pack sold or promoted with a name or face), obscene or sexual content of anyone real (also a hard rule here), and AI-recaptioned or remade versions of real people. Film stills and dialogue add copyright exposure separate from personality rights. I found no India-specific ruling on stickers (unverified either way).
 - Lower risk: original illustrated characters, generic archetypes (uncle, auntie, hostel, office), and clearly non-commercial fan-expression edits. Keep source credit and the takedown flow.
-- Practical: keep the blocklist as data with a last-reviewed date; block names in pack titles and captions as well as faces; default AI outputs to no recognisable real face; hold flagged items for human review.
+- Practical: keep the blocklist as data with a last-reviewed date; block names in pack titles and captions as well as faces; default AI outputs to no recognisable real face.

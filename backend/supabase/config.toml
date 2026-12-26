@@ -6,8 +6,3 @@ project_id = "stickerdock-next"
 # INTAKE_TOKEN secret), not with a Supabase JWT.
 [functions.intake]
 verify_jwt = false
-
-# The app sends the project's publishable key in the `apikey` header. That key is not a JWT, so the platform's own
-# check would refuse it; the function compares the key itself.
-[functions.telegram-pack]
-verify_jwt = false

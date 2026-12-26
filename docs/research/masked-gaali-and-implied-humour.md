@@ -1,5 +1,8 @@
 # Masked gaali and implied humour in the 18+ lane
 
+**State, 25 Dec 2026:** the masking rules and the implied-humour rules are built and on
+(`publish_policy.gaali_captions` = masked); the owner questions at the end are open.
+
 Researched 23 Dec 2026. Not legal advice. "Unverified" means no primary source could be read.
 
 ## Problem
@@ -9,9 +12,8 @@ short forms, and adult humour the way certified films do it: implied, never show
 ## How it works today
 - [CONTENT_POLICY.md](../CONTENT_POLICY.md): strong gaali is 18+ only; words for sex acts and body parts are
   never published.
-- `stickerworker/lexicon.py` matches whole tokens, and `*` splits a token. **Masked words are not detected.** Run on
-  23 Dec: `chu***a`, `m*******d`, `मा***द`, `l**d`, `r***i`, `MKC` and `TMKC` all return no flags, so none of
-  them would be kept out of the general lane by this backstop.
+- `stickerworker/lexicon.py` reads a masked word as the word it hides: `chu***a`, `m*******d` and `मा***द` count as
+  gaali, `l**d`, `MKC` and `TMKC` as explicit, `r***i` as a slur. It writes our own captions in the allowed form.
 - `चूतिया` is flagged explicit (it contains the stem `चूत`), while Latin `chutiya` is only profanity.
 
 ## What the rules say
@@ -99,15 +101,15 @@ Films get innuendo past censors only case by case: see 2j above, and the BBFC's
 | chutiya, chutia, chutya | chu***a | `chu***a` (6 letters: `chu**a`) | clear; never write `ch*t` or `chu*` |
 | chutiye; chutiyo | chu***e; chu***o | same | clear |
 | chutiyapa | chu*****a | `chu*****a` | clear |
-| gandu; gaandu | g***u; g****u | same | body-derived insult; owner question 2 |
+| gandu; gaandu | g***u; g****u | same | body-derived insult; owner question 1 |
 | harami; haramkhor | plain | none | `h****i` is obscure |
 | kamina; kamine | plain | none | `k***a` could be read as a religious slur |
-| jhaat, jhatu, lodu | do not write | none | body-part words; `l**u` reads as a sex-organ word |
+| jhaat, jhatu, lodu, gaand, gand | do not write | none | body-part words; `l**u` reads as a sex-organ word |
 | fuck, fck | f**k | `f**k` | clear |
 | fucking | f*****g | `f*****g` | clear |
 | wtf | WTF | none | clear |
 | shit | plain | none | `s**t` can read as a slur on women |
-| bitch | b***h | `b***h` | aimed at a woman it breaks CBFC 2k; review |
+| bitch | do not write | none | aimed at a woman it breaks CBFC 2k |
 | bastard | b*****d | `b*****d` | clear |
 | asshole | a*****e | `a*****e` | fairly clear |
 | motherfucker | MF | `m**********r` | mask too long to read |
@@ -149,28 +151,27 @@ below treats stars as a defence.
   pornographic, child-harmful, gender-harassing or privacy-invading content. Court and government orders have a
   [3 hour deadline since Feb 2026](https://www.livelaw.in/pdf_upload/2026/02/10/it-rules-2026-amendment-655195.pdf).
 
-## Rules to build
+## Rules
+Rules 1 to 8 are built (`lexicon.py`, `policy.own_caption`, `ai/prompts.py`).
 1. A masked or short-form gaali is the same as the spelled word: `profanity` flag, 18+ only, never with a child,
    never aimed at or captioned on a real person.
-2. Before tokenising, normalise the table's masked strings (NFC, any case, `*`, `＊` or `•`) to their family.
-   Add the short form MF, which no list has today. Today masked words pass with no flag.
-3. Treat any other letters-plus-stars token as a wildcard against the slur and explicit lists; send matches to review.
-4. Add MKC, TMKC and "behen ke laude" style forms to the explicit list; check for false matches first.
-5. Make the caption writer use only the "Write as" column; never "do not write" words. Add a masker with rules 3 and 4
-   of the masking section, tested against every table row.
+2. Before the word lists are used, a masked string is read as its word (NFC, any case, `*`, `＊` or `•`). MF counts
+   too, but not next to words about mutual funds ("MF sahi hai").
+3. Any other letters-plus-stars token is a wildcard against the slur and explicit lists and counts as the word it can
+   hide. A line of ours with a mask nobody can read is dropped.
+4. MKC, TMKC and "behen ke laude" style forms are explicit.
+5. Our captions use only the "Write as" column; never "do not write" words.
 6. Explicit words, sex acts, body parts and slurs are rejected, masked or not. No starred version of them is generated.
 7. At most one gaali per sticker, never aimed at a woman, mother, sister or a group as the subject of the joke.
 8. Implied humour: use the seven techniques, 8 words or fewer, clothed or object art, innocent reading complete.
 9. No gaali, masked or not, in pack names, tray icons, tags shown publicly, notifications, share previews or the store listing.
 10. Keep 18+ hidden by default: age screen plus at least two actions to reveal; report and block on every item; answer
     the rating questionnaire to match.
-11. Test `चूतिया` and `चू*या`; decide whether Devanagari follows Latin `chutiya` as profanity.
 
 ## Owner questions
-1. Does masking apply only to captions we write, or also to collected images that already spell the gaali?
-2. `bkl`, `lodu`, `jhaat`, `gandu` are profanity in the lexicon but refer to body parts, which the policy says are never
-   published. Keep, or reject?
-3. Play lists profanity as a violation. Ship gaali stickers in the Play build, or keep them out of it?
-4. WhatsApp wants stickers suitable for everyone. Accept that risk for 18+ packs added to WhatsApp?
-5. Should `चूतिया` be allowed in 18+ like `chutiya`?
-6. Will a lawyer review the 18+ lane before any public release?
+1. `bkl`, `lodu`, `jhaat`, `gandu`, `gaand` refer to body parts, which the policy says are never published. Today a
+   picture with one printed on it goes to the 18+ lane, and our captions may write `g***u`. Keep, or reject?
+2. Play lists profanity as a violation. Ship gaali stickers in the Play build, or keep them out of it?
+3. WhatsApp wants stickers suitable for everyone. Accept that risk for 18+ packs added to WhatsApp?
+4. Should `चूतिया` be allowed in 18+ like `chutiya`? Today it and `चू*या` are never published.
+5. Will a lawyer review the 18+ lane before any public release?

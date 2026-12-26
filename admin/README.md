@@ -1,353 +1,262 @@
 # StickerDock admin
 
-Web panel for the StickerDock v2 backend (Supabase): browse every collected picture and every sticker the worker made,
-edit and take down stickers, build packs, act on reports, steer collection and trends, and tune the worker. Vite +
-React 19 + TypeScript + React Router 8 + `@supabase/supabase-js`, plain CSS. It is a static SPA: no server of its own,
-every permission is enforced by Postgres RLS (`public.is_admin()` / `public.admins`) and storage policies.
+The owner's web panel: look at collected pictures and finished stickers, edit them and take them down, build and upload packs, answer
+reports, steer collecting, change settings. What works and what is open: [docs/status/admin.md](../docs/status/admin.md).
 
-There are no review rounds (owner decision, 9 Dec 2026). The worker publishes every sticker that passes its fixed
-content rules. A published sticker or pack is hidden automatically once 3 different people (the default) have reported
-it; an admin then restores it or takes it down.
+Vite, React 19, TypeScript, React Router 8, `@supabase/supabase-js`, plain CSS. It is a static page without a server of its own. The
+database decides who is an admin (`public.is_admin()`, table `public.admins`), never this code.
 
-## Quick start (demo mode, no backend)
+There are no review rounds (owner, 9 Dec 2026). The factory, the program that makes the stickers, publishes every one that passes the fixed
+content rules ([contracts/RULES.md](../contracts/RULES.md)). Once 3 different people (the default) report an item, it is hidden by itself;
+an admin then restores it or takes it down.
+
+## Try it with made-up data
 
 ```bash
 cd admin
-npm install
+npm ci
 npm run dev          # http://localhost:5173
 ```
 
-Without `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` (or with a placeholder value containing `<`, `your-` or `your_`)
-the panel runs on generated in-memory fixtures under a lime **Demo data** banner: Hinglish stickers, sources, packs,
-reports, trends, AI usage, worker runs and protected people, with every setting at its default. Some older draft and
-held stickers are included; three of the held ones are drawn blurry, tiny or with an unreadable caption to match their
-reasons. The packs include a series pack still filling up, drafts of other types, and an archived, a taken-down and a
-hidden pack. Edits work but reset on reload. On a first visit the demo is signed in as `owner@stickerdock.demo`, an admin;
-any other address shows the "Not authorised" screen. `VITE_DEMO=true` forces demo mode even when the env is set.
+Without `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, or with a placeholder in them (`<`, `your-` or `your_`), the panel runs on made-up
+data under a lime **Demo data** banner. Edits work and are gone after a reload. The first visit is signed in as the demo's admin; any other
+address shows "Not authorised". `VITE_DEMO=true` forces this mode.
 
-| script | does |
+| Script | Does |
 | --- | --- |
-| `npm run dev` | dev server (demo mode unless `.env.local` is filled in) |
-| `npm run build` | `tsc -b` type-check, then the production bundle in `dist/` |
-| `npm run typecheck` | `tsc -b` only |
-| `npm test` | vitest, no network: the demo API layer; request shapes through the real supabase-js client with an in-memory `fetch` (source actions, take-downs, pack status, restoring hidden items, Start fresh deletes, publishing older held stickers and private clips); the helpers in `src/lib` (sticker, pack, settings and collect rules, quality and block reason labels, pack tabs and building labels, bulk selection, publishing and take downs, Start fresh, yield, emoji limit, SHA-256, intake function helpers) |
-| `npm run test:watch` | vitest in watch mode |
-| `npm run lint` | oxlint; any warning fails |
-| `npm run preview` | serve `dist/` locally |
+| `npm run dev` | Starts the panel here, with made-up data unless `.env.local` is filled in |
+| `npm run build` | Checks the types, then builds into `dist/` |
+| `npm run typecheck` | Checks the types only |
+| `npm test` | Runs the tests, without network. `npm run test:watch` runs them again after every change |
+| `npm run lint` | Checks the style; any warning fails |
+| `npm run preview` | Shows `dist/` here |
 
 ## Connect to Supabase
 
-1. Copy `.env.example` to `.env.local` (git-ignored) and set
-   - `VITE_SUPABASE_URL=https://<project-ref>.supabase.co`
-   - `VITE_SUPABASE_ANON_KEY=<anon key, or the newer sb_publishable_… key>`
-
-   Both are public by design. **Never** put the service-role/secret key in any `VITE_*` variable: Vite ships those
-   to the browser.
-2. The platform must have its newest database changes; without them some pages fail. That is done in the platform, not here.
-3. Authentication → URL configuration: set **Site URL** to the deployed admin URL and add redirect URLs for
-   `http://localhost:5173/**` and `https://<admin-domain>/**`. The magic link returns to the page origin plus the
-   base path (`VITE_BASE`, default `/`).
-4. Authentication → Email templates → Magic link: optionally add `{{ .Token }}` so the email also carries a
-   6-digit code. The sign-in screen accepts it, which helps when the link is opened on another device.
-5. Supabase's built-in mailer is rate-limited and only delivers to members of your Supabase organisation. That
-   is enough for the owner; configure custom SMTP before adding anyone else.
+1. Copy `.env.example` to `.env.local` (Git ignores it) and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`: the anon key, or the
+   newer one that starts with `sb_publishable_`. Both are public. **Never put the server key in a `VITE_` variable:** the browser gets it.
+2. The database must have its newest changes. Without them some pages fail.
+3. Supabase → Authentication → URL configuration: **Site URL** is the admin's address, and `http://localhost:5173/**` and
+   `https://<admin-domain>/**` are redirect URLs. They count for emails with a link, which Supabase's own mailer sends.
+4. The codes come from the owner's Gmail script ([GMAIL_SENDER.md](../docs/GMAIL_SENDER.md)), because Supabase's own mailer sends only 2
+   emails an hour (Dec 2026).
 
 ### Sign-in and the first admin
 
-Sign-in is a one-time email link (`signInWithOtp`, implicit flow so the link also works when opened in a
-different browser) or the 6-digit code. The session is stored in `localStorage` and refreshed automatically, so
-each device signs in once; "Sign out" ends only that device's session.
+Type your email, press **Email me a sign-in code** and type the code (6 to 10 digits). **Send again** works after 60 seconds. The browser
+keeps you signed in on this device; **Sign out** ends it on this device only.
 
-Admin = a Supabase Auth user listed in `public.admins`. The panel can't grant that itself (by design):
+An admin is an account listed in `public.admins`. The panel can't add one, on purpose:
 
-1. Open the panel and sign in once with the owner's email. This creates the `auth.users` row; you will see
-   **Not authorised**, with your user id and a ready-made SQL statement.
-2. In the Supabase dashboard → SQL editor run:
-   ```sql
-   insert into public.admins (user_id, email)
-   select id, email from auth.users where email = 'owner@example.com';
-   ```
-3. Click **Check again**.
-4. Optional hardening: Authentication → Sign In / Providers → turn off "Allow new users to sign up" once the
-   admins exist. Strangers then can't create auth users at all (they could never read anything anyway).
+1. Sign in once with the new admin's email. That makes the account, and the page says **Not authorised** with the SQL that is needed.
+2. Press **Copy SQL** and run it in Supabase → SQL editor.
+3. Press **Check again**.
 
-## Deploy (static SPA; owner approval needed)
+Keep Supabase's "Allow new users to sign up" on. The app needs it: a phone gets an account without a name to sync and to send stickers in.
 
-`npm run build` outputs `dist/`. Any static host works if unknown paths fall back to `index.html`.
+## Put it online (needs the owner's yes)
 
-- **Vercel**: import the repo, Root Directory `admin`, framework preset Vite (build `npm run build`, output
-  `dist`), set the two `VITE_*` variables. `vercel.json` adds the SPA rewrite and security headers. Keep
-  "Include files outside the root directory in the Build Step" on (the default): the build imports
-  `backend/supabase/functions/intake/lib.ts`.
-- **Cloudflare Pages**: root directory `admin`, build `npm run build`, output `dist`, env vars plus
-  `NODE_VERSION=24`. Pages serves `index.html` for unknown paths because there is no `404.html`;
-  `public/_headers` sets the security headers.
-- **GitHub Pages**: `.github/workflows/pages.yml` builds the panel with `VITE_BASE` set to its folder on the site and publishes it.
+`npm run build` makes `dist/`. Any host for static files will do if an unknown path shows `index.html`. `VITE_BASE` is the folder it is
+served from (default `/`). Afterwards allow the new address in Supabase (step 3 above).
 
-`VITE_BASE` sets the base path at build time (default `/`); the router and the sign-in redirect follow it. Afterwards
-add the deployed URL to Supabase's redirect URLs (step 3 above). The headers in `vercel.json` and `public/_headers`
-include `X-Frame-Options: DENY` (one-click takedowns must not be clickjackable) and `X-Robots-Tag: noindex, nofollow`.
-`pages.yml` sets no headers.
+- **GitHub Pages:** `.github/workflows/pages.yml` builds and publishes it. Pages can't send the headers below.
+- **Vercel:** root directory `admin`, preset Vite, the two `VITE_` values; `vercel.json` has the rest. Keep "Include files outside the root
+  directory in the Build Step" on: the build uses `backend/supabase/functions/intake/lib.ts`.
+- **Cloudflare Pages:** root directory `admin`, build `npm run build`, output `dist`, the two `VITE_` values and `NODE_VERSION=24`.
+  `public/_headers` has the headers. Unknown paths show `index.html` because there is no `404.html`.
 
-Every build needs a signed-in account listed in `public.admins`. There is no open demo of the live data.
+The headers forbid showing the panel inside another page (`X-Frame-Options: DENY`), because a take down is one click, and keep it out of
+search engines. There is no open demo of the live data.
 
 ## Pages
 
-| page | what it does |
-| --- | --- |
-| Overview | counts for today (IST day): new and analyzed sources, stickers made and published, packs published (and how many are live); the number of open reports; each count links to its list. AI calls today against `settings.budgets`, the source pipeline by status, the last 12 `worker_runs` |
-| Sources | every collected picture, 48 per page, with signed-URL thumbnails. Filters (status, site, kind, collector), sort (newest, sticker score, recently analyzed), search over `search_text`. A rejected source shows its reason in plain words. Drawer: the original (explicit images stay blurred until clicked), provenance, ranking signals, AI fields, raw `analysis`/`prescreen` JSON, the stickers made from it, file details. The one action is **Analyze again** (status back to `screened`, attempts reset), for one source or a selection; taken-down sources and sources under a live worker lease are skipped. Upload by button or by dropping files on the page: PNG, JPEG, WebP, GIF, MP4 or WebM up to 10 MB, SHA-256 in the browser, magic-byte check, takedown and duplicate checks before upload, row with `site=upload`, `collector=admin`, status `new` |
-| Stickers | every sticker the worker made, with filters, bulk actions and an editor (see *Stickers* below) |
-| Packs | **Active packs**, **Building packs**, **Archived and down** and the pack editor (see *Packs* below) |
-| Collect | the harvest and HandNavigate settings and the yield per source (see *Collect* below) |
-| Reports | reports grouped per item, with take down, restore and dismiss (see *Reports and auto-hide* below) |
-| Trends | topics per IST day, active ones first, each with an on/off switch; add an owner topic for today (`source = 'owner'`) with keywords, category, score (0 to 1000, higher is picked sooner) and notes for the worker |
-| Settings | the settings rows the worker and the database read, and the protected people list (see *Settings* below) |
+### Overview
 
-The Reports entry in the menu shows the number of open reports.
+- One line says whether everything works. Green: the last runs were fine. Amber: no run was ever recorded. Red: no run for 24 hours, or the
+  newest finished run of a step failed.
+- **Needs you now**, the most urgent first: open reports, packs people proposed, draft packs only you can publish, pictures that failed,
+  stickers to grade.
+- Six numbers that open their list: Pictures waiting, New user uploads, Published today, Open reports, Packs to review, Packs live. A day
+  starts at midnight Indian time.
+- AI use today against the daily limits, where the collected pictures are, and the last 12 runs, folded away.
 
-### No review rounds
+### Pictures
 
-Since 9 Dec 2026 nothing waits for a person. The worker publishes each sticker that passes its fixed content rules
-(contracts/RULES.md). A sticker those rules block stays `rejected`, and the panel shows the reason in plain words.
-The quality score is still recorded and shown, and it never holds a sticker back.
+Every collected picture, 48 per page. **User uploads** shows only what people sent in. **Quick views** are ready-made filters, and **Save
+this view** keeps your own.
 
-Rows from before that decision can still be `draft` or `held`. Stickers lists them as **Draft (old)** and
-**Held (old)**.
-
-- **Publish** in the drawer, or **Publish N** for a selection, makes them public under the publish rules below. Rows
-  that break a rule are skipped and listed under "Not published". Publishing more than 25 at once asks to confirm.
-- Held rows change only while they are still `held` (50 ids per request), so a sticker changed elsewhere is reported
-  and left as it is.
-- Rows stamped `review_note = 'bulk-archived-2026-12-03'` (also as one token of a comma-joined note) are never
-  bulk-published.
-- An older private clip (a `draft` whose file is in `sources/clip-review/`) is published on its own from the drawer,
-  once its animation has loaded and any edits are saved. The panel checks the private bytes against the sticker's
-  SHA-256, copies them to `stickers/reviewed-clip/<uuid>.webp` and publishes the row only if it has not changed in the
-  meantime. Bulk publishing skips private clips.
+- Filters: status, kind, safety rating. Under **More filters**: topic, reaction, subject, film (name, year, Wikidata id, check), site,
+  category, format, language, region, content label, text on the picture, possible child, collected by. Sort: newest, sticker score,
+  recently read.
+- An open picture shows the original (an explicit one only after a click), where it came from, how it arrived, what the AI read, the raw
+  data and the stickers made from it. A refused one shows the reason in plain words.
+- **Analyze again** is the only action, for one picture or a selection: status back to `screened`, tries back to 0. Taken-down pictures and
+  ones being worked on are skipped.
+- **Upload** by button or by dropping files on the page: PNG, JPEG, WebP, GIF, MP4 or WebM, up to 10 MB. The browser reads the real type
+  from the file and looks for takedowns and copies before it sends. The row gets `site=upload`, `collector=admin`, status `new`.
 
 ### Stickers
 
-Every sticker the worker made, 60 per page. Filters: status (Published, Hidden by reports, Rejected, Taken down,
-Draft (old), Held (old)), rating, kind, recipe and category; search over captions, tags and emojis. Sort: newest,
-recently published, quality, lowest score first, file size. Tiles show status, caption, recipe, date, rating and kind,
-and the block reason of a rejected sticker. **Start fresh…** sits above the list (see below).
+Every sticker the factory made, 60 per page. Search looks in the caption, description, tags, emojis, category, and film and search details.
 
-Select with the tick on a tile (shift-click for a range) or **Select page**. With the whole page selected,
-**Select all N matching** takes every sticker the filters match, up to 2,000. The selection bar offers:
+- Filters: status (Published, Hidden, Rejected, Taken down, Draft (old), Held (old)), rating, still or moving, whose words are on it. Under
+  **More filters**: recipe, who wrote the caption, category, film, decade, line, song, reaction, occasion, when to send it, words on the
+  picture.
+- Sort: newest, recently published, Discover rank, quality, lowest score first, file size.
+- Select with the tick (shift for a range) or **Select page**. With the whole page selected, **Select all N matching** takes up to 2,000.
+- **Restore N** makes hidden stickers public again and dismisses their open reports.
+- **Take down N**, once a reason is picked (copyright, person, hate, sexual, minor, other). More than 25 at once asks first. Ones already
+  down are skipped. The ones that failed are listed and stay selected, so a second try sends nothing else.
+- An open sticker lets you edit the caption (up to 140 characters), 1 to 3 emojis, tags, category, rating, film and search details, the AI
+  label (Indian IT Rules) and the note. It shows the publish checks, your grade, the quality score with its reasons, the Discover rank (up
+  to 30), the credit with a link to the source picture, and the file.
+- **Take down** in an open sticker works at once with the reason shown. A taken-down sticker can't be edited.
+- The quality score is only recorded. It never holds a sticker back.
 
-- **Publish N** for older draft and held rows (see *No review rounds*).
-- **Restore N** for stickers hidden by reports, through `restore_hidden()`, which also dismisses their open reports.
-- **Take down N** once a reason is picked (copyright, person, hate, sexual, minor, other). Each sticker goes through
-  the `take_down` RPC with `admin:<reason>`, which records its fingerprints. Stickers already taken down are skipped
-  and counted (a second call would record their fingerprints again and overwrite the note), so N counts only the ones
-  that will be sent. More than 25 at once asks to confirm. Failed ones are listed, and only they stay selected (on any
-  page, with the reason), so a retry sends nothing else.
+**Old rows.** Rows from before 9 Dec 2026 can still be `draft` or `held`. **Publish**, or **Publish N** for a selection, makes them public
+under the rules below; blocked ones are listed under "Not published", and more than 25 at once asks first.
 
-The drawer shows the sticker with its status, rating, WhatsApp size badge, AI label, recipe, quality out of 10 and
-quality score, its size and dates, and the packs that hold it. It edits the caption (up to 140 characters), 1 to 3
-emojis, tags, category, rating, the AI-generated label (IT Rules) and the note. Published and older rows list the
-publish checks. **Quality score** shows the score with its reasons in plain words, the vision judge's verdict, a link
-to the sticker a near-duplicate repeats and the raw `quality_signals` (collapsed). **Credit** shows site, link, author
-and license, and links to the source picture. **Take down** records a chosen reason (`admin:<reason>`). **File** shows
-the path, SHA-256 and render pHash. A hidden sticker gets **Restore**; a taken-down one can't be edited.
+- A held row changes only while it is still `held`. Rows with the note `bulk-archived-2026-12-03` are never published in bulk.
+- A private clip (`sources/clip-review/`) is published only from its own page, once its animation has loaded. The panel checks its SHA-256,
+  copies it to `stickers/reviewed-clip/` and publishes it only if nothing changed meanwhile.
 
 ### Packs
 
-Three tabs, 50 packs per page, each with a title search and a type filter (daily, series, situation, trend, manual):
+50 per page, with a title search and a type filter. **Creator pack proposals** stands on top while there are any: approve one under a title
+you type, which makes a draft pack, or reject it with a reason if you like.
 
-- **Active packs**: published packs, with their number of published stickers.
-- **Building packs**: drafts. A `series` draft is marked Building and shows its progress against
-  `settings.packs.publish_at`, for example "9 of 12". A draft of any other type is marked Draft, shows its sticker
-  count and reads "Publish it yourself: the worker only publishes series packs".
-- **Archived and down**: packs that are `archived`, `taken_down` or `hidden`, each marked with its status. Open an
-  archived pack to restore it to draft. A hidden pack reads "Hidden by reports: restore it from Reports". A taken-down
-  pack is read-only.
+- **Active packs** are public.
+- **Building packs** are drafts. Only a `series` pack goes public by itself, once it holds enough public stickers ("9 of 12"); with **Weekly
+  release** on, also once a week from the smaller size. Any other type waits for you.
+- **Archived and down:** open an archived pack to make it a draft again. A hidden pack is restored from Reports. A taken-down one is
+  read-only. A pack is taken down only from Reports.
 
-There are no bulk actions on packs.
+A `series` draft that was never public belongs to the factory if it has one of the factory's own series keys: stickers of another theme
+leave it, and under an old `mood:` or `topic:` key it is emptied and archived. A key typed in the editor (`office-pain`) is never touched.
 
-The worker sorts published stickers into building packs. Only a building pack of type `series` goes public by itself:
-once `publish_at` of its stickers are published. It takes stickers up to `max_size`. With **Weekly release** on, the
-first compose run of each IST week also publishes every such pack that has at least `weekly_min` stickers. A `series`
-draft that never went public follows the worker's themes: under one of today's themes it loses the stickers whose
-theme is different, and under a series the worker used before 9 Dec (a `mood:` or `topic:` key) it is emptied and
-archived. Those packs are on **Archived and down**; one restored to draft is archived again on the next compose run
-unless its series key is changed. A series key typed in the editor (for example `office-pain`) is never touched.
-
-**Create pack** opens a blank `manual` pack. The editor:
-
-- edits title, description, type, category, series key, volume, kind and rating;
-- holds an ordered list of 3 to 30 stickers (drag, ↑/↓, ★ cover, remove). **Add stickers** searches published
-  stickers of the pack's kind and rating, best quality first; "include drafts" adds draft stickers, never private clips;
-- runs the pack checks while editing, and "as if publishing" shows the publish checks;
-- offers "Publish N of M draft stickers" for drafts in the pack that pass the publish rules;
-- saves with a version bump. **Publish**, **Unpublish**, **Archive** and **Restore to draft** appear by status; the
-  last three are disabled while there are unsaved changes;
-- asks before leaving with unsaved changes. A taken-down pack is read-only.
+**The editor:** title, description, type, category, series key, volume, kind, rating, and 3 to 30 stickers in order (drag or arrows, star
+for the cover). **Add stickers** searches public stickers of the same kind and rating, best first; "include drafts" adds drafts. "As if
+publishing" shows the publish checks. Saving raises the version, so phones fetch the pack again. It asks before you leave with unsaved
+changes.
 
 ### Upload packs
 
-Finished stickers, published exactly as uploaded: `.wastickers` and `.zip` packs, folders, WebP files, and PNG or JPG
-pictures (converted in the browser). Each archive or folder becomes a pack; still and moving stickers are split, and more
-than 30 become volumes. Everything about a file that WhatsApp would refuse is listed before sending. The files wait in the
-private `sources` bucket until the worker (`owner-intake`) has read them against the content rules. Needs migration
-`20261224000004` and `settings.owner_packs.enabled` (off by default). Nothing records which admin uploaded a pack.
+Finished stickers, published exactly as uploaded: `.wastickers` and `.zip` packs, folders, WebP files, and PNG or JPG pictures, which the
+browser converts. At most 1,000 files at a time, 10 MB each; an archive may have 100 MB.
+
+- Each archive or folder becomes a pack. Still and moving stickers are split, and more than 30 become volumes. Hidden details in a file (the
+  maker's name, camera data) are removed. What WhatsApp would refuse is listed before sending.
+- Per pack: title, General or 18+, category, where the stickers come from (the credit; empty means own work), "Made with AI".
+- **Check and publish uploaded packs** (`owner_packs`, off by default) and the number checked per day (default 20). Until a file is checked
+  against the content rules it waits in the private bucket. The pack goes public when all are checked and at least 3 passed. With fewer
+  there is no pack, and the ones that passed are public on their own.
+- Nothing records which admin uploaded a pack.
+
+### Reports
+
+People report a sticker or pack in the app or on the website. How reports hide an item:
+[COMMUNITY_MODERATION.md](../docs/COMMUNITY_MODERATION.md).
+
+- **Open** (oldest first), **Taken down** and **Dismissed**, at most 200 reports each. Waiting turns amber after 6 hours and red after 24.
+  Reports about a child or sexual content are marked urgent. The menu shows the number of open reports.
+- **Take down** is one click, because Indian IT Rules expect fast action. For a sticker it records the fingerprints of the sticker and its
+  source, so it can't be collected again. A pack is only marked; its stickers stay.
+- **Restore** (hidden items) publishes it again and dismisses its reports. **Dismiss** is for the other items. **Already down · close**
+  closes reports on something that is already gone.
+
+### Grade
+
+One public sticker at a time: would you send it to a friend? **Good**, **Bad** or **Skip**, by button, by key (G or →, B or ←, S; U or
+Backspace takes the last one back) or by swiping on a phone (right is good). 20 of each are needed. They teach the sticker judge and change
+nothing that is live.
 
 ### Collect
 
-Two settings cards and a yield table. A card refuses values outside the worker's ranges and won't save over a change
-made elsewhere since the page loaded.
+A card refuses a number outside its limits, and won't save over a change made elsewhere.
 
-- **Harvest** (`settings.harvest`): the worker's own collector (Imgflip templates, Openverse, Wikimedia Commons). On
-  or off, images per day (0 to 200, per IST day), images per run (1 to 30), providers, and your searches, tried before
-  the built-in themes.
-- **HandNavigate plan** (`settings.collect`): queues daily collection jobs for HandNavigate on the owner's PC. On or
-  off, images per day (0 to 500), images per job (1 to 100), topics per job (1 to 10), up to 8 sites by short name,
-  and your topics, queued before the generated ones.
-- Searches and topics are trimmed and de-duplicated on save: at least 3 characters each, at most 40 of them.
-- **Yield per source** covers the newest 1,000 sources, by site and collector and by search topic (top 12):
-  collected, waiting, made, dropped, and yield = made / (made + dropped).
+- **Harvest** (`harvest`), the factory's own search on Imgflip, Openverse and Wikimedia Commons: 0 to 200 pictures a day, 1 to 30 per run,
+  which sites, and your own searches, tried first.
+- **HandNavigate plan** (`collect`): 0 to 500 pictures a day, 1 to 100 per job, 1 to 10 topics per job, up to 8 sites, and your own topics.
+  These orders wait in the database and nothing fetches them yet; the collector runs two fixed jobs a day
+  ([LIVE_DATA.md](../docs/LIVE_DATA.md)).
+- A search or topic has at least 3 characters; a list holds at most 40.
+- **Yield per source**, over the newest 1,000 pictures, by site and by topic: yield = made / (made + dropped).
 
-**Harvested sources** and **HandNavigate sources** open Sources filtered by collector.
+### Trends
 
-### Reports and auto-hide
-
-People report a sticker or pack in the app. The `reports_auto_hide` trigger hides a published sticker or pack once
-enough different people have open reports on it. The number comes from `public.moderation_threshold()`, which reads
-`settings.moderation.auto_hide_reports`: default 3 (`20261209000001_three_reports_hide.sql`), clamped to 0 to 1000,
-and 0 turns hiding off. Each report without a reporter identity counts on its own. Hiding unpublishes the item;
-nothing is deleted.
-
-The Reports page groups reports per item, in three views: **Open** (oldest first), **Taken down** and **Dismissed**
-(newest first), at most 200 reports per view. Each item shows a preview, its status, and every report's reason and
-details. On Open, the waiting time turns to a warning at 6 hours and to danger at 24, and reports about a child or
-sexual content are marked urgent. An item the reports hid carries an "auto-hidden" pill with its number of reporters.
-Actions on open reports:
-
-- **Take down**: the `take_down` RPC with `report:<reason>` and the first report's details, then every open report on
-  the item is closed as taken down. For a sticker this records the fingerprints of the sticker and its source, so it
-  can't be collected again; for a pack it only marks the pack taken down, and the pack's stickers stay as they are.
-  The page's intro and its message after a take down say which ("Taken down · fingerprint recorded" for a sticker,
-  "Pack taken down · its stickers stay as they are" for a pack).
-- **Already down · close**: closes the reports when the item is already taken down.
-- **Restore** (auto-hidden items): `restore_hidden()` publishes the item again and dismisses its open reports.
-- **Dismiss** (other items).
-
-Stickers lists hidden stickers under **Hidden by reports**, where they can be restored or taken down as well.
+The topics of a day (Indian time), each with a switch. Add your own for today with keywords, category, a score (0 to 1000, higher is picked
+sooner) and notes for the sticker maker.
 
 ### Settings
 
-Each card loads its `settings` row merged over `DEFAULT_SETTINGS` (`src/api/types.ts`), shows when it was last saved
-(or "Default values"), and has **Save** and **Undo changes**. Stored fields the panel does not edit are saved back
-unchanged. **Animated recipes** and **Themed packs** refuse to save over a change made elsewhere; the other cards
-overwrite their row. The worker picks up a change on its next run; the Reports number counts from the next report.
+A card shows when it was last saved, or "Default values". A change counts from the next automatic run, the Reports number from the next
+report. No switch here can weaken the fixed content rules. But a name you remove from Protected people is no longer protected; removing asks you to confirm.
 
-- **Publishing** (`publish_policy`): the 18+ lane on or off (adult humour, clothed art, age-gated in the app), and
-  **Publish** or **Never** for celebrities who are not on the protected list and for politics. A stored "review"
-  reads as Publish.
-- **Reports** (`moderation`): hide after N reports from different people; 0 to 1000, default 3, 0 turns hiding off.
-- **Packs** (`packs`): the size that makes a pack public (3 to 30, default 12), the most stickers in a pack (3 to 30,
-  default 15, not below the first), **Weekly release** (off by default) and the smallest weekly pack (default 6, from
-  3 up to the public size).
-- **Quality score** (`quality_gate`): the quality check switch (when off, scores are still recorded and the vision
-  judge never runs), the low score line (0 to 100, default 60), the vision judge for borderline stickers (it spends
-  the daily Groq vision budget) and the judge band (0 to 100, default 20; 0 means the judge never runs). The card
-  shows the score range the band covers.
-- **Daily budgets** (`budgets`): vision calls, text calls and new
-  stickers per day, whole numbers from 0. They reset at midnight IST, and Overview compares today's use against them.
-- **Films, songs and famous lines** (`film`, needs migration `20261224000005`): keep the details, check titles on Wikidata,
-  make packs of one film, and how sure the reader must be.
-- **Drawn stickers** (`art`): redraw collected pictures, draw trends, and the two daily limits. Both kinds are off by default.
-- **Categories** (`categories` = `{"enabled": [...]}`): a checklist of trending, reactions, funny, hinglish, movies,
-  old_movies, songs, memes, dark, relationship, office, festivals, baby, adult, animals, plus custom ones. Saving
-  writes the checked ones in catalog order, custom ones last. At least one must stay checked. With animals off, plain
-  animal pictures are rejected at creation; `DEFAULT_SETTINGS` has animals off.
-- **Animated recipes** (`recipes`): video stickers from GIF, MP4 and WebM sources (`clip`, on by default) and
-  still-image effects, pop, shake and zoom (`motion`, off by default). Other stored keys, such as the retired
-  `clip_review`, are kept as stored.
-- **Themed packs** (`pack_themes`): a theme has a title, a description, a category (any enabled one except adult) and
-  an ordered choice of published general stickers of that category (not the `motion` recipe), static or animated
-  clips. The worker builds at most one static and one animated pack per theme from them, in the order shown, capped
-  at `max_size`.
-- **Protected people** (`protected_people` table): people with Indian court orders against unauthorised use of their
-  persona. Add a name with a note; removing one asks to confirm. Stickers that depict or name them can't be published
-  from the panel, and the worker skips them.
+| Card | Row | What it sets |
+| --- | --- | --- |
+| Publishing | `publish_policy` | 18+ on or off; swear words in our own 18+ captions (masked, short forms, none); celebrities and politics: Publish or Never |
+| Reports | `moderation` | How many different people hide an item: default 3, up to 1000, 0 turns it off |
+| Packs | `packs` | Public at (default 12), most stickers (15), weekly release (off) and its smallest pack (6) |
+| Quality score | `quality_gate` | Check (off), low score line (60), vision judge (off; it uses the daily Groq budget for reading pictures) and how near the line it looks (20; 0 means the judge never runs) |
+| Collection filters | `screening` | Which pictures are dropped before the AI reads them: copies, too small or blank, clips that don't move |
+| What makes a good sticker | `sticker_fit` | Lowest score (5; 8 for stock photos), most words (12), smallest letters (5) |
+| Films, songs and famous lines | `film` | Keep the details, check titles on Wikidata, packs of one film, how sure the reader must be (80 %) |
+| Drawn stickers | `art` | Redraw pictures, draw trends (both off), pictures a day (10), Cloudflare neurons a day (5,000 of 10,000 free ones) |
+| Daily budgets | `budgets` | Pictures read, texts written and new stickers per day |
+| Categories | `categories` | What may be made. At least one stays on; animals are off by default |
+| Focused sticker creation | `create_focus` | Make only one topic or format for a while, or fill gaps in the themed packs first |
+| Sticker recipes | `recipes` | Video stickers (on), effects on still pictures (off), cut-outs with a white outline (off) |
+| Themed packs | `pack_themes` | Title, category and chosen stickers, or a list of reactions to fill. Still and moving become separate packs |
+| Protected people | table `protected_people` | People with an Indian court order. Stickers that show or name them can't be published |
 
-Neither Categories nor Animated recipes can weaken the content-safety hard rules, which are fixed in the worker's
-code. The card helpers are in `src/lib/generationScope.ts`, `src/lib/settingsRules.ts` and `src/lib/quality.ts`.
+The cards with a list or many fields (What makes a good sticker, Films, Drawn stickers, Focused creation, Recipes, Themed packs) refuse to
+save over a change made elsewhere. The others overwrite their row. Stored fields a card does not show are kept.
 
-### Start fresh (wipe the catalogue)
+### Start fresh
 
-**Stickers → Start fresh…** deletes the sticker catalogue on purpose, once. It is a control for the owner, who presses it;
-nothing runs on its own. The logic is in `src/lib/startFresh.ts` (tested); the panel is `src/components/StartFresh.tsx`.
+Below the sticker list. It deletes the whole sticker catalogue, and only when the owner presses it.
 
-- **Counts first, read live.** It reads every sticker (up to 20,000 per run) and shows the exact number by status: published,
-  draft, held, hidden by reports, archived (a draft or held row stamped `review_note = 'bulk-archived-2026-12-03'`), rejected,
-  taken down. If the list changes while it is being read it says so and asks for a recount. It asks to pause collecting first:
-  stickers made during the run are not in the count.
-- **Said plainly:** "This permanently deletes the stickers and their image files. It cannot be undone."
-- **One typed confirmation**, tied to the number on screen: `delete <N> stickers` (for example `delete 10 stickers`; case and spacing
-  are forgiving). The button stays disabled until it matches. One confirmation covers the whole run, not one per row.
-- **Scope.** Default: everything. Two checkboxes keep **rejected** and **taken-down** stickers (the record of what was refused and
-  what was reported; deleting them loses that audit trail, and a rejected sticker can be collected again). Keeping them is
-  recommended. The statuses to delete are sent with every delete (`stickers.purge(ids, statuses)`), so a row that changed to a kept
-  status in the meantime is skipped.
-- **Files go too.** After each batch of rows the stored files are removed (`stickers` bucket; private `clip-review/` clips live in
-  `sources`). The first batch is a single sticker. If a batch's files cannot be removed at all the run stops there instead of leaving
-  hundreds of orphans, and the paths left behind are listed.
-- **Packs.** Packs left with no stickers are deleted; a published pack that holds only non-live stickers goes back to draft; taken-down
-  packs are kept as a record.
-- **Never deleted:** the `takedowns` fingerprint table (nothing in the flow touches it), `source_images`, reports, settings.
-- **Honest report.** Batches of 100 with progress and a Stop button. The result says deleted X of Y, files removed X of Y, packs
-  removed, stickers left in the library, and on a failed batch which one and what state it left; it is never "done" unless
-  every planned row, file and empty pack is handled.
+- It counts what is there (up to 20,000 per run) and asks you to type `delete <N> stickers`. Two boxes keep the rejected and taken-down
+  ones, the record of what was refused and reported. Keeping them is recommended. Pause collecting first.
+- It deletes one sticker first, then 100 at a time, with a Stop button. Files go too, and packs without stickers. Fingerprints of takedowns,
+  collected pictures, reports and settings stay. The result says what is left.
+- **It can't finish today.** The database lets an admin delete only unused files in `reviewed-clip/` (migration `20261202000001`). So it
+  deletes one sticker, sees that its file stays, stops and names the file.
 
-> **Storage permission.** Migration `20261202000001_clip_review.sql` lets an admin delete only unreferenced `reviewed-clip/` objects.
-> Deleting the other sticker files (`stickers` bucket) and private clips (`sources/clip-review/`) from the admin needs delete
-> policies on `storage.objects` (plus a matching select policy, as the existing clip policies do). Until they exist, Start fresh
-> deletes the first sticker, finds its file cannot be removed, stops, and lists the file. Nothing else is touched.
+## What the panel refuses
 
-### Rules the panel enforces
+- **Publishing a sticker** when its source is sexually explicit, when it shows a child and is 18+, when it shows or names a protected
+  person, when it has no emoji, more than 3 or the same one twice, when it is over WhatsApp's limit (still 100 KB, moving 500 KB; KB = 1024
+  bytes), and when it was taken down. It only warns about a child in a general sticker, a real person in an 18+ one, and a suggestive source
+  rated general.
+- **A new rating** while the sticker is in a pack of the other rating.
+- **Saving a pack** with more than 30 stickers, with still and moving or 18+ and general mixed, with the same sticker twice, with a rejected
+  or taken-down sticker, or with a title that is empty or over 128 characters.
+- **Publishing a pack,** or saving a public one, also with fewer than 3 stickers or with a draft, held or blocked one.
 
-- **Publishing a sticker** (older rows from the drawer or in bulk, and draft stickers from the pack editor) is blocked
-  when the source is flagged sexually explicit, when a sticker showing a child is rated 18+, when it depicts or names
-  someone on `protected_people`, when its emojis are missing, more than 3, repeated or not single emojis, when it is
-  over WhatsApp's size limit (static 100 KB, animated 500 KB; KB = 1024 bytes), when it is a private clip (published
-  from its own drawer), or when it was taken down. Children in general stickers, real people in 18+ stickers and
-  suggestive sources rated general raise warnings. The drawer of a published sticker shows the same checks.
-- **Rating**: a new rating can't be saved while the sticker is in a pack of the other rating.
-- **Packs** hold 3 to 30 stickers: more than 30 always blocks saving, fewer than 3 blocks publishing (and saving a
-  published pack). Packs never mix static with animated (a WhatsApp rule) nor 18+ with general, every sticker matches
-  the pack's kind and rating, no sticker appears twice, and the title has 1 to 128 characters. Saving is blocked while
-  any of these errors exists, and saving a published pack applies the publish checks. Publishing is also blocked by
-  draft stickers and by stickers that break a publish rule (the editor offers to publish its draft stickers). A held
-  sticker in a pack warns on save and blocks publishing until it is published from Stickers or removed. Rejected and
-  taken-down stickers always block.
-
-## Code layout
+## Where the code is
 
 ```
-src/api/            one module per table, each exporting an interface plus supabaseX(sb) and demoX(db)
-  sources, stickers, packs (+pack_items), reports, takedowns (RPC take_down), trends, settings,
-  protectedPeople, aiCalls, workerRuns, auth
-  compose.ts        builds the Api from either implementation;  index.ts  picks one at start-up
-  demo/             in-memory tables, fixtures and generated SVG art (loaded only in demo mode)
-src/lib/            rules and helpers (sticker, pack, settings and collect rules, quality and block reason labels,
-                    pack tabs, bulk selection, publishing of older rows and take downs, Start fresh, yield, emoji,
-                    sha256, media, formatting)
-src/pages/, src/components/
+src/api/          one file per kind of data: an interface, supabaseX(sb) for the live data, demoX(db) for made-up data
+  compose.ts      puts them together; index.ts picks one of the two at the start
+  demo/           the made-up data, loaded only in that mode
+src/lib/          rules without a screen, with their tests beside them
+src/components/   parts used by several pages
+src/pages/        one file per page
 ```
 
-`src/lib/media.ts` re-exports `backend/supabase/functions/intake/lib.ts`, a copy of the platform's file, so browser uploads and
-the platform's own intake share one implementation of magic-byte sniffing, dimension probing and the
-`<yyyy>/<mm>/<sha256>.<ext>` storage path (`storage_path` is the path inside the `sources` bucket).
+- `src/lib/media.ts` uses `backend/supabase/functions/intake/lib.ts`, so an upload here and one through `intake` are checked by the same
+  code.
+- **The rules for a phone on its side stay last in `src/styles.css`.** They change rules that stand above them.
+- **A field's title must not wrap a group of buttons:** a click on the title would press the first one. `Field` in `src/components/ui.tsx`
+  takes care of the inputs listed in `MANY_BUTTONS`; add a new one there.
+- The reasons in `review_note` and `last_error` are put into plain words by `src/lib/reasons.ts`. An unknown one is shown as it is.
 
-## What the platform does by itself
+## What the database does by itself
 
-- It counts a pack's stickers and raises its version when a sticker is added, removed or changes status, on a take down, and when title,
-  description, cover, kind, rating or status change. So those write nothing extra here.
-- The one exception is `stickers.update`: caption, tag and emoji edits change what phones show, so the panel touches the packs itself.
-- Pack metadata saves set `packs.version + 1` themselves, and the platform then skips its own bump.
-- `published_at` is set on first publish.
-- Block reasons (`stickers.review_note`, `source_images.last_error`) are put in plain words by `src/lib/reasons.ts`; an unknown code or text
-  still shows.
+- It counts a pack's stickers and raises its version when a sticker is added, removed or changes status, and when the pack's title,
+  description, cover, kind, rating or status changes. A save in the pack editor raises the version itself, and the database then adds
+  nothing.
+- Edits to a caption, tags or emojis are the exception: `stickers.update` touches the packs that hold the sticker, so phones fetch them
+  again.
+- It sets `published_at` when something is published for the first time.
