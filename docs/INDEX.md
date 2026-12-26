@@ -25,7 +25,7 @@ New here? Read [PRODUCT.md](PRODUCT.md), [ARCHITECTURE.md](ARCHITECTURE.md) and 
 ## By service
 | Service | Documents |
 |---|---|
-| App | [`app/ARCHITECTURE.md`](../app/ARCHITECTURE.md) · [IOS.md](IOS.md) · [PLAY_STORE_LAUNCH.md](PLAY_STORE_LAUNCH.md) · [TEST_MATRIX.md](TEST_MATRIX.md) · research: [ux-review](research/ux-review-2026-12-09.md), [ux-study](research/ux-study-2026-12-24.md), [stickerly-live-tour](research/stickerly-live-tour.md), [competitor-teardown](research/competitor-teardown.md), [usage-insights](research/usage-insights-and-wrapped.md) |
+| App | [`app/ARCHITECTURE.md`](../app/ARCHITECTURE.md) · [IOS.md](IOS.md) · [PLAY_STORE_LAUNCH.md](PLAY_STORE_LAUNCH.md) · [TEST_MATRIX.md](TEST_MATRIX.md) · research: [ux-review](research/ux-review-2026-12-09.md), [ux-study](research/ux-study-2026-12-24.md), [stickerly-live-tour](research/stickerly-live-tour.md), [competitor-teardown](research/competitor-teardown.md), [usage-insights](research/usage-insights-and-wrapped.md), [sound stickers: research and plan](https://github.com/dvajjala-ui/stickerdock-app/blob/sound-stickers/docs/research/whatsapp-sound-stickers.md) |
 | Admin | [`admin/README.md`](../admin/README.md) |
 | Database | [LIVE_DATA.md](LIVE_DATA.md) · [COMMUNITY_MODERATION.md](COMMUNITY_MODERATION.md) · [GMAIL_SENDER.md](GMAIL_SENDER.md) · research: [anonymous-accounts](research/anonymous-accounts.md) |
 | Backend | [`intake/README.md`](../backend/supabase/functions/intake/README.md) |

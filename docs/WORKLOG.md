@@ -2,6 +2,17 @@
 
 What changed, how it was checked, what is next. Entries stay about two weeks; older ones, back to 5 Nov 2026: `git show db2e7af:docs/WORKLOG.md`.
 
+## 2026-12-27: sound stickers researched, planned and built for Android, not released
+
+- WhatsApp lets every sticker app put a sound on its stickers since 10 Dec 2026. Research, rules and the plan for each service are in `stickerdock-app`,
+  `docs/research/whatsapp-sound-stickers.md`.
+- Built in `stickerdock-app`, branch `sound-stickers`: keep a video's sound, record, pick a file, play, remove; checked as strictly as WhatsApp does, because one bad
+  sound makes it refuse the whole pack; sounds are in backup and pack files. The iPhone hands sounds over but can't make them yet.
+- Checked: 411 shared and 57 Android tests pass, and the iPhone code compiles. On the owner's S24 a separate test app, removed again,
+  made sounds from a video and from sound files, and a pack with them passed the checks. Not seen in WhatsApp, and recording was not tried.
+- Before a release: a look in a real chat, and the privacy page, which says the app has no access to the microphone (WORK_QUEUE.md item 25).
+- Next after that: a pilot pack of 10 stickers with a voice of our own. Sounds in Discover come only if people like it.
+
 ## 2026-12-25: Telegram links gone, documents per service, a key plan, a main repository
 
 - Owner: drop the Telegram feature; keep all repositories public for now; plan which key is stored where; documents separate per repository; a main repository
