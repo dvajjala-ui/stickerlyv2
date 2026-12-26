@@ -224,7 +224,7 @@ contrast 20%, shape 20%. A low score only means a longer wait. A picture ends he
 
 ## analyze: Groq reads the picture
 
-- Highest score first. A copy of a picture already read goes to the end of the queue once, whatever `screening` says
+- Highest score first. A copy of a picture already read, or a picture that its earlier reading says create will refuse, goes to the end of the queue once, whatever `screening` says
   (`prescreen.copy_of`).
 - Dropped before the paid call: a takedown, a clip that is too short or doesn't move, a clip that can't be freed of a
   video player's buttons (`player_controls`), and every clip while `recipes.clip` is off (`animated_paused`: set it

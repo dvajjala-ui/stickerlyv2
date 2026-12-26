@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import pytest
+from conftest import make_analysis
 from test_analyze import StubAI, add_source
 
 from stickerworker.pipeline import analyze
 from stickerworker.pipeline.copies import same_words
+from stickerworker.settings import parse_settings
 from stickerworker.store.base import StoreError
 
 HASH = "81799f618a95669b"
@@ -31,7 +33,7 @@ def test_a_copy_goes_last_and_is_read_when_nothing_new_waits(ctx, store):
     assert ctx.ai.batches == [[new]] and summary["copies_put_last"] == 1 and summary["analyzed"] == 1
     row = store.source(copy)
     assert (row["status"], row["attempts"], row["prescreen_score"], row["locked_until"]) == ("screened", 0, 0.0, None)
-    assert row["prescreen"] == {"raw_score": 8.0, "copy_of": f"source:{original}"} and row["last_error"] is None
+    assert row["prescreen"] == {"raw_score": 8.0, "copy_of": f"source:{original}", "score_before": 9.0}
     analyze.run(ctx, 10)
     assert ctx.ai.batches == [[new], [copy]] and store.source(copy)["status"] == "analyzed"
 
@@ -86,3 +88,33 @@ def test_the_queue_goes_on_without_fingerprints(ctx, store, monkeypatch):
 ])
 def test_same_words(mine, theirs, same):
     assert same_words(mine, theirs) is same
+
+
+def test_a_picture_that_create_will_refuse_goes_last(ctx, store):
+    animal = put(store, 1, 9.0, analysis=make_analysis(kind="animal").to_json())
+    fine = put(store, 2, 3.0, HASH, analysis=make_analysis().to_json())
+    ctx.settings = parse_settings({"categories": {"enabled": ["funny", "reactions"]}})
+    ctx.ai = StubAI()
+    summary = analyze.run(ctx, 10)
+    assert ctx.ai.batches == [[fine]] and summary["refusals_put_last"] == 1
+    row = store.source(animal)
+    assert (row["status"], row["prescreen"]) == ("screened", {"refused_as": "animal_content_off", "score_before": 9.0})
+    analyze.run(ctx, 10)
+    assert ctx.ai.batches == [[fine], [animal]]
+
+
+def test_others_take_the_places_of_those_that_go_last(ctx, store):
+    animals = [put(store, i, 9.0, analysis=make_analysis(kind="animal").to_json()) for i in range(5)]
+    fine = [put(store, 10 + i, 5.0 - i, f"{i}" * 16) for i in range(3)]
+    ctx.settings = parse_settings({"categories": {"enabled": ["funny", "reactions"]}})
+    ctx.ai = StubAI()
+    summary = analyze.run(ctx, 3)
+    assert ctx.ai.batches == [fine] and (summary["refusals_put_last"], summary["analyzed"]) == (5, 3)
+    assert {store.source(a)["status"] for a in animals} == {"screened"}
+
+
+def test_an_animal_keeps_its_place_while_animals_are_on(ctx, store):
+    animal = put(store, 1, 9.0, analysis=make_analysis(kind="animal").to_json())
+    ctx.settings = parse_settings({"categories": {"enabled": ["funny", "reactions", "animals"]}})
+    ctx.ai = StubAI()
+    assert "refusals_put_last" not in analyze.run(ctx, 10) and ctx.ai.batches == [[animal]]

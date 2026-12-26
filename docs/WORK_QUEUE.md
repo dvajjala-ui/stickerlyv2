@@ -49,3 +49,5 @@ Numbers stay the same; finished ones are gone.
 21. **Make the six private repositories public** (asked for on 25 Dec), and make `stickerdock-main` on GitHub. Both are one click each on GitHub, by you.
 22. The five points under "Fix now" in [KEYS.md](KEYS.md).
 23. 29 files with other people's videos as text and raw notes (`docs/research/app-breakdowns/`, `docs/research/notes/2026-12-09/`). Finished pages exist for both. Delete them?
+24. Four uploaded files failed only because they hold a single frame (fixed 25 Dec): `6b1f4880` (a cartoon man) could go back in the queue;
+    `a592fce3` and `32e2f843` show a real small child and `269cbba4` is a disturbing medical photo. Put only the first one back?

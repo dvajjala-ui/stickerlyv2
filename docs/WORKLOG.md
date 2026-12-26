@@ -19,6 +19,28 @@ What changed, how it was checked, what is next. Entries stay about two weeks; ol
   server address that is already public were found.
 - Checked: 397 shared and 57 Android tests, the iPhone code compiles, 91 database and 23 backend tests; the split tool's and `all.mjs`'s own tests; the factory's tests.
 
+## 2026-12-25 (18:45): pictures that will be refused no longer use up the day's readings
+
+- Every waiting picture has a stored reading (24 Dec). By it, create would refuse 188 of 995 after a second, paid reading: 112 real animals
+  (switched off by the owner on 3 Dec) and 76 that break a safety rule. They now go to the end of the queue once, as copies do
+  (`copies.known_refusal`, `prescreen.refused_as`, `refusals_put_last` in the run's summary). Nothing is refused by this.
+- `prescreen.score_before` keeps the old place, so the animals can come back if the owner allows them again.
+- A run takes six pictures at a time. The places of those that go last are now filled with the next ones, so a run still reads its share.
+- Tried through the live client, reads only: of the first 68 pictures, 12 copies and 10 known refusals go last and 46 are read.
+- Unproven: a live run with it.
+
+## 2026-12-25 (16:00): a clip that never moves is treated as the still picture it is
+
+- Telegram files can be WebM videos of one frame (33 ms). The reader samples a few frames a second and found none, so four uploads failed with
+  "no_frames"; 24 more files this short were waiting. `clip.video_frames` now takes the first frame when a video is shorter than one tick.
+- With "Scan collected images" off, a clip that does not move is let through, but reading it then refused it as a clip ("too short", "no
+  visible motion"). It now goes on as a still and becomes a still sticker; 15 such files were waiting. With the switch on it is refused, as before.
+- Tested from upload to finished sticker with a real one-frame WebM, a frozen WebM and a frozen GIF (`tests/test_still_clips.py`).
+- The four failed files stay failed: by their earlier reading two show a real child and one is a medical photo (docs/WORK_QUEUE.md item 24).
+- Live runs seen since the last entry: 08:55 to 09:31 UTC, five, all green. Eight cat stickers from the uploaded packs went live and look right.
+  `copies_put_last` worked (1). Groq's day count rose about 22,000 tokens more than our calls explain (five pictures' worth); before
+  today the two agreed within 3,500. Nothing in our code explains it. Watch whether it happens again.
+
 ## 2026-12-25 (14:15): a stuck package download no longer loses a GitHub run
 
 - GitHub's test of the copies change (Sticker worker 406) never ran: installing ffmpeg hung until the job's 15 minutes were up. It takes
