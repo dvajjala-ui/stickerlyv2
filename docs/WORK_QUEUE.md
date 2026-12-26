@@ -51,5 +51,5 @@ Numbers stay the same; finished ones are gone.
 23. 29 files with other people's videos as text and raw notes (`docs/research/app-breakdowns/`, `docs/research/notes/2026-12-09/`). Finished pages exist for both. Delete them?
 24. Four uploaded files failed only because they hold a single frame (fixed 25 Dec): `6b1f4880` (a cartoon man) could go back in the queue;
     `a592fce3` and `32e2f843` show a real small child and `269cbba4` is a disturbing medical photo. Put only the first one back?
-25. **Sound stickers** (branch `sound-stickers` in `stickerdock-app`): be there when a pack with sounds is added to your WhatsApp and tapped in a chat. And may
+25. **Sound stickers** (branch `sound-stickers` in `stickerdock-app`): record the ten lines of "Chai Bolta Hai 10" in the app "Sound test" on your phone, for the pilot pack. And may
     `privacy.html` say: "The microphone is used only when you record a sound for a sticker"? Today it says there is no access.
