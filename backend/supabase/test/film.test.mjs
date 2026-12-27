@@ -46,11 +46,12 @@ describe('film metadata', () => {
   test('the public views only gain columns at the end', async () => {
     const stickers = await view(db, 'discover_stickers')
     const packs = await view(db, 'discover_packs')
+    // This migration's columns come right after the earlier ones, in order (a later migration may add more after them).
     assert.deepEqual(stickers.slice(0, before5.stickers.length), before5.stickers)
-    assert.deepEqual(stickers.slice(before5.stickers.length),
+    assert.deepEqual(stickers.slice(before5.stickers.length, before5.stickers.length + 6),
       ['film', 'dialogue', 'song', 'occasion', 'reaction', 'situation'])
     assert.deepEqual(packs.slice(0, before5.packs.length), before5.packs)
-    assert.deepEqual(packs.slice(before5.packs.length), ['film'])
+    assert.deepEqual(packs.slice(before5.packs.length, before5.packs.length + 1), ['film'])
   })
 
   test('a phone finds a sticker by film, line, reaction and the words on the picture', async () => {

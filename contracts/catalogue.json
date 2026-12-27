@@ -22,7 +22,11 @@
       "song": {"type": "text", "always": false, "about": "The song it is from"},
       "occasion": {"type": "text", "always": false, "about": "When it is sent"},
       "reaction": {"type": "text", "always": false, "about": "What it says without words"},
-      "situation": {"type": "text", "always": false, "about": "The situation it fits"}
+      "situation": {"type": "text", "always": false, "about": "The situation it fits"},
+      "sound_path": {"type": "text", "always": false, "about": "Path in the public bucket: /storage/v1/object/public/sounds/<sound_path>. Present only when the sticker has a sound, which WhatsApp plays on tap"},
+      "sound_sha256": {"type": "text", "always": false, "about": "Of the sound file, 64 lower-case hex characters. Present with sound_path"},
+      "sound_ms": {"type": "integer", "always": false, "about": "How long the sound is, in milliseconds, at most 10000. Present with sound_path"},
+      "sound_format": {"type": "text", "always": false, "about": "opus or m4a. Present with sound_path"}
     },
     "discover_packs": {
       "id": {"type": "uuid", "always": true, "about": "Never changes"},
@@ -35,7 +39,8 @@
       "sticker_count": {"type": "integer", "always": true, "about": "Published stickers in it, at least 3"},
       "cover_path": {"type": "text", "always": false, "about": "As file_path on a sticker"},
       "updated_at": {"type": "timestamp with time zone", "always": true, "about": "Last change"},
-      "film": {"type": "text", "always": false, "about": "The film or show the whole pack is from"}
+      "film": {"type": "text", "always": false, "about": "The film or show the whole pack is from"},
+      "sound_count": {"type": "integer", "always": true, "about": "How many of the pack's published stickers have a sound; 0 if none"}
     },
     "discover_creators": {
       "sticker_id": {"type": "uuid", "always": true, "about": "A sticker somebody sent in"},
