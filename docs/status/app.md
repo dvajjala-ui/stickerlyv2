@@ -27,6 +27,8 @@ been seen on a real iPhone.
 - **iPhone, all of it.** First: does WhatsApp take a sticker pasted from our keyboard as a sticker or as a photo, still and moving? Then Apple's
   cut-out, the file picker and sending a sticker in. The full list is in [IOS.md](../IOS.md). Needs an Apple Developer account (owner).
 - **New since 23 Dec:** rankings and "Top this week", "For you", likes on two phones, pack history by month, film packs, smoother long animations.
+- **New since 28 Dec:** the first-run value tour, four swipeable pages between the welcome and the mood picker (`ui/OnboardingTour.kt`,
+  `TourRoute` in `ui/Root.kt`). Built and unit-tested (`UiSnapshotTest`); not yet seen on a phone.
 - **Android:** adding a pack from the new screens, Send from Home's big row and from the preview, the 18+ blur in the wall, no network, TalkBack,
   "Your stickers" with uploads in it, the maker held sideways, saving to the gallery on Android 9, dark mode, tablets.
 - **In a real chat, with the owner there:** a keyboard sticker and moving stickers, in WhatsApp and in Business.

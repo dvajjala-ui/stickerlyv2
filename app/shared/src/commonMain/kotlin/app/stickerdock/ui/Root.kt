@@ -89,6 +89,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable object HomeRoute
 @Serializable object WelcomeRoute
+@Serializable object TourRoute
 @Serializable object OnboardingRoute
 @Serializable object FindReplyRoute
 @Serializable data class PackRoute(val id: String)
@@ -246,7 +247,8 @@ fun StickerDockRoot(
         LaunchedEffect(host, nav) {
             host.replyShares.collect { input ->
                 val destination = nav.currentDestination
-                if (destination?.hasRoute<WelcomeRoute>() == true || destination?.hasRoute<OnboardingRoute>() == true) {
+                if (destination?.hasRoute<WelcomeRoute>() == true || destination?.hasRoute<TourRoute>() == true ||
+                    destination?.hasRoute<OnboardingRoute>() == true) {
                     backToHome(HomeTab.HOME)
                 }
                 replyShare = input
@@ -323,10 +325,15 @@ fun StickerDockRoot(
             NavHost(nav, startDestination = startDestination) {
                 composable<WelcomeRoute> {
                     PaperWelcome(
-                        // One short page of moods (and 18+, if wanted) on the way in; enter() pops it with the welcome.
-                        onExplore = { if (Onboarding.needed(host.prefs)) nav.navigate(OnboardingRoute) else enter(HomeTab.HOME) },
+                        // "Let's go" opens the value tour, then the mood picker, then stickers. enter() pops them all.
+                        onExplore = { nav.navigate(TourRoute) },
                         onImport = { enter(HomeTab.MINE); host.importPhoneFolder() },
                     )
+                }
+                composable<TourRoute> {
+                    OnboardingTour(onDone = {
+                        if (Onboarding.needed(host.prefs)) nav.navigate(OnboardingRoute) else enter(HomeTab.HOME)
+                    })
                 }
                 composable<OnboardingRoute> { OnboardingScreen(app, onDone = { enter(HomeTab.HOME) }) }
                 composable<HomeRoute> {

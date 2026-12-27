@@ -138,8 +138,9 @@ class UiSnapshotTest {
     // Each test gets the runner's one-minute budget, so the tour is split in two.
     @Test fun libraryWhatsAppAndDiscover() = app { _ ->
         settle(); shot("00-welcome-dark")
-        tap("Let's go"); settle(); shot("00-onboarding-dark")
-        tap("Skip"); settle(); shot("00-home-dark")
+        tap("Let's go"); settle(); shot("00-tour-dark")
+        tap("Skip"); settle(); shot("00-onboarding-dark")   // the tour's Skip lands on the mood picker
+        tap("Skip"); settle(); shot("00-home-dark")         // the mood picker's Skip lands on Home
         tab("Mine"); settle(); shot("01-library")
         tap("Packs"); settle(); shot("02-packs")
         tap("Cricket"); settle(); shot("03-pack")
@@ -159,7 +160,8 @@ class UiSnapshotTest {
     @Test fun sortSettingsAndDuplicates() = app { _ ->
         settle(1)
         tap("Let's go"); settle(1)
-        tap("Skip"); settle(1)
+        tap("Skip"); settle(1)   // tour -> mood picker
+        tap("Skip"); settle(1)   // mood picker -> Home
         tab("Mine"); settle(1)
         tap("Newest"); settle(1); shot("09-sort-menu")
         tap("Most used"); settle(1)
@@ -194,6 +196,10 @@ class UiSnapshotTest {
             action("Let's go").assertIsDisplayed()
             if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-01-welcome-320dp")
             tap("Let's go")
+            // The value tour (OnboardingTour) shows first; Skip jumps straight to the mood picker.
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("every WhatsApp", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-01a-tour-320dp")
+            tap("Skip")
             // One first-run page: the picked mood leads Home's row, and the 18+ switch waits for the age check.
             if (System.getenv("STICKERDOCK_SNAPSHOTS") == "1") shot("paper-01b-onboarding-320dp")
             tap("chai")
@@ -258,6 +264,34 @@ class UiSnapshotTest {
             onAllNodes(hasText("Private vault")).onFirst().assertIsDisplayed()
             tap("Close vault")
             onAllNodes(hasText("Mine") and !hasClickAction()).onFirst().assertIsDisplayed()
+        }
+    }
+
+    /** First run: the value tour swipes through its pages with Next and lands on the mood picker, not Home. */
+    @Test fun firstRunTourWalksThroughItsPagesToTheMoodPicker() {
+        val library = libraryWith(emptyList())
+        val host = FakeHost()
+        val discover = DiscoverClient.create("", "")
+        clearLinkInbox()
+        runDesktopComposeUiTest(640, 1180, testTimeout = 3.minutes) {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                    StickerDockRoot(host, library, discover, dark = false)
+                }
+            }
+            tap("Let's go")
+            fun seePage(text: String) = waitUntil(timeoutMillis = 5_000) {
+                onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+            }
+            seePage("every WhatsApp"); tap("Next")
+            seePage("any photo"); tap("Next")
+            seePage("you talk"); tap("Next")
+            seePage("leaving WhatsApp")
+            tap("Get started")
+            // The tour hands off to the mood picker; onboarding is not finished until that page's button.
+            onAllNodes(hasText("What do you send most?", substring = true)).onFirst().assertIsDisplayed()
+            assertTrue(Onboarding.needed(host.prefs))
+            assertFalse(host.prefs.getBoolean(AppModel.KEY_WELCOME))
         }
     }
 
