@@ -36,3 +36,27 @@ The full text with the owner's own words and every step, up to 25 Dec 2026: `git
 | 26 | A profile page in place of the WhatsApp tab | Done |
 | 27 | A related sticker or pack opens at its top | Done |
 | 28 | The reply finder is easy to find | Done |
+| 29 | Which screen opens first: Discover or Home | Open, the owner picks. [app](https://github.com/dvajjala-ui/stickerdock-app/blob/main/docs/OWNER_TASKS.md) |
+| 30 | A new name and logo | Open, research first. [database](https://github.com/dvajjala-ui/stickerdock-database/blob/main/docs/OWNER_TASKS.md) |
+| 31 | Home made simple; a better place for the reply finder | Open, the owner picks. [app](https://github.com/dvajjala-ui/stickerdock-app/blob/main/docs/OWNER_TASKS.md) |
+| 32 | Discover behaves the way people know from Instagram | Open. [app](https://github.com/dvajjala-ui/stickerdock-app/blob/main/docs/OWNER_TASKS.md) |
+| 33 | Packs and single stickers look different | Partly there. [app](https://github.com/dvajjala-ui/stickerdock-app/blob/main/docs/OWNER_TASKS.md) |
+| 34 | Space and borders in the grid, tried in Figma | Open, the owner picks. [app](https://github.com/dvajjala-ui/stickerdock-app/blob/main/docs/OWNER_TASKS.md) |
+| 35 | New colours, tried in Figma | Open, the owner picks. [app](https://github.com/dvajjala-ui/stickerdock-app/blob/main/docs/OWNER_TASKS.md) |
+| 36 | Hide what is not ready | Open. [app](https://github.com/dvajjala-ui/stickerdock-app/blob/main/docs/OWNER_TASKS.md) |
+| 37 | A profile picture from the start, a tighter profile | Open. [app](https://github.com/dvajjala-ui/stickerdock-app/blob/main/docs/OWNER_TASKS.md) |
+| 38 | Voice stickers: seen in Discover, marked, quick to make | 16 are live, but far down in the feed. [app](https://github.com/dvajjala-ui/stickerdock-app/blob/main/docs/OWNER_TASKS.md), [factory](https://github.com/dvajjala-ui/stickerdock-factory/blob/main/docs/OWNER_TASKS.md), [website](https://github.com/dvajjala-ui/stickerdock-site/blob/main/docs/OWNER_TASKS.md) |
+| 39 | Templates and more editing, free | Open. [app](https://github.com/dvajjala-ui/stickerdock-app/blob/main/docs/OWNER_TASKS.md) |
+| 40 | Mine shows what is yours and what is from the app | Open, the owner picks. [app](https://github.com/dvajjala-ui/stickerdock-app/blob/main/docs/OWNER_TASKS.md) |
+| 41 | Liked as a pack; packs that are in WhatsApp | Research first. [app](https://github.com/dvajjala-ui/stickerdock-app/blob/main/docs/OWNER_TASKS.md) |
+| 42 | Clear everything with a backup, then bring it in again | Open. [app](https://github.com/dvajjala-ui/stickerdock-app/blob/main/docs/OWNER_TASKS.md) |
+| 43 | A new opening screen | A tour is built, not in the released app. [app](https://github.com/dvajjala-ui/stickerdock-app/blob/main/docs/OWNER_TASKS.md) |
+| 44 | Room for 1 crore stickers | Measured and priced, waits for the owner. [database](https://github.com/dvajjala-ui/stickerdock-database/blob/main/docs/OWNER_TASKS.md), [factory](https://github.com/dvajjala-ui/stickerdock-factory/blob/main/docs/OWNER_TASKS.md) |
+| 45 | Lighter checks for people's uploads; their packs kept apart | Open. The safety checks stay. [database](https://github.com/dvajjala-ui/stickerdock-database/blob/main/docs/OWNER_TASKS.md), [factory](https://github.com/dvajjala-ui/stickerdock-factory/blob/main/docs/OWNER_TASKS.md) |
+| 46 | Named channels by StickerDock | Open, the owner picks. [database](https://github.com/dvajjala-ui/stickerdock-database/blob/main/docs/OWNER_TASKS.md), [factory](https://github.com/dvajjala-ui/stickerdock-factory/blob/main/docs/OWNER_TASKS.md), [admin](https://github.com/dvajjala-ui/stickerdock-admin/blob/main/docs/OWNER_TASKS.md) |
+| 47 | People can send in reference pictures | Open. [backend](https://github.com/dvajjala-ui/stickerdock-backend/blob/main/docs/OWNER_TASKS.md), [app](https://github.com/dvajjala-ui/stickerdock-app/blob/main/docs/OWNER_TASKS.md), [database](https://github.com/dvajjala-ui/stickerdock-database/blob/main/docs/OWNER_TASKS.md) |
+| 48 | Reports with a number, a mail and a 24 hour limit | Open. [database](https://github.com/dvajjala-ui/stickerdock-database/blob/main/docs/OWNER_TASKS.md), [admin](https://github.com/dvajjala-ui/stickerdock-admin/blob/main/docs/OWNER_TASKS.md), [app](https://github.com/dvajjala-ui/stickerdock-app/blob/main/docs/OWNER_TASKS.md), [website](https://github.com/dvajjala-ui/stickerdock-site/blob/main/docs/OWNER_TASKS.md) |
+| 49 | Take one sticker out of a pack for everybody | The function exists; the button and the file are open. [admin](https://github.com/dvajjala-ui/stickerdock-admin/blob/main/docs/OWNER_TASKS.md), [database](https://github.com/dvajjala-ui/stickerdock-database/blob/main/docs/OWNER_TASKS.md) |
+| 50 | A wider mix: couples, baby, moving, 18+ | Open. [factory](https://github.com/dvajjala-ui/stickerdock-factory/blob/main/docs/OWNER_TASKS.md) |
+| 51 | Test with several people, with and without login | Open, last. [database](https://github.com/dvajjala-ui/stickerdock-database/blob/main/docs/OWNER_TASKS.md), [app](https://github.com/dvajjala-ui/stickerdock-app/blob/main/docs/OWNER_TASKS.md) |
+| 52 | More stickers a day | Open. About 46 pictures a day are read. [factory](https://github.com/dvajjala-ui/stickerdock-factory/blob/main/docs/OWNER_TASKS.md), [collector](https://github.com/dvajjala-ui/handNavigation/blob/stickerdock-docs/docs/OWNER_TASKS.md) |
