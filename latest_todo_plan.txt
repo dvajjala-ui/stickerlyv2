@@ -1,0 +1,136 @@
+
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------
+after we are in the app i think we can show like the discovery page rather than the home like the descovery pages is more like the u know direct action than the home page maybe 
+we can have somthing alternative home and discovery page also the only resone i want people to land on the is because u have the ready to send refeature there if we make them 
+come to discovery page that would be kind of gone 
+
+
+need to change the app logo and name = i thinking some name thats not a bit into or related to stickers maybe somethign perosnal to me or for the users or like 
+uk kind of stuff that can trend but not in chapri way more like genz way . more like a indian app schema than global i am thinking MY DON full in caps only like first 
+the my make user to relate to something of there like and DON is the india twist and like i think these would be great like not jsut another normal name like these is my suggestion but we can 
+explore other names. and logo currently looks genric i want more like a brand and real app like logo we will plan somthing like that 1 by 1 like do deep reserch on both 
+'the asspects.
+
+maybe rela name to 
+
+Hitrava Studio( YouTube & video production)
+Hitrava Labs (Software & AI services)
+Hitrava Journal (Blogs & articles)
+Hitrava Works (Other business services)
+
+Vishmi
+Hitark
+Karelu
+
+Karelu Studio( YouTube & video production)
+Karelu Labs (Software & AI services)
+Karelu Journal (Blogs & articles)
+Karelu Works (Other business services)
+
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------
+redesign the mobile app = 
+1) currently the worst main screen user will see is the home screen like the ux is worst of these screen and also the stuff there is too much like packs, reply to chat, your stickers to much and 
+evrthing structure is even bad. we need to redeign and also i am thinking the reply to chat can be moved to top right but if we move there it will look like a socail chat communication 
+icon maybe it would misslead or we can like increase the functinality of the reply to chat user based that a think kind of wierd functonality to be true.
+
+2) i like the discovery tab its like a bit replcia of isnta but there is 1 problem if people land and see the page they would like the exacy way insta behaves they ould want to 
+replicate. so we need to work on the replciation of al feature like click fold opens the stickers ad we need to do reserch of it  a bit and work all the fucnility U CAN ACCCESS the 
+mobile again and gain required insitest adn overall fucntility that should be presnt there . 
+
+also ask for these discssion like we cna hve have packs some palces in these screen that does not look differnt or tlel packs but like goes to insta and stickers and packs same way in UI 
+we ahve to plan somthing about these = its alrey presnt but we can refine it 
+
+
+also in these grid there is like border and like padding given to all the stickers looks okies maybe we can think f maybe less padding like isnta we need to expirement and thing in 
+diffeernt ways how it lools good maybe u cna firt try in the figma tell me i will give u access to my figma fiels for these proejct and from ther u can like design multpe try and erro see wch one looks 
+good and than impliment 
+
+
+
+3) like the color sceem is not so like production coor apllet like its good but i dont rmeeber any app that sue that pallet like i was thinkgin of chnaginf that like differnt cooor pallet we need to chosese for dark , brigh and other if eixsit and like uk from friendly color as per the user like somthing prifesosionla yet funky and genz like rpemium feell tell me i will give u figma access where u can expirment rathan than jsut gesisng differnt pallerts 
+
+
+4) fucnitlity that are yet not fullly devlo0ped ad workung hide them like the your sticker twin and otehr stuf thata re presn timobile suer side that exisit these was jsut an exmaple u cna search differnt fucnultity that have been tested still pending 
+
+5) like i curreny like the profile settion but few sugegstion we can give users a default profile pic randonly maybe a stcker or like some cute baby or aniamle type and maybe redesign these profle serceen if reuqired we cna make it a bit comapct liek 
+
+
+6) the voice ticker still are not visible in my discovery tab ans also like motion they shoulld also have a iocn and also i have quesiton abou these vocie sticker we can take nay coivce or maybe i have a movie rcordisng wth vocie i cna turn nto stickerly right mena  opens orice movie ? also does our editor have vocie emdbed duncuoity these stuff are pouler we need to give user easy to lieks ee and d wnat they want fast like not veryone want full like testingediting og the image some want jsut ad voice of basic stuff 
+
+
+7) also stickyl have biggger editing unciltuy like tmepate and sother sediting feature that are currnetly paid but we cna mke thm free sam estuff copy that wt tmepalte 
+
+8) the Mne seciton is a bit like dead maybe its good but maybe we can have 2 seciton or like how would user know these are stickers form the tickely app or there perosnla ones we need to stufy uix behind these and u an do resrch of better usablity and iudnerstnding for the users using it 
+
+
+9) the stickers that are liked and like are mande a pack in our apps shoul also be easy to navigate like. and also the stiker that alredy are prenst in useer phone tht mayeb he wauld have like improted to our apps thoese naigation delteng  and eiditng f the currrnelt whatapp packs if exisitor an be de like we can load all there pacs they ar eusng in what app ad ike delte form our app and will deirectly will be refleacted in the hwtapp u need to deep resrch about it 
+
+
+
+10) also can we add a fucnility where we can rmeoveall the sickers or suers existing with a small backup incase they didnt mistakly delted it and when they clck sync in all sticker from our app like goes with better frmate like 
+
+11) also for the opening sreen when some one open the apps for he first time i have few idea of focusing f shcilderend and women related sticker and like historic women that had focught in war tikcers or whtme na dmaybe a baby wth men head or like a little contravtlia theat keep chaging differnt hema maybe i think so uk it would look classic and as evrthine would want to exlore thhe app rather than the norml stikers user in sticktl normal opening of the ap fr the frst time we have that refernc tooo u can go and chekc and about thee topic ask we for refernce iage sand idea we can dicsuson about hese later in depth and also these idea will it work like 
+
+
+
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------
+infra = 
+1) storage  = to increse the stickers/voice stickers /aniamtion stickers we need to increase the size of the db. i am thinking multi google storgage or lets say i give u 100gb how much can u fill in that like 
+i want minuim like approx 1cr stickers till i uplaod my appllication so need to plan for that differnt stype of stickers and also picture with metadata stored for refernces so the storage is a critical point 
+
+2) the restricatioon removal  = reduce a bit restruction 
+
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------
+backend  = 
+1) the current acc whatver the stciekrs get genrate i dont want to people to know the app itself make these stickers we need to create clean users that upload our clean unreistrcated and filtered dtickers not 
+one user but multiple acc so the apps looks geniune 
+
+
+2) alow and make easy  for users to uplaoded referance for picters and stickers. 
+
+3) when a user reports add funciity with ticket number like ur report has been subbmiited and will get repsonse isnide 24 hrs. 
+
+here are 3 features u need to impliment 
+a)genriting ticket number 
+b)sending mails 
+c) like if the admin does not review the stickers/packs insided in 24hrs the pack or sticker wil be down inside the given 24 hrs limit first but these will only happend if admin has not seen or sent a mail to user that has reported 
+with approprate answer and like the admin will be given multpe options like take downa packs or stckkers or keep it as the report was invlaid these is situaiton when admin see with 24hrs and
+make proper steps to there BUT IF HE	 dint had time with 24 hrs to see and work on it than that sticker/pack will auto go down and in the admin pannel side the report will still be active but with a small message
+pack down and same oeprtion still presn tin amdin panel with need pack down or like its okay the report is not vlaid and make no chanegs to the packs or stickers 
+
+also we neeed to think somthing abotu if the users has probme with specific sticker iside the pack than we need to give admin thn fucnitlity taht admin can drectly go the pack and jsut rmeove 1 single stickeryl globally thorught the 
+app for all users 
+
+
+
+
+
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------
+grow/marketing/more stickers/  
+grow app data with differnt stickers  = 
+1) basiclly the moto here is too increase the stickers with differnt content current the main stickerly run with many resetriciton and yeag that great but we need to make it more of the 
+stickers that are more like that are not getting upproved by the current fileters we will create these dummmy users that will upload all kind of stickers that are unfiltered 
+
+these way the sticker diverstiy will be more and also we simply do give features to report stickers and packs and tell the resonse like for makeing the sticker down so we can add sticker and user can report 
+if they have any issue all apps works in simailr way only there are any sticker presnt in stickyl too that should not be there but they are not uplaoded by the app user itslef itsuplaod 
+by a randm user theough which wthey can like blam the user as when thee user uplaod a packs or a stiker there should be only 1 chekc is there nudity in that sticker if not 
+let them uplaod that the single and only cndition for the user upalod stikcers and also i am think these stuff could coaitian maybe ahm out system so we cna keep all packs an sstickers 
+by suers differnt.
+
+
+and as of the user we will need to etst the fucnility for cross uers with logi and without login and will it work and also iwnt fucnlity where guet user can upalod and not care about logigin and stuff ;ike that quick and fast like and also test for reports and tht 24 hr limit so we cna etst thee flow and also plan for successuly like make the differnt uer with same fucnoty like nadnabgation and stikers use that the normal app suer does nto allow to upalod we can majorly focus on the rejected sticker and work on them and also i will if u wnt sethup a differnt vps for these account tooo so with  multip eidffern acocunt we cna uoalod stikcer osme sill be aniamted soe will be abby some will be 18+ some sill be couplesing ucan see the sickely and thta stuff 
+
+
+also we need to incasre the rate od sticker genratiton basiclly whatver downlaoding more refernce iage and making more tickers like 
+
+
+
+ ----------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+
+
+
+
+
+
+
