@@ -14,6 +14,8 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import app.stickerdock.core.StickerRules
+import app.stickerdock.create.PhotoFrame
+import app.stickerdock.create.PhotoFramePlacement
 
 /** What the user chose in the creator; rendering is deterministic so preview == saved sticker. */
 data class CreateRecipe(
@@ -32,6 +34,7 @@ data class CreateRecipe(
     val stamp: String = "",
     /** A text sticker: no photo, the caption large in the middle (and the stamp above it). */
     val textOnly: Boolean = false,
+    val frame: PhotoFrame = PhotoFrame.NONE,
 )
 
 /** Coloured cards drawn behind the subject, inside WhatsApp's 16 px margin. */
@@ -69,12 +72,34 @@ object StickerComposer {
         canvas.save()
         // A zoomed or dragged subject is cut off at the safe area, so the margin WhatsApp asks for always survives.
         StickerPlacement.SAFE.let { canvas.clipRect(it.left, it.top, it.right, it.bottom) }
-        if (outlined) drawOutline(canvas, subject, dst)
-        canvas.drawBitmap(subject, null, dst, paint)
-        if (recipe.stamp.isNotBlank()) drawStamp(canvas, recipe.stamp, dst)
+        if (recipe.frame == PhotoFrame.NONE) {
+            if (outlined) drawOutline(canvas, subject, dst)
+            canvas.drawBitmap(subject, null, dst, paint)
+            if (recipe.stamp.isNotBlank()) drawStamp(canvas, recipe.stamp, dst)
+        } else {
+            drawFramedPhoto(canvas, subject, recipe, paint)
+        }
         canvas.restore()
         if (recipe.caption.isNotBlank()) CaptionLayer(recipe.caption, recipe.captionAtTop, recipe.captionScale, recipe.captionStyle).draw(canvas)
         return out
+    }
+
+    private fun drawFramedPhoto(canvas: Canvas, subject: Bitmap, recipe: CreateRecipe, paint: Paint) {
+        val opening = PhotoFramePlacement.opening(StickerPlacement.fitBox(recipe, false).centerY, StickerPlacement.captionSpace(recipe))
+        val rect = RectF(opening.left, opening.top, opening.right, opening.bottom)
+        val radius = rect.width() * recipe.frame.cornerRatio
+        val photo = PhotoFramePlacement.photo(opening, subject.width, subject.height, recipe.zoom, recipe.offsetX, recipe.offsetY)
+        val path = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
+        val border = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        canvas.drawPath(path, border)
+        canvas.save()
+        canvas.clipPath(path)
+        canvas.drawBitmap(subject, null, RectF(photo.left, photo.top, photo.right, photo.bottom), paint)
+        canvas.restore()
+        border.style = Paint.Style.STROKE
+        border.strokeWidth = 8f
+        canvas.drawPath(path, border)
+        if (recipe.stamp.isNotBlank()) drawEmoji(canvas, recipe.stamp, rect.right - 24f, rect.bottom - 24f, 80f)
     }
 
     /** A rounded card filling the safe area: rays from the centre (sunburst) or a soft gradient. */

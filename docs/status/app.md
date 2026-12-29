@@ -20,6 +20,10 @@ The newest fact wins: correct a line instead of adding one below it. Rules for s
 **Tests, 25 Dec:** 397 shared and 57 Android tests, 0 failed. They cover what no phone has shown yet: six maker screen sizes, likes on several phones,
 rankings, "For you", pack history, film packs, smoother long animations, moving stickers and `.tgs` files on iPhone.
 
+**Tests, 29 Dec:** 408 shared and 57 Android tests passed. The checks cover reset and restore, pack removal on refresh, local bookmarks,
+default avatars and undo and redo in the editor. The Android debug build and signature check passed, and the iPhone shared code
+and tests cross-compiled for Arm64.
+
 **iPhone:** the app builds on a Mac and its simulator tests pass (GitHub run 51533732577, 24 Dec). The code of 25 Dec compiles on the PC. Nothing has
 been seen on a real iPhone.
 
@@ -29,6 +33,9 @@ been seen on a real iPhone.
 - **New since 23 Dec:** rankings and "Top this week", "For you", likes on two phones, pack history by month, film packs, smoother long animations.
 - **New since 28 Dec:** the first-run value tour, four swipeable pages between the welcome and the mood picker (`ui/OnboardingTour.kt`,
   `TourRoute` in `ui/Root.kt`). Built and unit-tested (`UiSnapshotTest`); not yet seen on a phone.
+- **29 Dec:** compact Profile and default avatars, sticker source labels in Mine, local pack bookmarks, the Android list of confirmed
+  WhatsApp packs, photo frames and in-session undo and redo, and a local library reset with a 30-day backup. Run the reset and restore on
+  a test library and confirm linked packs update after a public removal (#49).
 - **Android:** adding a pack from the new screens, Send from Home's big row and from the preview, the 18+ blur in the wall, no network, TalkBack,
   "Your stickers" with uploads in it, the maker held sideways, saving to the gallery on Android 9, dark mode, tablets.
 - **In a real chat, with the owner there:** a keyboard sticker and moving stickers, in WhatsApp and in Business.
@@ -63,7 +70,7 @@ been seen on a real iPhone.
 - A summary by month or year with a picture to share ([research/usage-insights-and-wrapped.md](../research/usage-insights-and-wrapped.md)).
 - Short pack codes, "Not for me" on a pack, sorting in search, a page per source, round category pictures, a tab that keeps its place,
   `https` links that open the app ([research/stickerly-live-tour.md](../research/stickerly-live-tour.md), P1 and P2).
-- In the maker: undo and redo, layers, a free brush, more fonts, projects that can be edited again after a backup. The cut-out is a switch that
+- In the maker: layers, a free brush, more fonts, projects that can be edited again after a backup. The cut-out is a switch that
   starts off, with no lasso; a finished sticker can't be edited again, because its original and steps are not kept. Only pack codes can be copied,
   not a pack's web link, and there is no "New today" row.
 - The private Sticker.ly reference (`tools/stickerly_ref.py`) is not written, and could settle why Sticker.ly gives our app no packs (owner).

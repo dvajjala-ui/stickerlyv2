@@ -2,6 +2,22 @@
 
 What changed, how it was checked, what is next. Entries stay about two weeks; older ones, back to 5 Nov 2026: `git show db2e7af:docs/WORKLOG.md`.
 
+## 2026-12-29: private Drive reference pilot
+
+- One private reference was copied to an owner-only Drive folder, restored byte for byte, and used to make one offline sticker with mock AI. The Supabase original stayed in place.
+- The factory has an opt-in Drive reference adapter and a copy-only pilot command. Routing, checksums, privacy and collector copy tests pass locally. The running collector fallback still needs verification before the approved duplicate cleanup. See [REFERENCE_STORAGE_PLAN.md](REFERENCE_STORAGE_PLAN.md).
+
+## 2026-12-29: app, community packs, editorial channels and catalogue capacity
+
+- App: hid unfinished entry points, made Profile smaller with default drawings, added photo frames and undo and redo in the maker, and labelled sticker sources in Mine.
+  Added local pack bookmarks, clearer WhatsApp pack status, and a backup before clearing the library. Phone checks are still open.
+- Admin and database: named editorial channels on owner uploads, a Community pack filter, and removal of one public pack member. Local tests cover
+  admin access, source credit and removal during pack refresh. Later pack exports use the new membership.
+- Factory: community uploads keep the mandatory checks and stay out of automatic editorial packs. The image reader uses other queued pictures when
+  an input fails before reading. See [factory status](status/factory.md) for the local tests and the checks for the next live run.
+- Database: guest, signed-in and moderation checks pass on generated profiles. A local catalogue with 250,000 stickers took about one second for
+  common and Hindi search. See [database status](status/database.md) and the [test cases](TEST_MATRIX.md#accounts-sticker-types-and-moderation-todo-51).
+
 ## 2026-12-27: sound stickers researched, planned and built for Android, not released
 
 - WhatsApp lets every sticker app put a sound on its stickers since 10 Dec 2026. Research, rules and the plan for each service are in `stickerdock-app`,

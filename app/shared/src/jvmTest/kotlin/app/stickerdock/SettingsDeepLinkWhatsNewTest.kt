@@ -92,13 +92,16 @@ class SettingsLayoutTest {
         listOf(
             SettingId.BACKUP_EXPORT, SettingId.BACKUP_RESTORE, SettingId.BACKUP_VAULT, SettingId.VAULT, SettingId.ADULT,
             SettingId.KEYBOARD, SettingId.KEYBOARD_TEST, SettingId.REDUCE_MOTION, SettingId.WHATSAPP_SETUP,
-            SettingId.DUPLICATES, SettingId.AUTO_TAG, SettingId.DIAGNOSTICS, SettingId.WHATS_NEW, SettingId.THEME,
+            SettingId.AUTO_TAG, SettingId.DIAGNOSTICS, SettingId.WHATS_NEW, SettingId.THEME,
             SettingId.HOME_CARDS,
         ).forEach { assertTrue(it in all, "$it missing") }
-        // Every row but the digest switch, which stays hidden until digests are sent (screen review 9 Dec).
-        val hidden = if (SettingsLayout.DIGESTS_SENT) 0 else 1
-        assertEquals(SettingId.entries.size - hidden, all.size)
-        assertEquals(SettingId.entries.size - hidden, rows().sumOf { it.rows.size })   // each row in exactly one group
+        assertEquals(all.size, rows().sumOf { it.rows.size })   // each visible row in exactly one group
+    }
+
+    @Test fun unfinishedFeaturesAreHidden() {
+        val all = rows().flatMap { it.rows }.toSet()
+        assertFalse(SettingId.DUPLICATES in all)
+        assertFalse(SettingId.NOTIFY_DIGEST in all)
     }
 
     @Test fun vaultExportIsOptInAndOnlyWhileTheVaultIsOpen() {

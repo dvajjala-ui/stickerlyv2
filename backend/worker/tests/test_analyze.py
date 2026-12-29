@@ -280,3 +280,16 @@ def test_a_protected_name_in_kept_metadata_is_the_public_figure(ctx, store):
     name = ctx.protected[0]
     row = reread(ctx, store, {"metadata": {"text": f"{name} says hello"}})
     assert name in row["public_figure"] and row["analysis"]["public_figure"] == row["public_figure"]
+
+
+def test_preflight_failures_refill_from_screened_without_spending_more_vision(ctx, store):
+    corrupt = add_source(store, 95, 10, data=b"\xff\xd8\xff not a jpeg")
+    missing = _missing_object_source(store, 96, 9)
+    good = [add_source(store, seed, score) for seed, score in [(97, 8), (98, 7), (99, 6)]]
+    ctx.ai = StubAI(remaining=2)
+    result = analyze.run(ctx, 5)
+    assert ctx.ai.batches == [good[:2]]
+    assert (result["analyzed"], result["preflight_refilled"]) == (2, 2)
+    assert store.source(corrupt)["status"] == "failed"
+    assert (store.source(missing)["status"], store.source(missing)["attempts"]) == ("screened", 1)
+    assert store.source(good[2])["status"] == "screened"

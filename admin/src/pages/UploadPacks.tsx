@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
-import type { OwnerPack } from '../api/ownerPacks'
+import type { EditorialChannel, OwnerPack } from '../api/ownerPacks'
 import type { OwnerPacksSetting } from '../api/types'
 import { Icon } from '../components/Icon'
 import { StickerImage } from '../components/Media'
@@ -119,9 +119,10 @@ interface Sending {
   total: number
 }
 
-function DraftCard({ pack, categories, adultLane, sending, onChange, onRemove, onSend }: {
+function DraftCard({ pack, categories, channels, adultLane, sending, onChange, onRemove, onSend }: {
   pack: DraftPack
   categories: string[]
+  channels: EditorialChannel[]
   adultLane: boolean
   sending: Sending | undefined
   onChange: (patch: Partial<DraftPack>) => void
@@ -156,6 +157,13 @@ function DraftCard({ pack, categories, adultLane, sending, onChange, onRemove, o
             {categoryOptions(categories, pack.category).map((c) => <option key={c} value={c}>{c.replace(/_/g, ' ')}</option>)}
           </select>
         </Field>
+        {channels.length > 0 && <Field label="Publish under">
+          <select className="select" value={pack.editorialChannelId ?? ''}
+            onChange={(e) => onChange({ editorialChannelId: e.target.value || undefined })}>
+            <option value="">StickerDock</option>
+            {channels.map((channel) => <option key={channel.id} value={channel.id}>StickerDock · {channel.name}</option>)}
+          </select>
+        </Field>}
         <Field label="Where they come from" hint="Shown as the credit. Leave empty for your own work.">
           <input className="input" type="url" value={pack.sourceUrl} placeholder="https://" onChange={(e) => onChange({ sourceUrl: e.target.value })} />
         </Field>
@@ -184,7 +192,7 @@ const STATE: Record<ReturnType<typeof packState>, { label: string; tone: Tone }>
   refused: { label: 'Refused', tone: 'danger' },
 }
 
-function UploadedPack({ pack, onChanged }: { pack: OwnerPack; onChanged: () => void }) {
+function UploadedPack({ pack, channelName, onChanged }: { pack: OwnerPack; channelName?: string; onChanged: () => void }) {
   const toast = useToast()
   const [title, setTitle] = useState(pack.title)
   const [busy, setBusy] = useState(false)
@@ -207,6 +215,7 @@ function UploadedPack({ pack, onChanged }: { pack: OwnerPack; onChanged: () => v
     <article className="owner-pack">
       <div className="pill-row">
         <strong>{pack.title}{pack.volume > 1 && ` Vol ${pack.volume}`}</strong>
+        {channelName && <Pill>StickerDock · {channelName}</Pill>}
         <Pill tone={STATE[state].tone}>{STATE[state].label}</Pill>
         {pack.rating === 'adult' && <Pill tone="danger">18+</Pill>}
         <Pill>{pack.kind === 'animated' ? 'Moving' : 'Still'}</Pill>
@@ -252,6 +261,9 @@ export function UploadPacks() {
   const ref = useReference()
   const lane = useAsync(() => api.settings.load().then((s) => s.publish_policy.adult_lane), [])
   const list = useAsync(() => api.ownerPacks.list(), [])
+  const channels = useAsync(() => api.ownerPacks.listChannels(), [])
+  const [channelName, setChannelName] = useState('')
+  const [creatingChannel, setCreatingChannel] = useState(false)
   const [drafts, setDrafts] = useState<DraftPack[]>([])
   const [loose, setLoose] = useState<Problem[]>([])
   const [reading, setReading] = useState(false)
@@ -269,6 +281,20 @@ export function UploadPacks() {
   }, [reload])
 
   const change = (key: string, patch: Partial<DraftPack>) => setDrafts((all) => all.map((p) => (p.key === key ? { ...p, ...patch } : p)))
+
+  const createChannel = async () => {
+    setCreatingChannel(true)
+    try {
+      await api.ownerPacks.createChannel(channelName.trim())
+      setChannelName('')
+      channels.reload()
+      toast('Editorial channel added')
+    } catch (e) {
+      toast(toError(e).message, 'error')
+    } finally {
+      setCreatingChannel(false)
+    }
+  }
 
   const add = useCallback(async (get: () => Promise<DroppedFile[]>) => {
     setReading(true)
@@ -370,6 +396,16 @@ export function UploadPacks() {
 
       <QueueCard waiting={list.data?.waiting ?? 0} readToday={list.data?.read_today ?? 0} />
 
+      {channels.data && <section className="card">
+        <h2>Editorial channels</h2>
+        <form className="owner-rename" onSubmit={(e) => { e.preventDefault(); void createChannel() }}>
+          <Field label="Channel name" hint="The public credit starts with StickerDock.">
+            <input className="input" value={channelName} maxLength={40} onChange={(e) => setChannelName(e.target.value)} />
+          </Field>
+          <button className="btn btn-sm" disabled={creatingChannel || channelName.trim().length < 2}>Add channel</button>
+        </form>
+      </section>}
+
       {drafts.length > 0 && (
         <div className="page-head">
           <h2>Ready to upload</h2>
@@ -381,7 +417,7 @@ export function UploadPacks() {
         </div>
       )}
       {drafts.map((p) => (
-        <DraftCard key={p.key} pack={p} categories={ref.categories} adultLane={lane.data ?? true} sending={sending[p.key]}
+        <DraftCard key={p.key} pack={p} categories={ref.categories} channels={channels.data ?? []} adultLane={lane.data ?? true} sending={sending[p.key]}
           onChange={(patch) => change(p.key, patch)} onRemove={() => setDrafts((all) => all.filter((x) => x.key !== p.key))} onSend={() => void send(p)} />
       ))}
 
@@ -389,7 +425,8 @@ export function UploadPacks() {
         <h2>Uploaded packs</h2>
         {list.error && <ErrorNote error={list.error} onRetry={reload} />}
         {list.data && !list.data.packs.length && <Empty title="No packs uploaded yet">They show here with their progress.</Empty>}
-        {list.data?.packs.map((p) => <UploadedPack key={`${p.id}-${p.title}`} pack={p} onChanged={reload} />)}
+        {list.data?.packs.map((p) => <UploadedPack key={`${p.id}-${p.title}`} pack={p}
+          channelName={channels.data?.find((channel) => channel.id === p.editorial_channel_id)?.name} onChanged={reload} />)}
       </section>
     </div>
   )

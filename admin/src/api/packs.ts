@@ -1,7 +1,7 @@
 // packs + pack_items (ordered membership).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { PACK_MAX } from '../lib/packRules'
+import { PACK_MAX, PACK_MIN } from '../lib/packRules'
 import { clone, delay, demoError, demoUuid, touchPackCounts, type DemoDb } from './demo/db'
 import { STICKER_SELECT, demoStickerRow } from './shared'
 import type {
@@ -20,6 +20,8 @@ import type {
 import { ApiError, matchesTerms, randomSuffix, searchTerms, slugify, unwrap, unwrapCount } from './util'
 
 /** `taken_down` goes through the take_down RPC, `hidden` is set by community reports only (restore: api.reports.restore). */
+export type PublicPackRemoval = 'removed' | 'unpublished' | 'already_removed'
+
 export type PackSettableStatus = Exclude<PackStatus, 'taken_down' | 'hidden'>
 
 /** One membership row: which sticker sits in which pack. */
@@ -37,6 +39,8 @@ export interface PacksApi {
   update(id: Uuid, patch: Partial<PackInput>): Promise<Pack>
   /** Replaces the ordered sticker list. Only removed/moved/new rows are written. */
   setItems(packId: Uuid, stickerIds: Uuid[]): Promise<void>
+  /** Remove a member from a public pack, including for people following it. */
+  removePublicSticker(packId: Uuid, stickerId: Uuid): Promise<PublicPackRemoval>
   /** publish / unpublish (draft) / archive. A taken-down pack can't be changed here. */
   setStatus(id: Uuid, status: PackSettableStatus): Promise<Pack>
   /**
@@ -61,6 +65,7 @@ const PACK_COLUMNS =
 // packs↔stickers has two paths (cover FK and pack_items), so the cover embed names its FK.
 // `*`, not the list above: `film` exists only once 20261224000005 is applied.
 const PACK_SELECT = `*,cover:stickers!packs_cover_sticker_id_fkey(id,file_path,kind)`
+const PACK_LIST_SELECT = `${PACK_SELECT},community_reviews:creator_pack_reviews!creator_pack_reviews_pack_id_fkey(proposal_id)`
 
 function newSlug(title: string): string {
   return `${slugify(title) || 'pack'}-${randomSuffix()}`
@@ -81,13 +86,17 @@ export function supabasePacks(sb: SupabaseClient): PacksApi {
 
   return {
     async list(f, page) {
-      let q = sb.from('packs').select(PACK_SELECT, { count: 'exact' })
+      let q = sb.from('packs').select(PACK_LIST_SELECT, { count: 'exact' })
       if (f.pack_type) q = q.eq('pack_type', f.pack_type)
+      if (f.source === 'community') q = q.not('community_reviews', 'is', null)
+      if (f.source === 'stickerdock') q = q.is('community_reviews', null)
       if (Array.isArray(f.status)) q = q.in('status', f.status)
       else if (f.status) q = q.eq('status', f.status)
       for (const term of searchTerms(f.q)) q = q.ilike('title', `%${term}%`)
       const res = await q.order('updated_at', { ascending: false }).range(page.offset, page.offset + page.limit - 1)
-      return { rows: unwrap(res, 'Load packs') as unknown as PackRow[], total: res.count ?? 0 }
+      const matched = unwrap(res, 'Load packs') as unknown as (PackRow & { community_reviews: { proposal_id: Uuid }[] })[]
+      const rows = matched.map(({ community_reviews, ...pack }) => ({ ...pack, community: !!community_reviews?.length }))
+      return { rows, total: res.count ?? 0 }
     },
 
     get: getRow,
@@ -135,6 +144,11 @@ export function supabasePacks(sb: SupabaseClient): PacksApi {
       if (changed.length) {
         unwrap(await sb.from('pack_items').upsert(changed, { onConflict: 'pack_id,sticker_id' }), 'Save sticker order')
       }
+    },
+
+    async removePublicSticker(packId, stickerId) {
+      const result = await sb.rpc('remove_public_pack_sticker', { p_pack: packId, p_sticker: stickerId })
+      return unwrap(result, 'Remove from public pack') as PublicPackRemoval
     },
 
     async setStatus(id, status) {
@@ -219,19 +233,23 @@ function checkPackRow(db: DemoDb, p: Pack): void {
 }
 
 export function demoPacks(db: DemoDb): PacksApi {
+  const removalKey = (packId: Uuid, stickerId: Uuid) => packId + '/' + stickerId
   return {
     async list(f, page) {
       await delay(db)
       const terms = searchTerms(f.q)
+      const communityIds = new Set(db.creatorProposals.map((proposal) => proposal.review?.pack_id))
       const rows = db.packs
         .filter(
           (p) =>
             (!f.pack_type || p.pack_type === f.pack_type) &&
+            (!f.source || communityIds.has(p.id) === (f.source === 'community')) &&
             (!f.status || (Array.isArray(f.status) ? f.status.includes(p.status) : p.status === f.status)) &&
             (!terms.length || matchesTerms(p.title, terms)),
         )
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
-      return { rows: rows.slice(page.offset, page.offset + page.limit).map((p) => demoRow(db, p)), total: rows.length }
+      return { rows: rows.slice(page.offset, page.offset + page.limit)
+        .map((p) => ({ ...demoRow(db, p), community: communityIds.has(p.id) })), total: rows.length }
     },
 
     async get(id) {
@@ -284,6 +302,9 @@ export function demoPacks(db: DemoDb): PacksApi {
       await delay(db)
       checkItemList(ids)
       const at = new Date().toISOString()
+      if (ids.some((id) => db.packItemRemovals.has(removalKey(packId, id)))) {
+        throw new ApiError('This sticker was removed from this public pack')
+      }
       const before = db.packItems.filter((i) => i.pack_id === packId)
       const removed = before.filter((i) => !ids.includes(i.sticker_id)).length
       let changed = 0
@@ -299,6 +320,29 @@ export function demoPacks(db: DemoDb): PacksApi {
         }
       })
       if (removed + changed > 0) touchPackCounts(db, packId, removed + changed) // one bump per row, like the trigger
+    },
+
+    async removePublicSticker(packId, stickerId) {
+      await delay(db)
+      const key = removalKey(packId, stickerId)
+      if (db.packItemRemovals.has(key)) return 'already_removed'
+      const pack = db.packs.find((item) => item.id === packId)
+      if (!pack || (pack.status !== 'published' && !(pack.status === 'hidden' && pack.published_at))) {
+        throw new ApiError('This pack is not public or hidden by reports')
+      }
+      const index = db.packItems.findIndex((item) => item.pack_id === packId && item.sticker_id === stickerId)
+      if (index < 0) throw new ApiError('This sticker is no longer in the pack')
+      db.packItems.splice(index, 1)
+      db.packItemRemovals.add(key)
+      const remaining = db.packItems.filter((item) => item.pack_id === packId)
+        .sort((a, b) => a.position - b.position)
+        .map((item) => db.stickers.find((sticker) => sticker.id === item.sticker_id))
+        .filter((sticker) => sticker?.status === 'published' && sticker.kind === pack.kind && sticker.rating === pack.rating)
+      if (pack.cover_sticker_id === stickerId) pack.cover_sticker_id = remaining[0]?.id ?? null
+      if (pack.status === 'published' && remaining.length < PACK_MIN) pack.status = 'draft'
+      touchPackCounts(db, packId)
+      pack.updated_at = new Date().toISOString()
+      return pack.status === 'draft' ? 'unpublished' : 'removed'
     },
 
     async setStatus(id, status) {

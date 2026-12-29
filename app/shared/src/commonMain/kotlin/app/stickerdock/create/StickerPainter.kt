@@ -160,20 +160,36 @@ object StickerPainter {
                 val safe = StickerPlacement.SAFE
                 words.stamp?.let { drawEmoji(it, safe.centerX, safe.top + TEXT_PAD + TEXT_STAMP / 2f, TEXT_STAMP * 0.8f) }
             } else if (subject != null) {
-                val outlined = recipe.outline && subject.seeThrough
+                val framed = recipe.frame != PhotoFrame.NONE
+                val outlined = !framed && recipe.outline && subject.seeThrough
                 val box = StickerPlacement.place(subject.image.width, subject.image.height, recipe, outlined)
                 // A zoomed or dragged subject is cut off at the safe area, so WhatsApp's margin always survives.
                 StickerPlacement.SAFE.let { safe ->
                     clipRect(safe.left, safe.top, safe.right, safe.bottom) {
-                        if (outlined) drawOutline(subject.image, box)
-                        drawPicture(subject.image, box)
-                        // The emoji sits on the chest: centred, about three quarters of the way down the subject.
-                        words.stamp?.let { drawEmoji(it, box.centerX, box.top + box.height * 0.74f, (box.width * 0.3f).coerceIn(56f, 160f)) }
+                        if (framed) {
+                            drawFramedPhoto(subject.image, recipe, words.stamp)
+                        } else {
+                            if (outlined) drawOutline(subject.image, box)
+                            drawPicture(subject.image, box)
+                            // The emoji sits on the chest, inside the subject's own dimensions.
+                            words.stamp?.let { drawEmoji(it, box.centerX, box.top + box.height * 0.74f, (box.width * 0.3f).coerceIn(56f, 160f)) }
+                        }
                     }
                 }
             }
             words.caption?.draw(this)
         }
+    }
+
+    private fun DrawScope.drawFramedPhoto(image: ImageBitmap, recipe: CreateRecipe, stamp: TextLayoutResult?) {
+        val opening = PhotoFramePlacement.opening(StickerPlacement.fitBox(recipe, false).centerY, StickerPlacement.captionSpace(recipe))
+        val rect = Rect(opening.left, opening.top, opening.right, opening.bottom)
+        val corners = CornerRadius(rect.width * recipe.frame.cornerRatio)
+        val mask = Path().apply { addRoundRect(RoundRect(rect, corners)) }
+        drawRoundRect(Color.White, rect.topLeft, rect.size, corners)
+        clipPath(mask) { drawPicture(image, PhotoFramePlacement.photo(opening, image.width, image.height, recipe.zoom, recipe.offsetX, recipe.offsetY)) }
+        drawRoundRect(Color.White, rect.topLeft, rect.size, corners, style = Stroke(width = 8f))
+        stamp?.let { drawEmoji(it, opening.right - 24f, opening.bottom - 24f, 80f) }
     }
 
     /** A finished picture of [size] × [size] pixels, clear where nothing is drawn. */

@@ -157,7 +157,7 @@ class UiSnapshotTest {
         settle(1); shot("08-discover-end")
     }
 
-    @Test fun sortSettingsAndDuplicates() = app { _ ->
+    @Test fun sortAndSettingsHideUnfinishedDuplicateFinder() = app { _ ->
         settle(1)
         tap("Let's go"); settle(1)
         tap("Skip"); settle(1)   // tour -> mood picker
@@ -167,9 +167,7 @@ class UiSnapshotTest {
         tap("Most used"); settle(1)
         tab("Profile"); settle(1)   // the Settings gear lives on Profile now
         onAllNodes(hasContentDescription("Settings") and hasClickAction()).onFirst().performClick(); settle(1); shot("10-settings")
-        action("Find duplicates").performScrollTo().performClick(); settle(); shot("11-duplicates")
-        tap("Merge all"); settle(); shot("12-duplicates-merged")
-        step { onAllNodes(hasText("Back") or hasContentDescription("Back")).onFirst().performClick() }; settle(1)
+        onAllNodes(hasText("Find duplicates")).assertCountEquals(0)
         step { onAllNodes(hasText("Back") or hasContentDescription("Back")).onFirst().performClick() }; settle(1)
         tab("Mine"); settle(1)      // back to the library for the sticker sheet
         // A tap opens the sticker's sheet; "Select multiple" starts the bulk selection.
@@ -615,14 +613,11 @@ class UiSnapshotTest {
         }
     }
 
-    /** Owner, 23 Dec: Profile pairs the stickers you send most with the Discover sticker closest to each, by words. */
-    @Test fun profileShowsStickerTwinsOrSaysWhatIsMissing() {
+    @Test fun profileKeepsStickerTwinsHiddenUntilRelease() {
         val library = libraryWith(emptyList())
         val mine = (library.addSticker(TestWebp.vp8(salt = 1), Origin.IMPORT, label = "Boss aa gaya", tags = "office boss") as AddResult.Added).id
         val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
-        val rows = """[{"id":"r1","caption":"Match day","tags":["cricket"],"file_path":"r1.webp"},""" +
-            """{"id":"r2","caption":"Boss is here","tags":["office","boss"],"file_path":"r2.webp"},""" +
-            """{"id":"r3","caption":"Spicy boss","tags":["office","boss"],"rating":"adult","file_path":"r3.webp"}]"""
+        val rows = """[{"id":"r2","caption":"Boss is here","tags":["office","boss"],"file_path":"r2.webp"}]"""
         withFeed(rows) { discover, asked ->
             clearLinkInbox()
             runDesktopComposeUiTest(720, 2400, testTimeout = 3.minutes) {
@@ -630,20 +625,15 @@ class UiSnapshotTest {
                     CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
                 }
                 tab("Profile")
-                awaitText(TwinText.TITLE)
-                awaitText(TwinText.NOTHING_SENT)
                 awaitText("Pack history")
+                onAllNodes(hasText(TwinText.TITLE)).assertCountEquals(0)
                 library.markUsed(mine)
                 tab("Home")
                 tab("Profile")
-                awaitText(TwinText.LINE)
-                val twin = hasContentDescription("Boss is here") and hasClickAction()
-                waitUntil(timeoutMillis = 5_000) { onAllNodes(twin).fetchSemanticsNodes().isNotEmpty() }
-                onAllNodes(hasText("Yours")).assertCountEquals(1)
-                onAllNodes(hasContentDescription("Spicy boss")).assertCountEquals(0)
+                awaitText("Pack history")
+                onAllNodes(hasText(TwinText.TITLE)).assertCountEquals(0)
+                onAllNodes(hasContentDescription("Boss is here")).assertCountEquals(0)
                 assertTrue(asked.none { "boss" in it.lowercase() || mine in it }, asked.toString())
-                onAllNodes(twin).onFirst().tapTile()
-                awaitText("Report this sticker")
             }
         }
     }
@@ -963,7 +953,25 @@ class UiSnapshotTest {
         }
     }
 
-    /** Edit profile mirrors Sticker.ly's: a photo can be chosen from the avatar and removed again. */
+    @Test fun defaultAvatarAndLikedPacksStayOnThisPhone() {
+        val library = libraryWith(emptyList())
+        val host = FakeHost()
+        val discover = DiscoverClient.create("", "")
+        val first = AppModel(host, library, discover)
+        val initial = first.defaultAvatar
+        assertTrue(initial in 0..15)
+        first.cycleDefaultAvatar()
+        first.toggleLikedPack("pack-one")
+        first.toggleLikedPack("pack-two")
+
+        val reopened = AppModel(host, library, discover)
+        assertEquals((initial + 1) % 16, reopened.defaultAvatar)
+        assertEquals(listOf("pack-two", "pack-one"), reopened.likedPackIds)
+        reopened.toggleLikedPack("pack-two")
+        assertEquals(listOf("pack-one"), AppModel(host, library, discover).likedPackIds)
+    }
+
+    /** The profile avatar can be replaced by a photo and restored to a default illustration. */
     @Test fun theProfilePhotoCanBeChosenAndRemoved() {
         val library = libraryWith(emptyList())
         val host = FakeHost().apply { prefs.putBoolean(AppModel.KEY_WELCOME, true) }
@@ -985,11 +993,7 @@ class UiSnapshotTest {
         }
     }
 
-    /**
-     * TODO 14: without a computer, the second WhatsApp is set up from the WhatsApp tab. Start opens the setup, the
-     * code field takes only digits, and Pair hands the 6 digits to the host.
-     */
-    @Test fun theSecondWhatsAppCanBeSetUpOnThePhone() {
+    @Test fun secondWhatsAppSetupIsHiddenWhilePaused() {
         val library = libraryWith(emptyList())
         val host = FakeHost().apply {
             prefs.putBoolean(AppModel.KEY_WELCOME, true)
@@ -1003,19 +1007,10 @@ class UiSnapshotTest {
                 CompositionLocalProvider(LocalDensity provides Density(2f)) { StickerDockRoot(host, library, discover, dark = false) }
             }
             tab("Profile")
-            tab("WhatsApp")  // the WhatsApp row on Profile opens the WhatsApp page
-            val start = hasText("Start setup") and hasClickAction()
-            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Your second WhatsApp")).fetchSemanticsNodes().isNotEmpty() }
-            onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(start)
-            press(start)
-            waitUntil(timeoutMillis = 5_000) { host.setupStarts == 1 }
-            awaitFragment("Waiting for")
-            host.setupState.value = DualSetupState(DualSetupStep.READY_FOR_CODE)
-            awaitFragment("Pairing screen found")
-            onAllNodes(hasSetTextAction()).onFirst().performTextInput("12a3456")
-            press(hasText("Pair") and hasClickAction())
-            waitUntil(timeoutMillis = 5_000) { host.pairingCodes == listOf("123456") }
-            awaitFragment("Pairing with Wireless debugging")
+            tab("WhatsApp")
+            awaitText("StickerDock keyboard")
+            onAllNodes(hasText("Start setup")).assertCountEquals(0)
+            onAllNodes(hasText("Show computer setup")).assertCountEquals(0)
         }
     }
 

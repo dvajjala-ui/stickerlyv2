@@ -8,6 +8,9 @@ The newest fact wins: correct a line instead of adding one below it.
 - 9 Dec: only admins get in, and only people in the table `admins` are admins. Before that day anybody could write.
 
 ## Open
+- **Public pack removal, community filter and editorial channels.** The pack editor has a confirmed action for one member.
+  Packs can be filtered by who published them. Upload packs can create and choose a StickerDock channel. Admin tests, lint,
+  type check and the production build passed. The new database changes are open on the live project.
 - **Grade 20 good and 20 bad stickers** (owner, Grade page). They teach the sticker judge, which has never run.
 - **Is everything running?** Overview shows the last factory runs, but not that collecting stopped (warn after 36 hours) or that no pack came out
   (after 48). Nothing sends a message when something stops. Rule: plain words, green or amber, and the one thing to do. No logs, no code.

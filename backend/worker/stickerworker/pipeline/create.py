@@ -315,6 +315,10 @@ def is_template(row: Row) -> bool:
     return str(row.get("site") or "").lower() == "imgflip"
 
 
+def is_creator_upload(row: Row) -> bool:
+    return str(row.get("collector") or "").lower() == "creator"
+
+
 def is_submitted(row: Row) -> bool:
     """A finished sticker that arrived ready-made, not a picture to make stickers from: a creator's own submission
     (creator_intake.py) or an owner upload (owner_intake.py). Re-analysing a refused one must not re-render it."""
@@ -490,8 +494,9 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
     # quality_signals.caption_parts. The quality judge gets the words as drawn, top then bottom, without the "/".
     caption_text = draft.caption.text if draft.caption else (draft.text[:200] or None)
     drawn = " ".join(draft.caption.parts).strip() if draft.caption else (caption_text or "")
+    creator_upload = is_creator_upload(row)
     report = gate.check(draft.data, kind=draft.kind, source_id=row["id"], caption_boxes=draft.caption_boxes,
-                        caption=drawn, hints=hints(row), facts=draft.facts)
+                        caption=drawn, hints=hints(row), facts=draft.facts, editorial=not creator_upload)
     # The sticker judge saw the finished sticker at chat size (gate.py). In "enforce" a sticker it would not send is
     # not published, and one it could not see yet waits for the next run: nothing is uploaded in either case.
     held = gate.held_by_judge(report)
@@ -504,7 +509,8 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
         return "rejected:near_duplicate"
     # Near-duplicate caption guard (ai/embeddings.py), off unless settings.embeddings.dedupe. The vector is reused as
     # this sticker's stored embedding after it publishes.
-    embedding, dup_id, dup_score = caption_embedding_check(ctx, caption_text, analysis.category)
+    embedding, dup_id, dup_score = (None, None, 0.0) if creator_upload else (
+        caption_embedding_check(ctx, caption_text, analysis.category))
     if dup_id is not None and dup_score >= ctx.settings.embeddings.threshold:
         return f"rejected:near_duplicate:{dup_id}:{dup_score:.2f}"
     signals = dict(report.signals)
@@ -659,9 +665,10 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
     # low is kept with its analysis and not published. The searches and topics that brought it lose yield (taste.py).
     # Asked after the planner, so a source it already keeps (a private child's photo) keeps that reason.
     # A redrawn stock photo is no stock photo any more, so its original's site is not held against it.
-    unfit = stickerfit.problem(analysis, site="" if drawn else str(row.get("site") or ""), template=is_template(row),
-                               rules=ctx.settings.sticker_fit)
-    if unfit:
+    # Creator uploads are finished stickers. Their editorial score does not decide whether they can publish.
+    if not is_creator_upload(row) and (unfit := stickerfit.problem(
+            analysis, site="" if drawn else str(row.get("site") or ""), template=is_template(row),
+            rules=ctx.settings.sticker_fit)):
         return {**done, "status": "rejected", "last_error": stickerfit.PREFIX + unfit}, \
             Counter(rejected=1, not_a_sticker=1)
     compatible_trends = art_trends(ctx, row) if drawn else source_trends(analysis, trends)
@@ -748,7 +755,7 @@ def claim_gap_sources(ctx: Context, limit: int, animated: bool | None) -> list[R
     if not themes or limit <= 0:
         return []
     try:
-        coverage = theme_gaps.preview(themes, ctx.store.published_stickers(), ctx.settings.packs.max_size)
+        coverage = theme_gaps.current_coverage(ctx.store, themes, ctx.settings.packs.max_size)
         open_gaps = [g for g in theme_gaps.gaps(themes, coverage)
                      if animated is None or (g.kind == "animated") == animated]
         pool = (ctx.store.peek_sources("analyzed", theme_gaps.POOL, by_score=True, animated=animated)
@@ -812,7 +819,7 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
     references = TemplateReferences(ctx)  # each template's published lines are read once per run (cached on ctx)
     made_way = 0  # waiting pictures already replaced by another source from the queue
     for row in rows:  # grows while the caption safety judge is down (the refill at the end of the loop)
-        if room <= 0 or gate.waiting:
+        if room <= 0 or (gate.waiting and not is_creator_upload(row)):
             ctx.store.update_source(row["id"], {"locked_until": None,
                                                 "attempts": max(0, int(row.get("attempts", 1)) - 1)})
             totals["deferred"] += 1

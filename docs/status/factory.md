@@ -4,6 +4,8 @@ The newest fact wins: correct a line instead of adding one below it. What is bui
 sticker are in [STICKER_RULES.md](../STICKER_RULES.md).
 
 ## Works
+- 29 Dec, local: 1,541 worker tests passed and 8 were skipped. The catalogue contract checks include optional sound metadata in
+  the local store. Factory changes still need a live run.
 - 25 Dec: 1,406 tests passed on 24 Dec, and every change since then with its own tests. It runs by itself on GitHub several times a day.
 - 25 Dec: a live run made 13 stickers on the newest code of that night; the caption check answered every time.
 - 25 Dec: 444 live stickers checked against today's rules (`safety-check`): four hidden, seven left for the owner
@@ -16,9 +18,8 @@ sticker are in [STICKER_RULES.md](../STICKER_RULES.md).
 ## Better stickers (the biggest step is still open)
 - **Cut out with a white outline by default.** Built, off (`recipes.cutout_default`) until the owner has approved samples. Three captioned cut-outs
   wait to be made again on a machine with rembg.
-- **The sticker judge has never run.** It needs a key (`JUDGE_API_KEY`) and the owner's 20 good and 20 bad grades. Before the key goes in: leave users'
-  uploads out of the judge (today it would send them, and the owner's uploads as pictures, to Gemini, against the rule that an upload never goes there),
-  and set `sticker_judge` to `record` (its default `enforce` holds stickers back from the first run; the admin has no switch for it).
+- **The sticker judge has never run.** It needs a key (`JUDGE_API_KEY`) and the owner's 20 good and 20 bad grades.
+  Set `sticker_judge` to `record` first. The default `enforce` holds stickers back from the first run, and the admin has no switch for it.
 - 18+ lines are tame. Rules, examples, another model and a separate call did not help; real people limit the edge.
 - AI restyle and drawn trend stickers are built and off. First 20 samples for the owner to judge.
 - **The "Playful Reactions" pack can't be made yet:** 3 of its 24 places are covered ([REACTION_PACK_PILOT.md](../REACTION_PACK_PILOT.md)).
@@ -26,6 +27,10 @@ sticker are in [STICKER_RULES.md](../STICKER_RULES.md).
 - Make GPT better, in order: the list at the end of [GPT_EDITOR.md](../GPT_EDITOR.md).
 
 ## Look for these in the next live runs
+- **Community uploads (#45).** Local regression tests cover file and safety checks, local quality scoring only, and exclusion from
+  automatically built editorial packs. Existing manually approved creator packs stay in their lane. Guest animation and sound uploads are open.
+- **Daily output (#52).** `test_analyze.py` verifies that bad or missing inputs no longer leave available reading slots idle when
+  there are usable pictures behind them. The provider's daily limit has not changed. Look at successful readings and stickers published per day.
 - `copies_put_last` in a run's summary; about 46 pictures a day (Groq's real ceiling); `caption_safety_waiting` going down.
 - App buttons left out of a crop, the small-text rule, marks and @handles read by tesseract: tested, never confirmed live.
 - The first caption, daily review and news topic that GPT delivered on its own schedule.
@@ -33,7 +38,6 @@ sticker are in [STICKER_RULES.md](../STICKER_RULES.md).
 ## Known faults
 - **The picture reader is told to crop watermarks away** (`ai/prompts.py`), against the rule that a creator's mark stays.
 - An actor's name can still become a search word: the first reading's tags are cleaned of swear words only, though an actor is never meant to be one.
-- The words printed on a user's upload still go to Gemini as text, for the near-duplicate caption check.
 - Google Trends topics are not cleaned of politics, religion, courts or illness, and GPT's caption sheets take the top 12 from the same table.
 - `budgets.image_gen_per_day` does nothing, but the admin still shows it. `ruff` is not in the `dev` extra, so GitHub never runs it.
 - An empty `GROQ_SAFETY_MODEL` switches the caption judge off and captions go out on our own rules alone (the live runs on GitHub are safe: they fall

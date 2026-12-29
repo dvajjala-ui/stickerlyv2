@@ -38,6 +38,19 @@ Status: ☐ not run · ✅ pass · ❌ fail · ⚠ partial. What was seen and wh
 | I1 | iPhone: the app builds on a Mac, simulator tests pass | `ios.yml` | ✅ 24 Dec, run 51533732577 |
 | I2 | iPhone: everything on a real one | the list in [IOS.md](IOS.md) | ☐ |
 
+## Accounts, sticker types and moderation (TODO 51)
+
+The local database flow in `backend/supabase/test/persona-sticker-flow.test.mjs` uses generated profiles and rows.
+It covers account isolation, the public feed and the three-report rule. These checks still need the app and live test setup.
+
+| Owns | Test |
+|---|---|
+| App, database | Browse with no account. Upload from a guest session without typing an email. Restart and check that the upload stays under the same profile. Sign in with an email on a second profile and verify that neither can see the other’s private uploads. |
+| App, factory | Use a still reaction, a wholesome baby sticker, an animated sticker and a clothed 18+ joke. Check that adult content stays out until opt-in and a possible child never goes into the adult lane. Include an invalid file, a duplicate and a taken-down file. |
+| Factory, database, admin | Publish a pack from the user lane and a pack from a named StickerDock editorial channel. Confirm their attribution and that their packs stay apart. Use generated accounts and original sample stickers. |
+| Admin, database, app, website | Report one sticker in a pack. Repeat the report as the same profile, then report as two other people. Check the sticker and the pack on the app and website. Verify the admin can restore it or remove just that member. |
+| Admin, database, app, website | After TODO 48 is built, check the same ticket number across the report and admin, optional email, a reviewed case at 23 hours, and an untouched case at 24 hours that hides its target but leaves the ticket open. |
+
 ## Without a phone
 - `gradlew :shared:jvmTest :androidApp:testDebugUnitTest`: 397 shared and 57 Android tests, 0 failed (25 Dec 2026).
 - UI snapshots: `$env:STICKERDOCK_SNAPSHOTS='1'; gradlew :shared:jvmTest --tests '*UiSnapshotTest*'` renders the

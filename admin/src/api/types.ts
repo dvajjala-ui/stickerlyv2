@@ -322,6 +322,7 @@ export interface Pack {
 
 export interface PackRow extends Pack {
   cover: Pick<Sticker, 'id' | 'file_path' | 'kind'> | null
+  community?: boolean
 }
 
 export interface PackItemRow {
@@ -333,6 +334,7 @@ export interface PackItemRow {
 
 export interface PackFilter {
   pack_type?: PackType
+  source?: 'community' | 'stickerdock'
   /** One status, or any of several (filtered by the database, so paging stays right). */
   status?: PackStatus | PackStatus[]
   q?: string

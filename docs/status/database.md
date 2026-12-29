@@ -8,15 +8,23 @@ The newest fact wins: correct a line instead of adding one below it. What is set
 - 23 Dec: two people on one phone each see only their own uploads.
 - Three reports hide a sticker or pack; a takedown keeps its fingerprints, so it can't come back.
 - 23 Dec: sign-in codes go out through the owner's Gmail.
+- 29 Dec, local: 94 database tests and 3 migration runner tests passed.
 
 ## Ready, waits for the owner's yes
+- **Public pack removal and editorial channels (#49, #46).** Local tests cover the admin-only actions, the pack version
+  and removed-member record, and the public StickerDock channel byline. See `pack-removal.test.mjs` and `editorial-channels.test.mjs`.
 - **`20261225000002_catalogue_only.sql`** closes a gap: until it is applied, anybody with the public key can read how a published sticker was made
   (`recipe`, `source_id`, `quality_signals`, `review_note`). Checked again on 25 Dec: still open.
 - **`20261225000003_hindi_search.sql`**: a search typed in Hindi letters finds the Hinglish stickers. On a copy of the live stickers "प्यार" finds 53 and "गुस्सा"
   64; today both find none. How to undo it is written at the top of the file.
-- `python backend/supabase/migrate.py` applies both at once; it can't leave one out. `python tools/discover_smoke.py` fails before and passes after.
+- `python backend/supabase/migrate.py` applies all pending migrations. Check the list with `--dry-run` before any approved live run.
 
 ## Open
+- **One crore stickers (#44).** `node catalogue-scale.mjs 250000` from `backend/supabase/test` measured the actual catalogue queries
+  on generated rows. On this PC the feed took about 1 ms and common or Hindi search about 1 second. A hosted Postgres test with
+  realistic captions, concurrent callers and more rows is open. Media capacity and cost are separate from search.
+- **Guest and signed-in test (#51).** `persona-sticker-flow.test.mjs` passes for separate uploads, age-filtered search and distinct
+  reports. The phone, live mailbox and 24-hour ticket flow are open.
 - **One key per service.** The factory, the GPT editor and the collector all use the server key, which opens everything. Limited roles have to be
   proven on a free test project first, file storage above all. If they don't work well, a small function with its own token per service
   does it, as `intake` does. After that the old server key is replaced.

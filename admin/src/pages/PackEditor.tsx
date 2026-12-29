@@ -85,6 +85,7 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
   const itemsDirty = ids.join(',') !== initialItems.map((s) => s.id).join(',')
   const dirty = isNew || metaDirty || itemsDirty
   const readOnly = pack?.status === 'taken_down'
+  const usePublicRemoval = pack?.status === 'published' || (pack?.status === 'hidden' && !!pack.published_at)
   // Anything worth asking about before leaving: edits to a saved pack, or a new pack with a title or stickers.
   const unsaved = isNew ? items.length > 0 || meta.title.trim() !== '' : dirty
   useLeaveGuard(unsaved && !readOnly)
@@ -110,6 +111,16 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
     })
   }
   const remove = (sid: string) => setItems((list) => list.filter((s) => s.id !== sid))
+
+  const removeFromPublicPack = (sid: string) => {
+    if (!pack || dirty || busy) return
+    if (!window.confirm('Remove this sticker from the public pack? People following this pack will get the change.')) return
+    void withBusy(async () => {
+      const result = await api.packs.removePublicSticker(pack.id, sid)
+      toast(result === 'unpublished' ? 'Sticker removed. The pack is now a draft.' : 'Sticker removed from the public pack')
+      onSaved(pack.id)
+    })
+  }
   const add = (s: StickerRow) => {
     if (items.length >= PACK_MAX) return toast(`A pack holds at most ${PACK_MAX} stickers`, 'error')
     if (ids.includes(s.id)) return
@@ -369,9 +380,17 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
                       <button className="btn-icon" disabled={i === items.length - 1} onClick={() => move(i, i + 1)} aria-label="Move down">
                         <Icon name="down" size={16} />
                       </button>
-                      <button className="btn-icon" onClick={() => remove(s.id)} aria-label="Remove from pack">
-                        <Icon name="x" size={16} />
-                      </button>
+                      {usePublicRemoval ? (
+                        <button className="btn-icon" onClick={() => removeFromPublicPack(s.id)}
+                          disabled={dirty || busy} aria-label="Remove from public pack"
+                          title={dirty ? 'Save the pack before removing a sticker' : 'Remove from public pack'}>
+                          <Icon name="x" size={16} />
+                        </button>
+                      ) : (
+                        <button className="btn-icon" onClick={() => remove(s.id)} aria-label="Remove from pack">
+                          <Icon name="x" size={16} />
+                        </button>
+                      )}
                     </span>
                   )}
                 </li>

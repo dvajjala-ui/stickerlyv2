@@ -12,7 +12,7 @@
       "emojis": {"type": "text[]", "always": true, "about": "At most three, for WhatsApp; may be empty"},
       "file_path": {"type": "text", "always": true, "about": "Path in the public bucket: /storage/v1/object/public/stickers/<file_path>"},
       "sha256": {"type": "text", "always": true, "about": "Of the file, 64 lower-case hex characters"},
-      "credit": {"type": "jsonb", "always": false, "about": "Where the picture came from: site, url, author, licence. Any of them may be missing. Must be shown when present"},
+      "credit": {"type": "jsonb", "always": false, "about": "Source site, URL, author and licence. An editorial_channel, when present, names the StickerDock channel that published it. Show the source credit and the channel when given"},
       "ai_generated": {"type": "boolean", "always": true, "about": "Whether the picture itself was made by AI"},
       "published_at": {"type": "timestamp with time zone", "always": false, "about": "When it was published"},
       "feed_score": {"type": "integer", "always": true, "about": "Order of the feed, highest first; the number itself means nothing"},
@@ -49,6 +49,7 @@
   },
   "functions": {
     "discover_pack_stickers": {"args": ["p_pack"], "returns": "discover_stickers"},
+    "discover_pack_removals": {"args": ["p_pack"], "returns": ["sticker_id", "sha256"]},
     "search_stickers": {"args": ["q", "include_adult", "max_rows"], "returns": "discover_stickers"},
     "search_stickers_v2": {"args": ["q", "include_adult", "p_category", "p_kind", "max_rows", "p_offset"], "returns": "discover_stickers"},
     "search_packs": {"args": ["q", "include_adult", "p_category", "p_kind", "max_rows"], "returns": "discover_packs"},

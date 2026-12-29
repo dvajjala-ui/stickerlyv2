@@ -43,7 +43,8 @@ create table if not exists stickers (
   quality_score integer, quality_reasons text not null default '[]', quality_signals text, render_phash text,
   topic text, search_text text, rank integer, published_at text, created_at text not null, updated_at text not null,
   film text, film_confidence real, dialogue text, song text, era text, occasion text, reaction text, situation text,
-  picture_text text, details_at text);
+  picture_text text, details_at text, sound_path text, sound_sha256 text, sound_ms integer, sound_bytes integer,
+  sound_format text);
 create table if not exists packs (
   id text primary key, slug text unique, title text not null, description text, kind text not null,
   rating text not null, category text, pack_type text not null, series text, volume integer not null default 1,
@@ -54,6 +55,8 @@ create table if not exists title_checks (kind text not null, name text not null,
   checked_at text not null, primary key (kind, name));
 create table if not exists pack_items (pack_id text not null, sticker_id text not null, position integer not null,
   added_at text not null, primary key (pack_id, sticker_id));
+create table if not exists pack_item_removals (pack_id text not null, sticker_id text not null,
+  primary key (pack_id, sticker_id));
 create table if not exists trends (
   id text primary key, day text not null, title text not null, summary text, keywords text not null default '[]',
   category text, source text not null default 'owner', source_urls text not null default '[]',
@@ -82,7 +85,8 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
                  "quality_signals": "text", "render_phash": "text", "topic": "text", "rank": "integer",
                  "film": "text", "film_confidence": "real", "dialogue": "text", "song": "text", "era": "text",
                  "occasion": "text", "reaction": "text", "situation": "text", "picture_text": "text",
-                 "details_at": "text", "hidden_reason": "text"},
+                 "details_at": "text", "hidden_reason": "text", "sound_path": "text", "sound_sha256": "text",
+                 "sound_ms": "integer", "sound_bytes": "integer", "sound_format": "text"},
     "packs": {"film": "text"},
     "ai_calls": {"units": "integer not null default 1"},
 }
@@ -454,6 +458,7 @@ class LocalStore:
         return self._select("stickers",
                             "select s.* from stickers s left join sticker_embeddings e on e.sticker_id = s.id "
                             "where s.status = 'published' and s.caption is not null and s.caption != '' "
+                            "and json_extract(s.credit, '$.site') is not 'community' "
                             "and e.sticker_id is null order by s.published_at desc, s.id desc limit ?", (limit,))
 
     def set_sticker_embedding(self, sticker_id: str, model: str, vector: Sequence[float]) -> None:
@@ -580,6 +585,14 @@ class LocalStore:
         marks = ",".join("?" for _ in ids)
         return self._select("pack_items", f"select pack_id, sticker_id, position from pack_items where pack_id in "
                                           f"({marks}) order by position asc", ids)
+
+    def pack_item_removals(self, pack_ids: Sequence[str]) -> list[Row]:
+        if not pack_ids:
+            return []
+        marks = ",".join("?" for _ in pack_ids)
+        return self._select("pack_item_removals",
+                            f"select pack_id, sticker_id from pack_item_removals where pack_id in ({marks})",
+                            pack_ids)
 
     def insert_pack(self, row: Row) -> Row:
         stamp = self._stamp()

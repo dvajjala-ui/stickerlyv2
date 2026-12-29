@@ -51,7 +51,7 @@ STICKERS = rows("discover_stickers", [
      "tags": ["wow"], "emojis": [], "file_path": "a.webp", "published_at": FRESH},
     {"id": "s2", "kind": "static", "rating": "general", "category": "reactions", "tags": [], "emojis": [],
      "file_path": "b.webp", "published_at": OLD, "reaction": "facepalm", "situation": "when the plan fails",
-     "credit": {"site": "pinterest", "url": "https://example.org/pin/1"}},
+     "credit": {"site": "pinterest", "url": "https://example.org/pin/1", "editorial_channel": "StickerDock · <Chai>"}},
     {"id": "s3", "caption": "bas", "kind": "static", "rating": "general", "category": "reactions", "tags": [], "emojis": [],
      "file_path": "c.webp", "published_at": OLD, "credit": {"author": "<b>Asha</b>", "url": "javascript:alert(1)"}},
 ])
@@ -204,6 +204,8 @@ def main():
             if (tiles[1].query_selector("img").get_attribute("alt") or "") != "facepalm: when the plan fails":
                 failures.append("wordless sticker's picture is not described")
             if tiles[1].query_selector("a.credit[href='https://example.org/pin/1']") is None: failures.append("credit does not link to its source")
+            channel = tiles[1].query_selector(".editorial")
+            if channel is None or channel.inner_text() != "StickerDock · <Chai>": failures.append("editorial byline is missing or unsafe")
             if by is None or by.inner_text() != "By <b>Asha</b>" or by.get_attribute("href"): failures.append("a credit's name or link is not safe")
             page.fill("#q", "plan fails"); page.wait_for_timeout(300)
             if len(page.query_selector_all("figure.tile")) != 1: failures.append("search does not read what a sticker says without words")

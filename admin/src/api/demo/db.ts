@@ -41,6 +41,7 @@ export interface DemoDb {
   stickers: Sticker[]
   packs: Pack[]
   packItems: DemoPackItem[]
+  packItemRemovals: Set<string>
   reports: Report[]
   takedowns: Takedown[]
   trends: Trend[]
@@ -66,6 +67,7 @@ export function emptyDemoDb(latencyMs = 0): DemoDb {
     stickers: [],
     packs: [],
     packItems: [],
+    packItemRemovals: new Set(),
     reports: [],
     takedowns: [],
     trends: [],

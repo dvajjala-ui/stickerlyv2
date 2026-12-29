@@ -2,6 +2,7 @@ package app.stickerdock.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -85,9 +86,11 @@ import app.stickerdock.core.Rating
 import app.stickerdock.core.StickerKind
 import app.stickerdock.core.StickerRules
 import app.stickerdock.core.Tags
+import app.stickerdock.discover.RemotePack
 import app.stickerdock.discover.RemoteSticker
 import app.stickerdock.host.WhatsAppState
 import app.stickerdock.library.Library
+import app.stickerdock.library.Origin
 import app.stickerdock.library.PackInfo
 import app.stickerdock.library.PackTidy
 import app.stickerdock.library.SavedTray
@@ -100,6 +103,25 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Provenance is recorded at import time. A restored sticker can predate source tracking. */
+internal fun stickerSourceText(origin: String): String? = when (origin) {
+    Origin.DISCOVER.name -> "From Discover"
+    Origin.CREATE.name -> "Made by you"
+    Origin.IMPORT.name -> "Imported"
+    Origin.SHARE.name -> "Shared from app"
+    Origin.RESTORE.name -> "From backup"
+    else -> null
+}
+
+@Composable
+private fun SourceLabel(origin: String) {
+    stickerSourceText(origin)?.let {
+        Text(it, Modifier.fillMaxWidth().padding(top = 2.dp),
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
 
 private enum class LibraryMode { STICKERS, PACKS }
 private const val PAGE = 300
@@ -114,11 +136,13 @@ enum class MineView { STICKERS, PACKS, LIKED, SENT }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Unit, scope: CoroutineScope, packsRequest: Int = 0,
-                  mineRequestView: MineView = MineView.PACKS, onOpenRemoteSticker: (RemoteSticker) -> Unit) {
+                  mineRequestView: MineView = MineView.PACKS, onOpenRemoteSticker: (RemoteSticker) -> Unit,
+                  onOpenWhatsApp: (() -> Unit)? = null, onOpenRemotePack: ((RemotePack) -> Unit)? = null) {
     val library = app.library
     val host = app.host
     val snackbar = LocalSnackbar.current
     var mode by rememberSaveable { mutableStateOf(LibraryMode.STICKERS) }
+    var likedPacksOpen by rememberSaveable { mutableStateOf(false) }
     var handledPacksRequest by rememberSaveable { mutableStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     var kindFilter by rememberSaveable { mutableStateOf(KindFilter.ALL) }
@@ -167,6 +191,7 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                 MineView.SENT -> { mode = LibraryMode.STICKERS; kindFilter = KindFilter.SENT }
             }
             query = ""
+            likedPacksOpen = false
             app.vaultOpen = false
             handledPacksRequest = packsRequest
         }
@@ -270,13 +295,33 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
             Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 PillTabs(LibraryMode.entries, mode, { if (it == LibraryMode.STICKERS) "Stickers" else "Packs · ${packs.size}" },
-                    { mode = it; endPackPick() }, Modifier.weight(1f))
-                if (mode == LibraryMode.PACKS && !pickingPacks && visiblePacks.isNotEmpty()) TextButton({ packSelectMode = true },
+                    { mode = it; likedPacksOpen = false; endPackPick() }, Modifier.weight(1f))
+                if (mode == LibraryMode.PACKS && !likedPacksOpen && !pickingPacks && visiblePacks.isNotEmpty()) TextButton({ packSelectMode = true },
                     contentPadding = PaddingValues(horizontal = Spacing.sm)) { Text("Select") }
                 if (app.vaultOpen) TextButton({ app.vaultOpen = false }) { Text("Close vault") }
                 else TextButton({ showImport = true }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
                     Icon(Icons.Filled.Add, null, Modifier.size(18.dp))
                     Text("Add", Modifier.padding(start = 2.dp))
+                }
+            }
+            if (mode == LibraryMode.PACKS && !app.vaultOpen && !pickingPacks) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.lg),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    TextButton({
+                        mode = LibraryMode.STICKERS
+                        likedPacksOpen = false
+                        query = ""
+                        kindFilter = KindFilter.FAVORITES
+                    }) {
+                        Icon(DockIcons.Heart, null, Modifier.size(18.dp))
+                        Text("Liked pack", Modifier.padding(start = Spacing.xs))
+                    }
+                    if (app.discover.configured && onOpenRemotePack != null) {
+                        TextButton({ likedPacksOpen = !likedPacksOpen; query = "" }) {
+                            Text(if (likedPacksOpen) "My packs" else "Liked packs")
+                        }
+                    }
+                    onOpenWhatsApp?.let { TextButton(it) { Text("WhatsApp packs") } }
                 }
             }
             if (mode == LibraryMode.STICKERS) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -338,15 +383,18 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                         // (owner, 12 Dec — Sticker.ly style, replacing the chip-row Select button). While selecting, a
                         // tap picks or drops it, and a hold-and-drag picks a run. TalkBack can also reach Like.
                         val picked = item.id in selection
-                        StickerTile(
-                            model = app.model(item), description = item.spokenName(packNames[item.id]), selected = picked,
-                            favorite = item.favorite, animated = item.kind == StickerKind.ANIMATED,
-                            onLike = if (selecting) null else ({ SendFirst.toggleFavorite(app, item) }),
-                            onClickLabel = if (selecting) StickerGestures.select(picked) else StickerGestures.OPEN,
-                            onLongClickLabel = if (selecting) null else StickerGestures.select(false),
-                            onClick = { if (selecting) selection = selection.toggle(item.id) else detailId = item.id },
-                            onLongClick = if (selecting) null else ({ selectMode = true; selection = setOf(item.id) }),
-                        )
+                        Column {
+                            StickerTile(
+                                model = app.model(item), description = item.spokenName(packNames[item.id]), selected = picked,
+                                favorite = item.favorite, animated = item.kind == StickerKind.ANIMATED,
+                                onLike = if (selecting) null else ({ SendFirst.toggleFavorite(app, item) }),
+                                onClickLabel = if (selecting) StickerGestures.select(picked) else StickerGestures.OPEN,
+                                onLongClickLabel = if (selecting) null else StickerGestures.select(false),
+                                onClick = { if (selecting) selection = selection.toggle(item.id) else detailId = item.id },
+                                onLongClick = if (selecting) null else ({ selectMode = true; selection = setOf(item.id) }),
+                            )
+                            if (!app.vaultOpen && !selecting) SourceLabel(item.origin)
+                        }
                     }
                     if (likedFromDiscover.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "liked-discover-heading") { SectionRow("From Discover") }
@@ -369,6 +417,8 @@ fun LibraryScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Uni
                         }
                     }
                 }
+                likedPacksOpen && onOpenRemotePack != null && !app.vaultOpen ->
+                    LikedPacks(app, query, onOpenRemotePack)
                 visiblePacks.isEmpty() && query.isNotBlank() -> EmptyState("No pack called “${query.trim()}”",
                     if (packs.isEmpty()) "You have no packs yet. Clear the search to start one."
                     else "Check the spelling, or clear the search to see all ${packs.size} of your packs.",
@@ -592,6 +642,43 @@ private fun TidyPacksCard(summary: PackTidy.Summary, busy: Boolean, onDismiss: (
 }
 
 /** No stickers for this search or chip: say why, and offer the way out (phone check 8 Dec: these were blank screens). */
+@Composable
+private fun LikedPacks(app: AppModel, query: String, onOpen: (RemotePack) -> Unit) {
+    val ids = app.likedPackIds
+    val adult = app.adultEnabled
+    var retry by remember { mutableStateOf(0) }
+    val result by produceState<Result<List<RemotePack>>?>(null, ids, adult, retry) {
+        value = null
+        value = try {
+            val rows = app.discover.packsByIds(ids, adult).associateBy { it.id }
+            Result.success(ids.mapNotNull(rows::get))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Result.failure(failure)
+        }
+    }
+    val packs = result?.getOrNull()?.filter { (adult || !it.adult) && it.title.contains(query.trim(), ignoreCase = true) }
+    when {
+        ids.isEmpty() -> EmptyState("No liked packs yet", "Open a pack in Discover and tap the heart to keep it here.")
+        result?.isFailure == true -> LoadFailed({ retry++ }, Modifier.padding(Spacing.lg))
+        packs == null -> Text("Loading liked packs…", Modifier.padding(Spacing.lg))
+        packs.isEmpty() -> EmptyState("No liked packs to show", "Available packs that match your settings and search show up here.")
+        else -> LazyColumn(contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm)) {
+            items(packs, key = { it.id }) { pack ->
+                ListItem(
+                    headlineContent = { Text(pack.title) },
+                    supportingContent = { Text("${pack.stickerCount} stickers") },
+                    trailingContent = {
+                        IconButton({ app.toggleLikedPack(pack.id) }) { Icon(DockIcons.HeartFilled, "Unlike pack") }
+                    },
+                    modifier = Modifier.clickableRow { onOpen(pack) },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun StickersEmpty(query: String, kindFilter: KindFilter, vault: Boolean, host: app.stickerdock.host.HostActions,
                           onClearSearch: () -> Unit, onShowAll: () -> Unit) {

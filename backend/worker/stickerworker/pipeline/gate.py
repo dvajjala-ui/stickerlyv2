@@ -65,9 +65,10 @@ class QualityGate:
     # ------------------------------------------------------------ scoring
     def check(self, data: bytes, *, kind: str, source_id: str | None, caption_box: Box4 | None = None,
               caption: str = "", hints: Sequence[str] = (), caption_boxes: Sequence[Box4] = (),
-              facts: ChatFacts | None = None) -> QualityReport:
+              facts: ChatFacts | None = None, editorial: bool = True) -> QualityReport:
         """Score one validated sticker that is about to publish (rejected variants never reach the gate).
-        `caption_boxes`: every caption box, top first (a two-part joke has two); `caption_box` is one of them."""
+        `caption_boxes`: every caption box, top first (a two-part joke has two); `caption_box` is one of them.
+        Community uploads get local scoring only; their safety check has already run."""
         try:
             image, durations = decode_frames(data)
             phash = render_phash(image)
@@ -80,9 +81,10 @@ class QualityGate:
             report = QualityReport(0, ("quality_check_failed",), {"error": type(error).__name__}, 0, 0)
             self._count(report)
             return report
-        if self._judge_wanted(report):
-            report = self._judge(report, image, data, kind=kind, caption=caption, hints=hints)
-        report = self._ask_sticker_judge(report, data, kind=kind, caption=caption)
+        if editorial:
+            if self._judge_wanted(report):
+                report = self._judge(report, image, data, kind=kind, caption=caption, hints=hints)
+            report = self._ask_sticker_judge(report, data, kind=kind, caption=caption)
         self._count(report)
         return report
 

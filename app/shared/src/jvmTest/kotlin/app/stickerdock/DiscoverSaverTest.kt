@@ -6,6 +6,7 @@ import app.stickerdock.discover.DiscoverClient
 import app.stickerdock.discover.DiscoverSaver
 import app.stickerdock.discover.RemotePack
 import app.stickerdock.library.Library
+import app.stickerdock.library.Origin
 import app.stickerdock.library.StickerFiles
 import app.stickerdock.library.StickerFilter
 import io.ktor.client.HttpClient
@@ -43,6 +44,8 @@ class DiscoverSaverTest {
     private var clock = 1_000L
     private var seq = 0
     private var version = 1L
+    private var packPublic = true
+    private val removals = mutableMapOf<String, String>()
     private var broken: String? = null           // this file answers with an error
     private var gate: CompletableDeferred<Unit>? = null   // when set, s3 waits for it
     private val published = mutableListOf("s1", "s2", "s3")
@@ -60,9 +63,14 @@ class DiscoverSaverTest {
             val path = request.url.encodedPath
             when {
                 path.endsWith("/rest/v1/discover_packs") ->
-                    respond("""[{"id":"P","title":"Office","version":$version,"sticker_count":${published.size}}]""", HttpStatusCode.OK, json)
+                    respond(if (packPublic) """[{"id":"P","title":"Office","version":$version,"sticker_count":${published.size}}]""" else "[]",
+                        HttpStatusCode.OK, json)
                 path.endsWith("/rest/v1/rpc/discover_pack_stickers") ->
                     respond(published.joinToString(",", "[", "]") { """{"id":"$it","file_path":"$it.webp"}""" }, HttpStatusCode.OK, json)
+                path.endsWith("/rest/v1/rpc/discover_pack_removals") ->
+                    respond(removals.entries.joinToString(",", "[", "]") { (id, sha) ->
+                        """{"sticker_id":"$id","sha256":"$sha"}"""
+                    }, HttpStatusCode.OK, json)
                 "/storage/v1/object/public/stickers/" in path && broken != null && path.endsWith(broken!!) ->
                     respondError(HttpStatusCode.NotFound)
                 "/storage/v1/object/public/stickers/" in path -> {
@@ -118,5 +126,26 @@ class DiscoverSaverTest {
         version = 3
         saver.refreshFollowed()
         assertEquals(2, lib.packStickers(packId).size)
+    }
+
+    @Test fun explicitPackRemovalReachesSavedCopiesWithoutDeletingTheSticker() = runBlocking {
+        lib.addSticker(bytes.getValue("s1"), Origin.IMPORT)
+        val saver = saver()
+        val packId = saver.savePack(RemotePack("P", "Office", version = 1, stickerCount = 3)).id
+        val (first, second, third) = lib.packStickers(packId)
+        assertEquals(Origin.IMPORT.name, first.origin, "The same file was already in the user's library")
+
+        removals["s1"] = first.sha256
+        packPublic = false
+        assertEquals(1, saver.refreshFollowed())
+        assertEquals(listOf(second.id, third.id), lib.packStickers(packId).map { it.id })
+        assertEquals(first.id, lib.sticker(first.id)?.id)
+
+        lib.setFollowUpdates(packId, false)
+        removals["s2"] = second.sha256
+        assertEquals(1, saver.refreshFollowed())
+        assertEquals(listOf(third.id), lib.packStickers(packId).map { it.id })
+        assertEquals(second.id, lib.sticker(second.id)?.id)
+        assertEquals(0, saver.refreshFollowed(), "The same removal can be fetched again without touching the pack")
     }
 }

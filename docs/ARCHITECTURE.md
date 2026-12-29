@@ -3,6 +3,8 @@
 Today no service calls another one. They all meet in one database. What passes there is written down in the folder
 `contracts/`, which belongs to the database service. How a service works inside stands on its own page.
 
+For the optional private Drive store for reference images and the staged rollout, see [REFERENCE_STORAGE_PLAN.md](REFERENCE_STORAGE_PLAN.md).
+
 ```mermaid
 flowchart LR
   pinterest([Pinterest]) --> collector[Collector]

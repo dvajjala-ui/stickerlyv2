@@ -377,11 +377,13 @@
     try { const u = new URL(c.url); if (u.protocol === "https:" || u.protocol === "http:") url = u.href; } catch {}
     return url ? `<a class="credit" href="${esc(url)}" target="_blank" rel="noopener nofollow">${esc(name)}</a>` : `<span class="credit">${esc(name)}</span>`;
   }
+  const editorialByline = (s) => typeof s.credit?.editorial_channel === "string"
+    ? `<span class="credit editorial">${esc(s.credit.editorial_channel)}</span>` : "";
   const reportButton = (type, id, name) =>
     `<button class="report" type="button" data-type="${type}" data-id="${esc(id)}" aria-label="${esc("Report " + (name || type))}">Report</button>`;
   const tile = (s) => `
         <figure class="tile"><div class="thumb"><img loading="lazy" src="${img(s.file_path)}" alt="${alt(s)}"></div>
-        <figcaption class="tmeta">${label(s)}<div class="row2">${chips(s)}</div><div class="tfoot">${credit(s)}${reportButton("sticker", s.id, s.caption || s.reaction)}</div></figcaption></figure>`;
+        <figcaption class="tmeta">${label(s)}<div class="row2">${chips(s)}</div>${editorialByline(s)}<div class="tfoot">${credit(s)}${reportButton("sticker", s.id, s.caption || s.reaction)}</div></figcaption></figure>`;
 
   function renderCats(list) {
     const found = [...new Set(list.filter(x => adult || !isAdult(x)).map(x => (x.category||"").toLowerCase()).filter(Boolean))].sort();

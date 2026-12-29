@@ -12,7 +12,8 @@ import httpx
 
 from .. import vocab
 from ..timeutil import iso, parse_iso, utcnow
-from .base import Row, StoreError
+from .base import SOURCES_BUCKET, Row, StoreError
+from .drive_references import DriveReferences, reference_hash
 
 MAX_DOWNLOAD_BYTES = 12_000_000
 _RETRY_STATUSES = {500, 502, 503, 504}
@@ -51,7 +52,8 @@ class SupabaseStore:
     kind = "supabase"
 
     def __init__(self, url: str, key: str, *, transport: httpx.BaseTransport | None = None,
-                 timeout: float = 30.0, sleep: Callable[[float], None] = time.sleep) -> None:
+                 timeout: float = 30.0, sleep: Callable[[float], None] = time.sleep,
+                 reference_drive: DriveReferences | None = None, write_references_to_drive: bool = False) -> None:
         base = url.rstrip("/")
         if not (base.startswith("https://") or base.startswith(("http://localhost", "http://127.0.0.1"))):
             raise StoreError("SUPABASE_URL must be an https:// URL")
@@ -59,9 +61,13 @@ class SupabaseStore:
             raise StoreError("SUPABASE_SECRET_KEY is not set")
         self._http = httpx.Client(base_url=base, timeout=timeout, transport=transport, headers=auth_headers(key))
         self._sleep = sleep
+        self.reference_drive = reference_drive
+        self.write_references_to_drive = write_references_to_drive
 
     def close(self) -> None:
         self._http.close()
+        if self.reference_drive is not None:
+            self.reference_drive.close()
 
     # ------------------------------------------------------------ transport
     def _call(self, method: str, path: str, *, params: dict[str, str] | None = None, json_body: Any = None,
@@ -263,13 +269,33 @@ class SupabaseStore:
                 for status in ("new", "screened", "analyzed")}
 
     # ------------------------------------------------------------ files
+    def reference_archive_record(self, path: str) -> Row:
+        digest = reference_hash(path)
+        if digest is None:
+            raise StoreError("Reference does not have an eligible editorial source path")
+        rows = self._select("source_images", {
+            "select": "sha256,phash,source_url,page_url,status,mime,minors,nsfw", "storage_path": f"eq.{path}",
+            "sha256": f"eq.{digest}", "limit": "1",
+        })
+        if not rows or rows[0]["status"] != "used" or rows[0]["minors"] is not False or rows[0]["nsfw"] != "none":
+            raise StoreError("Choose a used general reference with no minors")
+        return rows[0]
+
     def download(self, bucket: str, path: str) -> bytes:
+        if bucket == SOURCES_BUCKET and self.reference_drive is not None and reference_hash(path) is not None:
+            archived = self.reference_drive.download(path)
+            if archived is not None:
+                return archived
         data = self._call("GET", f"/storage/v1/object/{bucket}/{quote(path, safe='/')}").content
         if len(data) > MAX_DOWNLOAD_BYTES:
             raise StoreError("download exceeds size limit")
         return data
 
     def upload(self, bucket: str, path: str, data: bytes, content_type: str, cache_seconds: int = 3600) -> None:
+        if (bucket == SOURCES_BUCKET and self.write_references_to_drive
+                and self.reference_drive is not None and reference_hash(path) is not None):
+            self.reference_drive.upload(path, data, content_type)
+            return
         self._call("POST", f"/storage/v1/object/{bucket}/{quote(path, safe='/')}", content=data, headers={
             "Content-Type": content_type, "x-upsert": "true", "cache-control": f"max-age={cache_seconds}"})
 
@@ -322,7 +348,7 @@ class SupabaseStore:
         # built on a live project even though the column is populated. (store/local.py selects * so it was fine.)
         return self._select_all("stickers", {
             "select": "id,kind,rating,category,quality,caption,language,tags,description,topic,trend_id,file_path,"
-                      "published_at,created_at,status,source_id,sha256,phash,recipe,bytes",
+                      "published_at,created_at,status,source_id,sha256,phash,recipe,bytes,credit",
             "status": "eq.published", "order": "published_at.desc,id.desc"}, cap=limit)
 
     def stickers_by_id(self, ids: Sequence[str]) -> list[Row]:
@@ -330,7 +356,7 @@ class SupabaseStore:
         for batch in _batches(list(ids), 50):
             rows += self._select("stickers", {"select": "id,status,quality,kind,rating,category,topic,file_path,"
                                                         "source_id,sha256,phash,caption,language,tags,description,"
-                                                        "recipe,bytes,published_at,quality_signals",
+                                                        "recipe,bytes,published_at,quality_signals,credit",
                                               "id": _in(batch)})
         return rows
 
@@ -357,6 +383,20 @@ class SupabaseStore:
             # across pages.
             rows += self._select_all("pack_items", {"select": "pack_id,sticker_id,position", "pack_id": _in(batch),
                                                     "order": "pack_id.asc,position.asc"})
+        return rows
+
+    def pack_item_removals(self, pack_ids: Sequence[str]) -> list[Row]:
+        rows: list[Row] = []
+        for batch in _batches(pack_ids, 40):
+            try:
+                rows += self._select_all("pack_item_removals", {
+                    "select": "pack_id,sticker_id", "pack_id": _in(batch),
+                    "order": "pack_id.asc,sticker_id.asc",
+                })
+            except StoreError as error:
+                if "HTTP 404 PGRST205" in str(error):
+                    return []  # The add-only migration has not been applied to this project yet.
+                raise
         return rows
 
     def insert_pack(self, row: Row) -> Row:
@@ -559,6 +599,7 @@ class SupabaseStore:
         rows = self._select("stickers", {
             "select": "id,caption,category,status,published_at,sticker_embeddings(sticker_id)",
             "status": "eq.published", "caption": "not.is.null",
+            "or": "(credit->>site.is.null,credit->>site.neq.community)",
             "order": "published_at.desc,id.desc", "limit": str(max(limit * 5, 200))})
         out = []
         for r in rows:

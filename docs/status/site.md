@@ -3,6 +3,7 @@
 The newest fact wins: correct a line instead of adding one below it.
 
 ## Works
+- 29 Dec, `site/smoke.py`: a named editorial channel shows beside the source credit when the catalogue gives both.
 - 25 Dec, `site/smoke.py`: search through the server, best match first; the age question before anything 18+, also for a shared link; a Report button on
   every sticker and pack; source credit; contrast; five screen sizes; an iPhone gets no Android file.
 - 25 Dec, on the live page: every link and all 444 sticker files answered.

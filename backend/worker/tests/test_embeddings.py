@@ -128,6 +128,16 @@ def test_embed_stage_backfills_published_captions(ctx):
     assert len(ctx.store.caption_embeddings(10)) == 2
 
 
+def test_embed_stage_leaves_community_upload_captions_out(ctx):
+    published(ctx.store, "editorial", "hello")
+    published(ctx.store, "community", "private submitter text")
+    ctx.store.update_sticker("community", {"credit": {"site": "community", "author": "creator"}})
+    ctx.embedder = FakeEmbedder()
+    ctx.settings = parse_settings({"embeddings": {"enabled": True, "per_day": 100}})
+    assert stage.run(ctx)["embedded"] == 1
+    assert [row["sticker_id"] for row in ctx.store.caption_embeddings(10)] == ["editorial"]
+
+
 def test_embed_stage_is_off_without_an_embedder(ctx):
     assert stage.run(ctx) == {"skipped": "embeddings_off"}
 

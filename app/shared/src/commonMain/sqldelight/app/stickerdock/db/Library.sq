@@ -125,6 +125,28 @@ CREATE TABLE import_item (
     PRIMARY KEY (session_id, source_key)
 );
 
+-- The latest checked reset keeps the original rows and an independent copy of each sticker for easy recovery.
+CREATE TABLE library_reset (
+    sticker_id TEXT NOT NULL PRIMARY KEY,
+    deleted_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+);
+
+resetCandidates:
+SELECT id, sha256 FROM sticker WHERE deleted_at IS NULL AND vault = 0;
+
+resetEntries:
+SELECT * FROM library_reset;
+
+resetEntryById:
+SELECT * FROM library_reset WHERE sticker_id = ?;
+
+insertResetEntry:
+INSERT INTO library_reset(sticker_id, deleted_at, expires_at) VALUES (?, ?, ?);
+
+removeResetEntry:
+DELETE FROM library_reset WHERE sticker_id = ?;
+
 -- ---------- stickers ----------
 insertSticker:
 INSERT INTO sticker(id, sha256, kind, rating, vault, byte_size, frame_count, duration_ms, label, tags, emojis,
@@ -342,7 +364,8 @@ softDeleteSticker:
 UPDATE sticker SET deleted_at = :now, updated_at = :now WHERE id = :id;
 
 purgeableStickers:
-SELECT id FROM sticker WHERE deleted_at IS NOT NULL AND deleted_at < :before;
+SELECT id FROM sticker WHERE deleted_at IS NOT NULL AND deleted_at < :before
+    AND NOT EXISTS (SELECT 1 FROM library_reset WHERE library_reset.sticker_id = sticker.id);
 
 purgeSticker:
 DELETE FROM sticker WHERE id = ?;
@@ -425,6 +448,10 @@ packStickers:
 SELECT s.* FROM pack_item pi JOIN sticker s ON s.id = pi.sticker_id
 WHERE pi.pack_id = ? AND s.deleted_at IS NULL
 ORDER BY pi.position, s.created_at;
+
+packStickerIdentity:
+SELECT s.id, s.origin, s.origin_ref, s.sha256 FROM pack_item pi
+JOIN sticker s ON s.id = pi.sticker_id WHERE pi.pack_id = ?;
 
 -- A pack card shows five thumbnails (with LIMIT 4 the fifth box stayed blank).
 packPreview:

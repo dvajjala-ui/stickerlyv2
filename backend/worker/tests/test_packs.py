@@ -19,7 +19,7 @@ from stickerworker.config import Env
 from stickerworker.imaging import compose
 from stickerworker.imaging.encode import encode_static
 from stickerworker.imaging.validate import inspect_tray
-from stickerworker.pipeline import packs
+from stickerworker.pipeline import packs, theme_gaps
 from stickerworker.pipeline.context import Context
 from stickerworker.settings import parse_settings
 from stickerworker.store import LocalStore
@@ -705,3 +705,43 @@ def test_theme_caps_at_15_refills_and_demotes_the_same_pack_after_takedowns(ctx,
     (demoted,) = store.packs()
     assert (demoted["id"], demoted["status"], demoted["sticker_count"]) == (pack["id"], "draft", 2)
     assert packs.run(ctx)["packs_updated"] == 0
+
+
+def test_community_sticker_does_not_join_an_editorial_series(ctx, store):
+    community = add_sticker(store, caption="Boss ka drama from a community artist")
+    store.update_sticker(community["id"], {"credit": {"site": "community", "author": "creator"}})
+    editorial = add_sticker(store, caption="Boss ka drama from the factory")
+    packs.run(ctx)
+    (pack,) = store.packs()
+    assert member_ids(store, pack) == {editorial["id"]}
+
+
+def test_series_does_not_readd_an_admin_removed_member(ctx, store):
+    removed = add_sticker(store, caption="Boss ka drama 1")
+    kept = add_sticker(store, caption="Boss ka drama 2")
+    packs.run(ctx)
+    (pack,) = store.packs()
+    store.remove_pack_items(pack["id"], [removed["id"]])
+    store.db.execute("insert into pack_item_removals values (?, ?)", (pack["id"], removed["id"]))
+    add_sticker(store, caption="Boss ka drama 3")
+    packs.run(ctx)
+    assert removed["id"] not in member_ids(store, pack)
+    assert kept["id"] in member_ids(store, pack)
+
+
+def test_reaction_theme_and_preview_skip_a_removed_sticker(ctx, store):
+    removed = add_sticker(store, caption="Surprise", quality=10)
+    replacement = add_sticker(store, caption="What a surprise", quality=7)
+    ctx.settings = parse_settings({"pack_themes": [{
+        "id": "office-reactions", "category": "office", "title": "Office Reactions",
+        "reactions": [["Surprise"]],
+    }]})
+    packs.run(ctx)
+    (pack,) = store.packs()
+    assert member_ids(store, pack) == {removed["id"]}
+    store.remove_pack_items(pack["id"], [removed["id"]])
+    store.db.execute("insert into pack_item_removals values (?, ?)", (pack["id"], removed["id"]))
+    first, _ = theme_gaps.current_coverage(store, ctx.settings.pack_themes, ctx.settings.packs.max_size)
+    assert first.covered == (("Surprise", replacement["id"]),)
+    packs.run(ctx)
+    assert member_ids(store, pack) == {replacement["id"]}

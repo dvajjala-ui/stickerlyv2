@@ -17,6 +17,7 @@ data class CreateRecipe(
     val stamp: String = "",
     /** A text sticker: no photo, the caption large in the middle (and the stamp above it). */
     val textOnly: Boolean = false,
+    val frame: PhotoFrame = PhotoFrame.NONE,
 )
 
 /** Coloured cards drawn behind the subject, inside WhatsApp's 16 px margin. */
@@ -57,28 +58,29 @@ data class Look(
     val outline: Boolean = true,
     val captionAtTop: Boolean = false,
     val sample: String = "",
+    val frame: PhotoFrame = PhotoFrame.NONE,
 ) {
     fun applyTo(recipe: CreateRecipe): CreateRecipe = recipe.copy(
         outline = outline, backdrop = backdrop, captionStyle = captionStyle, stamp = stamp, captionAtTop = captionAtTop,
-        caption = recipe.caption.ifBlank { sample },
+        caption = recipe.caption.ifBlank { sample }, frame = frame,
     )
 
     fun matches(recipe: CreateRecipe): Boolean = recipe.outline == outline && recipe.backdrop == backdrop &&
-        recipe.captionStyle == captionStyle && recipe.stamp == stamp && recipe.captionAtTop == captionAtTop
+        recipe.captionStyle == captionStyle && recipe.stamp == stamp && recipe.captionAtTop == captionAtTop && recipe.frame == frame
 
     companion object {
         val ALL = listOf(
             Look("Classic", Backdrop.NONE, CaptionLook.CLASSIC),
-            Look("Meme", Backdrop.NONE, CaptionLook.MEME_YELLOW, captionAtTop = true, sample = "Bas kar pagle"),
-            Look("Sunburst", Backdrop.SUNBURST, CaptionLook.CLASSIC, sample = "Kya baat hai!"),
-            Look("On fire", Backdrop.SUNBURST, CaptionLook.MEME_YELLOW, "🔥", sample = "Aag laga di"),
-            Look("Love", Backdrop.PINK_BURST, CaptionLook.CLASSIC, "❤️", sample = "Pyaar ho gaya"),
-            Look("Shy", Backdrop.PINK_BURST, CaptionLook.LABEL, "👉👈", sample = "Sharma gaye"),
-            Look("Heartbreak", Backdrop.NIGHT, CaptionLook.CLASSIC, "💔", sample = "Dil toot gaya"),
-            Look("Dead", Backdrop.NONE, CaptionLook.LABEL, "💀", sample = "Main toh gaya"),
-            Look("LOL", Backdrop.SKY, CaptionLook.CLASSIC, "😂", sample = "Hasi nahi ruk rahi"),
-            Look("Headline", Backdrop.SKY, CaptionLook.LABEL, outline = false, captionAtTop = true, sample = "Breaking news"),
-            Look("Plain", Backdrop.NONE, CaptionLook.CLASSIC, outline = false),
+            Look("Meme", Backdrop.NONE, CaptionLook.MEME_YELLOW, captionAtTop = true, sample = "Bas kar pagle", frame = PhotoFrame.ROUNDED),
+            Look("Sunburst", Backdrop.SUNBURST, CaptionLook.CLASSIC, sample = "Kya baat hai!", frame = PhotoFrame.ROUND),
+            Look("On fire", Backdrop.SUNBURST, CaptionLook.MEME_YELLOW, "🔥", sample = "Aag laga di", frame = PhotoFrame.ROUNDED),
+            Look("Love", Backdrop.PINK_BURST, CaptionLook.CLASSIC, "❤️", sample = "Pyaar ho gaya", frame = PhotoFrame.ROUND),
+            Look("Shy", Backdrop.PINK_BURST, CaptionLook.LABEL, "👉👈", sample = "Sharma gaye", frame = PhotoFrame.ROUNDED),
+            Look("Heartbreak", Backdrop.NIGHT, CaptionLook.CLASSIC, "💔", sample = "Dil toot gaya", frame = PhotoFrame.ROUND),
+            Look("Dead", Backdrop.NONE, CaptionLook.LABEL, "💀", sample = "Main toh gaya", frame = PhotoFrame.ROUND),
+            Look("LOL", Backdrop.SKY, CaptionLook.CLASSIC, "😂", sample = "Hasi nahi ruk rahi", frame = PhotoFrame.ROUND),
+            Look("Headline", Backdrop.SKY, CaptionLook.LABEL, outline = false, captionAtTop = true, sample = "Breaking news", frame = PhotoFrame.ROUNDED),
+            Look("Plain", Backdrop.NONE, CaptionLook.CLASSIC, outline = false, frame = PhotoFrame.ROUNDED),
         )
     }
 }

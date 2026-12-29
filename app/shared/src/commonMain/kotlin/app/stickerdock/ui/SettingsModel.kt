@@ -19,6 +19,7 @@ enum class SettingId(val group: SettingsGroup, val title: String, val summary: S
     SYNC(SettingsGroup.ACCOUNT, "Sync and backup", "Share likes between your phones and keep a copy of your stickers online. Off until you turn it on."),
     BACKUP_EXPORT(SettingsGroup.ACCOUNT, "Back up my stickers", "Save a ZIP copy of your stickers and packs."),
     BACKUP_RESTORE(SettingsGroup.ACCOUNT, "Restore from a backup", "Bring stickers back from a ZIP you saved."),
+    LIBRARY_RESET(SettingsGroup.ACCOUNT, "Clear my stickers", "Clear this library after saving a backup on this phone."),
     BACKUP_VAULT(SettingsGroup.ACCOUNT, "Back up with the private vault", "Include vault stickers. Anyone with the file can open them."),
     ADULT(SettingsGroup.PRIVACY, "18+ stickers", "Adult humour only, never nudity. Blurred until you opt in.",
         "Turning this on asks you to confirm you are 18 or older. Turn it off here any time."),
@@ -28,7 +29,7 @@ enum class SettingId(val group: SettingsGroup, val title: String, val summary: S
     NOTIFY_DIGEST(SettingsGroup.NOTIFICATIONS, "Weekly digest", "New stickers from packs you follow, once a week. No chat details.",
         "Digests are not sent yet. Your choice is saved, and your phone asks for permission only when they start."),
     WHATS_NEW(SettingsGroup.NOTIFICATIONS, "What's new", "Recent updates to StickerDock."),
-    WHATSAPP_SETUP(SettingsGroup.WHATSAPP, "WhatsApp and Business", "Choose where packs go, including a second WhatsApp."),
+    WHATSAPP_SETUP(SettingsGroup.WHATSAPP, "WhatsApp and Business", "Choose where your packs go."),
     KEYBOARD(SettingsGroup.WHATSAPP, "Keyboard settings", "Turn on the StickerDock keyboard to use stickers in a chat."),
     KEYBOARD_TEST(SettingsGroup.WHATSAPP, "Try the keyboard", "Open your keyboard and give the stickers a go."),
     THEME(SettingsGroup.APPEARANCE, "Theme", "Choose light, dark, or follow your phone."),
@@ -52,7 +53,7 @@ object SettingsLayout {
      * reads as broken). A choice saved before is kept. When digests start, show the row again and give
      * [SettingsGroup.NOTIFICATIONS] back an intro that says notifications are off until turned on.
      */
-    const val DIGESTS_SENT = false
+    const val DIGESTS_SENT = AppFeatureVisibility.WEEKLY_DIGEST
 
     fun sections(vaultOpen: Boolean, canExportVault: Boolean, canAutoTag: Boolean): List<SettingsSection> =
         SettingsGroup.entries.map { group ->
@@ -63,6 +64,7 @@ object SettingsLayout {
         SettingId.BACKUP_VAULT -> canExportVault && vaultOpen   // opt-in, and only while the vault is open
         SettingId.AUTO_TAG -> canAutoTag
         SettingId.NOTIFY_DIGEST -> DIGESTS_SENT
+        SettingId.DUPLICATES -> AppFeatureVisibility.FIND_DUPLICATES
         else -> true
     }
 }

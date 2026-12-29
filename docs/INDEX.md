@@ -7,6 +7,7 @@ New here? Read [PRODUCT.md](PRODUCT.md), [ARCHITECTURE.md](ARCHITECTURE.md) and 
 |---|---|
 | [WORK_QUEUE.md](WORK_QUEUE.md) | What comes next, and what waits for the owner |
 | [STATUS.md](STATUS.md) | What works and what is open, one page per service |
+| [REFERENCE_STORAGE_PLAN.md](REFERENCE_STORAGE_PLAN.md) | Private Drive pilot, collector cutover and restore checks |
 | [WORKLOG.md](WORKLOG.md) | What changed lately |
 | [TODO.md](TODO.md) | The owner's requests by number, because the code mentions the numbers |
 | [KEYS.md](KEYS.md) | Which key exists, where it is kept, what has to move |
