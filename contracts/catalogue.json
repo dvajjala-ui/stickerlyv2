@@ -60,6 +60,8 @@
     "pack_previews": {"args": ["p_packs", "per_pack", "include_adult"], "returns": ["pack_id", "file_path", "position"]},
     "sticker_like_counts": {"args": ["ids"], "returns": ["sticker_id", "likes"]},
     "count_sticker_use": {"args": ["p_sticker", "p_kind"], "returns": null},
-    "report_content": {"args": ["target_type", "target_id", "reason", "details"], "returns": null}
+    "report_content": {"args": ["target_type", "target_id", "reason", "details"], "returns": null},
+    "submit_report": {"args": ["target_type", "target_id", "reason", "details", "contact_email"], "returns": ["ticket", "due_at"]},
+    "report_status": {"args": ["p_ticket"], "returns": ["ticket", "state", "due_at"]}
   }
 }

@@ -2,7 +2,6 @@
 // and an honest result line, plus taking stickers down in bulk and the words for what a take down did.
 // Pure helpers; the pages own the state and the API calls.
 
-import type { TargetType } from '../api/types'
 import { chunk } from '../api/util'
 import { plural } from './format'
 
@@ -207,14 +206,4 @@ export function takeDownReport(out: TakeDownOutcome<TakeDownRow>): BulkReport {
   if (failed) parts.push(`${failed} failed (see list); only those stay selected`)
   if (out.skipped) parts.push(`${out.skipped} skipped (already taken down)`)
   return { message: parts.join(' · '), tone: failed ? 'error' : 'ok' }
-}
-
-/**
- * The toast after a take down from Reports. take_down() records the fingerprints of a sticker and its source picture,
- * so the picture can't be collected again; for a pack it only marks the pack taken down, and its stickers stay as
- * they are.
- */
-export function takenDownText(type: TargetType, reportsClosed: number): string {
-  const closed = `${plural(reportsClosed, 'report')} closed`
-  return type === 'pack' ? `Pack taken down · its stickers stay as they are · ${closed}` : `Taken down · fingerprint recorded · ${closed}`
 }

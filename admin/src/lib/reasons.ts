@@ -115,6 +115,9 @@ export function reasonList(note: string | null | undefined): string[] {
   return [...new Set(note.split(',').map(words).filter((w): w is string => !!w))]
 }
 
+/** Hidden because of reports: three people, 24 hours without an answer, or "sexual" or "minor". */
+const BY_REPORTS = new Set(['reports', 'report_24h', 'report_urgent'])
+
 /**
  * Why a hidden sticker is hidden, in plain words, or '' when community reports hid it (stickers.hidden_reason is
  * 'reports', or empty on rows hidden before the column was read). Anything else is a worker reason code: the
@@ -122,7 +125,7 @@ export function reasonList(note: string | null | undefined): string[] {
  */
 export function hiddenForQuality(hiddenReason: string | null | undefined): string {
   const reason = (hiddenReason ?? '').trim()
-  return !reason || reason === 'reports' ? '' : reasonText(reason)
+  return !reason || BY_REPORTS.has(reason) ? '' : reasonText(reason)
 }
 
 /** True when a safety rule hid it (worker metadata stage: 'safety:<rule>'), so restoring it needs a real look. */

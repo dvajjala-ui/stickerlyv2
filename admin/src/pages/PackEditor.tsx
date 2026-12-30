@@ -4,6 +4,7 @@ import { api } from '../api'
 import { PACK_TYPES, type PackInput, type PackRow, type PackType, type Rating, type StickerKind, type StickerRow, type StickerStatus } from '../api/types'
 import { Icon } from '../components/Icon'
 import { StickerImage } from '../components/Media'
+import { RemoveEverywhere } from '../components/RemoveEverywhere'
 import { SearchBox } from '../components/SearchBox'
 import { Empty, ErrorNote, Field, IssueList, Pill, Segmented, Spinner, StatusPill, Toggle } from '../components/ui'
 import { fmtDateTime } from '../lib/format'
@@ -75,6 +76,7 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
   const [items, setItems] = useState<StickerRow[]>(initialItems)
   const [busy, setBusy] = useState(false)
   const [dragFrom, setDragFrom] = useState<number | null>(null)
+  const [removing, setRemoving] = useState<string | null>(null)
   const [showPublishCheck, setShowPublishCheck] = useState(false)
   // A new pack that was created but whose stickers failed to save: a retry reuses it instead of creating a duplicate.
   const [createdId, setCreatedId] = useState<string | null>(null)
@@ -391,7 +393,21 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
                           <Icon name="x" size={16} />
                         </button>
                       )}
+                      {pack && s.status !== 'taken_down' && (
+                        <button
+                          className="btn-icon"
+                          disabled={busy || dirty}
+                          onClick={() => setRemoving(removing === s.id ? null : s.id)}
+                          aria-label="Remove everywhere"
+                          title={dirty ? 'Save or discard your changes first' : 'Remove everywhere: from every pack, Discover and search'}
+                        >
+                          <Icon name="shield" size={16} />
+                        </button>
+                      )}
                     </span>
+                  )}
+                  {pack && removing === s.id && !dirty && (
+                    <RemoveEverywhere sticker={s} onCancel={() => setRemoving(null)} onDone={() => onSaved(pack.id)} />
                   )}
                 </li>
               )

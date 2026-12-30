@@ -1897,6 +1897,7 @@ fieldset.form {
 }
 .order-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
@@ -1925,7 +1926,7 @@ fieldset.form {
   color: var(--faint);
 }
 .order-text {
-  flex: 1;
+  flex: 1 1 160px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -1940,6 +1941,19 @@ fieldset.form {
 .order-actions {
   display: flex;
   gap: 0;
+  margin-left: auto;
+}
+.remove-everywhere {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.remove-everywhere .bulk-confirm {
+  text-align: left;
 }
 .add-stickers {
   border-top: 1px solid var(--line);
@@ -2070,6 +2084,34 @@ fieldset.form {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.report-warn {
+  color: var(--danger-ink);
+}
+.pick-sticker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+.pick-sticker label {
+  position: relative;
+  padding: 3px;
+  border: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.pick-sticker label.is-on {
+  border-color: var(--danger);
+}
+.pick-sticker label:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.pick-sticker input {
+  position: absolute;
+  opacity: 0;
 }
 
 /* ---------------------------------------------------------------- trends & settings */
@@ -2478,6 +2520,7 @@ fieldset.form {
   .report-actions {
     grid-column: 1 / -1;
     flex-direction: row;
+    flex-wrap: wrap;
   }
   .report-actions .btn {
     flex: 1;

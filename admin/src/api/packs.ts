@@ -30,10 +30,14 @@ export interface PackLink {
   sticker_id: Uuid
 }
 
+export type HoldingPack = Pick<Pack, 'id' | 'title' | 'status' | 'sticker_count'>
+
 export interface PacksApi {
   list(filter: PackFilter, page: PageReq): Promise<Page<PackRow>>
   get(id: Uuid): Promise<PackRow | null>
   items(packId: Uuid): Promise<PackItemRow[]>
+  /** Every pack that holds this sticker, for the question before it is removed everywhere. */
+  holding(stickerId: Uuid): Promise<HoldingPack[]>
   create(input: PackInput): Promise<Pack>
   /** Saves metadata and bumps `version` so phones refresh the pack. */
   update(id: Uuid, patch: Partial<PackInput>): Promise<Pack>
@@ -108,6 +112,11 @@ export function supabasePacks(sb: SupabaseClient): PacksApi {
         .eq('pack_id', packId)
         .order('position')
       return unwrap(res, 'Load pack stickers') as unknown as PackItemRow[]
+    },
+
+    async holding(stickerId) {
+      const res = await sb.from('pack_items').select('pack:packs(id,title,status,sticker_count)').eq('sticker_id', stickerId)
+      return (unwrap(res, 'Load its packs') as unknown as { pack: HoldingPack | null }[]).flatMap((r) => (r.pack ? [r.pack] : []))
     },
 
     async create(input) {
@@ -267,6 +276,13 @@ export function demoPacks(db: DemoDb): PacksApi {
           const s = db.stickers.find((x) => x.id === i.sticker_id)
           return s ? [{ sticker_id: i.sticker_id, position: i.position, added_at: i.added_at, sticker: demoStickerRow(db, s) }] : []
         })
+    },
+
+    async holding(stickerId) {
+      await delay(db)
+      return db.packs
+        .filter((p) => db.packItems.some((i) => i.pack_id === p.id && i.sticker_id === stickerId))
+        .map(({ id, title, status, sticker_count }) => ({ id, title, status, sticker_count }))
     },
 
     async create(input) {

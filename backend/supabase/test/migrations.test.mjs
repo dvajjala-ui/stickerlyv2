@@ -21,7 +21,7 @@ async function addSticker(db, status, extra = {}) {
 }
 
 test('every migration applies in order to a fresh project', async () => {
-  const db = await project()
+  const db = await project('fresh')
   const { rows } = await db.query(`select count(*)::int as n from information_schema.tables where table_schema = 'public'`)
   assert.ok(rows[0].n >= 12, `public tables: ${rows[0].n}`)
   const buckets = await db.query('select id, public from storage.buckets order by id')

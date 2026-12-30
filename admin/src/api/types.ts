@@ -368,6 +368,14 @@ export interface Report {
    * count distinct reporters, the same way the auto-hide trigger does. Absent before that migration is applied.
    */
   reporter?: string | null
+  /** The number the person sees, such as SD-7K3QX. */
+  ticket?: string | null
+  /** Only if they want the answer by mail. */
+  contact_email?: string | null
+  first_seen_at?: Iso | null
+  answered_at?: Iso | null
+  /** When it goes down by itself; null on reports from before 30 Dec 2026. */
+  due_at?: Iso | null
 }
 
 export interface Takedown {

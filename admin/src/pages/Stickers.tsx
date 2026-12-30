@@ -98,7 +98,8 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
   const ref = useReference()
   const [draft, setDraft] = useState<StickerPatch | null>(null)
   const [busy, setBusy] = useState(false)
-  const [reason, setReason] = useState<string>('copyright')
+  const [reason, setReason] = useState<string>('')
+  const [confirmDown, setConfirmDown] = useState(false)
   const [loadedClip, setLoadedClip] = useState<string | null>(null)
   const [failedClip, setFailedClip] = useState<string | null>(null)
   // Edits belong to one sticker: switching (near-duplicate link) starts clean. A reload keeps them.
@@ -106,6 +107,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
   if (draftFor !== id) {
     setDraftFor(id)
     setDraft(null)
+    setConfirmDown(false)
   }
   const { data: last, error, loading, reload } = useAsync(async () => {
     const [s, packs] = await Promise.all([api.stickers.get(id), api.packs.forSticker(id)])
@@ -388,16 +390,28 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
             <>
               <h3>Take down</h3>
               <div className="row">
-                <select className="select" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Takedown reason">
+                <select className="select" value={reason} onChange={(e) => { setReason(e.target.value); setConfirmDown(false) }} aria-label="Takedown reason">
+                  <option value="">Choose a reason</option>
                   {REPORT_REASONS.map((r) => (
                     <option key={r} value={r}>
                       {reportReasonLabel(r)}
                     </option>
                   ))}
                 </select>
-                <button className="btn btn-danger" disabled={locked} onClick={() => void run('Taken down · fingerprint recorded', () => api.takedowns.takeDown('sticker', id, `admin:${reason}`))}>
-                  <Icon name="shield" size={15} /> Take down
-                </button>
+                {confirmDown ? (
+                  <BulkConfirm text="Remove it for everybody, for good?" label="Take down" danger busy={locked} onCancel={() => setConfirmDown(false)}
+                    onConfirm={() => {
+                      setConfirmDown(false)
+                      void run('Taken down', async () => {
+                        await api.takedowns.takeDown('sticker', id, `admin:${reason}`)
+                        await api.takedowns.removeFiles()
+                      })
+                    }} />
+                ) : (
+                  <button className="btn btn-danger" disabled={locked || !reason} onClick={() => setConfirmDown(true)}>
+                    <Icon name="shield" size={15} /> Take down
+                  </button>
+                )}
               </div>
               <p className="muted small">Removes it from Discover and every pack, and blocks the picture from being collected again.</p>
             </>
@@ -538,6 +552,7 @@ export function Stickers() {
     bulk(async () => {
       setPending(null)
       const out = await runTakeDown(planTakeDown(target), (id) => api.takedowns.takeDown('sticker', id, `admin:${takedownReason}`))
+      await api.takedowns.removeFiles()
       const failed = out.failed.map((f) => f.row)
       setNotice(failed.length ? { title: `Not taken down (${failed.length})`, items: out.failed.map((f) => ({ caption: f.row.caption ?? f.row.id.slice(0, 8), reasons: [f.message] })) } : null)
       list.reload() // whatever happened, show what is down now

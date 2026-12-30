@@ -33,11 +33,6 @@ export function timeAgo(iso: string | null | undefined, now: Date = new Date()):
   return `${Math.floor(h / 24)}d ago`
 }
 
-/** Hours elapsed since `iso`. */
-export function ageHours(iso: string, now: Date = new Date()): number {
-  return (now.getTime() - new Date(iso).getTime()) / 3_600_000
-}
-
 const dateTime = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata',
   day: 'numeric',

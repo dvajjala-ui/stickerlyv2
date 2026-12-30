@@ -567,23 +567,31 @@ export function seedDemoDb(opts: SeedOptions = {}): DemoDb {
   }
 
   // ---------------------------------------------------------------- reports & takedowns
-  const report = (target: { type: 'sticker' | 'pack'; id: string }, reason: ReportReason, details: string, hoursAgo: number, status: Report['status'] = 'open', resolvedHoursAgo?: number): Report => ({
-    id: uuid(rand),
-    target_type: target.type,
-    target_id: target.id,
-    reason,
-    details,
-    status,
-    created_at: iso(new Date(now.getTime() - hoursAgo * 3_600_000)),
-    resolved_at: resolvedHoursAgo === undefined ? null : iso(new Date(now.getTime() - resolvedHoursAgo * 3_600_000)),
-  })
+  const report = (target: { type: 'sticker' | 'pack'; id: string }, reason: ReportReason, details: string, hoursAgo: number, status: Report['status'] = 'open', resolvedHoursAgo?: number, contact_email: string | null = null): Report => {
+    const id = uuid(rand)
+    return {
+      id,
+      target_type: target.type,
+      target_id: target.id,
+      reason,
+      details,
+      status,
+      created_at: iso(new Date(now.getTime() - hoursAgo * 3_600_000)),
+      resolved_at: resolvedHoursAgo === undefined ? null : iso(new Date(now.getTime() - resolvedHoursAgo * 3_600_000)),
+      ticket: `SD-${id.replace(/[^2-9a-f]/g, '').slice(0, 5).toUpperCase()}`,
+      contact_email,
+      first_seen_at: null,
+      answered_at: null,
+      due_at: iso(new Date(now.getTime() + (24 - hoursAgo) * 3_600_000)),
+    }
+  }
   const st = (caption: string) => ({ type: 'sticker' as const, id: byCaption(caption).id })
   const savage = db.packs.find((p) => p.title === 'Savage After Dark')!
   const savageReplies = db.packs.find((p) => p.title === 'Savage Replies')!
   const comic = db.packs.find((p) => p.title === 'Comic Panels')!
   db.reports = [
-    report(st('Picture abhi baaki hai mere dost'), 'copyright', 'Dialogue frame from our film. Please remove it.', 0.6),
-    report(st('Tum toh dhokebaaz nikle'), 'person', 'This is me and my wife, posted without permission', 3.2),
+    report(st('Picture abhi baaki hai mere dost'), 'copyright', 'Dialogue frame from our film. Please remove it.', 0.6, 'open', undefined, 'studio@example.test'),
+    report(st('Tum toh dhokebaaz nikle'), 'person', 'This is me and my wife, posted without permission', 20.5, 'open', undefined, 'person@example.test'),
     report(st('Tum toh dhokebaaz nikle'), 'person', "Please remove, it's my friend's photo", 0.8),
     report({ type: 'pack', id: savage.id }, 'sexual', 'Too vulgar for a public app', 9),
     report(st('Aukaat mein reh'), 'hate', 'Insulting caption', 27),

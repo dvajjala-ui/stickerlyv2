@@ -3,9 +3,12 @@
   "about": "The named actions the admin asks the database for, as a signed-in admin. Each one checks that itself. The admin still writes some tables directly; those are to become named actions one by one.",
   "actions": {
     "is_admin": {"args": [], "about": "Whether the signed-in person is an admin"},
-    "take_down": {"args": ["p_type", "p_id", "p_reason", "p_report"], "about": "Remove a sticker, pack or source for good, and block it from coming back"},
+    "take_down": {"args": ["p_type", "p_id", "p_reason", "p_report"], "about": "Remove a sticker or pack for good. A sticker is also blocked from coming back; a public pack it leaves with fewer than 3 is hidden (hidden_reason too_few). Delete the files afterwards: taken_down_files"},
     "remove_public_pack_sticker": {"args": ["p_pack", "p_sticker"], "about": "Remove one sticker from a public pack and prevent it from being re-added to that pack"},
     "restore_hidden": {"args": ["p_type", "p_id"], "about": "Show again what reports had hidden"},
+    "mark_report_seen": {"args": ["p_report"], "about": "Stops the 24 hours of a report. Call it when the admin says they will handle it, not when the page opens"},
+    "answer_report": {"args": ["p_report", "p_action", "p_message", "p_sticker"], "about": "p_action: take_down, remove_sticker (only p_sticker, out of the reported pack and everywhere), keep_down (leave it hidden), keep (the report was wrong; shown again if hidden), answer (only write, the report stays open). All but answer close every open report about the item. Returns how many mails were queued"},
+    "taken_down_files": {"args": ["p_limit"], "about": "Files of taken down stickers that are still stored: bucket, name. Delete them through the storage API right after a takedown, or the old web address still shows the picture"},
     "review_creator_pack": {"args": ["p_proposal", "p_decision", "p_title", "p_note"], "about": "Accept or refuse a pack somebody proposed"},
     "check_owner_files": {"args": ["p_sha"], "about": "Which files of an upload are already known or blocked"},
     "create_owner_pack": {"args": ["p_title", "p_volume", "p_kind", "p_rating", "p_category", "p_source_url", "p_ai_generated", "p_items"], "about": "Start an owner upload"},
