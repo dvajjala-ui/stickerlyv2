@@ -3,11 +3,14 @@
 The newest fact wins: correct a line instead of adding one below it.
 
 ## Works
+- **30 Dec, live on GitHub Pages** (`e537167`): Reports shows the time left and four answers, and a pack has "Remove everywhere" beside every sticker. Opened signed in: Reports
+  and one pack, no error. Nothing was pressed; one real report from start to end is still to do. The database part, `20261230000001`, is live too.
 - 25 Dec: 312 tests, type check, style check and build. A click on a field's title no longer presses its first button.
 - 24 Dec: 13 pages at 13 screen sizes with made-up data, and every page opened on the live site while signed in.
 - 9 Dec: only admins get in, and only people in the table `admins` are admins. Before that day anybody could write.
 
 ## Open
+- **"Remove from public pack" and the channel buttons fail on the live admin** until the database has `20261229000001` to `3` (not live on 30 Dec; the owner's yes).
 - **Public pack removal, community filter and editorial channels.** The pack editor has a confirmed action for one member.
   Packs can be filtered by who published them. Upload packs can create and choose a StickerDock channel. Admin tests, lint,
   type check and the production build passed. The new database changes are open on the live project.
