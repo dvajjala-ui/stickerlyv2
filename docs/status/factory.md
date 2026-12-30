@@ -61,7 +61,7 @@ sticker are in [STICKER_RULES.md](../STICKER_RULES.md).
 - A regular check that nothing taken down has come back.
 - The making does not learn from what people use (`stickers.uses_7d` feeds only Discover's order). Film, line, song and decade are never measured for
   how often they are right (the plan asks for 100 owner-labelled stills before `film.packs` goes on).
-- `metadata.confirm`, the short extra safety check, is built, off, and has never run on the real model. Cloudflare refused us (403, last seen 23 Dec),
+- `metadata.confirm`, the short extra safety check, is on since 30 Dec at 10 a day; look at its first real run (`worker_runs`, stage `confirm`). Cloudflare refused us (403, last seen 23 Dec),
   so the Gemini stand-in and the drawing samples can't work; and the owner has still to decide on Gemini's free terms (not for apps likely used by under-18s).
 - Owner word choices that are on no other page: does the Devanagari spelling of `chutiya` count like the Latin one, and are `gandu` and `gaand` kept?
   Which language comes after Hindi (Tamil or Telugu need a new font first)? Should free drawings (OpenMoji, Noto, Twemoji) seed the catalogue?
