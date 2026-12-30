@@ -29,6 +29,8 @@ Rows of the table `settings`. The admin changes them, except `metadata`, `embedd
 - **Collecting:** the collector's own table `collection_jobs` holds two daily jobs, 09:00 and 10:45 Indian time, 20 pictures each.
 
 ## How to undo
+- **Removing from a public pack and channels** (`20261229000001` to `3`, live 30 Dec): drop the triggers `keep_pack_item_removal`, `pack_guard_moderation` and
+  `owner_item_editorial_channel`, and put the view `discover_creators` back as an older migration defines it. Leave the two tables: they hold what admins decided.
 | What | How |
 |---|---|
 | A hidden sticker or pack | Restore in the admin. `hidden_reason` says why: `reports`, `not_a_sticker:...`, `safety:...`, or `replaced:...`, when a newer version is public |

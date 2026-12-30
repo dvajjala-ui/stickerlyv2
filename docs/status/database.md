@@ -9,10 +9,11 @@ The newest fact wins: correct a line instead of adding one below it. What is set
 - Three reports hide a sticker or pack; a takedown keeps its fingerprints, so it can't come back.
 - 23 Dec: sign-in codes go out through the owner's Gmail.
 - 29 Dec, local: 94 database tests and 3 migration runner tests passed.
+- **30 Dec, live: taking one sticker out of a public pack, and StickerDock channels** (`20261229000001` to `3`, #49, #46). Rehearsed on the live database and undone, then
+  applied: no row changed. A removal is for good in that pack, there is no button to undo it; the sticker stays public elsewhere. A pack left with fewer than 3 becomes a
+  draft. The factory cannot put a removed sticker back: the database leaves it out. See `pack-removal.test.mjs` and `editorial-channels.test.mjs`.
 
 ## Ready, waits for the owner's yes
-- **Public pack removal and editorial channels (#49, #46).** Local tests cover the admin-only actions, the pack version
-  and removed-member record, and the public StickerDock channel byline. See `pack-removal.test.mjs` and `editorial-channels.test.mjs`.
 - **`20261225000002_catalogue_only.sql`** closes a gap: until it is applied, anybody with the public key can read how a published sticker was made
   (`recipe`, `source_id`, `quality_signals`, `review_note`). Checked again on 25 Dec: still open.
 - **`20261225000003_hindi_search.sql`**: a search typed in Hindi letters finds the Hinglish stickers. On a copy of the live stickers "प्यार" finds 53 and "गुस्सा"
