@@ -2,6 +2,10 @@
 
 What changed, how it was checked, what is next. Entries stay about two weeks; older ones, back to 5 Nov 2026: `git show db2e7af:docs/WORKLOG.md`.
 
+## 2026-12-31 factory branch fixes
+
+- Kept the newer factory code and brought over two tested fixes for public search words and the reader’s default top-half crop. See [factory status](status/factory.md).
+
 ## 2026-12-31: a round of fixes by parallel agents
 
 - Admin: long lists no longer skip or repeat rows, clearer words, warnings when collecting or packs stop. 346 tests, lint, types, build.

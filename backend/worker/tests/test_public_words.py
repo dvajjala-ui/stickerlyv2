@@ -8,7 +8,7 @@ from test_create import add_analyzed_with_analysis
 from test_metadata import GOOD, answer, client_with
 
 from stickerworker.ai.metadata import new_tags, parse_metadata
-from stickerworker.analysis import normalize_analysis
+from stickerworker.analysis import analysis_from_row, normalize_analysis
 from stickerworker.lexicon import lexical_flags, public_words, without_gaali
 from stickerworker.pipeline import create, details, metadata
 from stickerworker.policy import screen_source
@@ -99,3 +99,18 @@ def test_new_metadata_takes_a_name_off_a_live_sticker(ctx):
     tags = ctx.store.rows("stickers")[0]["tags"]
     assert "purana" in tags and "gussa" in tags and not {"raju srivastav", "akshay kumar"} & set(tags)
     assert "raju srivastav" in ctx.store.source(source)["tags"]
+
+@pytest.mark.parametrize("word", ["lodey", "lawde", "lawdey", "lavde", "lavdey"])
+def test_reaction_tag_excludes_alternate_spellings_of_lode(word):
+    assert lexical_flags(word) == lexical_flags("lode")
+    assert public_words([word, "gussa"]) == ["gussa"]
+
+
+@pytest.mark.parametrize(("box", "full"), [
+    ({"x": 0, "y": 0, "w": 1, "h": 0.5}, True),
+    ({"x": 0.1, "y": 0, "w": 0.8, "h": 0.5}, False),
+    ({"x": 0, "y": 0, "w": 1, "h": 0.62}, False),
+])
+def test_stored_reader_top_half_box_does_not_crop_the_sticker(box, full):
+    row = {"analysis": {**make_analysis().to_json(), "crop": box}}
+    assert analysis_from_row(row, ["reactions"]).crop.is_full is full

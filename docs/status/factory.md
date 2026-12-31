@@ -4,6 +4,7 @@ The newest fact wins: correct a line instead of adding one below it. What is bui
 sticker are in [STICKER_RULES.md](../STICKER_RULES.md).
 
 ## Works
+- 31 Dec, local: 1,634 tests passed and 14 skipped. Ruff passed. The checked fixes keep common alternate spellings of a Hindi swear word out of public tags and ignore the reader’s default top-half crop.
 - 31 Dec, local: 1,636 tests passed, 3 live Pinterest tests skipped, ruff clean (now also run on GitHub). Not yet seen in a live run:
   a creator's mark is no longer cropped away, names are left out of new search words, news topics are filtered (Hindi too), a run no longer
   overwrites a picture an admin changed meanwhile, and huge animations are refused. Look in the log for "was changed while this run had it".
