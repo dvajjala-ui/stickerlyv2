@@ -12,7 +12,7 @@ What changed, how it was checked, what is next. Entries stay about two weeks; ol
 - Factory: marks kept, names out of search words, news filter, no overwriting of an admin change, size limit for animations. 1,636 tests, ruff.
 - Database: three migrations written and tested locally (120 tests), **not applied**. A backup script, never run on live.
 - Website: claims, fonts, contrast, keyboard, sitemap. `site/smoke.py`.
-- App (in `stickerdock-app`, committed, not pushed): a report is sent once and listed under "My reports"; debug entry points closed. 513 + 59 tests.
+- App (in `stickerdock-app`, pushed as `47d284f` and released): a report is sent once and listed under "My reports"; debug entry points closed. 513 + 59 tests.
 - Nothing was checked on a phone or on the live system.
 
 ## 2026-12-29: private Drive reference pilot
