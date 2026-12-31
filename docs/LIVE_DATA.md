@@ -13,7 +13,7 @@ Rows of the table `settings`. The admin changes them, except `metadata`, `embedd
 | `moderation` | 3 | Three different people hide an item by reporting it |
 | `packs` | public at 12, full at 15, `weekly` off | A pack goes public with 12 stickers and takes none after 15. `weekly` would also bring out packs of 6 or more every Sunday |
 | `owner_packs` | on, 40 a day | The owner's uploads go public by themselves after the safety checks; 40 pictures a day are read |
-| `metadata` | on, 100 a day, `backfill` on | A second AI adds search words, film and song to pictures the first one has read. `backfill`: those that became stickers go first |
+| `metadata` | on, 100 a day, `backfill` on; `confirm` on since 30 Dec, `confirm_per_day` 10 | A second AI adds search words, film and song to pictures the first one has read. `backfill`: those that became stickers go first |
 | `embeddings` | on, 200 a day, doubles from 0.93 | Compares captions by meaning. One almost the same as a public one in its category is refused; 1 means identical |
 | `editor` | GPT writes the captions, the factory waits 120 minutes for it | After that the factory writes the line itself |
 | `harvest` | on, Imgflip, Openverse and Wikimedia, 60 a day | The factory's own search. Stock photos are off in the code (`stock`), so it brings Imgflip's meme templates and Wikimedia's clips |
@@ -22,6 +22,8 @@ Rows of the table `settings`. The admin changes them, except `metadata`, `embedd
 | `cloud_backup` | off | Nobody can keep a copy of their stickers online yet |
 
 ## Changed by hand
+- **Search words:** on 30 Dec 118 names of people (srk, rowan atkinson, ...) were taken out of the `tags` of 105 public stickers, with the owner's yes. Reason and old words are in
+  each row: `quality_signals.names_removed`, which the public cannot read. Kept on purpose: "john wick", "ant-man", "drake".
 - **Sign-in:** Supabase sends people back to the Pages admin; the Vercel admin and `localhost:5173` are allowed too. Signing in without a name is on (the
   app needs it). Sign-in emails go through the owner's Gmail script since 23 Dec ([GMAIL_SENDER.md](GMAIL_SENDER.md)).
 - **Admins:** a person signs in once, then their user id goes into `public.admins` ([how](../admin/README.md)).
@@ -29,6 +31,10 @@ Rows of the table `settings`. The admin changes them, except `metadata`, `embedd
 - **Collecting:** the collector's own table `collection_jobs` holds two daily jobs, 09:00 and 10:45 Indian time, 20 pictures each.
 
 ## How to undo
+- **The removed names:** for stickers whose `quality_signals` has `names_removed`, set `tags` back to its `tags_before` and drop that key. Rehearsed on live: every row came back the same.
+- **The short check** (`metadata.confirm`, switched on 30 Dec with the owner's yes): set `confirm` to false in the row `metadata`. Stickers already made stay public.
+- **Removing from a public pack and channels** (`20261229000001` to `3`, live 30 Dec): drop the triggers `keep_pack_item_removal`, `pack_guard_moderation` and
+  `owner_item_editorial_channel`, and put the view `discover_creators` back as an older migration defines it. Leave the two tables: they hold what admins decided.
 | What | How |
 |---|---|
 | A hidden sticker or pack | Restore in the admin. `hidden_reason` says why: `reports`, `not_a_sticker:...`, `safety:...`, or `replaced:...`, when a newer version is public |

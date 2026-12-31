@@ -17,7 +17,7 @@ What to do next, and what waits for the owner: [WORK_QUEUE.md](WORK_QUEUE.md). O
 | Factory | Runs by itself on GitHub several times a day; about 46 pictures a day is the most its free picture reader allows |
 | Collector | Last run 25 Dec, 05:15 UTC; 40 pictures a day from Pinterest |
 | GPT editor | On the owner's server: news topics, captions, a daily review |
-| Database | All changes up to `20261224000005` applied. Eight later files are in `backend/supabase/migrations`, `20261225000002` to `20261230000001`; `20261225000002` and `20261225000003` wait for the owner's yes ([status/database.md](status/database.md)) |
+| Database | Public pack removal and editorial channels went live on 30 Dec. The local 31 Dec migrations and two earlier changes still need approval. See [database status](status/database.md). |
 
 ## Tests on this PC, 25 Dec 2026, 0 failed
 | App | Admin | Database | Backend | Factory | Website |
