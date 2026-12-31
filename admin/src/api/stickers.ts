@@ -21,6 +21,7 @@ import {
   type Uuid,
 } from './types'
 import { CAPTIONED_RECIPES, captionBy, stickerWords } from '../lib/reasons'
+import { afterFilter, compareRows, cursorOf, orderBy, slicePage, type OrderKey } from '../lib/keyset'
 import { chunk, friendlyMessage, matchesTerms, searchTerms, unwrap, unwrapCount } from './util'
 
 /**
@@ -123,14 +124,13 @@ export function supabaseStickers(sb: SupabaseClient): StickersApi {
       if (f.filmSure === 'sure') q = q.or(`film_confidence.is.null,film_confidence.gte.${FILM_SURE}`)
       if (f.filmSure === 'unsure') q = q.lt('film_confidence', FILM_SURE)
       for (const term of searchTerms(f.q)) q = q.ilike('search_text', `%${term}%`)
-      if (f.sort === 'published') q = q.order('published_at', { ascending: false, nullsFirst: false })
-      else if (f.sort === 'rank') q = q.order('rank', { ascending: false, nullsFirst: false })
-      else if (f.sort === 'quality') q = q.order('quality', { ascending: false, nullsFirst: false })
-      else if (f.sort === 'size') q = q.order('bytes', { ascending: false })
-      else if (f.sort === 'score') q = q.order('quality_score', { ascending: true, nullsFirst: false })
-      q = q.order('created_at', { ascending: false }).range(page.offset, page.offset + page.limit - 1)
-      const res = await q
-      return { rows: unwrap(res, 'Load stickers') as unknown as StickerRow[], total: res.count ?? 0 }
+      const keys = stickerOrder(f.sort)
+      if (page.after) q = q.or(afterFilter(keys, page.after))
+      const from = page.after ? 0 : page.offset
+      const res = await orderBy(q, keys).range(from, from + page.limit - 1)
+      const rows = unwrap(res, 'Load stickers') as unknown as StickerRow[]
+      const before = page.after ? page.offset : 0
+      return { rows, total: before + (res.count ?? 0), next: rows.length ? cursorOf(rows[rows.length - 1], keys) : undefined }
     },
 
     async get(id) {
@@ -252,24 +252,15 @@ function detailsMatch(s: Sticker, f: StickerFilter): boolean {
   return f.filmSure === ((s.film_confidence ?? 1) >= FILM_SURE ? 'sure' : 'unsure')
 }
 
-/** Same order as the Supabase query: the sort key (nulls last), then newest first. */
-function sortStickers(rows: Sticker[], sort: StickerFilter['sort']): Sticker[] {
-  const val = (s: Sticker): string | number | null =>
-    sort === 'published' ? s.published_at
-    : sort === 'rank' ? s.rank
-    : sort === 'quality' ? s.quality
-    : sort === 'size' ? s.bytes
-    : sort === 'score' ? s.quality_score
-    : s.created_at
-  const dir = sort === 'score' ? 1 : -1 // the gate score sorts lowest first
-  return [...rows].sort((a, b) => {
-    const av = val(a)
-    const bv = val(b)
-    if (av === bv) return b.created_at.localeCompare(a.created_at)
-    if (av === null) return 1
-    if (bv === null) return -1
-    return av < bv ? -dir : dir
-  })
+/** The sort key (empty last), then newest first, then the id so that two rows never tie. */
+function stickerOrder(sort: StickerFilter['sort']): OrderKey[] {
+  const first: OrderKey[] = sort === 'published' ? [{ column: 'published_at', nullable: true }]
+    : sort === 'rank' ? [{ column: 'rank', nullable: true }]
+    : sort === 'quality' ? [{ column: 'quality', nullable: true }]
+    : sort === 'size' ? [{ column: 'bytes' }]
+    : sort === 'score' ? [{ column: 'quality_score', asc: true, nullable: true }] // the gate score sorts lowest first
+    : []
+  return [...first, { column: 'created_at' }, { column: 'id', asc: true }]
 }
 
 function applyStatus(s: Sticker, status: StickerStatus, at: Iso): void {
@@ -283,8 +274,8 @@ export function demoStickers(db: DemoDb): StickersApi {
     async list(f, page) {
       await delay(db)
       const terms = searchTerms(f.q)
-      const rows = sortStickers(
-        db.stickers.filter(
+      const keys = stickerOrder(f.sort)
+      const rows = db.stickers.filter(
           (s) =>
             (!f.status || (Array.isArray(f.status) ? f.status.includes(s.status) : s.status === f.status)) &&
             (!f.category || s.category === f.category) &&
@@ -297,10 +288,10 @@ export function demoStickers(db: DemoDb): StickersApi {
             !f.excludeIds?.includes(s.id) &&
             detailsMatch(s, f) &&
             (!terms.length || matchesTerms(stickerSearchText(s), terms)),
-        ),
-        f.sort,
-      )
-      return { rows: rows.slice(page.offset, page.offset + page.limit).map((s) => demoStickerRow(db, s)), total: rows.length }
+        )
+        .sort(compareRows(keys))
+      const out = slicePage(rows, keys, page)
+      return { ...out, rows: out.rows.map((s) => demoStickerRow(db, s)) }
     },
 
     async get(id) {
@@ -316,7 +307,7 @@ export function demoStickers(db: DemoDb): StickersApi {
 
     async bySource(sourceId) {
       await delay(db)
-      return sortStickers(db.stickers.filter((s) => s.source_id === sourceId), 'created').map((s) => demoStickerRow(db, s))
+      return db.stickers.filter((s) => s.source_id === sourceId).sort(compareRows(stickerOrder('created'))).map((s) => demoStickerRow(db, s))
     },
 
     async update(id, patch) {

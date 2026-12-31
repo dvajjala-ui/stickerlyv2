@@ -9,7 +9,7 @@ import { categoryOptions, useReference } from '../lib/reference'
 import { useToast } from '../lib/toast'
 import { toError, useAsync } from '../lib/useAsync'
 
-const SOURCE_LABEL: Record<string, string> = { owner: 'owner', google_trends_in: 'Google Trends IN', pib: 'PIB', gpt_news: 'GPT (news)' }
+const SOURCE_LABEL: Record<string, string> = { owner: 'you', google_trends_in: 'Google Trends India', pib: 'Government news', gpt_news: 'GPT (news)' }
 
 function AddTopic({ day, onAdded }: { day: string; onAdded: (t: Trend) => void }) {
   const toast = useToast()
@@ -41,8 +41,8 @@ function AddTopic({ day, onAdded }: { day: string; onAdded: (t: Trend) => void }
 
   return (
     <form className="card form" onSubmit={submit}>
-      <h2>Add an owner topic</h2>
-      <p className="muted small">StickerDock makes stickers for active topics; owner topics are saved with source “owner”.</p>
+      <h2>Add your own topic</h2>
+      <p className="muted small">StickerDock makes stickers for the topics that are on. Yours are marked “you”.</p>
       <Field label="Topic">
         <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Diwali bonus kab aayega?" required maxLength={120} />
       </Field>
@@ -52,7 +52,7 @@ function AddTopic({ day, onAdded }: { day: string; onAdded: (t: Trend) => void }
       <div className="form-row">
         <Field label="Category">
           <select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
-            <option value="">—</option>
+            <option value="">None</option>
             {categoryOptions(ref.categories).map((c) => (
               <option key={c} value={c}>
                 {c.replace(/_/g, ' ')}
@@ -155,7 +155,7 @@ export function Trends() {
         {day === today ? (
           <AddTopic day={today} onAdded={(t) => list.setData((all) => [t, ...(all ?? [])])} />
         ) : (
-          <div className="note">Owner topics are added for today. Go to today to add one.</div>
+          <div className="note">Your topics are added for today. Go to today to add one.</div>
         )}
       </div>
     </div>

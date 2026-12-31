@@ -4,6 +4,9 @@ The newest fact wins: correct a line instead of adding one below it. What is bui
 sticker are in [STICKER_RULES.md](../STICKER_RULES.md).
 
 ## Works
+- 31 Dec, local: 1,636 tests passed, 3 live Pinterest tests skipped, ruff clean (now also run on GitHub). Not yet seen in a live run:
+  a creator's mark is no longer cropped away, names are left out of new search words, news topics are filtered (Hindi too), a run no longer
+  overwrites a picture an admin changed meanwhile, and huge animations are refused. Look in the log for "was changed while this run had it".
 - 29 Dec, local: 1,541 worker tests passed and 8 were skipped. The catalogue contract checks include optional sound metadata in
   the local store. Factory changes still need a live run.
 - 25 Dec: 1,406 tests passed on 24 Dec, and every change since then with its own tests. It runs by itself on GitHub several times a day.
@@ -36,14 +39,11 @@ sticker are in [STICKER_RULES.md](../STICKER_RULES.md).
 - The first caption, daily review and news topic that GPT delivered on its own schedule.
 
 ## Known faults
-- **The picture reader is told to crop watermarks away** (`ai/prompts.py`), against the rule that a creator's mark stays.
-- An actor's name can still become a search word: the first reading's tags are cleaned of swear words only, though an actor is never meant to be one.
-- Google Trends topics are not cleaned of politics, religion, courts or illness, and GPT's caption sheets take the top 12 from the same table.
-- `budgets.image_gen_per_day` does nothing, but the admin still shows it. `ruff` is not in the `dev` extra, so GitHub never runs it.
+- An actor's name in a sticker's description is still searchable. Our own caption can still cover a mark, and `remake --cutouts` still cuts marked pictures out.
+- `budgets.image_gen_per_day` does nothing, but the admin still shows it.
 - An empty `GROQ_SAFETY_MODEL` switches the caption judge off and captions go out on our own rules alone (the live runs on GitHub are safe: they fall
-  back to the default model). `tools/go-live.ps1` tells people to install an extra `db` that `pyproject.toml` does not have.
+  back to the default model; the run summary now says `caption_judge_off`).
 - **Credit names Pinterest's search page, not the pin** the picture came from (`pipeline/library.py` stores `source_page_url`; the collector sends no better one).
-- The factory can overwrite a picture's row that an admin has just changed (`update_source` in `store/supabase.py` looks only at the id).
 - Reading a `screened` picture again overwrites a reading made by hand (the 2,335 readings of 25 Dec, marked `metadata.by = claude`).
 - Two different pictures with the same printed line are not seen as doubles.
 - Sources of hidden or wiped stickers still count as used, which flatters their topic.

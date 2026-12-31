@@ -9,7 +9,7 @@ import { SearchBox } from '../components/SearchBox'
 import { Empty, ErrorNote, Pager, Pill, Spinner } from '../components/ui'
 import { plural, timeAgo } from '../lib/format'
 import { PACK_TABS, draftProgress, packNote, packPill, packTab, tabStatus, type PackTab } from '../lib/packTabs'
-import { usePageFix } from '../lib/paging'
+import { keptPage, usePageFix } from '../lib/paging'
 import { useUrlState } from '../lib/params'
 import { useReference } from '../lib/reference'
 import { useAsync } from '../lib/useAsync'
@@ -77,7 +77,7 @@ export function Packs() {
     [get, tab, source],
   )
   const offset = num('offset') ?? 0
-  const list = useAsync(() => api.packs.list(filter, { offset, limit: PAGE }), [JSON.stringify(filter), offset])
+  const list = useAsync(() => keptPage(`packs ${JSON.stringify(filter)}`, offset, PAGE, (req) => api.packs.list(filter, req)), [JSON.stringify(filter), offset])
   const rows = useMemo(() => list.data?.rows ?? [], [list.data])
   usePageFix(offset, PAGE, list, (o) => set({ offset: o || null }))
 

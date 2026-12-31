@@ -37,7 +37,7 @@ function Need([string[]]$keys, [string]$step) {
 "Values set in .env: " + (($values.Keys | Sort-Object) -join ', ')
 
 $py = Join-Path $repo 'backend\worker\.venv\Scripts\python.exe'
-if (-not (Test-Path $py)) { throw "Worker environment missing: create backend\worker\.venv and pip install -e "".[dev,db]""" }
+if (-not (Test-Path $py)) { throw "Worker environment missing: create backend\worker\.venv and pip install -e "".[dev]"" ""psycopg[binary]""" }
 Push-Location (Join-Path $repo 'backend\worker')
 try {
     if (-not $SkipMigrations) {

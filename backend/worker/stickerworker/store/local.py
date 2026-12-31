@@ -17,7 +17,7 @@ from typing import Any
 from .. import vocab
 from ..settings import DEFAULT_PROTECTED_PEOPLE, DEFAULT_ROWS
 from ..timeutil import iso, ist_day, parse_iso, utcnow
-from .base import CLIP_REVIEW_PREFIX, Row, StoreError
+from .base import CLIP_REVIEW_PREFIX, Loans, Row, StoreError, remember_loans
 
 SCHEMA = """
 create table if not exists settings (key text primary key, value text not null);
@@ -117,6 +117,7 @@ class LocalStore:
         self.files = self.root / "storage"
         self.root.mkdir(parents=True, exist_ok=True)
         self._now = now
+        self._loans: Loans = {}
         self.db = sqlite3.connect(self.root / "local.sqlite3")
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
@@ -248,7 +249,7 @@ class LocalStore:
                 )
                 if updated.rowcount:
                     ids.append(row["id"])
-        return [self.source(i) for i in ids]
+        return remember_loans(self._loans, [self.source(i) for i in ids])
 
     def claim_row(self, row: Row, status: str, next_status: str, lease_seconds: int) -> Row | None:
         lease = iso(self._now() + timedelta(seconds=lease_seconds))
@@ -257,7 +258,7 @@ class LocalStore:
                 "update source_images set status = ?, locked_until = ?, attempts = attempts + 1, updated_at = ? "
                 "where id = ? and status = ? and attempts = ? and (locked_until is null or locked_until < ?)",
                 (next_status, lease, self._stamp(), row["id"], status, row["attempts"], self._stamp()))
-        return self.source(row["id"]) if updated.rowcount else None
+        return remember_loans(self._loans, [self.source(row["id"])])[0] if updated.rowcount else None
 
     def reclaim_stale(self, status: str, back_to: str) -> int:
         with self.db:
@@ -287,6 +288,13 @@ class LocalStore:
         return rows[0]
 
     def update_source(self, source_id: str, fields: Row) -> None:
+        loan = self._loans.get(source_id)
+        if loan is not None:
+            if "locked_until" in fields:
+                del self._loans[source_id]
+            if not self.db.execute("select 1 from source_images where id = ? and status = ? and locked_until = ?",
+                                   (source_id, *loan)).fetchone():
+                return  # an admin or another run changed it since the claim
         self._update("source_images", "id", source_id, {**fields, "updated_at": self._stamp()})
 
     def insert_source(self, row: Row) -> Row | None:

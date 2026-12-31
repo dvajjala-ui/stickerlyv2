@@ -38,16 +38,16 @@ describe('parseTemplateOf', () => {
 describe('formatting', () => {
   it('rounds signals and signs bonuses', () => {
     expect(fmtSignal(0.8149)).toBe('0.81')
-    expect(fmtSignal(null)).toBe('—')
+    expect(fmtSignal(null)).toBe('-')
     expect(fmtBonus(0.9)).toBe('+0.9')
     expect(fmtBonus(-0.3)).toBe('-0.3')
     expect(fmtBonus(0)).toBe('0')
-    expect(fmtBonus(undefined)).toBe('—')
+    expect(fmtBonus(undefined)).toBe('-')
   })
 
   it('labels the known collectors and passes others through', () => {
     expect(collectorBadge('harvest').tone).toBe('volt')
-    expect(collectorBadge('handnavigate').label).toBe('handnavigate')
+    expect(collectorBadge('handnavigate').label).toBe('HandNavigate')
     expect(collectorBadge('worker-reddit').label).toBe('worker-reddit')
     expect(collectorBadge('').label).toBe('unknown')
   })

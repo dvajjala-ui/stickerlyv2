@@ -95,8 +95,8 @@ interest, test real purchases with Play Billing in a later release. [Google Play
 - **Packs for the season:** festivals, cricket, exams. The factory already searches by a calendar of such days.
 
 ## Why they come back
-- **Fresh stickers:** people must see that they are new. The website marks what is newer than 48 hours. The app has no
-  "New today" row and sends no notifications; one may only go to people who asked for it.
+- **Fresh stickers:** people must see that they are new. The website marks what is newer than 48 hours. The app has a
+  "New today" row in Discover (what was published in the last 24 hours) and sends no notifications; one may only go to people who asked for it.
 - **Recent and liked stickers** open Home and have their own tabs in the keyboard. Discover has "For you".
 - **The vault and both WhatsApps:** once the library and both accounts live here, there is little reason to leave.
 
@@ -117,7 +117,7 @@ day, estimated in Nov 2026). Stay on free plans until people come back by themse
 
 ## What is left, in this order
 1. **Ready for a store:** what [status/app.md](status/app.md) lists under "Needed before a public store release".
-2. **Easy to find and share:** a "New today" row, a pack's link from the app, a page per pack on the website.
+2. **Easy to find and share:** a pack's link from the app, a page per pack on the website.
 3. **The campaign above,** with better stickers in Discover first.
 4. **Earning** (optional), judged by how many people stay, not by installs.
 

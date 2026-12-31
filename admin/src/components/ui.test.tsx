@@ -9,10 +9,11 @@ describe('Field', () => {
   it.each([
     ['tags', <ChipsInput key="tags" label="Tags" value={['chai']} onChange={none} />],
     ['emojis', <EmojiInput key="emojis" value={['😂']} onChange={none} />],
+    ['tick boxes', <div key="boxes"><label><input type="checkbox" />imgflip</label></div>],
     ['a switch', <Segmented key="switch" label="Rating" value="adult" options={[{ value: 'general', label: 'General' }, { value: 'adult', label: '18+' }]} onChange={none} />],
   ])('does not pass a click on its title to a button of %s', (_, control) => {
     const html = renderToStaticMarkup(<Field label="Title">{control}</Field>)
-    expect(html).not.toContain('<label')
+    expect(html).not.toMatch(/^<label/)
     expect(html).toContain('role="group" aria-label="Title"')
   })
 

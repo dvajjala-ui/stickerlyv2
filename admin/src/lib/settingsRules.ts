@@ -48,7 +48,7 @@ export function filmError(v: FilmSetting): string | null {
 /** The ranges the worker accepts (settings.Art). */
 export function artError(v: ArtSetting): string | null {
   if (!whole(v.per_day, 0, 90)) return 'Pictures drawn per day must be a whole number from 0 to 90'
-  return whole(v.neurons_per_day, 0, 10_000) ? null : 'The Cloudflare limit must be a whole number from 0 to 10000'
+  return whole(v.neurons_per_day, 0, 10_000) ? null : 'The drawing allowance must be a whole number from 0 to 10000'
 }
 
 /** The size that makes a pack public, as the Packs page shows it; a stored value out of range reads as the default. */

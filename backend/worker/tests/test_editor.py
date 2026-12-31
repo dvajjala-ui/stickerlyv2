@@ -169,6 +169,20 @@ def test_the_trends_task_reads_headlines_and_stores_only_when_not_a_dry_run():
     assert editor_trends.run(dry, http=feeds())["topics"] == 1 and dry.store.trends == []
 
 
+def test_politics_courts_religion_and_illness_reach_neither_gpt_nor_the_table():
+    pages = rss("India win in Perth - Cricbuzz", "Minister quits - TOI", "Actor gets bail - NDTV",
+                "Dengue spreads - X", "Navratri at the temple - Mint")
+    http = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, content=pages)))
+    listed, _ = editor_trends.headlines(http, utcnow(), [])
+    assert [item["title"] for item in listed] == ["India win in Perth", "Navratri at the temple"]
+    topics = [{"from": [1], "title": title, "why": why, "keywords": [], "category": "meme", "sensitive": False}
+              for title, why in (("Exit polls drama", "w"), ("Star back home", "he left hospital"),
+                                 ("Navratri garba night", "temple grounds are full"))]
+    rows, dropped = editor_trends.rows_from({"topics": topics}, HEADLINES, day=utcnow().date(), allowed=("memes",),
+                                            protected=[])
+    assert [row["title"] for row in rows] == ["Navratri garba night"] and dict(dropped) == {"off_limits": 2}
+
+
 class FakeStore:
     def __init__(self) -> None:
         self.trends: list[dict[str, Any]] = []

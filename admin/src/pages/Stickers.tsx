@@ -15,7 +15,7 @@ import { canOfferAllMatching, collectAll, needsConfirm, planTakeDown, runTakeDow
 import { planStickerPublish, planTotal, runStickerPublish, stickerConfirmText, stickerSummaryText, type StickerPublishPlan } from '../lib/bulkPublish'
 import { checkEmojis } from '../lib/emoji'
 import { fmtBytes, fmtDate, fmtDateTime, plural, safeHref, timeAgo } from '../lib/format'
-import { usePageFix } from '../lib/paging'
+import { keptPage, usePageFix } from '../lib/paging'
 import { useSelection, useUrlState } from '../lib/params'
 import { GradeBar } from '../components/GradeBar'
 import { recipeLabel, reportReasonLabel } from '../lib/labels'
@@ -249,7 +249,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
                 <Pill>{recipeLabel(s.recipe)}</Pill>
                 {s.quality !== null && <Pill tone="ink">quality {s.quality}/10</Pill>}
                 {s.rank !== null && (
-                  <Pill tone="ink" title="Discover rank: 10 for words on it, 10 when the AI chose the picture, plus its 0–10 sticker score">
+                  <Pill tone="ink" title="Discover rank: 10 for words on it, 10 when the AI chose the picture, plus its sticker score out of 10">
                     rank {s.rank}/30
                   </Pill>
                 )}
@@ -316,7 +316,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
             <Field label="Caption" hint="Shown under the sticker and used for search">
               <input className="input" value={form.caption ?? ''} maxLength={140} onChange={(e) => edit({ caption: e.target.value || null })} />
             </Field>
-            <Field label="Emojis (1–3)" error={emojiCheck.ok ? null : emojiCheck.error} hint="WhatsApp uses these to suggest the sticker">
+            <Field label="Emojis (1 to 3)" error={emojiCheck.ok ? null : emojiCheck.error} hint="WhatsApp uses these to suggest the sticker">
               <EmojiInput value={form.emojis ?? []} onChange={(emojis) => edit({ emojis })} />
             </Field>
             <Field label="Tags">
@@ -363,7 +363,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
                 </Field>
               </details>
             )}
-            <Toggle checked={form.ai_generated ?? true} onChange={(ai_generated) => edit({ ai_generated })} label="Label as AI-generated (IT Rules: synthetic content must be labelled)" />
+            <Toggle checked={form.ai_generated ?? true} onChange={(ai_generated) => edit({ ai_generated })} label="Label as made with AI (Indian IT rules ask for it)" />
             <Field label="Note" hint="Why a sticker was blocked is written here">
               <input className="input" value={form.review_note ?? ''} onChange={(e) => edit({ review_note: e.target.value || null })} />
             </Field>
@@ -420,9 +420,9 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
           <h3>File</h3>
           <Kv
             rows={[
-              ['Path', <code key="path" className="hash">stickers/{s.file_path}</code>],
-              ['SHA-256', <code key="sha" className="hash">{s.sha256}</code>],
-              ['Render pHash', s.render_phash ? <code key="rph" className="hash">{s.render_phash}</code> : null],
+              ['Stored file', <code key="path" className="hash">stickers/{s.file_path}</code>],
+              ['Fingerprint', <code key="sha" className="hash">{s.sha256}</code>],
+              ['Look-alike code', s.render_phash ? <code key="rph" className="hash">{s.render_phash}</code> : null],
               ['Created', fmtDateTime(s.created_at)],
               ['Published', fmtDateTime(s.published_at)],
             ]}
@@ -468,7 +468,7 @@ export function Stickers() {
   )
   const offset = num('offset') ?? 0
   const openId = get('id')
-  const list = useAsync(() => api.stickers.list(filter, { offset, limit: PAGE }), [JSON.stringify(filter), offset])
+  const list = useAsync(() => keptPage(`stickers ${JSON.stringify(filter)}`, offset, PAGE, (req) => api.stickers.list(filter, req)), [JSON.stringify(filter), offset])
   const rows = useMemo(() => list.data?.rows ?? [], [list.data])
   const ids = useMemo(() => rows.map((r) => r.id), [rows])
   const sel = useSelection(ids)

@@ -1,5 +1,7 @@
 // Row types of the platform tables listed in contracts/admin-actions.json. `embedding` and `search_text` are never selected.
 
+import type { Cursor } from '../lib/keyset'
+
 export type Uuid = string
 export type Iso = string
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json }
@@ -7,10 +9,14 @@ export type Json = string | number | boolean | null | Json[] | { [key: string]: 
 export interface PageReq {
   offset: number
   limit: number
+  /** Start after this row instead of skipping `offset` rows (lib/keyset); `offset` then only numbers the page. */
+  after?: Cursor
 }
 export interface Page<T> {
   rows: T[]
   total: number
+  /** The cursor of the last row, for the lists that have one (sources, stickers, packs). */
+  next?: Cursor
 }
 
 /** Filter for nullable booleans: any value, true, false or null. */
@@ -603,7 +609,17 @@ export interface SettingValues {
 }
 export type SettingKey = keyof SettingValues
 
+/** Switches the panel only shows: rows `metadata`, `embeddings`, `editor`, `cloud_backup` and `harvest.stock`. */
+export interface Switches {
+  metadata: boolean
+  embeddings: boolean
+  editor: boolean
+  cloud_backup: boolean
+  stock: boolean
+}
+
 export interface SettingsBundle extends SettingValues {
+  switches: Switches
   updated_at: Partial<Record<SettingKey, Iso>>
 }
 

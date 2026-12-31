@@ -5,12 +5,14 @@ from __future__ import annotations
 import pytest
 from conftest import make_analysis, policy
 from test_create import add_analyzed_with_analysis
+from test_metadata import GOOD, answer, client_with
 
 from stickerworker.ai.metadata import new_tags, parse_metadata
 from stickerworker.analysis import normalize_analysis
 from stickerworker.lexicon import lexical_flags, public_words, without_gaali
-from stickerworker.pipeline import create
+from stickerworker.pipeline import create, details, metadata
 from stickerworker.policy import screen_source
+from stickerworker.settings import parse_settings
 
 
 @pytest.mark.parametrize("line", [
@@ -59,3 +61,41 @@ def test_a_reading_stored_from_outside_gives_a_new_sticker_clean_tags(ctx, store
         assert sticker["tags"][:3] == ["cat", "billi", "gussa"] and {"aankhen", "chhod do"} <= set(sticker["tags"])
         assert not {"pussy", "chutiya", "wtf"} & set(sticker["tags"])
         assert sticker["description"] == "cat stares"
+
+
+# ------------------------------ no name is a search word (an actor, the person shown)
+def test_search_words_name_neither_the_person_shown_nor_a_known_actor():
+    words = ["gussa", "Raju Srivastav", "raju", "akshay kumar", "paresh rawal funny", "chutiya", "boss"]
+    assert details.search_words(words, "Raju Srivastav") == ["gussa", "boss"]
+    assert details.search_words(words, "") == ["gussa", "Raju Srivastav", "raju", "boss"]  # nobody knows him
+    assert details.search_words(["a", "raju", "b", "c"], "", "Raju Srivastav", limit=2) == ["a", "b"]
+    assert details.search_words(["ok", None, 7], None) == ["ok"]
+
+
+def test_a_new_sticker_carries_no_name_and_the_reading_keeps_it(ctx, store):
+    source = add_analyzed_with_analysis(store, 1)
+    reading = make_analysis(tags=("gussa", "raju srivastav", "raju", "akshay kumar", "boss"), mood=("angry",),
+                            public_figure="Raju Srivastav")
+    stored = {**reading.to_json(), "metadata": {"search_words": ["paresh rawal", "office"]}}
+    store.update_source(source, {"analysis": stored})
+    create.run(ctx, 1)
+    made = [s for s in store.rows("stickers") if s["source_id"] == source]
+    assert made and all(s["tags"] == ["gussa", "boss", "angry", "office"] for s in made)
+    # The safety rules (politics, protected people) read the full words, so the reading itself is left alone.
+    assert "raju srivastav" in store.source(source)["analysis"]["tags"]
+
+
+def test_new_metadata_takes_a_name_off_a_live_sticker(ctx):
+    source = add_analyzed_with_analysis(ctx.store, 1)
+    reading = make_analysis(tags=("gussa", "raju srivastav"), public_figure="Raju Srivastav")
+    ctx.store.update_source(source, {"analysis": reading.to_json()})
+    ctx.store.insert_sticker({"source_id": source, "recipe": "direct", "kind": "static", "rating": "general",
+                              "category": "reactions", "caption": "hi", "file_path": "s.webp", "sha256": "a" * 64,
+                              "bytes": 100, "status": "published",
+                              "tags": ["purana", "raju srivastav", "akshay kumar"]})
+    ctx.metadata = client_with(lambda request: answer(GOOD))
+    ctx.settings = parse_settings({"metadata": {"enabled": True, "per_day": 60}})
+    assert metadata.run(ctx)["stickers_tagged"] == 1
+    tags = ctx.store.rows("stickers")[0]["tags"]
+    assert "purana" in tags and "gussa" in tags and not {"raju srivastav", "akshay kumar"} & set(tags)
+    assert "raju srivastav" in ctx.store.source(source)["tags"]

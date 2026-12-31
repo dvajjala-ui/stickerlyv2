@@ -52,7 +52,7 @@ It covers account isolation, the public feed and the three-report rule. These ch
 | Admin, database, app, website | After TODO 48 is built, check the same ticket number across the report and admin, optional email, a reviewed case at 23 hours, and an untouched case at 24 hours that hides its target but leaves the ticket open. |
 
 ## Without a phone
-- `gradlew :shared:jvmTest :androidApp:testDebugUnitTest`: 397 shared and 57 Android tests, 0 failed (25 Dec 2026).
+- `gradlew :shared:jvmTest :androidApp:testDebugUnitTest`: 505 shared and 58 Android tests (31 Dec 2026, in the `stickerdock-app` repository). Admin: 331 tests (31 Dec 2026, `admin/`, `npm test`).
 - UI snapshots: `$env:STICKERDOCK_SNAPSHOTS='1'; gradlew :shared:jvmTest --tests '*UiSnapshotTest*'` renders the
   shared screens to `app/shared/build/ui-snapshots/`. Put six or more WhatsApp-ready `.webp` files in
   `work/dev-feed/stickers` first; the Discover shots also need `tools/dev_discover.py <feed folder>` running.

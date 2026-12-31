@@ -9,8 +9,13 @@ The newest fact wins: correct a line instead of adding one below it. What is set
 - Three reports hide a sticker or pack; a takedown keeps its fingerprints, so it can't come back.
 - 23 Dec: sign-in codes go out through the owner's Gmail.
 - 29 Dec, local: 94 database tests and 3 migration runner tests passed.
+- 31 Dec, local: 120 database tests, 0 failing (`backend/supabase/test`). `tools/gmail-sender/setup.py connect` uses the right migration file (`test_setup.py`).
+- 31 Dec, local: a backup script, `tools/db-backup/db_backup.py`, gives back identical rows on invented data (`test_db_backup.py`). Never run on live.
 
 ## Ready, waits for the owner's yes
+- **`20261231000001_graver_report.sql`**: today a second, worse report ("sexual", "involves a child") is dropped and the item stays public. This raises the reason and hides it (`graver-report.test.mjs`).
+- **`20261231000002_public_gaps.sql`**: stops three free accounts on one address from hiding the whole catalogue (now 5 items a day per address), and hides the reviewing admin's id from creators (`public-gaps.test.mjs`).
+- **`20261231000003_removed_files.sql`**: other stickers of a taken-down picture are hidden, and their files can be deleted (`removed-files.test.mjs`). First run the count query at its top.
 - **Public pack removal and editorial channels (#49, #46).** Local tests cover the admin-only actions, the pack version
   and removed-member record, and the public StickerDock channel byline. See `pack-removal.test.mjs` and `editorial-channels.test.mjs`.
 - **`20261225000002_catalogue_only.sql`** closes a gap: until it is applied, anybody with the public key can read how a published sticker was made
@@ -33,16 +38,11 @@ The newest fact wins: correct a line instead of adding one below it. What is set
   limits per account, a CAPTCHA against junk accounts, and how long registration data is kept.
 - **A takedown or a hide leaves the sticker's file in the public `stickers` bucket**, so its old web address still opens the picture; `take_down`
   changes rows only. The takedown is not complete until the file is gone too. (Important.)
-- `contracts/admin-actions.json` says `take_down` removes a sticker, pack or source for good and blocks its return; the function knows only sticker and
-  pack, does nothing for a source, and blocks nothing for a pack.
 - Files of a deleted sync account stay in the `backups` bucket, and originals of people's uploads stay in `submissions`: no job deletes either, and how
   long they are kept is not decided. Both matter once cloud backup and uploads are on.
-- `tools/gmail-sender/setup.py connect` stops before it saves the address and key in Vault: it imports `stickerworker.migrate`, now
-  `backend/supabase/migrate.py`. Until it is repaired, do step 4 of [GMAIL_SENDER.md](../GMAIL_SENDER.md) by hand.
 - If the Gmail hook is ever switched off, Supabase's own "Confirm sign up" and "Magic Link" emails must contain `{{ .Token }}`, or the app's code
   screen can't be used.
-- "Start fresh" in the admin can't delete the files of stickers and sources: no storage rule allows it.
 - **Storage is over the free 1 GB** (1.07 GB on 25 Dec). 1,471 collected pictures are stored twice, 322 MB. The factory's `tools/collector_copies.py --apply`
   deletes the second copies; the collector's server needs its update first.
-- Are there backups of the live database, and has anybody restored one? Not checked.
+- Are there backups of the live database, and has anybody restored one? Not checked. Storage files and sign-in accounts are in no backup.
 - No test project: every change is tried on a local database, then on the live one.

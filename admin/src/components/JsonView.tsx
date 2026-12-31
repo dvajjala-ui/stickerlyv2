@@ -3,7 +3,7 @@ import type { Json } from '../api/types'
 
 /** Pretty-printed, syntax-coloured JSON (read-only). */
 export function JsonView({ value }: { value: Json | null | undefined }) {
-  if (value === null || value === undefined) return <div className="faint">— none —</div>
+  if (value === null || value === undefined) return <div className="faint">none</div>
   return <pre className="json">{render(value, 0)}</pre>
 }
 

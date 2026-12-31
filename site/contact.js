@@ -22,7 +22,7 @@ const TAKEDOWN_EMAIL = "";
       link.href = mailto(el.getAttribute("data-subject") || "Takedown request");
       link.className = "mono";
       link.textContent = email;
-      el.replaceChildren(link, document.createTextNode(" — or use the Report button in the app."));
+      el.replaceChildren(link, document.createTextNode(". Or use the Report button in the app."));
     }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fill);

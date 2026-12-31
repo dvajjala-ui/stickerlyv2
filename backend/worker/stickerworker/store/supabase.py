@@ -12,7 +12,7 @@ import httpx
 
 from .. import vocab
 from ..timeutil import iso, parse_iso, utcnow
-from .base import SOURCES_BUCKET, Row, StoreError
+from .base import SOURCES_BUCKET, Loans, Row, StoreError, remember_loans
 from .drive_references import DriveReferences, reference_hash
 
 MAX_DOWNLOAD_BYTES = 12_000_000
@@ -63,6 +63,7 @@ class SupabaseStore:
         self._sleep = sleep
         self.reference_drive = reference_drive
         self.write_references_to_drive = write_references_to_drive
+        self._loans: Loans = {}
 
     def close(self) -> None:
         self._http.close()
@@ -155,7 +156,7 @@ class SupabaseStore:
             rows = self._call("POST", "/rest/v1/rpc/claim_sources", json_body={
                 "p_status": status, "p_next": next_status, "p_limit": limit,
                 "p_lease_seconds": lease_seconds}).json()
-            return rows if isinstance(rows, list) else []
+            return remember_loans(self._loans, rows if isinstance(rows, list) else [])
         # The RPC does not support score ordering or a topic filter.
         claimed: list[Row] = []
         now = utcnow()
@@ -167,7 +168,7 @@ class SupabaseStore:
             updated = self._update("source_images", filters,
                 {"status": next_status, "locked_until": lease, "attempts": row["attempts"] + 1}, returning=True)
             claimed.extend(updated[:1])
-        return claimed
+        return remember_loans(self._loans, claimed)
 
     def claim_row(self, row: Row, status: str, next_status: str, lease_seconds: int) -> Row | None:
         now = utcnow()
@@ -176,7 +177,7 @@ class SupabaseStore:
         updated = self._update("source_images", filters, {
             "status": next_status, "locked_until": iso(now + timedelta(seconds=lease_seconds)),
             "attempts": row["attempts"] + 1}, returning=True)
-        return updated[0] if updated else None
+        return remember_loans(self._loans, updated)[0] if updated else None
 
     def peek_sources(self, status: str, limit: int, by_score: bool = False, *, topic: str = "",
                      animated: bool | None = None) -> list[Row]:
@@ -184,17 +185,30 @@ class SupabaseStore:
         return self._select("source_images", filters)
 
     def update_source(self, source_id: str, fields: Row) -> None:
-        self._update("source_images", {"id": f"eq.{source_id}"}, fields)
+        """A picture this run has on loan is only saved while it is still as it was lent out. When the loan ran out in
+        the meantime, an admin may have answered it or another run may have taken it; a takedown never waits."""
+        loan = self._loans.get(source_id)
+        if loan is None:
+            self._update("source_images", {"id": f"eq.{source_id}"}, fields)
+            return
+        status, until = loan
+        saved = self._update("source_images", {"id": f"eq.{source_id}", "status": f"eq.{status}",
+                                               "locked_until": f"eq.{until}", "select": "id"}, fields, returning=True)
+        if "locked_until" in fields:  # handed back, or left waiting until then
+            del self._loans[source_id]
+        if not saved:
+            print(f"warning: source {source_id} was changed while this run had it; that change stays", file=sys.stderr)
 
     def reclaim_stale(self, status: str, back_to: str) -> int:
         now = iso(utcnow())
         stale = self._select("source_images", {"select": "id,attempts", "status": f"eq.{status}",
                                                "locked_until": f"lt.{now}", "limit": "500"})
-        for row in stale:
-            self._update("source_images", {"id": f"eq.{row['id']}"},
-                         {"status": back_to, "locked_until": None,
-                          "attempts": max(0, int(row.get("attempts", 1)) - 1)})
-        return len(stale)
+        # An admin may answer one of these, or another run take it, while the ones before it are written.
+        return sum(len(self._update("source_images", {"id": f"eq.{row['id']}", "status": f"eq.{status}",
+                                                      "locked_until": f"lt.{now}", "select": "id"},
+                                    {"status": back_to, "locked_until": None,
+                                     "attempts": max(0, int(row.get("attempts", 1)) - 1)}, returning=True))
+                   for row in stale)
 
     def insert_source(self, row: Row) -> Row | None:
         rows = self._insert("source_images", [row], on_conflict="sha256", ignore_duplicates=True)

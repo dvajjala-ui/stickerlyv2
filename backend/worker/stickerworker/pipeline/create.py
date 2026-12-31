@@ -33,7 +33,7 @@ from ..policy import decide, private_child_photo, screen_source
 from ..store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
 from ..textutil import printed_words
 from ..timeutil import iso
-from . import artrules, marks, stickerfit, taste, theme_gaps, words
+from . import artrules, details, marks, stickerfit, taste, theme_gaps, words
 from .analyze import hints, is_animated_source
 from .captions import (
     CaptionHistory,
@@ -275,8 +275,9 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
              subject: Image.Image | None = None) -> list[tuple[Draft, compose.Composed]]:
     """`subject`: the picture's subject when it is already off its background (art_subject)."""
     base = plan.recipes[0]
+    crop = marks.crop_of(row, analysis.crop)
     if base == "direct":
-        composed = compose.direct(image, analysis.crop, analysis.has_text, lift=ctx.settings.recipes.cutout_default)
+        composed = compose.direct(image, crop, analysis.has_text, lift=ctx.settings.recipes.cutout_default)
         return [(Draft("direct", "static", encode_static(composed.image), ai_generated=False, text=analysis.text,
                        facts=_picture_facts(analysis, composed)), composed)]
     found = _lines(ctx, analysis, plan.words, trends, avoid, adult_floor=adult_topic(row), source_key=source_key(row),
@@ -288,7 +289,7 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
             ctx.log(f"create: cutout skipped for {row['id']} ({error})")
     out: list[tuple[Draft, compose.Composed]] = []
     for caption in found.captions:
-        made = _composed(image, subject, analysis.crop, caption)
+        made = _composed(image, subject, crop, caption)
         if made is not None:
             recipe = "cutout" if subject is not None else "caption"
             out.append((Draft(recipe, "static", encode_static(made.image), caption, True,
@@ -304,7 +305,7 @@ def _statics(ctx: Context, row: Row, analysis: Analysis, plan: Plan, image: Imag
         return []
     if not out:  # no usable caption: the reaction still works without text
         made = (compose.cutout(subject, None) if subject is not None else None) or \
-            compose.direct(image, analysis.crop, analysis.has_text, lift=ctx.settings.recipes.cutout_default)
+            compose.direct(image, crop, analysis.has_text, lift=ctx.settings.recipes.cutout_default)
         recipe = "cutout" if subject is not None else "direct"
         out.append((Draft(recipe, "static", encode_static(made.image), ai_generated=subject is not None), made))
     return out
@@ -529,6 +530,8 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
         signals["caption_parts"] = list(draft.caption.parts)
     if draft.caption is not None and draft.caption_by:
         signals["caption_by"] = draft.caption_by  # the admin's "GPT" badge and filter read this
+    if draft.caption is not None and captions_unjudged(ctx):
+        signals["caption_judged"] = False  # the admin shows it with the caption
     if draft.caption is not None and draft.ranked:
         signals["caption_ranked"] = True  # picked from a ranking of the picture's lines, not by the writer's own fit
     if draft.kind == "animated":
@@ -560,7 +563,8 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
         "id": sticker_id, "source_id": row["id"], "recipe": draft.recipe, "kind": draft.kind,
         "rating": decision.rating, "category": analysis.category, "caption": public_caption, "language": language,
         # Cleaned here too: a reading stored from outside the worker never went through normalize_analysis.
-        "tags": public_words([*analysis.tags, *analysis.mood, *metadata_words(row)], 20),
+        "tags": details.search_words([*analysis.tags, *analysis.mood, *metadata_words(row)], analysis.public_figure,
+                                     row.get("public_figure"), limit=20),
         "emojis": list((draft.caption.emojis if draft.caption and draft.caption.emojis else analysis.emojis)[:3]),
         "description": without_gaali(analysis.description or "") or None, "topic": analysis.topic or None,
         "file_path": path, "sha256": sha, "phash": row.get("phash"),
@@ -585,6 +589,11 @@ def publish_draft(ctx: Context, row: Row, analysis: Analysis, draft: Draft, tren
             and decision.rating == "general"):
         history.remember(analysis.category, row["id"], draft.caption.text)
     return "published"
+
+
+def captions_unjudged(ctx: Context) -> bool:
+    """The caption safety judge is switched off by configuration, so our lines go out on our own rules alone."""
+    return ctx.env.caption_judge_off and getattr(ctx.ai, "provider", "") == "groq"
 
 
 def ask_editor(ctx: Context, row: Row, analysis: Analysis, trends: Sequence[TrendBrief], avoid: Sequence[str],
@@ -616,13 +625,16 @@ def _caption_safety_wait(ctx: Context, row: Row, done: dict[str, Any]) -> tuple[
              "locked_until": iso(ctx.now() + CAPTION_SAFETY_WAIT)}, Counter({CAPTION_SAFETY_WAITING: 1}))
 
 
-def plan_for(ctx: Context, row: Row, analysis: Analysis, *, try_caption: bool | None = None) -> Plan:
+def plan_for(ctx: Context, row: Row, analysis: Analysis, *, try_caption: bool | None = None,
+             whole: bool = False) -> Plan:
     """plan_recipes with this source and the owner's switches. `try_caption`: whether a strong reaction may still wear
-    a strong line; by default settings.recipes.caption_share of the sources, always the same ones."""
+    a strong line; by default settings.recipes.caption_share of the sources, always the same ones.
+    `whole`: never cut out, because the picture has a creator's mark that would go with the background."""
     recipes = ctx.settings.recipes
     if try_caption is None:
         try_caption = share_pick(f"words|{source_key(row)}", recipes.caption_share)
-    return plan_recipes(analysis, animated_source=is_animated_source(row), cutout_available=cutout.available(),
+    return plan_recipes(analysis, animated_source=is_animated_source(row),
+                        cutout_available=cutout.available() and not whole,
                         motion_enabled=recipes.motion and ctx.settings.create_format != "static",
                         clip_enabled=recipes.clip, template=is_template(row), cutout_default=recipes.cutout_default,
                         finished=is_submitted(row), drawn=artrules.is_art(row), bare=recipes.bare_reactions,
@@ -656,7 +668,7 @@ def process(ctx: Context, row: Row, trends: list[TrendBrief], room: int, gate: Q
             Counter(rejected=1)
     if drawn and (problem := artrules.finished_problem(analysis, ctx.protected)):
         return {**done, "status": "rejected", "last_error": f"art:{problem}"}, Counter(rejected=1, art_dropped=1)
-    plan = plan_for(ctx, row, analysis)
+    plan = plan_for(ctx, row, analysis, whole=bool(marks.mark_of(row)))
     if plan.words == words.STRONG and gate.caption_judge_down:
         plan = replace(plan, words=words.BARE)  # it works without a line, so it does not wait for the judge
     if not plan.recipes:
@@ -802,6 +814,10 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
         totals["reclaimed"] = reclaimed
     if not rows:
         return dict(totals)
+    unjudged = captions_unjudged(ctx)
+    if unjudged:
+        ctx.log("create: WARNING: GROQ_SAFETY_MODEL is empty, so the caption safety judge is OFF and captions go out "
+                "on our own word rules alone. Never run the live project like this")
     try:
         trends = trend_briefs(ctx)
         gate = QualityGate(ctx)
@@ -847,4 +863,5 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
             made_way += len(more)
             totals["claimed"] += len(more)
             rows.extend(more)
-    return {**totals, **gate.summary()}
+    off = {"caption_judge_off": "GROQ_SAFETY_MODEL is empty"} if unjudged else {}
+    return {**totals, **gate.summary(), **off}

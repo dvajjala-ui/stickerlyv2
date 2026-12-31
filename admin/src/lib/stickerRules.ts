@@ -92,7 +92,7 @@ export function stickerIssues(s: StickerLike, ctx: { protectedNames: readonly st
   if (who) error('protected', `Depicts or names ${who}, a protected person (court order)`)
   const emoji = checkEmojis(s.emojis)
   if (!emoji.ok) error('emojis', emoji.error ?? 'Invalid emojis')
-  else if (s.emojis.length === 0) error('no_emoji', 'Needs 1–3 emojis (WhatsApp requires at least one)')
+  else if (s.emojis.length === 0) error('no_emoji', 'Needs 1 to 3 emojis (WhatsApp requires at least one)')
   const wa = waBadge(s)
   if (!wa.ok) error('size', wa.detail)
 

@@ -137,3 +137,55 @@ def test_upsert_does_not_reactivate_an_owner_disabled_trend(store):
     store.upsert_trends([row])
     got = store._select("trends", "select active from trends where title = 'chai meme'")
     assert got and int(got[0]["active"]) == 0, "an owner-disabled trend must stay off after re-upsert"
+
+
+# ------------------------------------------------------------------ politics, religion, courts and illness stay out
+@pytest.mark.parametrize(("text", "why"), [
+    ("bihar chunav result", "politics"), ("Chief Minister resigns", "politics"), ("PM to address nation", "politics"),
+    ("Waqf bill passed", "politics"), ("AAP rally in Delhi", "politics"), ("exit polls tonight", "politics"),
+    ("Supreme Court stays order", "court_case"), ("actor arrested in Mumbai", "court_case"),
+    ("FIR against singer", "court_case"), ("ED raids producer's office", "court_case"), ("viral mms", "court_case"),
+    ("Jama Masjid survey", "religion"), ("temple darshan timings", "religion"), ("hajj 2027", "religion"),
+    ("dengue cases rise", "illness"), ("singer in hospital", "illness"), ("breast cancer awareness", "illness"),
+    ("चुनाव नतीजे", "politics"), ("अभिनेता का निधन", "tragedy")])
+def test_a_trend_about_these_is_left_out_with_its_reason(text, why):
+    assert trends.off_limits(text) == why
+
+
+@pytest.mark.parametrize("text", [
+    "India beat Australia", "ind vs aus live at 7 PM", "Match starts at 7:30 PM IST", "IND vs PAK: India beat Pakistan",
+    "IPL final at Narendra Modi Stadium", "Ranji game at Jawaharlal Nehru Stadium", "The bails did not fall",
+    "Bumrah injury update", "Kohli's stroke play", "Border 2 trailer", "Bigg Boss voting results", "Phir Hera Pheri",
+    "ek baar fir", "office party season", "up police constable result", "mp board result", "diwali sale",
+    "Diwali 2026: temples lit up, Hindus celebrate", "eid mubarak wishes", "Eid namaz at Jama Masjid",
+    "durga puja pandal", "ganesh chaturthi wishes", "navratri colours", "Navratri day 3: temple darshan and vrat food",
+    "दिवाली पर मंदिर में भीड़", ""])
+def test_matches_festivals_films_and_exams_stay(text):
+    assert trends.off_limits(text) == ""
+
+
+def trend_item(query: str, *headlines: str) -> str:
+    news = "".join(f"<ht:news_item><ht:news_item_title>{h}</ht:news_item_title></ht:news_item>" for h in headlines)
+    return f"<item><title>{query}</title><pubDate>Thu, 5 Nov 2026 03:10:00 +0000</pubDate>{news}</item>"
+
+
+def test_google_trends_are_read_with_their_headlines():
+    feed = ('<rss xmlns:ht="https://trends.google.com/trending/rss" version="2.0"><channel>' + "".join([
+        trend_item("ind vs aus", "India beat Australia", "When to watch: 7 PM"),
+        trend_item("ravi sharma", "Ravi Sharma gets bail from High Court"),
+        trend_item("bihar news", "BJP leads in early trends"),
+        trend_item("durga puja", "Best pandals and temple visits this year"),
+        trend_item("ipl final", "All set at Narendra Modi Stadium"),
+        trend_item("kidney ke lakshan", "Kidney disease: signs to know")]) + "</channel></rss>").encode()
+    items = trends.parse_google_trends(feed, NOW, ALLOWED)
+    assert [i.title for i in items] == ["ind vs aus", "durga puja", "ipl final"]
+    assert "modi" not in items[2].keywords and "final" in items[2].keywords  # the caption writer reads these
+
+
+def test_the_owners_own_topics_are_never_filtered(ctx, store):
+    store.upsert_trends([{"day": "2026-11-05", "title": "chunav memes", "summary": None, "keywords": ["temple"],
+                          "category": "trending", "source": "owner", "source_urls": [], "score": 9.0}])
+    ctx.now = store._now = lambda: NOW
+    client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, content=GOOGLE)))
+    trends.run(ctx, client=client)
+    assert "chunav memes" in {t["title"] for t in store.active_trends(NOW - timedelta(hours=48))}

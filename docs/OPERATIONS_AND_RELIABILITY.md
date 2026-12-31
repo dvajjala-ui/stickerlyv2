@@ -15,7 +15,9 @@ Nothing sends a message yet when a part stops. Discover then simply stops changi
 
 ## What can never be brought back
 - **The Android signing key.** Keep a copy in a second place ([KEYS.md](KEYS.md)).
-- **The live database.** Check that Supabase makes backups, and try once to restore one. Not done yet.
+- **The live database.** `python tools/db-backup/db_backup.py save <new folder>` copies every row and changes nothing; `check <folder>` tests the
+  files. The folder holds personal data: an encrypted disk, never Git. Not run on the live project yet. To rebuild in a new project: set
+  `RESTORE_DB_*`, then `prepare <folder>`, `restore <folder>` and `migrate.py`. Storage files, sign-in accounts, Vault and timers are not in it.
 
 ## Still to build
 - One line in the admin's Overview, in plain words: "Collecting: fine, 2 hours ago" or "Stopped for 2 days: sign in on the server". Green or amber, and the one thing to do.

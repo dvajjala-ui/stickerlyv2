@@ -11,6 +11,7 @@ from typing import Any
 
 from PIL import Image
 
+from ..analysis import Crop
 from ..imaging import ocr
 from ..policy import site_mark
 from ..store.base import Row
@@ -39,3 +40,9 @@ def mark_of(row: Row) -> str:
     prescreen: Any = row.get("prescreen")
     mark = prescreen.get("mark") if isinstance(prescreen, dict) else None
     return mark if isinstance(mark, str) else ""
+
+
+def crop_of(row: Row, crop: Crop) -> Crop:
+    """The model's crop, or the whole picture when it carries a mark: where the mark sits is not stored, so any crop
+    could cut it off."""
+    return Crop() if mark_of(row) else crop

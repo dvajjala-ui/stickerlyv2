@@ -22,7 +22,7 @@ export function addDays(day: string, n: number): string {
 }
 
 export function timeAgo(iso: string | null | undefined, now: Date = new Date()): string {
-  if (!iso) return '—'
+  if (!iso) return '-'
   const s = Math.round((now.getTime() - new Date(iso).getTime()) / 1000)
   if (s < 0) return 'just now'
   if (s < 60) return `${s}s ago`
@@ -50,7 +50,7 @@ const longDay = new Intl.DateTimeFormat('en-IN', {
 })
 
 export function fmtDateTime(iso: string | null | undefined): string {
-  return iso ? `${dateTime.format(new Date(iso))} IST` : '—'
+  return iso ? `${dateTime.format(new Date(iso))} IST` : '-'
 }
 
 const shortDate = new Intl.DateTimeFormat('en-IN', {
@@ -70,14 +70,14 @@ export function fmtDay(day: string): string {
 }
 
 export function fmtBytes(n: number | null | undefined): string {
-  if (n === null || n === undefined) return '—'
+  if (n === null || n === undefined) return '-'
   if (n < 1024) return `${n} B`
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`
   return `${(n / 1024 / 1024).toFixed(1)} MB`
 }
 
 export function fmtDuration(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined) return '—'
+  if (ms === null || ms === undefined) return '-'
   if (ms < 1000) return `${ms} ms`
   const s = ms / 1000
   if (s < 60) return `${s.toFixed(s < 10 ? 1 : 0)} s`

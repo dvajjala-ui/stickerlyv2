@@ -17,6 +17,8 @@ import type {
   PageReq,
   Uuid,
 } from './types'
+import { afterFilter, compareRows, cursorOf, orderBy, slicePage, type OrderKey } from '../lib/keyset'
+import { AUTO_PUBLISH_TYPE } from '../lib/packTabs'
 import { ApiError, matchesTerms, randomSuffix, searchTerms, slugify, unwrap, unwrapCount } from './util'
 
 /** `taken_down` goes through the take_down RPC, `hidden` is set by community reports only (restore: api.reports.restore). */
@@ -62,7 +64,12 @@ export interface PacksApi {
   forSticker(stickerId: Uuid): Promise<PackRef[]>
   countSince(column: 'created_at' | 'published_at', since: Iso): Promise<number>
   countLive(): Promise<number>
+  /** When StickerDock last brought out a pack by itself, whatever became of that pack; null when it never did. Packs
+   * uploaded by the owner or made by users have another type, so they don't hide a stopped factory. */
+  lastPublished(): Promise<Iso | null>
 }
+
+const PACK_ORDER: OrderKey[] = [{ column: 'updated_at' }, { column: 'id', asc: true }]
 
 const PACK_COLUMNS =
   'id,slug,title,description,kind,rating,category,pack_type,series,volume,cover_sticker_id,version,sticker_count,status,published_at,created_at,updated_at'
@@ -97,10 +104,13 @@ export function supabasePacks(sb: SupabaseClient): PacksApi {
       if (Array.isArray(f.status)) q = q.in('status', f.status)
       else if (f.status) q = q.eq('status', f.status)
       for (const term of searchTerms(f.q)) q = q.ilike('title', `%${term}%`)
-      const res = await q.order('updated_at', { ascending: false }).range(page.offset, page.offset + page.limit - 1)
+      if (page.after) q = q.or(afterFilter(PACK_ORDER, page.after))
+      const from = page.after ? 0 : page.offset
+      const res = await orderBy(q, PACK_ORDER).range(from, from + page.limit - 1)
       const matched = unwrap(res, 'Load packs') as unknown as (PackRow & { community_reviews: { proposal_id: Uuid }[] })[]
       const rows = matched.map(({ community_reviews, ...pack }) => ({ ...pack, community: !!community_reviews?.length }))
-      return { rows, total: res.count ?? 0 }
+      const before = page.after ? page.offset : 0
+      return { rows, total: before + (res.count ?? 0), next: rows.length ? cursorOf(rows[rows.length - 1], PACK_ORDER) : undefined }
     },
 
     get: getRow,
@@ -223,6 +233,12 @@ export function supabasePacks(sb: SupabaseClient): PacksApi {
       const res = await sb.from('packs').select('id', { count: 'exact', head: true }).eq('status', 'published')
       return unwrapCount(res, 'Count packs')
     },
+
+    async lastPublished() {
+      const res = await sb.from('packs').select('published_at').eq('pack_type', AUTO_PUBLISH_TYPE).not('published_at', 'is', null)
+        .order('published_at', { ascending: false }).limit(1)
+      return (unwrap(res, 'Load the newest pack') as { published_at: Iso }[])[0]?.published_at ?? null
+    },
   }
 }
 
@@ -256,9 +272,9 @@ export function demoPacks(db: DemoDb): PacksApi {
             (!f.status || (Array.isArray(f.status) ? f.status.includes(p.status) : p.status === f.status)) &&
             (!terms.length || matchesTerms(p.title, terms)),
         )
-        .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
-      return { rows: rows.slice(page.offset, page.offset + page.limit)
-        .map((p) => ({ ...demoRow(db, p), community: communityIds.has(p.id) })), total: rows.length }
+        .sort(compareRows(PACK_ORDER))
+      const out = slicePage(rows, PACK_ORDER, page)
+      return { ...out, rows: out.rows.map((p) => ({ ...demoRow(db, p), community: communityIds.has(p.id) })) }
     },
 
     async get(id) {
@@ -419,6 +435,10 @@ export function demoPacks(db: DemoDb): PacksApi {
 
     async countLive() {
       return db.packs.filter((p) => p.status === 'published').length
+    },
+
+    async lastPublished() {
+      return db.packs.flatMap((p) => (p.pack_type === AUTO_PUBLISH_TYPE && p.published_at ? [p.published_at] : [])).sort().at(-1) ?? null
     },
   }
 }

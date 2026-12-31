@@ -65,24 +65,24 @@ export function parseSignals(prescreen: Json | null | undefined): SourceSignals 
   }
 }
 
-/** 0..1 signals to two decimals ("0.82"), "—" when absent. */
+/** 0..1 signals to two decimals ("0.82"), "-" when absent. */
 export function fmtSignal(n: number | null | undefined): string {
-  return n === null || n === undefined ? '—' : (Math.round(n * 100) / 100).toString()
+  return n === null || n === undefined ? '-' : (Math.round(n * 100) / 100).toString()
 }
 
 /** Ranking points with an explicit sign ("+0.9", "-0.3"). */
 export function fmtBonus(n: number | null | undefined): string {
-  if (n === null || n === undefined) return '—'
+  if (n === null || n === undefined) return '-'
   const r = Math.round(n * 100) / 100
   return r > 0 ? `+${r}` : r.toString()
 }
 
 export type CollectorTone = 'volt' | 'info' | 'neutral'
 
-/** How a `collector` value reads in the panel: harvest (worker), handnavigate (owner's PC), admin (uploaded here). */
+/** How a `collector` value reads in the panel: harvest (worker), handnavigate (the collector on the server), admin (uploaded here). */
 export function collectorBadge(collector: string): { label: string; tone: CollectorTone; title: string } {
-  if (collector === 'harvest') return { label: 'harvest', tone: 'volt', title: 'Collected by the worker\'s own harvest (Imgflip, Openverse, Wikimedia Commons)' }
-  if (collector === 'handnavigate') return { label: 'handnavigate', tone: 'info', title: 'Collected by HandNavigate on the owner\'s PC' }
+  if (collector === 'harvest') return { label: 'own collector', tone: 'volt', title: 'Collected by our own collector (Imgflip, Openverse, Wikimedia Commons)' }
+  if (collector === 'handnavigate') return { label: 'HandNavigate', tone: 'info', title: 'Collected by HandNavigate' }
   if (collector === 'creator') return { label: 'user upload', tone: 'volt', title: 'Sent in by an app user, credited to their creator name' }
   if (collector === 'owner') return { label: 'pack upload', tone: 'info', title: 'Came in with a pack on the Upload packs page' }
   if (collector === 'worker-art') return { label: 'drawn', tone: 'volt', title: 'Drawn by the image model' }

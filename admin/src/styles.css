@@ -2406,9 +2406,6 @@ fieldset.form {
   .main > .demo-banner {
     margin: -14px calc(-1 * max(16px, env(safe-area-inset-right))) 14px calc(-1 * max(16px, env(safe-area-inset-left)));
   }
-  .demo-hint {
-    display: none;
-  }
   .bulkbar {
     left: max(8px, env(safe-area-inset-left));
     right: max(8px, env(safe-area-inset-right));

@@ -166,7 +166,7 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
   const save = () =>
     withBusy(async () => {
       const pid = await persist()
-      toast(isNew ? 'Pack created' : 'Pack saved · version bumped')
+      toast(isNew ? 'Pack created' : 'Pack saved. Phones will update it')
       onSaved(pid)
     })
 
@@ -211,7 +211,7 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
         {pack && <StatusPill status={pack.status} />}
         {pack?.film && <Pill>{pack.film}</Pill>}
         {pack && (
-          <span className="muted small" title="Phones re-sync a pack when its version changes">
+          <span className="muted small" title="Phones update a pack when this number changes">
             v{pack.version} · {pack.sticker_count} live
           </span>
         )}
@@ -243,7 +243,7 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
               </Field>
               <Field label="Category">
                 <select className="select" value={meta.category ?? ''} onChange={(e) => edit({ category: e.target.value || null })}>
-                  <option value="">—</option>
+                  <option value="">None</option>
                   {categoryOptions(ref.categories, meta.category).map((c) => (
                     <option key={c} value={c}>
                       {c.replace(/_/g, ' ')}
@@ -253,7 +253,7 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
               </Field>
             </div>
             <div className="form-row">
-              <Field label="Series key" hint="Growing series, e.g. office-pain">
+              <Field label="Series name" hint="For packs that grow, such as office-pain">
                 <input className="input" value={meta.series ?? ''} onChange={(e) => edit({ series: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') || null })} />
               </Field>
               <Field label="Volume">
@@ -330,7 +330,7 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
               Stickers <span className="muted">{items.length}/{PACK_MAX}</span>
             </h2>
             <span className="muted small">
-              {PACK_MIN}–{PACK_MAX}. Drag to reorder · ★ = cover (tray icon)
+              {PACK_MIN} to {PACK_MAX}. Drag to reorder · ★ = cover (tray icon)
             </span>
           </div>
           {items.length === 0 && <Empty title="No stickers yet">Add some from the search below.</Empty>}

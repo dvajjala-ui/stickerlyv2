@@ -97,8 +97,8 @@ function HarvestCard({ s }: { s: SettingsBundle }) {
     set({ sources: HARVEST_PROVIDERS.filter((x) => (x === p ? on : v.sources.includes(x))) })
   return (
     <Card
-      title="Harvest"
-      sub="StickerDock's own collector: it searches Imgflip templates, Openverse and Wikimedia Commons (CC0, public domain, CC BY, CC BY-SA), ranks the candidates before downloading, and learns which searches turn into stickers. Everything is stored with its credit."
+      title="Our own collector"
+      sub="It searches Imgflip templates, Openverse and Wikimedia Commons (CC0, public domain, CC BY, CC BY-SA), picks the best ones before downloading, and learns which searches turn into stickers. Everything is stored with its credit."
       at={sec.at}
       dirty={sec.dirty}
       busy={sec.busy}
@@ -106,16 +106,16 @@ function HarvestCard({ s }: { s: SettingsBundle }) {
       onSave={() => void sec.save({ ...v, topics: normaliseTopics(v.topics) })}
       onReset={sec.reset}
     >
-      <Toggle checked={v.enabled} onChange={(enabled) => set({ enabled })} label="Harvest on" />
+      <Toggle checked={v.enabled} onChange={(enabled) => set({ enabled })} label="Collector on" />
       <div className="form-grid">
-        <Field label="Images per day" hint="Hard daily cap (0 to 200), counted per IST day">
+        <Field label="Pictures per day" hint="Never more than this a day (0 to 200)">
           <IntInput value={v.daily_images} min={0} max={200} onChange={(daily_images) => set({ daily_images })} />
         </Field>
-        <Field label="Images per run" hint="1 to 30 each time the collector runs">
+        <Field label="Pictures per run" hint="1 to 30 each time the collector runs">
           <IntInput value={v.per_run} min={1} max={30} onChange={(per_run) => set({ per_run })} />
         </Field>
       </div>
-      <Field label="Providers">
+      <Field label="Free picture sites">
         <div className="check-grid">
           {HARVEST_PROVIDERS.map((p) => (
             <label key={p} className={`check ${v.sources.includes(p) ? 'is-on' : ''}`}>
@@ -139,7 +139,7 @@ function CollectCard({ s }: { s: SettingsBundle }) {
   return (
     <Card
       title="HandNavigate plan"
-      sub="The daily plan that queues collection jobs for HandNavigate on the owner's PC. Keep it off until HandNavigate is pointed at this project."
+      sub="A daily list of topics StickerDock would like. HandNavigate runs on the server and collects from Pinterest twice a day by itself. It does not read this list yet, so changes here do not change what it brings."
       at={sec.at}
       dirty={sec.dirty}
       busy={sec.busy}
@@ -147,15 +147,15 @@ function CollectCard({ s }: { s: SettingsBundle }) {
       onSave={() => void sec.save({ ...v, owner_topics: normaliseTopics(v.owner_topics) })}
       onReset={sec.reset}
     >
-      <Toggle checked={v.enabled} onChange={(enabled) => set({ enabled })} label="Queue daily collection jobs" />
+      <Toggle checked={v.enabled} onChange={(enabled) => set({ enabled })} label="Write the daily list" />
       <div className="form-grid">
-        <Field label="Images per day" hint="0 to 500">
+        <Field label="Pictures per day" hint="0 to 500">
           <IntInput value={v.daily_images} min={0} max={500} onChange={(daily_images) => set({ daily_images })} />
         </Field>
-        <Field label="Images per job" hint="1 to 100">
+        <Field label="Pictures per batch" hint="1 to 100">
           <IntInput value={v.job_size} min={1} max={100} onChange={(job_size) => set({ job_size })} />
         </Field>
-        <Field label="Topics per job" hint="1 to 10">
+        <Field label="Topics per batch" hint="1 to 10">
           <IntInput value={v.topics_per_job} min={1} max={10} onChange={(topics_per_job) => set({ topics_per_job })} />
         </Field>
       </div>
@@ -176,12 +176,12 @@ function YieldTable({ rows, keyLabel, link }: { rows: YieldRow[]; keyLabel: stri
         <thead>
           <tr>
             <th>{keyLabel}</th>
-            {rows.some((r) => r.collector) && <th>Collector</th>}
+            {rows.some((r) => r.collector) && <th>Collected by</th>}
             <th className="num">Collected</th>
-            <th className="num" title="new, screened, analyzing or analyzed">Waiting</th>
+            <th className="num" title="Not yet turned into stickers or dropped">Waiting</th>
             <th className="num" title="Stickers were made from it">Made</th>
             <th className="num" title="Rejected, failed or taken down">Dropped</th>
-            <th className="num" title="Made / (made + dropped), once something is decided">Yield</th>
+            <th className="num" title="Out of those made or dropped, how many became stickers">Share used</th>
           </tr>
         </thead>
         <tbody>
@@ -195,7 +195,7 @@ function YieldTable({ rows, keyLabel, link }: { rows: YieldRow[]; keyLabel: stri
               <td className="num">{r.pending}</td>
               <td className="num">{r.made}</td>
               <td className="num">{r.dropped}</td>
-              <td className="num">{r.ratePct === null ? '—' : `${r.ratePct}%`}</td>
+              <td className="num">{r.ratePct === null ? '-' : `${r.ratePct}%`}</td>
             </tr>
           ))}
         </tbody>
@@ -207,13 +207,13 @@ function YieldTable({ rows, keyLabel, link }: { rows: YieldRow[]; keyLabel: stri
 function YieldSection({ outcomes }: { outcomes: SourceOutcome[] }) {
   const bySite = useMemo(() => summariseYield(outcomes), [outcomes])
   const byTopic = useMemo(() => topicYield(outcomes), [outcomes])
-  if (!outcomes.length) return <Empty title="Nothing collected yet">Yield appears here once sources arrive.</Empty>
+  if (!outcomes.length) return <Empty title="Nothing collected yet">Results show here once pictures arrive.</Empty>
   const oldest = outcomes[outcomes.length - 1].collected_at
   return (
     <>
       <p className="muted small">
-        The {outcomes.length} newest sources, collected since {fmtDateTime(oldest)}. Yield is the share of decided sources that became
-        stickers; sources still waiting are not counted against a site.
+        The {outcomes.length} newest pictures, collected since {fmtDateTime(oldest)}. Share used is how many of the decided ones became
+        stickers. Pictures still waiting do not count against a site.
       </p>
       <h3>By site</h3>
       <YieldTable
@@ -242,10 +242,10 @@ export function Collect() {
         <div className="spacer" />
         {loaded.loading && <Spinner />}
         <Link to="/sources?collector=harvest" className="btn btn-sm">
-          Harvested sources
+          Pictures from our collector
         </Link>
         <Link to="/sources?collector=handnavigate" className="btn btn-sm">
-          HandNavigate sources
+          Pictures from HandNavigate
         </Link>
       </div>
       {loaded.error && <ErrorNote error={loaded.error} onRetry={loaded.reload} />}
@@ -256,7 +256,7 @@ export function Collect() {
             <CollectCard s={loaded.data[0]} />
           </div>
           <section className="card">
-            <h2>Yield per source</h2>
+            <h2>What each site gives</h2>
             <YieldSection outcomes={loaded.data[1]} />
           </section>
         </>

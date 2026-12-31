@@ -2,7 +2,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { clone, delay, type DemoDb } from './demo/db'
-import { DEFAULT_SETTINGS, type Iso, type PackTheme, type SettingKey, type SettingValues, type SettingsBundle } from './types'
+import { DEFAULT_SETTINGS, type Iso, type PackTheme, type SettingKey, type SettingValues, type SettingsBundle, type Switches } from './types'
 import { unwrap } from './util'
 import { readRecipes } from '../lib/generationScope'
 import { policyChoice } from '../lib/settingsRules'
@@ -28,13 +28,25 @@ function isPackTheme(value: unknown): value is PackTheme {
       && theme.reactions.every((slot) => Array.isArray(slot) && slot.length > 0 && slot.every((alias) => typeof alias === 'string'))))
 }
 
+/** Shown only, never saved from here. A missing row is off, which is what the factory and the database assume. */
+function readSwitches(rows: { key: string; value: unknown }[]): Switches {
+  const field = (key: string, name: string) => (rows.find((r) => r.key === key)?.value as Record<string, unknown> | null | undefined)?.[name]
+  return {
+    metadata: field('metadata', 'enabled') === true,
+    embeddings: field('embeddings', 'enabled') === true,
+    editor: field('editor', 'captions') === 'gpt',
+    cloud_backup: field('cloud_backup', 'enabled') === true,
+    stock: field('harvest', 'stock') === true,
+  }
+}
+
 /**
  * Merges stored values over the defaults so a missing field never crashes the UI. Stored fields the admin does not
  * edit stay in the merged value, so saving a card writes them back unchanged. A stored "review" for celebrities or
  * politics reads as "publish" (owner decision 9 Dec 2026: no review rounds).
  */
 export function mergeSettings(rows: { key: string; value: unknown; updated_at: Iso }[]): SettingsBundle {
-  const out: SettingsBundle = { ...clone(DEFAULT_SETTINGS), updated_at: {} }
+  const out: SettingsBundle = { ...clone(DEFAULT_SETTINGS), updated_at: {}, switches: readSwitches(rows) }
   for (const r of rows) {
     if (!Object.hasOwn(DEFAULT_SETTINGS, r.key) || !r.value || typeof r.value !== 'object') continue
     const key = r.key as SettingKey

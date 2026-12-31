@@ -16,7 +16,7 @@
       "ai_generated": {"type": "boolean", "always": true, "about": "Whether the picture itself was made by AI"},
       "published_at": {"type": "timestamp with time zone", "always": false, "about": "When it was published"},
       "feed_score": {"type": "integer", "always": true, "about": "Order of the feed, highest first; the number itself means nothing"},
-      "uses_7d": {"type": "integer", "always": true, "about": "Saves, WhatsApp adds and shares in the last seven days"},
+      "uses_7d": {"type": "integer", "always": true, "about": "People who saved, added or shared it in the last seven days; one person counts once a day"},
       "film": {"type": "text", "always": false, "about": "Film or show it is from"},
       "dialogue": {"type": "text", "always": false, "about": "The line it quotes"},
       "song": {"type": "text", "always": false, "about": "The song it is from"},
@@ -43,8 +43,8 @@
       "sound_count": {"type": "integer", "always": true, "about": "How many of the pack's published stickers have a sound; 0 if none"}
     },
     "discover_creators": {
-      "sticker_id": {"type": "uuid", "always": true, "about": "A sticker somebody sent in"},
-      "pseudonym": {"type": "text", "always": true, "about": "The name they chose"}
+      "sticker_id": {"type": "uuid", "always": true, "about": "A sticker somebody sent in, or that StickerDock uploaded itself"},
+      "pseudonym": {"type": "text", "always": true, "about": "The made-up name of whoever sent it in, or the StickerDock channel that uploaded it"}
     }
   },
   "functions": {

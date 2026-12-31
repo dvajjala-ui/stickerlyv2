@@ -69,15 +69,21 @@ Without the signing key, the new app repository signs its preview builds with an
 - Going private later hides the code from then on. Copies made before stay out there. So: no key, no private data in any repository, ever.
 
 ## The tool
-`tools/split/split.py` in `stickerlyv2` writes each repository's files: code, documents, guide, structure page, contracts and builds. It works on this computer only and sends nothing to
-GitHub. It needs Python; the factory's own does: `backend\worker\.venv\Scripts\python.exe`.
+`tools/split/split.py` in `stickerlyv2` writes each repository's files: code, documents, guide, structure page, contracts and builds. It sends nothing to
+GitHub; an update only asks it for new commits. It needs Python; the factory's own does: `backend\worker\.venv\Scripts\python.exe`.
 
 | Command | Does |
 |---|---|
-| `split.py "D:\5. GitUploaded\stickerdock" --update` | Brings every repository there to today's state. One with open changes is left alone, and a file that exists only there is kept. Look at the result, run the tests and commit there |
+| `split.py "D:\5. GitUploaded\stickerdock" --update` | Brings every repository there to today's state, where that loses nothing. A file that exists only there is kept. Look at the result, run the tests and commit there |
+| `split.py <folder> --update --only app --replace FILE` | Takes the version from here for a file that was changed there. Repeat `--replace` for more files. It never deletes one |
 | `split.py <new folder>` | Makes all of them from nothing, each with one first commit. With `--env` each gets a `.env` with only its own settings |
 
 It also names every link that leads nowhere and every file that no repository gets.
+
+**An update never undoes newer work.** It changes nothing in a repository that has open changes, is behind its GitHub copy, or holds work of its own, and it says
+which files and commits those are. Then bring that work into `stickerlyv2` first, or leave that repository out and work in it. The tool knows its own writing from
+`.split-record.json`, which it puts in each repository: commit it with the result and never edit it. A repository made before there was a record is compared with its
+first commit, so its first update may also name files that an earlier update changed. Compare those and name each with `--replace`.
 
 ## What the split does not change
 - **The content rules apply in every service** ([CONTENT_POLICY.md](CONTENT_POLICY.md)): nothing explicit, no sexualised real people, children never near adult content, source credit,

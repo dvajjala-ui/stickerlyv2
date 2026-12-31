@@ -70,8 +70,9 @@ export function ErrorNote({ error, onRetry }: { error: Error | string; onRetry?:
 }
 
 /** Inputs made of several buttons. A <label> around one passes a click on its words to the first button: the title "Tags"
- * removed the first tag, and "Rating" set an 18+ sticker to General. */
-const MANY_BUTTONS: readonly unknown[] = [ChipsInput, EmojiInput, Segmented]
+ * removed the first tag, and "Rating" set an 18+ sticker to General. A <div> holds several too: the title "Providers"
+ * switched the first one off. */
+const MANY_BUTTONS: readonly unknown[] = [ChipsInput, EmojiInput, Segmented, 'div']
 
 export function Field({ label, hint, error, children }: { label: string; hint?: ReactNode; error?: string | null; children: ReactNode }) {
   const inside = (
@@ -147,7 +148,7 @@ export function Pager({ offset, limit, total, onPage }: { offset: number; limit:
   return (
     <div className="pager">
       <span className="muted">
-        {total ? offset + 1 : 0}–{end} of {total}
+        {total ? offset + 1 : 0} to {end} of {total}
       </span>
       <button className="btn btn-sm" disabled={offset === 0} onClick={() => onPage(Math.max(0, offset - limit))}>
         <Icon name="left" size={14} /> Prev
@@ -179,7 +180,7 @@ export function Kv({ rows }: { rows: [ReactNode, ReactNode][] }) {
       {rows.map(([k, v], i) => (
         <div key={i} className="kv-row">
           <dt>{k}</dt>
-          <dd>{v ?? <span className="faint">—</span>}</dd>
+          <dd>{v ?? <span className="faint">-</span>}</dd>
         </div>
       ))}
     </dl>

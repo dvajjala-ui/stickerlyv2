@@ -1,4 +1,4 @@
-# Content policy (enforced in `worker/stickerworker/policy.py`, the app and the admin)
+# Content policy (enforced in `backend/worker/stickerworker/policy.py`, the app and the admin)
 
 ## Never publish (not configurable)
 1. Sexually explicit material: nudity, sex acts, sexual close-ups. (IT Act s.67A; WhatsApp and Play rules.)

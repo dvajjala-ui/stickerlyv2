@@ -37,7 +37,7 @@ from ..textutil import tokens
 from ..timeutil import parse_iso
 from .taste import CHILD_WORDS as SEARCH_CHILD_WORDS
 from .taste import DRAWN_COLLECTOR, names_person
-from .trends import is_sensitive
+from .trends import HINDI_OFF_LIMITS, OFF_LIMITS, is_sensitive
 
 COLLECTOR = DRAWN_COLLECTOR  # "worker-art"
 SITE = "stickerdock"  # the credit of a picture we invented; a restyle keeps the credit of its original
@@ -78,32 +78,23 @@ CREDIT_RE = re.compile(
     r"canva|pinterest)\b", re.IGNORECASE)
 NO_DERIVATIVES_RE = re.compile(r"\bnd\b|no.?deriv", re.IGNORECASE)
 
-# On top of trends.SENSITIVE (deaths, accidents, attacks). One of these words anywhere in a trend skips it.
+# On top of trends.SENSITIVE (deaths, accidents, attacks) and trends.OFF_LIMITS: words that may stand in an ordinary
+# trend but rule drawing out. One of these words anywhere in a trend skips it.
 _SKIP_WORDS = {
-    "court_case": {"court", "case", "verdict", "bail", "arrest", "arrested", "arrests", "fir", "cbi", "ed", "nia",
-                   "police", "jail", "prison", "petition", "lawsuit", "accused", "custody", "scam", "fraud",
-                   "convicted", "sentenced", "judge", "tribunal", "chargesheet", "raid", "raids", "crime", "legal",
-                   "banned", "ban"},
-    "religion": {"religion", "religious", "temple", "mandir", "masjid", "mosque", "church", "gurudwara", "dargah",
-                 "puja", "pooja", "aarti", "god", "goddess", "lord", "ram", "rama", "shiva", "shiv", "krishna",
-                 "hanuman", "durga", "ganesh", "ganpati", "allah", "jesus", "hindu", "hindus", "muslim", "muslims",
-                 "islam", "islamic", "christian", "christians", "sikh", "sikhs", "jain", "buddhist", "namaz",
-                 "ramadan", "ramzan", "hajj", "kumbh", "waqf", "saint", "baba", "swami", "ekadashi", "vrat",
-                 "shivratri", "shivaratri", "navami", "jayanti", "panchang", "darshan", "yatra"},
-    "politics": {"election", "elections", "poll", "polls", "vote", "votes", "voting", "voter", "voters", "minister",
-                 "ministers", "cm", "pm", "mla", "mlas", "mp", "mps", "party", "parliament", "assembly", "sabha",
-                 "government", "govt", "sarkar", "congress", "bjp", "aap", "tmc", "dmk", "aiadmk", "sena", "bill",
-                 "protest", "protests", "bandh", "manifesto", "governor", "president", "army", "border", "pakistan",
-                 "china", "kashmir", "reservation", "caste"},
-    "private_harm": {"divorce", "divorced", "leaked", "leak", "mms", "affair", "hospital", "hospitalised",
-                     "hospitalized", "cancer", "stroke", "injury", "critical", "disease", "virus", "outbreak",
-                     "harassment", "abuse", "abused", "molested", "kidnapped", "stabbed", "fire", "landslide",
-                     "evacuated", "rescue", "layoff", "layoffs", "evicted", "controversy", "slammed", "trolled"},
+    "court_case": {"case", "verdict", "fir", "ed", "police", "judge", "raid", "raids", "legal", "banned", "ban"},
+    "religion": {"puja", "pooja", "aarti", "god", "goddess", "lord", "ram", "rama", "shiva", "shiv", "krishna",
+                 "hanuman", "durga", "ganesh", "ganpati", "jesus", "christian", "jain", "ramadan", "ramzan", "saint",
+                 "baba", "swami", "shivratri", "shivaratri", "navami", "jayanti"},
+    "politics": {"election", "elections", "poll", "vote", "votes", "voting", "cm", "pm", "mp", "party", "government",
+                 "govt", "sarkar", "bjp", "aap", "bill", "bandh", "governor", "president", "army", "border",
+                 "pakistan", "china", "kashmir", "reservation"},
+    "private_harm": {"divorce", "divorced", "leaked", "leak", "affair", "stroke", "injury", "critical", "abuse",
+                     "abused", "fire", "landslide", "evacuated", "rescue", "layoff", "layoffs", "evicted",
+                     "controversy", "slammed", "trolled"},
 }
-SKIP_WORDS = {word: why for why, words in _SKIP_WORDS.items() for word in words}
+SKIP_WORDS = OFF_LIMITS | {word: why for why, words in _SKIP_WORDS.items() for word in words}
 # Hindi headlines are read for these stems; a Hindi trend otherwise matches no topic and is skipped anyway.
-SKIP_STEMS = ("मौत", "निधन", "हत्या", "हादस", "दुर्घटना", "कोर्ट", "अदालत", "गिरफ्तार", "पुलिस", "चुनाव", "मंत्री",
-              "मंदिर", "मस्जिद", "बलात्कार", "धर्म", "पूजा", "हमल", "घायल")
+SKIP_STEMS = (*HINDI_OFF_LIMITS, "पुलिस", "धर्म", "पूजा")
 
 
 @dataclass(frozen=True)

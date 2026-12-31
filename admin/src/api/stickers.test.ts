@@ -117,7 +117,7 @@ describe('Discover rank sort (Supabase)', () => {
   it('orders by the stored rank, best first and unranked last, then newest', async () => {
     const { api, calls } = fakeSupabase(() => json(200, [], { 'content-range': '*/0' }))
     await api.list({ status: 'published', sort: 'rank' }, { offset: 0, limit: 60 })
-    expect(calls[0].url.searchParams.get('order')).toBe('rank.desc.nullslast,created_at.desc')
+    expect(calls[0].url.searchParams.get('order')).toBe('rank.desc.nullslast,created_at.desc,id.asc')
   })
 })
 
@@ -146,7 +146,7 @@ describe('held list request shape (Supabase)', () => {
     const [c] = calls
     expect(c.method).toBe('GET')
     expect(c.url.searchParams.get('status')).toBe('eq.held')
-    expect(c.url.searchParams.get('order')).toBe('quality_score.asc.nullslast,created_at.desc')
+    expect(c.url.searchParams.get('order')).toBe('quality_score.asc.nullslast,created_at.desc,id.asc')
     const select = c.url.searchParams.get('select') ?? ''
     // `*` carries the quality columns. Naming columns would fail the whole page while a migration is not applied.
     expect(select.startsWith('*,source:source_images(')).toBe(true)
@@ -155,7 +155,7 @@ describe('held list request shape (Supabase)', () => {
   it('keeps newest first as the default order of the held queue', async () => {
     const { api, calls } = fakeSupabase(() => json(200, [], { 'content-range': '*/0' }))
     await api.list({ status: 'held', sort: 'created' }, { offset: 0, limit: 60 })
-    expect(calls[0].url.searchParams.get('order')).toBe('created_at.desc')
+    expect(calls[0].url.searchParams.get('order')).toBe('created_at.desc,id.asc')
   })
 })
 

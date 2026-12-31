@@ -349,7 +349,7 @@ export function UploadPacks() {
     return (
       <div className="page">
         <div className="page-head"><h1>Upload packs</h1></div>
-        <Empty title="Not switched on yet">The database needs an update before packs can be uploaded here (file 20261224000004_owner_packs.sql).</Empty>
+        <Empty title="Not switched on yet">The database needs an update before packs can be uploaded here.</Empty>
       </div>
     )
   }

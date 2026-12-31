@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+from dataclasses import replace
 
 import pytest
 from conftest import make_analysis
@@ -640,3 +641,27 @@ def test_community_upload_uses_safety_and_local_checks_without_optional_ai(ctx, 
         (sticker,) = store.rows("stickers")
         assert sticker["rating"] == expected
         assert sticker["sha256"] == hashlib.sha256(original).hexdigest()
+
+
+# ------------------------------ the caption judge switched off (GROQ_SAFETY_MODEL="")
+@pytest.mark.parametrize("off", [True, False])
+def test_a_run_says_that_the_caption_judge_is_switched_off(ctx, store, off):
+    log: list[str] = []
+    ctx.log = log.append
+    ctx.ai.provider = "groq"
+    ctx.env = replace(ctx.env, safety_model="" if off else "a-judge")
+    captionable(store, 311)
+    captionable(store, 312, **DIRECT)
+    summary = create.run(ctx, 2)
+    assert summary["source_used"] == 2  # it is said, not stopped
+    assert summary.get("caption_judge_off", "") == ("GROQ_SAFETY_MODEL is empty" if off else "")
+    assert len([line for line in log if "GROQ_SAFETY_MODEL is empty" in line]) == (1 if off else 0)
+    judged = {bool(s["quality_signals"].get("caption_form")): s["quality_signals"].get("caption_judged")
+              for s in store.rows("stickers")}
+    assert judged == {True: False if off else None, False: None}  # only a line of ours is judged
+
+
+def test_the_pretend_ai_has_its_own_judge(ctx, store):
+    ctx.env = replace(ctx.env, safety_model="")
+    captionable(store, 313)
+    assert "caption_judge_off" not in create.run(ctx, 1)

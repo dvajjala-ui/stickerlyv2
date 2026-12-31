@@ -2,6 +2,15 @@
 
 What changed, how it was checked, what is next. Entries stay about two weeks; older ones, back to 5 Nov 2026: `git show db2e7af:docs/WORKLOG.md`.
 
+## 2026-12-31: a round of fixes by parallel agents
+
+- Admin: long lists no longer skip or repeat rows, clearer words, warnings when collecting or packs stop. 346 tests, lint, types, build.
+- Factory: marks kept, names out of search words, news filter, no overwriting of an admin change, size limit for animations. 1,636 tests, ruff.
+- Database: three migrations written and tested locally (120 tests), **not applied**. A backup script, never run on live.
+- Website: claims, fonts, contrast, keyboard, sitemap. `site/smoke.py`.
+- App (in `stickerdock-app`, committed, not pushed): a report is sent once and listed under "My reports"; debug entry points closed. 513 + 59 tests.
+- Nothing was checked on a phone or on the live system.
+
 ## 2026-12-29: private Drive reference pilot
 
 - One private reference was copied to an owner-only Drive folder, restored byte for byte, and used to make one offline sticker with mock AI. The Supabase original stayed in place.

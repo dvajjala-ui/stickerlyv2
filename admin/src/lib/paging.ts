@@ -1,4 +1,6 @@
 import { useEffect } from 'react'
+import type { Page, PageReq } from '../api/types'
+import type { Cursor } from './keyset'
 
 /** PostgREST's "range not satisfiable" (HTTP 416): the requested page starts past the last row. */
 const RANGE_PAST_END = 'PGRST103'
@@ -31,4 +33,19 @@ export function usePageFix(
   useEffect(() => {
     if (next !== null && next !== offset) setOffset(next)
   }, [next, offset, setOffset])
+}
+
+/** Where each page of each list starts. Kept while the admin is open, so Prev and coming back from a pack work too. */
+const starts = new Map<string, Cursor>()
+
+/**
+ * One page of a list that new rows arrive in: it starts after the last row of the page before, so nothing repeats or
+ * is skipped. The first page always reads from the top. A page reached some other way (a reload, a shared link)
+ * counts rows as before. `list` names the list with its filter and sort.
+ */
+export async function keptPage<T>(list: string, offset: number, limit: number, load: (req: PageReq) => Promise<Page<T>>): Promise<Page<T>> {
+  const at = (n: number) => `${list}\n${limit}\n${n}`
+  const page = await load({ offset, limit, after: offset > 0 ? starts.get(at(offset)) : undefined })
+  if (page.next) starts.set(at(offset + limit), page.next)
+  return page
 }

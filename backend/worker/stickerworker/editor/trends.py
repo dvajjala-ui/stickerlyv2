@@ -10,7 +10,8 @@ The topics become `trends` rows with source "gpt_news", next to the Google Trend
 ones that look like a sticker situation into collection searches (pipeline/plan.trend_problem decides, as for any
 fetched trend), and the caption writer gets them as trend briefs. The worker's trends stage expires them after 48
 hours (pipeline/trends.FETCHED_SOURCES). A topic must name the headlines it came from, and its links are theirs, never
-the model's. Sensitive headlines are left out before GPT sees them; topics GPT or the word lists call sensitive,
+the model's. Sensitive headlines, politics, religion, courts and illness are left out before
+GPT sees them; topics GPT or the word lists call sensitive or off limits,
 topics naming a court-protected person and topics with explicit words or slurs are dropped.
 """
 from __future__ import annotations
@@ -25,7 +26,16 @@ from typing import Any
 import httpx
 
 from ..lexicon import lexical_flags, spelled_gaali, unmask
-from ..pipeline.trends import GOOGLE_TRENDS_IN, WINDOW, FeedError, _published, fetch, is_sensitive, parse_xml
+from ..pipeline.trends import (
+    GOOGLE_TRENDS_IN,
+    WINDOW,
+    FeedError,
+    _published,
+    fetch,
+    is_sensitive,
+    off_limits,
+    parse_xml,
+)
 from ..policy import mentions_protected
 from ..textutil import clean_text, unique
 from ..timeutil import ist_day
@@ -70,6 +80,7 @@ def headlines(http: httpx.Client, now: datetime, protected: Sequence[str]) -> tu
             link = _https(item.findtext("link"))
             if (kept >= PER_FEED or len(title) < 4 or title.casefold() in seen
                     or now - _published(item.findtext("pubDate"), now) > WINDOW or is_sensitive(title)
+                    or off_limits(title)
                     or mentions_protected(title, protected) or lexical_flags(title) & {"explicit", "slur"}):
                 continue
             seen.add(title.casefold())
@@ -110,6 +121,8 @@ def rows_from(data: Any, listed: Sequence[Mapping[str, Any]], *, day: date, allo
             dropped["repeat"] += 1
         elif topic.get("sensitive") is not False or is_sensitive(text):
             dropped["sensitive"] += 1
+        elif off_limits(text):
+            dropped["off_limits"] += 1
         elif mentions_protected(text, protected):
             dropped["protected_person"] += 1
         elif lexical_flags(text) & {"explicit", "slur"} or spelled_gaali(unmask(text)):  # a topic names packs

@@ -27,7 +27,7 @@ describe('harvestError', () => {
     expect(harvestError({ ...harvest(), daily_images: Number.NaN })).toMatch(/0 to 200/)
     expect(harvestError({ ...harvest(), per_run: 0 })).toMatch(/1 to 30/)
     expect(harvestError({ ...harvest(), sources: [] })).toMatch(/at least one/)
-    expect(harvestError({ ...harvest(), sources: ['imgflip', 'pinterest'] })).toMatch(/Providers must be/)
+    expect(harvestError({ ...harvest(), sources: ['imgflip', 'pinterest'] })).toMatch(/Sites must be/)
     expect(harvestError({ ...harvest(), topics: ['ab'] })).toMatch(/at least 3/)
     expect(harvestError({ ...harvest(), daily_images: 0 })).toBeNull()
   })

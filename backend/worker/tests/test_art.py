@@ -20,6 +20,7 @@ from stickerworker.analysis import Crop
 from stickerworker.config import Env
 from stickerworker.imaging.validate import require_valid
 from stickerworker.pipeline import art, artrules, create, prescreen
+from stickerworker.pipeline import trends as trends_stage
 from stickerworker.pipeline.analyze import analysis_fields
 from stickerworker.pipeline.occasions import OCCASIONS, active_occasions
 from stickerworker.pipeline.recipes import plan_recipes
@@ -415,3 +416,26 @@ def test_samples_need_a_sane_count_and_the_keys(args, tmp_path, monkeypatch):
 
 def test_occasions_of_the_day_are_found_for_the_test_date():
     assert "wedding-season" in {occasion.id for occasion in active_occasions(NOW.date())}
+
+
+# What the art stage skipped before its list was built on trends.OFF_LIMITS (31 Dec 2026).
+BEFORE = """court case verdict bail arrest arrested arrests fir cbi ed nia police jail prison petition lawsuit
+accused custody scam fraud convicted sentenced judge tribunal chargesheet raid raids crime legal banned ban
+religion religious temple mandir masjid mosque church gurudwara dargah puja pooja aarti god goddess lord ram rama shiva
+shiv krishna hanuman durga ganesh ganpati allah jesus hindu hindus muslim muslims islam islamic christian christians
+sikh sikhs jain buddhist namaz ramadan ramzan hajj kumbh waqf saint baba swami ekadashi vrat shivratri shivaratri navami
+jayanti panchang darshan yatra election elections poll polls vote votes voting voter voters minister ministers cm pm mla
+mlas mp mps party parliament assembly sabha government govt sarkar congress bjp aap tmc dmk aiadmk sena bill protest
+protests bandh manifesto governor president army border pakistan china kashmir reservation caste divorce divorced leaked
+leak mms affair hospital hospitalised hospitalized cancer stroke injury critical disease virus outbreak harassment abuse
+abused molested kidnapped stabbed fire landslide evacuated rescue layoff layoffs evicted controversy slammed
+trolled"""
+STEMS_BEFORE = ("मौत", "निधन", "हत्या", "हादस", "दुर्घटना", "कोर्ट", "अदालत", "गिरफ्तार", "पुलिस", "चुनाव", "मंत्री",
+                "मंदिर", "मस्जिद", "बलात्कार", "धर्म", "पूजा", "हमल", "घायल")
+
+
+def test_nothing_is_drawn_for_any_word_that_was_skipped_before():
+    drawn = [w for w in (*BEFORE.split(), *STEMS_BEFORE)
+             if not artrules.trend_problem({"title": f"cricket {w} today"}, PEOPLE)]
+    assert drawn == []
+    assert set(trends_stage.OFF_LIMITS) <= set(artrules.SKIP_WORDS)  # the shorter list is part of the longer one
