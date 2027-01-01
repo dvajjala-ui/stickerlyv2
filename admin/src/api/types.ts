@@ -191,11 +191,23 @@ export interface Credit {
   license?: string | null
 }
 
+/** Where a sticker comes from (20261230000002): made by us, made from a picture found on the web, or sent in by a person. */
+export const ORIGINS = ['ours', 'collected', 'person'] as const
+export type Origin = (typeof ORIGINS)[number]
+
+/** Who sent in a sticker: only their made-up name, never an account. */
+export interface Sender {
+  pseudonym: string
+  blocked: boolean
+}
+
 export interface Sticker extends Partial<Record<StickerDetail, string | null>> {
   id: Uuid
   /** How sure the reader was of the film, 0 to 1. Null with a film: an admin typed it, so it is certain. */
   film_confidence?: number | null
   source_id: Uuid | null
+  /** Absent while its migration is not applied. */
+  origin?: Origin
   recipe: Recipe
   kind: StickerKind
   rating: Rating
@@ -264,6 +276,7 @@ export interface StickerFilter {
   rating?: Rating
   kind?: StickerKind
   recipe?: Recipe
+  origin?: Origin
   excludeRecipe?: Recipe
   /** Who wrote the caption: 'gpt' (the GPT editor) or 'ai' (the worker's own writer). */
   captionBy?: 'gpt' | 'ai'

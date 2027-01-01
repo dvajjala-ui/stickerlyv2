@@ -10,6 +10,7 @@ import {
   HELD_DECISION_STATUS,
   type HeldDecision,
   type HeldReviewOutcome,
+  type Sender,
   type Iso,
   type Page,
   type PageReq,
@@ -75,6 +76,8 @@ export interface StickersApi {
    * per batch in the outcome instead of thrown, so one bad batch never hides the others' results.
    */
   reviewHeld(ids: Uuid[], decision: HeldDecision): Promise<HeldReviewOutcome>
+  /** Who sent in this sticker. `on` stops them from sending more, or lets them again; without it nothing changes. */
+  sender(id: Uuid, on?: boolean): Promise<Sender>
   publicUrl(filePath: string): string
   countSince(column: 'created_at' | 'published_at', since: Iso): Promise<number>
 }
@@ -106,6 +109,7 @@ export function supabaseStickers(sb: SupabaseClient): StickersApi {
       if (f.rating) q = q.eq('rating', f.rating)
       if (f.kind) q = q.eq('kind', f.kind)
       if (f.recipe) q = q.eq('recipe', f.recipe)
+      if (f.origin) q = q.eq('origin', f.origin)
       if (f.excludeRecipe) q = q.neq('recipe', f.excludeRecipe)
       if (f.captionBy) q = q.eq('quality_signals->>caption_by', f.captionBy)
       // The twin of lib/reasons stickerWords, in PostgREST terms.
@@ -131,6 +135,11 @@ export function supabaseStickers(sb: SupabaseClient): StickersApi {
       const rows = unwrap(res, 'Load stickers') as unknown as StickerRow[]
       const before = page.after ? page.offset : 0
       return { rows, total: before + (res.count ?? 0), next: rows.length ? cursorOf(rows[rows.length - 1], keys) : undefined }
+    },
+
+    async sender(id, on) {
+      const res = await sb.rpc('block_sender', { p_sticker: id, p_on: on ?? null, p_note: null }).single()
+      return unwrap(res, on === undefined ? 'Find the sender' : 'Change the sender') as Sender
     },
 
     async get(id) {
@@ -282,6 +291,7 @@ export function demoStickers(db: DemoDb): StickersApi {
             (!f.rating || s.rating === f.rating) &&
             (!f.kind || s.kind === f.kind) &&
             (!f.recipe || s.recipe === f.recipe) &&
+            (!f.origin || s.origin === f.origin) &&
             s.recipe !== f.excludeRecipe &&
             (!f.captionBy || captionBy(s.quality_signals) === f.captionBy) &&
             (!f.words || stickerWords(s) === f.words) &&
@@ -292,6 +302,16 @@ export function demoStickers(db: DemoDb): StickersApi {
         .sort(compareRows(keys))
       const out = slicePage(rows, keys, page)
       return { ...out, rows: out.rows.map((s) => demoStickerRow(db, s)) }
+    },
+
+    async sender(id, on) {
+      await delay(db)
+      const s = db.stickers.find((x) => x.id === id)
+      const name = s?.origin === 'person' ? db.sources.find((x) => x.id === s.source_id)?.author : null
+      if (!name) throw demoError('Find the sender: nobody sent this in', 'P0001')
+      if (on === true) db.blockedSenders.add(name)
+      if (on === false) db.blockedSenders.delete(name)
+      return { pseudonym: name, blocked: db.blockedSenders.has(name) }
     },
 
     async get(id) {

@@ -121,6 +121,18 @@ describe('Discover rank sort (Supabase)', () => {
   })
 })
 
+describe('where a sticker comes from (Supabase)', () => {
+  it('filters by origin, and asks about a sender without changing anything', async () => {
+    const { api, calls } = fakeSupabase((call) =>
+      call.url.pathname.endsWith('/rpc/block_sender') ? json(200, { pseudonym: 'maker_1', blocked: false }) : json(200, [], { 'content-range': '*/0' }))
+    await api.list({ origin: 'person' }, { offset: 0, limit: 60 })
+    expect(calls[0].url.searchParams.get('origin')).toBe('eq.person')
+    expect(await api.sender(ids(1)[0])).toEqual({ pseudonym: 'maker_1', blocked: false })
+    await api.sender(ids(1)[0], true)
+    expect(calls.slice(1).map((c) => (c.body as { p_on: boolean | null }).p_on)).toEqual([null, true])
+  })
+})
+
 describe('words filter (Supabase)', () => {
   it('asks the database for our captions, or for stickers without one, with or without words on the picture', async () => {
     const { api, calls } = fakeSupabase(() => json(200, [], { 'content-range': '*/0' }))

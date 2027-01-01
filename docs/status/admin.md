@@ -3,6 +3,8 @@
 The newest fact wins: correct a line instead of adding one below it.
 
 ## Works
+- **2 Jan 2027: where a sticker comes from, and stopping a sender** (task 47). Stickers has a filter "Where from" and a label; one that a person sent in has "Stop this person", which asks first and can
+  be undone. Their public stickers stay. 347 tests, style check and build; tried with made-up data at 360 px and normal width. A real sender was not stopped. The same change is on `main` of `stickerdock-admin`.
 - **30 Dec, live on GitHub Pages** (`e537167`): Reports shows the time left and four answers, and a pack has "Remove everywhere" beside every sticker. Opened signed in: Reports
   and one pack, no error. Nothing was pressed; one real report from start to end is still to do. The database part, `20261230000001`, is live too.
 - 25 Dec: 312 tests, type check, style check and build. A click on a field's title no longer presses its first button.

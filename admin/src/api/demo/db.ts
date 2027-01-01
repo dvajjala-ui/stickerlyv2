@@ -56,6 +56,8 @@ export interface DemoDb {
   grades: StickerGrade[]
   /** Storage objects: `<bucket>/<path>` → displayable URL (data: or blob:). */
   objects: Map<string, string>
+  /** Made-up names that may not send in anything. */
+  blockedSenders: Set<string>
 }
 
 export function emptyDemoDb(latencyMs = 0): DemoDb {
@@ -103,6 +105,7 @@ export function emptyDemoDb(latencyMs = 0): DemoDb {
     ownerPacks: [],
     grades: [],
     objects: new Map(),
+    blockedSenders: new Set(),
   }
 }
 

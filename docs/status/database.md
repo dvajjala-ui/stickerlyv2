@@ -3,6 +3,8 @@
 The newest fact wins: correct a line instead of adding one below it. What is set on the live project, and how to undo it: [LIVE_DATA.md](../LIVE_DATA.md).
 
 ## Works
+- **2 Jan 2027, live from `stickerdock-database`, with the owner's yes:** `20261230000002_people_uploads.sql` and `20261230000003_old_report_needs_a_target.sql`. The files are in that repository, not here.
+  `20261231000001` to `3` below don't clash with them: the only function both change is `report_content`, and the later version keeps the earlier fix.
 - 25 Dec: 91 tests and 3 for `migrate.py`, 0 failed. All changes up to `20261224000005` are on the live project.
 - 25 Dec, with the public key: the queue, the sources, the settings and the AI ledger give nothing.
 - 23 Dec: two people on one phone each see only their own uploads.

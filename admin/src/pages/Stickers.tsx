@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
-import { RECIPES, REPORT_REASONS, STICKER_DETAILS, STICKER_STATUSES, type Rating, type Recipe, type Sticker, type StickerDetail, type StickerFilter, type StickerKind, type StickerPatch, type StickerRow, type StickerSort, type StickerStatus } from '../api/types'
+import { ORIGINS, RECIPES, REPORT_REASONS, STICKER_DETAILS, STICKER_STATUSES, type Rating, type Recipe, type Sticker, type StickerDetail, type StickerFilter, type StickerKind, type StickerPatch, type StickerRow, type StickerSort, type StickerStatus } from '../api/types'
 import { BulkConfirm } from '../components/BulkConfirm'
 import { EmojiInput, ChipsInput } from '../components/ChipsInput'
 import { Drawer } from '../components/Drawer'
@@ -10,6 +10,7 @@ import { StartFresh } from '../components/StartFresh'
 import { StickerImage } from '../components/Media'
 import { GateScorePill, QualitySection } from '../components/Quality'
 import { SearchBox } from '../components/SearchBox'
+import { SenderBlock } from '../components/SenderBlock'
 import { Empty, ErrorNote, Field, IssueList, Kv, Pager, Pill, Segmented, Spinner, StatusPill, Toggle } from '../components/ui'
 import { canOfferAllMatching, collectAll, needsConfirm, planTakeDown, runTakeDown, takeDownConfirmText, takeDownReport } from '../lib/bulk'
 import { planStickerPublish, planTotal, runStickerPublish, stickerConfirmText, stickerSummaryText, type StickerPublishPlan } from '../lib/bulkPublish'
@@ -18,7 +19,7 @@ import { fmtBytes, fmtDate, fmtDateTime, plural, safeHref, timeAgo } from '../li
 import { keptPage, usePageFix } from '../lib/paging'
 import { useSelection, useUrlState } from '../lib/params'
 import { GradeBar } from '../components/GradeBar'
-import { recipeLabel, reportReasonLabel } from '../lib/labels'
+import { ORIGIN_LABEL, recipeLabel, reportReasonLabel } from '../lib/labels'
 import { captionBy, hiddenForQuality, hiddenForSafety, reasonText, stickerWords, WORDS_LABEL, type StickerWords } from '../lib/reasons'
 import { announceReportsChanged, categoryOptions, useReference } from '../lib/reference'
 import { errorsOf, isPrivateClip, ratingBreaksPacks, stickerIssues, waBadge, type StickerLike } from '../lib/stickerRules'
@@ -247,6 +248,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
                 {s.ai_generated ? <Pill tone="volt">AI-generated</Pill> : <Pill>as found</Pill>}
                 {captionBy(s.quality_signals) === 'gpt' && <Pill tone="info">GPT caption</Pill>}
                 <Pill>{recipeLabel(s.recipe)}</Pill>
+                {s.origin && <Pill tone={s.origin === 'person' ? 'info' : undefined}>{ORIGIN_LABEL[s.origin]}</Pill>}
                 {s.quality !== null && <Pill tone="ink">quality {s.quality}/10</Pill>}
                 {s.rank !== null && (
                   <Pill tone="ink" title="Discover rank: 10 for words on it, 10 when the AI chose the picture, plus its sticker score out of 10">
@@ -386,6 +388,13 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
             ]}
           />
 
+          {s.origin === 'person' && (
+            <>
+              <h3>Sent in by</h3>
+              <SenderBlock key={s.id} stickerId={s.id} />
+            </>
+          )}
+
           {s.status !== 'taken_down' && (
             <>
               <h3>Take down</h3>
@@ -458,6 +467,7 @@ export function Stickers() {
       kind: get('kind') as StickerKind | undefined,
       recipe: get('recipe') as Recipe | undefined,
       captionBy: (['gpt', 'ai'] as const).find((v) => v === get('by')),
+      origin: ORIGINS.find((v) => v === get('origin')),
       words: (Object.keys(WORDS_LABEL) as StickerWords[]).find((v) => v === get('words')),
       details: Object.fromEntries(STICKER_DETAILS.map((key) => [key, get(key)])),
       filmSure: (['sure', 'unsure', 'none'] as const).find((v) => v === get('filmsure')),
@@ -572,7 +582,7 @@ export function Stickers() {
   // The columns come with migration 20261224000005: without them there is nothing to filter on.
   const hasDetails = detailsOn || rows.some((r) => r.film !== undefined)
   const moreCount = ['cat', 'recipe', 'by', ...DETAIL_PARAMS].filter((k) => params.get(k)).length
-  const activeFilters = ['status', 'cat', 'rating', 'kind', 'words', 'recipe', 'by', 'q', ...DETAIL_PARAMS].filter((k) => params.get(k))
+  const activeFilters = ['status', 'cat', 'rating', 'kind', 'origin', 'words', 'recipe', 'by', 'q', ...DETAIL_PARAMS].filter((k) => params.get(k))
   const plan = confirming === 'publish' ? publishPlan() : null
   const clearFilters = () => set(Object.fromEntries(activeFilters.map((k) => [k, null])))
 
@@ -624,6 +634,13 @@ export function Stickers() {
             <option value="">Any</option>
             <option value="static">Still</option>
             <option value="animated">Moving</option>
+          </select>
+        </label>
+        <label className="filter">
+          <span>Where from</span>
+          <select className="select" value={filter.origin ?? ''} onChange={(e) => set({ origin: e.target.value })}>
+            <option value="">Any</option>
+            {ORIGINS.map((o) => <option key={o} value={o}>{ORIGIN_LABEL[o]}</option>)}
           </select>
         </label>
         <label className="filter">

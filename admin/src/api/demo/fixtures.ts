@@ -625,6 +625,10 @@ export function seedDemoDb(opts: SeedOptions = {}): DemoDb {
         page_url: null,
       })
     })
+  for (const s of db.stickers) {
+    const from = db.sources.find((x) => x.id === s.source_id)?.collector
+    s.origin = !from || from === 'owner' ? 'ours' : from === 'creator' ? 'person' : 'collected'
+  }
 
   // ---------------------------------------------------------------- trends
   const today = istDate(now)
