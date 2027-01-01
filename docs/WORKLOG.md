@@ -6,6 +6,14 @@ What changed, how it was checked, what is next. Entries stay about two weeks; ol
 
 - Kept the newer factory code and brought over two tested fixes for public search words and the reader’s default top-half crop. See [factory status](status/factory.md).
 
+## 2027-01-01: checked the branches that are not in main, merged none
+
+- This repository: `claude/todo-owner-upload-rule` is replaced by a later owner decision; `codex/sticker-factory-pilot` is an older copy of a research page in main.
+- `stickerdock-app`: `claude/app-redesign-26e4cb` holds only older design rules; `wip/found-rules-review-jan1` is an older draft of the rules review.
+- `stickerdock-app`, `fix/saved-discover-credit-takedown` (`c2d910e`): not merged. The owner has since taken the source off every screen, and the
+  takedown half has faults (`docs/CODEX_MOBILE_UX_REVIEW.md` there), no test run and no server function yet.
+- The newest builds and releases of both repositories passed on GitHub.
+
 ## 2026-12-31: a round of fixes by parallel agents
 
 - Admin: long lists no longer skip or repeat rows, clearer words, warnings when collecting or packs stop. 346 tests, lint, types, build.
