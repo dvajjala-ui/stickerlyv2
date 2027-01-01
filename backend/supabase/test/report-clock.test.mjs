@@ -81,6 +81,19 @@ describe('reports with a number and a clock', () => {
     assert.deepEqual(await as(PHONE, 'select contact_email from public.reports'), [])
   })
 
+  test('the old way to report keeps nothing about a thing that does not exist, and an old app hears no error', async () => {
+    const gone = '00000000-0000-0000-0000-000000000000'
+    for (const type of ['sticker', 'pack']) {
+      await asAnon(db, "select public.report_content($1, $2, 'other', '')", [type, gone])
+    }
+    await asAnon(db, "select public.report_content('pack', $1, 'other', '')", [await sticker()])
+    assert.equal((await one('select count(*)::int as n from public.reports')).n, 0)
+    const id = await sticker({ status: 'hidden' })
+    await asAnon(db, "select public.report_content('sticker', $1, 'other', '')", [id])
+    assert.equal((await one('select count(*)::int as n from public.reports where target_id = $1', [id])).n, 1)
+    await assert.rejects(asAnon(db, "select public.report_content('person', $1, 'other', '')", [gone]), /bad target/)
+  })
+
   test('an old app still reports with the old function, and the clock runs for it too', async () => {
     const id = await sticker()
     await from('203.0.113.1')

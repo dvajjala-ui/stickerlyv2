@@ -26,7 +26,8 @@
       "sound_path": {"type": "text", "always": false, "about": "Path in the public bucket: /storage/v1/object/public/sounds/<sound_path>. Present only when the sticker has a sound, which WhatsApp plays on tap"},
       "sound_sha256": {"type": "text", "always": false, "about": "Of the sound file, 64 lower-case hex characters. Present with sound_path"},
       "sound_ms": {"type": "integer", "always": false, "about": "How long the sound is, in milliseconds, at most 10000. Present with sound_path"},
-      "sound_format": {"type": "text", "always": false, "about": "opus or m4a. Present with sound_path"}
+      "sound_format": {"type": "text", "always": false, "about": "opus or m4a. Present with sound_path"},
+      "origin": {"type": "text", "always": true, "about": "person: somebody sent it in, or its picture. ours: we drew it or the owner uploaded it. collected: made from a picture found on the web"}
     },
     "discover_packs": {
       "id": {"type": "uuid", "always": true, "about": "Never changes"},
@@ -40,7 +41,8 @@
       "cover_path": {"type": "text", "always": false, "about": "As file_path on a sticker"},
       "updated_at": {"type": "timestamp with time zone", "always": true, "about": "Last change"},
       "film": {"type": "text", "always": false, "about": "The film or show the whole pack is from"},
-      "sound_count": {"type": "integer", "always": true, "about": "How many of the pack's published stickers have a sound; 0 if none"}
+      "sound_count": {"type": "integer", "always": true, "about": "How many of the pack's published stickers have a sound; 0 if none"},
+      "origin": {"type": "text", "always": true, "about": "person: somebody's own pack. ours: every sticker in it is ours. collected: the rest"}
     },
     "discover_creators": {
       "sticker_id": {"type": "uuid", "always": true, "about": "A sticker somebody sent in, or that StickerDock uploaded itself"},
