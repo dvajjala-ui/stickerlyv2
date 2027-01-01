@@ -5,7 +5,7 @@ What comes next across all services, and what waits for the owner. What is open 
 ## Next, in this order
 | | What | Waits for |
 |---|---|---|
-| 1 | Close the public gap and switch on the Hindi search | Item 18 |
+| 1 | Apply the waiting database changes, the report fix first | Item 18 |
 | 2 | Update the collector on the server, then delete the double pictures | Items 2 and 10 |
 | 3 | Find or make the Android signing key, so that every release updates the one before | [KEYS.md](KEYS.md) |
 | 4 | Look at the new screens and at everything since 23 Dec on the phone ([status/app.md](status/app.md)) | The phone |
@@ -41,8 +41,11 @@ Numbers stay the same; finished ones are gone.
 15. Four stickers were hidden for safety on 25 Dec: `75546707`, `b59613c1`, `0feb51d7`, `bdbe881f`. Restore any in the admin if you disagree.
 17. `terms.html`, `privacy.html` and `support.html` still say to report "in the app". The website has its own Report button now. May the
     text say so? An address for takedown requests is missing too.
-18. **Apply the two waiting database changes** (`python backend/supabase/migrate.py`): the public key reads only the catalogue (`20261225000002`), and
-    search in Hindi letters (`20261225000003`). Both are tested on a local database. Undoing the search is written at the top of its file.
+18. **Apply the waiting database changes** (`python backend/supabase/migrate.py`, first with `--dry-run`; it applies all of them together and
+    needs the database settings in `.env`). Important: until `20261231000001` is applied, a second, worse report on the same item is dropped.
+    Also waiting: less hiding from one address and the admin id closed to creators (`…000002`), takedown files (`…000003`, run the count at its
+    top first), pack removal and named channels, the public key reading only the catalogue (`20261225000002`) and Hindi search (`20261225000003`).
+    All are tested on a local database only ([status/database.md](status/database.md)).
 20. "Scan collected images" in the admin (Settings, Collection filters) is off since 20 Dec, so copies, tiny or blank pictures and clips
     that do not move are no longer refused. 45 exact copies came in that way, and some pictures are live twice. Copies are now read last, but
     they still become stickers in the end. Switch it back on? Takedowns and the safety rules work either way.
@@ -53,3 +56,10 @@ Numbers stay the same; finished ones are gone.
     `a592fce3` and `32e2f843` show a real small child and `269cbba4` is a disturbing medical photo. Put only the first one back?
 25. **Sound stickers** (branch `sound-stickers` in `stickerdock-app`): record the ten lines of "Chai Bolta Hai 10" in the app "Sound test" on your phone, for the pilot pack. And may
     `privacy.html` say: "The microphone is used only when you record a sound for a sticker"? Today it says there is no access.
+26. **Credit:** `contracts/RULES.md` says a sticker with a source shows it. Since 1 Jan the app shows no source. Pictures under a "credit required"
+    licence (many on Wikimedia and Openverse) need it. Change the rule and stop using such pictures, or show the credit somewhere in the app?
+27. **A removed sticker should also vanish from people's phones.** A first try is on branch `fix/saved-discover-credit-takedown` in `stickerdock-app`
+    (`c2d910e`). Not merged: it has faults and no server part. Build it properly (takedown part only)?
+28. **Back up the live database once** (`python tools/db-backup/db_backup.py save <private folder>`), then try one restore on a free test project.
+29. Open Pictures, Stickers and Packs in the admin and press Next once: the new paging has only been tested on this PC.
+30. In each public repository on GitHub: Settings, Actions, ask for approval before runs from all outside contributors.
