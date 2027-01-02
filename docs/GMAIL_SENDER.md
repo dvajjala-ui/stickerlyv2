@@ -23,11 +23,8 @@ The live project is set up. This is for another Google account or a new project.
    `python tools/gmail-sender/setup.py connect <address>`, with the address ending in `/exec`. It makes the signing
    key, gives it to the script once and checks it. If it says `signature`, somebody else claimed the script first:
    delete it and start again.
-4. **The same command should save both in Vault, but stops with an error** (25 Dec 2026). Do it in Supabase's SQL
-   editor, for `gmail_sender_url` (the address) and `gmail_sender_secret` (the key, in
-   `tools/gmail-sender/ready/secret.txt`), and delete the queries afterwards. A new name:
-   `select vault.create_secret('<value>', '<name>');`. A name that exists:
-   `select vault.update_secret(id, '<value>') from vault.secrets where name = '<name>';`
+4. `connect` uses the database repo's `.env` and `psycopg` to save the address and key in Vault. It prints `Saved in Vault.` when done.
+   The insert and update paths were verified with a fake database. This setup check does not send an email.
 5. Supabase → Authentication → Hooks → **Send Email** → Postgres → `public.send_auth_email`. **Only after step 4:**
    from then on every sign-in email, the admin's too, goes through the script.
 6. Supabase → Authentication → Rate Limits → emails: **30** an hour. Its default of 2 also applies to our sender: on

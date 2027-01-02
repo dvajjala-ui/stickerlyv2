@@ -29,16 +29,19 @@ class Split(unittest.TestCase):
 
     def test_links_and_mentions_point_to_the_repository_that_holds_the_file(self):
         here, there = self.box / "here", self.box / "there"
-        put(here, {"docs/RULES.md": "", "docs/raw.md": "", "docs/mine.md": "", "backend/worker/rank.py": ""})
+        put(here, {"docs/RULES.md": "", "docs/raw.md": "", "docs/mine.md": "", "docs/collector.md": "", "backend/worker/rank.py": ""})
         put(there, {"docs/mine.md": "[rules](RULES.md#words), [raw](raw.md), [gone](gone.md), [web](https://a.example), [me](mine.md).\n"
+                                    "[collector](collector.md).\n"
                                     "See backend/worker/rank.py, docs/mine.md and docs/gone.md.\n"})
-        where = {"docs/RULES.md": "stickerdock-factory", "backend/worker/rank.py": "stickerdock-factory", "docs/mine.md": "stickerdock-app"}
+        where = {"docs/RULES.md": "stickerdock-factory", "backend/worker/rank.py": "stickerdock-factory", "docs/mine.md": "stickerdock-app",
+                 "docs/collector.md": "handNavigation"}
         with patch.object(split, "ROOT", here):
             self.assertEqual(split.relink("app", there, where), ["app: docs/mine.md links to gone.md"])
             split.say_whose(there, where, "docs/")
         self.assertEqual((there / "docs/mine.md").read_text(encoding="utf-8"),
                          f"[rules]({split.GITHUB}stickerdock-factory/blob/main/docs/RULES.md#words), [raw]({split.GITHUB}stickerlyv2/blob/main/docs/raw.md), "
                          "[gone](gone.md), [web](https://a.example), [me](mine.md).\n"
+                         f"[collector]({split.GITHUB}handNavigation/blob/stickerdock-docs/docs/collector.md).\n"
                          "See stickerdock-factory/backend/worker/rank.py, docs/mine.md and docs/gone.md.\n")
 
     def test_update_changes_what_changed_here_and_keeps_what_only_the_other_has(self):
@@ -64,8 +67,11 @@ class Split(unittest.TestCase):
         self.assertEqual(set(where.values()), {f"stickerdock-{name}" for name in [*split.SERVICES, "main"]} | {"handNavigation"})
         for path in split.files(split.COLLECTOR):
             self.assertEqual(where[path], "handNavigation")
+        for path in split.files(["docs/research/app-breakdowns", "docs/research/stickerly-library-import.md", "docs/research/stickerly-reference-pull.md"]):
+            self.assertEqual(where[path], "stickerdock-app")
         for name in split.SERVICES:
             self.assertIn("## Rules every service keeps", split.guide(name, split.SERVICES[name]))
+            self.assertTrue((split.ROOT / split.HERE / "next" / f"{name}.md").is_file())
 
 
 if __name__ == "__main__":

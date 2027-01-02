@@ -7,7 +7,12 @@ What works and what is open stands on one page per service. Only claims backed b
 
 What to do next, and what waits for the owner: [WORK_QUEUE.md](WORK_QUEUE.md). Older entries, up to 25 Dec 2026: `git show db2e7af:docs/STATUS.md`.
 
-## Live now (read on 25 Dec 2026)
+## Deployment changes on 26 Dec 2026
+
+- The split website and admin now have live Vercel builds. The existing GitHub Pages addresses still respond. See the service status pages above for the checks.
+- The split factory passed its [first live run](https://github.com/dvajjala-ui/stickerdock-factory/actions/runs/51987572537) and took over the schedule. The old schedule is off.
+
+## Live snapshot on 25 Dec 2026
 | Part | State |
 |---|---|
 | Where it runs from | The repository `stickerlyv2`. The service repositories publish nothing yet ([SERVICE_SPLIT_PLAN.md](SERVICE_SPLIT_PLAN.md)) |

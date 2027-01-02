@@ -38,7 +38,7 @@ SERVICES: dict[str, dict] = {
         "own": ["app", FLOW + "app.yml", FLOW + "ios.yml", FLOW + "release.yml", "docs/IOS.md", "docs/PLAY_STORE_LAUNCH.md",
                 "docs/DESIGN_RULES.md", "docs/TEST_MATRIX.md", "docs/status/app.md", *(f"docs/research/{name}.md" for name in (
                     "ux-review-2026-12-09", "ux-study-2026-12-24", "stickerly-live-tour", "competitor-teardown", "usage-insights-and-wrapped",
-                    "app-breakdowns/stickerdock-applications", "app-breakdowns/sticker-app-ux-2026")), "docs/research/logo", "docs/research/reply-art",
+                    "stickerly-library-import", "stickerly-reference-pull")), "docs/research/app-breakdowns", "docs/research/logo", "docs/research/reply-art",
                 "tools/ci-signing.ps1", "tools/dev-env.ps1", "tools/dev-env.sh", "tools/dev_discover.py", "tools/device-facts.sh",
                 "tools/droid.py", "tools/keyboard-check.sh", "tools/release.ps1", "tools/setup-dual.ps1"],
         "borrowed": CATALOGUE + ["contracts/account.json"],
@@ -82,11 +82,12 @@ SERVICES: dict[str, dict] = {
 MAIN = {"own": [*(f"docs/{name}.md" for name in (
             "ARCHITECTURE", "GROWTH_AND_MONETIZATION", "INDEX", "KEYS", "OPERATIONS_AND_RELIABILITY", "PRODUCT", "SERVICE_SPLIT_PLAN", "STATUS", "TODO",
             "WORKLOG", "WORK_QUEUE")), *(f"docs/research/{name}.md" for name in (
-            "audience-genz-genalpha-india", "home-server-old-laptop", "stickerly-library-import", "stickerly-reference-pull"))],
+            "audience-genz-genalpha-india",))],
         "borrowed": ["docs/CONTENT_POLICY.md"]}
 # The collector's documents belong to its own repository, handNavigation, which this tool does not build (it was split long ago). They are named so a
 # link to them points there, not at stickerlyv2.
-COLLECTOR = ["docs/HANDNAVIGATE_PLAN.md", "docs/ORACLE_VM.md", "docs/status/collector.md", "tools/earn-sticker-topics.sh"]
+COLLECTOR = ["docs/HANDNAVIGATE_PLAN.md", "docs/ORACLE_VM.md", "docs/status/collector.md", "docs/research/home-server-old-laptop.md", "tools/earn-sticker-topics.sh"]
+COLLECTOR_DOCS_BRANCH = "stickerdock-docs"
 # What stays in this repository only: it goes when this repository goes.
 STAYS = ["tools/split", "tools/go-live.ps1", FLOW + "pages.yml", "AGENTS.md", "README.md", ".env.example"]
 
@@ -174,8 +175,9 @@ def write(file: Path, text: str) -> None:
 def guide(name: str, service: dict) -> str:
     text = (ROOT / service["guide"]).read_text(encoding="utf-8").rstrip()
     copies = [p for p in service["borrowed"] if not p.startswith("contracts/")]
-    text += ("\n\n## Your border\nEverything outside this repository is reached only through `contracts/`. If a task needs a change out there, write down "
-             "what the contract\nshould say and stop: don't rebuild it here, and don't guess how it works inside.")
+    text += ("\n\n## Working in this repository\nUse this service's guide, tests and local copies of `contracts/`. Keep changes in this repository. "
+             "If the task needs another service to change, record the contract and the change its owner needs to make. "
+             f"Use the [all-services workspace]({GITHUB}stickerdock-main) for work that spans repositories.")
     if skill_of(name):
         text += f" What lies behind the contract, in short, is in the skill\n`{skill_of(name)[0]}`. Load it only when a task needs it."
     if copies:
@@ -241,7 +243,9 @@ def relink(name: str, target: Path, where: dict[str, str]) -> list[str]:
             if (target / path).exists():
                 return link[0]
             if (ROOT / path).exists():
-                return f"]({GITHUB}{where.get(path, 'stickerlyv2')}/blob/main/{path}{link[2] or ''})"
+                owner = where.get(path, "stickerlyv2")
+                branch = COLLECTOR_DOCS_BRANCH if owner == "handNavigation" else "main"
+                return f"]({GITHUB}{owner}/blob/{branch}/{path}{link[2] or ''})"
             lost.append(f"{name}: {file.relative_to(target).as_posix()} links to {link[1]}")
             return link[0]
         if (new := LINK.sub(web, text)) != text:
@@ -304,14 +308,18 @@ def service_files(name: str, target: Path) -> None:
     write(target / "contracts/README.md", contracts_readme(name, target))
     write(target / "AGENTS.md", guide(name, service))
     shutil.copyfile(ROOT / HERE / "structure" / f"{name}.md", target / "STRUCTURE.md")
+    write(target / "docs/NEXT.md", (ROOT / HERE / "next" / f"{name}.md").read_text(encoding="utf-8"))
     if skill := skill_of(name):
         write(target / ".claude/skills" / skill[0] / "SKILL.md", skill[1])
     if name in LAUNCH:
         launch(target, {name: LAUNCH[name]})
-    write(target / "README.md", f"# {service['about']}\n\n- [STRUCTURE.md](STRUCTURE.md): what it does, where everything is, how to set it up and release it.\n"
+    write(target / "README.md", f"# {service['about']}\n\nOpen this repository for work on this service. Its guide, tests and contracts live here.\n\n"
+          "- [STRUCTURE.md](STRUCTURE.md) covers setup, tests and releases.\n"
           f"- [docs/status/{name}.md](docs/status/{name}.md): what works, what is open.\n"
+          "- [Next work](docs/NEXT.md) lists this service's pending tasks.\n"
           "- [AGENTS.md](AGENTS.md): the rules for working on it, for people and for assistants.\n"
-          "- [contracts/](contracts/README.md): what it promises, or may use, outside this repository.\n")
+          "- [contracts/](contracts/README.md) describes what this service sends and receives.\n\n"
+          f"For the full architecture and changes across repositories, open [stickerdock-main]({GITHUB}stickerdock-main).\n")
     if service["env"]:
         write(target / ".env.example", env_example(service["env"]))
     if name == "app":  # phones refuse a lower version number, and a new repository counts its commits from 1

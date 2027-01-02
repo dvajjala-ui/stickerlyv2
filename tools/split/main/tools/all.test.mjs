@@ -92,6 +92,17 @@ test('status counts open changes, commits to send and commits to fetch', () => {
 });
 
 test('pull moves forward and leaves a repository alone that has grown apart', () => {
+  const mainRemote = join(hub, 'stickerdock-main.git');
+  git(box, 'clone', '-q', '--bare', home, mainRemote);
+  git(home, 'remote', 'add', 'origin', mainRemote);
+  git(home, 'fetch', '-q', 'origin');
+  git(home, 'branch', '--set-upstream-to=origin/main');
+  const otherMain = join(box, 'other-main');
+  git(box, 'clone', '-q', mainRemote, otherMain);
+  put(join(otherMain, 'docs', 'ARCHITECTURE.md'), 'Updated architecture\n');
+  git(otherMain, 'add', '-A');
+  git(otherMain, 'commit', '-q', '-m', 'Update architecture');
+  git(otherMain, 'push', '-q');
   git(join(home, 'stickerdock-admin'), 'reset', '-q', '--hard', 'HEAD~1');
   put(join(home, 'stickerdock-factory', 'mine.txt'), 'mine\n');
   commit('stickerdock-factory', 'mine');
@@ -103,6 +114,8 @@ test('pull moves forward and leaves a repository alone that has grown apart', ()
   git(other, 'push', '-q');
   const { code, out } = all('pull');
   assert.equal(code, 1);
+  assert.match(out, /this one \(main\)\s+updated to /);
+  assert.equal(read('docs', 'ARCHITECTURE.md'), 'Updated architecture\n');
   assert.match(out, /stickerdock-app\s+updated to /);
   assert.match(out, /stickerdock-database\s+already up to date/);
   assert.match(out, /stickerdock-factory\s+left as it is/);

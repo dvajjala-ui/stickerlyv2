@@ -5,6 +5,18 @@ and on the page of each service: [STATUS.md](STATUS.md).
 
 The full text with the owner's own words and every step, up to 25 Dec 2026: `git show db2e7af:docs/TODO.md`.
 
+## Current work by service
+
+- [Mobile app](https://github.com/dvajjala-ui/stickerdock-app/blob/main/docs/NEXT.md)
+- [Storefront](https://github.com/dvajjala-ui/stickerdock-site/blob/main/docs/NEXT.md)
+- [Admin](https://github.com/dvajjala-ui/stickerdock-admin/blob/main/docs/NEXT.md)
+- [Database](https://github.com/dvajjala-ui/stickerdock-database/blob/main/docs/NEXT.md)
+- [Intake backend](https://github.com/dvajjala-ui/stickerdock-backend/blob/main/docs/NEXT.md)
+- [Sticker factory](https://github.com/dvajjala-ui/stickerdock-factory/blob/main/docs/NEXT.md)
+- [Collector](https://github.com/dvajjala-ui/handNavigation/blob/stickerdock-docs/docs/NEXT.md)
+
+## Numbered requests
+
 | No. | Asked for | State |
 |---|---|---|
 | 0 | Runs by itself, admin closed, keys safe | Done. Open: one key per service, nobody fetches the factory's orders ([status/database.md](status/database.md), [status/collector.md](status/collector.md)) |

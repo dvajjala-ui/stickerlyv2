@@ -1,7 +1,10 @@
 # StickerDock, all services at once
 
-The main repository. It holds what the seven services share: the plan, the owner's decisions, and one command for all of them. The code is in the services' own
-repositories, which stand in this folder side by side.
+Open this repository for the full architecture or for work that touches several services. It holds the product decisions and the tools to clone and update all seven repositories in one folder. Supabase, owned by `stickerdock-database`, is the shared runtime service.
+
+Open a service repository on its own for work on that service. Each has its own setup, tests and interface contracts.
+
+[Full architecture](docs/ARCHITECTURE.md) · [Product](docs/PRODUCT.md) · [Cross-service working rules](AGENTS.md)
 
 | Folder | What it is |
 |---|---|
@@ -17,7 +20,7 @@ repositories, which stand in this folder side by side.
 [docs/SERVICE_SPLIT_PLAN.md](docs/SERVICE_SPLIT_PLAN.md).
 
 ## On a new computer
-Needs Git and Node.
+Needs Git, Node and GitHub access to the service repositories.
 ```
 git clone https://github.com/dvajjala-ui/stickerdock-main stickerdock
 cd stickerdock
@@ -29,10 +32,8 @@ Then each service's `.env`: [docs/KEYS.md](docs/KEYS.md) says who needs what.
 | Command | Does |
 |---|---|
 | `node tools/all.mjs status` | Shows for every repository: open changes, commits to send, commits to fetch |
-| `node tools/all.mjs pull` | Brings all of them up to date |
+| `node tools/all.mjs pull` | Fast-forwards this repository and each service checkout from its own upstream |
 | `node tools/all.mjs share` | After a change to a contract or a shared rule: copies it to everybody who holds a copy |
-
-To work on one service, open its folder: it has its own guide. To work on several at once, open this one.
 
 ## Documents
 [What comes next](docs/WORK_QUEUE.md) · [What works](docs/STATUS.md) · [All documents](docs/INDEX.md) · [Rules for working here](AGENTS.md)

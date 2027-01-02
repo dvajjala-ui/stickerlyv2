@@ -9,6 +9,10 @@
 -- search_terms(). They keep the owner's rights 20261225000002 gave them, and still read published rows only.
 -- To undo: run the two functions of 20261208000001 again, then the "alter function" lines of 20261225000002.
 
+-- The live server refuses pg_trgm's own setting below ("permission denied to set parameter") until pg_trgm has been used
+-- in the same session. The local test database allows it either way.
+do $$ begin perform public.show_trgm('a'); end $$;
+
 -- ---------------------------------------------------------------- search_latin
 -- The Hinglish spelling of the Devanagari words in a text; everything else stays as it is. A short list covers English
 -- words written in Hindi letters and words whose usual spelling does not follow the rules; the rest goes by the letters.

@@ -17,6 +17,51 @@ What changed, how it was checked, what is next. Entries stay about two weeks; ol
 - Second test pack, "Chai Reactions": 6 stickers with free recordings (CC0, BigSoundBank). It passed the checks on the S24; not yet heard in a chat.
 - Next: the owner records the ten lines, and the pack is made again with that voice for the pilot. Sounds in Discover come only if people like it.
 
+## 2026-12-27: two database changes live, first app release from its own repo
+
+- Applied `20261225000002` (the public key reads only the catalogue) and `20261225000003` (search in Hindi letters) from `stickerdock-database`, with the
+  owner's yes. The first try at the second one was refused: the live server wants pg_trgm loaded before its setting. The file loads it now. 91 tests
+  passed, `discover_smoke.py` passes, and the app, both websites and an admin's read rights were checked after it.
+- `LIVE` is on in `stickerdock-app`. Its first [release](https://github.com/dvajjala-ui/stickerdock-app/releases/tag/latest) is Android version code 433, a preview
+  build without the signing key. The repository is private, so the website still links to the download in `stickerlyv2`. That exact file has not been on a phone;
+  a build of the same commit has: Discover and shared pack links open.
+- The collector's guest test on GitHub stopped at Pinterest's sign-in (`ACCESS_REQUIRED`, 0 of 20). It says nothing about the server, whose run of 26 Dec,
+  03:30 UTC, timed out while the next one saved 20.
+- Seen once each and passing when repeated: `site/smoke.py` ("a report that failed does not say so") and `test_apt_install.py::test_a_normal_day`. Both wait too
+  briefly for a slow computer.
+
+## 2026-12-26: factory schedule moved to the service repo
+
+- The split repo verified Gemini image metadata and embeddings with generated inputs. A [live split run](https://github.com/dvajjala-ui/stickerdock-factory/actions/runs/51987572537) passed all recorded stages and published three stickers.
+- Turned the old schedule off, verified that its runs had finished, and turned the split schedule on after the live check. The existing Gemini integration works. Cloudflare's optional fallback key is still only in the old repo.
+- Repaired the Gmail setup tool's import after the split. The four Python database helper tests passed. Production sign-in settings were untouched.
+
+## 2026-12-26: give each service its own next-work list
+
+- Each service has a short checklist linked from the main TODO index. The app owns the mobile design transcript library and Sticker.ly import research.
+- The collector's plan, VPS runbook and status live in the HandNavigate documentation branch. Railway reads the main branch, so the docs publication leaves its deployment source alone.
+
+## 2026-12-26: website and admin moved to their service repos
+
+- The split storefront is live on Vercel. Its production catalogue loaded in the browser.
+- The Vercel admin now builds from `stickerdock-admin` at its existing address. Vercel blocked the first cutover build on commit-author permissions. The GitHub owner's repository commit built, and the login screen loaded. An owner login is still to be checked.
+- The old GitHub Pages addresses still answer. Both repositories can stay available. Write new website and admin changes in their own repositories. Move the remaining services when their credentials and checks are ready.
+- The split app's [Android tests and debug APK build](https://github.com/dvajjala-ui/stickerdock-app/actions/runs/51974801726) passed. The public download still comes from `stickerlyv2` while signing is open.
+- GitHub saved the split factory's replacement Supabase key. The [queue check](https://github.com/dvajjala-ui/stickerdock-factory/actions/runs/51975233160) reached production with it. The old worker remains the only scheduled writer while Gemini access is pending.
+
+## 2026-12-26: prepare the split repositories for production
+
+- Owner chose one production Supabase project. Local tests use fixtures.
+- Confirmed the split app and admin have public build variables for the production project. The split database checkout read and matched all 34 applied migration checksums, with two pending changes. The split backend's 23 intake tests passed.
+- The split factory read the production queue in a [read-only GitHub run](https://github.com/dvajjala-ui/stickerdock-factory/actions/runs/51971348577). The test key was revoked and its replacement waits for GitHub identity verification. The old factory stays scheduled while the split repo lacks the Gemini credential. The production AI ledger confirmed successful Gemini calls for live work.
+- Started importing the split storefront into the existing Vercel account. Vercel asked for an authenticator code before deployment. The original storefront and admin still serve production.
+
+## 2026-12-26: one workspace for work across services
+
+- The main workspace starts with the full architecture. Each service's generated guide starts with its own setup, tests and contracts. Its guide points to the main workspace when another service needs a change.
+- `node tools/all.mjs pull` now updates the main checkout as well as the service checkouts. A test with temporary Git repos checks that an architecture change reaches the main checkout even when a service branch has diverged.
+- Created `stickerdock-main` on GitHub. The six service repositories kept their existing GitHub access settings. The production deployment still uses `stickerlyv2`.
+
 ## 2026-12-25: Telegram links gone, documents per service, a key plan, a main repository
 
 - Owner: drop the Telegram feature; keep all repositories public for now; plan which key is stored where; documents separate per repository; a main repository

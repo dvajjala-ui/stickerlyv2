@@ -8,7 +8,7 @@ New here? Read [PRODUCT.md](PRODUCT.md), [ARCHITECTURE.md](ARCHITECTURE.md) and 
 | [WORK_QUEUE.md](WORK_QUEUE.md) | What comes next, and what waits for the owner |
 | [STATUS.md](STATUS.md) | What works and what is open, one page per service |
 | [WORKLOG.md](WORKLOG.md) | What changed lately |
-| [TODO.md](TODO.md) | The owner's requests by number, because the code mentions the numbers |
+| [TODO.md](TODO.md) | The owner's numbered requests and links to each service's current work |
 | [KEYS.md](KEYS.md) | Which key exists, where it is kept, what has to move |
 | [SERVICE_SPLIT_PLAN.md](SERVICE_SPLIT_PLAN.md) | One repository per service, and how each switches over |
 | [OPERATIONS_AND_RELIABILITY.md](OPERATIONS_AND_RELIABILITY.md) | When something stops |
@@ -31,7 +31,8 @@ New here? Read [PRODUCT.md](PRODUCT.md), [ARCHITECTURE.md](ARCHITECTURE.md) and 
 | Backend | [`intake/README.md`](../backend/supabase/functions/intake/README.md) |
 | Factory | [`backend/worker/README.md`](../backend/worker/README.md) · [GPT_EDITOR.md](GPT_EDITOR.md) · [MODELS_AND_SOURCING.md](MODELS_AND_SOURCING.md) · [CONTENT_STRATEGY.md](CONTENT_STRATEGY.md) · [AI_SERVICES_SETUP.md](AI_SERVICES_SETUP.md) · [REACTION_PACK_PILOT.md](REACTION_PACK_PILOT.md) · [FRESH_START_PLAN.md](FRESH_START_PLAN.md) (a proposal of 25 Dec: start from zero with 10,000 real stickers as the teacher. Nothing built yet) · research: [sourcing](research/sourcing-and-selection.md), [vision models](research/cheap-vision-models.md), [free AI](research/free-ai-providers.md), [film and songs](research/image-metadata-movies-and-songs.md), [masked gaali](research/masked-gaali-and-implied-humour.md), [packs](research/pack-curation-india.md), [sticker quality](research/sticker-quality-bottleneck.md), [trend stickers](research/trending-ai-stickers-poc.md), [watermarks](research/watermark-handling.md) |
 | Collector and server | [ORACLE_VM.md](ORACLE_VM.md) · [HANDNAVIGATE_PLAN.md](HANDNAVIGATE_PLAN.md) |
-| No service of its own | research: [audience](research/audience-genz-genalpha-india.md), [home server](research/home-server-old-laptop.md), [Sticker.ly library](research/stickerly-library-import.md), [Sticker.ly reference](research/stickerly-reference-pull.md), [app breakdowns](research/app-breakdowns/) |
+| App research library | [Video transcripts and design applications](research/app-breakdowns/README.md) · [Sticker.ly import research](research/stickerly-library-import.md) · [Sticker.ly private reference research](research/stickerly-reference-pull.md) |
+| Shared product research | [Audience](research/audience-genz-genalpha-india.md) |
 
 ## Proposal
 - [FRESH_START_PLAN.md](FRESH_START_PLAN.md): start from zero with 10,000 real stickers as the teacher (25 Dec). Nothing is built yet.

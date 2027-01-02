@@ -1,6 +1,6 @@
-"""Connects a deployed tools/gmail-sender/Code.gs. Run with the worker's Python from the repository root:
+"""Connects a deployed tools/gmail-sender/Code.gs. Run from the database repository:
 
-  backend/worker/.venv/Scripts/python tools/gmail-sender/setup.py connect URL
+  python tools/gmail-sender/setup.py connect URL
       Gives the new script its signing key (once), checks it, then saves the address and key in the live Vault.
   ... setup.py check URL     Asks the deployed script how many emails are left today. Sends no email.
 
@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import os
 import re
 import secrets
 import sys
@@ -63,11 +64,13 @@ def claim(url: str, secret: str) -> None:
 def connect(url: str, secret: str) -> None:
     import psycopg
 
-    from stickerworker.cli import load_dotenv
-    from stickerworker.migrate import connection_settings
+    sys.path.insert(0, str(HERE.parents[1] / "backend" / "supabase"))
+    try:
+        from migrate import connection_settings, with_dotenv
+    finally:
+        sys.path.pop(0)
 
-    load_dotenv()
-    with psycopg.connect(**connection_settings()) as conn:
+    with psycopg.connect(**connection_settings(with_dotenv(os.environ))) as conn:
         for name, value in (("gmail_sender_url", url), ("gmail_sender_secret", secret)):
             row = conn.execute("select id from vault.secrets where name = %s", (name,)).fetchone()
             if row:

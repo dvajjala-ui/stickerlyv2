@@ -26,7 +26,7 @@ flowchart LR
 | [Database](LIVE_DATA.md) | Supabase | | Holds rows and files, and decides who may do what |
 | [`intake`](../backend/supabase/functions/intake/README.md) | Nowhere yet: built, not live | A token of its own | Is to take in the collector's pictures, so that the collector needs no server key |
 | [App](../app/ARCHITECTURE.md) | The phone | Public key | The person's own library, Discover, sending |
-| [Website](status/site.md), [admin](../admin/README.md) | GitHub Pages | Public key; the admin works as a signed-in admin | Shows the catalogue; the owner's controls |
+| [Website](status/site.md), [admin](../admin/README.md) | Vercel from their service repos. The older GitHub Pages URLs still serve | Public key and the admin's sign-in | Shows the catalogue and the owner's controls |
 
 ## From the web to a WhatsApp chat
 1. **Collect.** Twice a day the collector saves 20 pictures of one Pinterest topic: a row in `collected_images`, the

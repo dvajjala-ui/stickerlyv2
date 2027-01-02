@@ -6,6 +6,8 @@ repository, in a folder beside this file. Git ignores those folders here: a chan
 Read `docs/PRODUCT.md`, `docs/ARCHITECTURE.md`, `docs/CONTENT_POLICY.md` and the top of `docs/WORKLOG.md` before changing anything. Every document is listed in
 `docs/INDEX.md`.
 
+The database is the shared runtime service. This repository is the workspace for people and assistants working across services. Start here for system-wide questions or work that needs more than one repository. Open a service repository directly for work confined to that service and its contracts.
+
 ## Services
 | Folder | Service | What works, what is open |
 |---|---|---|

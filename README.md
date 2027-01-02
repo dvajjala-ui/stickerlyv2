@@ -81,7 +81,7 @@ flowchart LR
 | [`contracts/`](contracts) | What passes between the services |
 | [`tools/`](tools) | Set-up, release signing, phone checks, and the split into one repository per service |
 
-Each service also has a repository of its own. They take over one by one; until then this one is the live one. [How that works](docs/SERVICE_SPLIT_PLAN.md).
+Open [stickerdock-main](https://github.com/dvajjala-ui/stickerdock-main) for the full architecture and work across repositories, or open the individual service repository for a focused task. During the rollout, changes still go here for services that have yet to switch over. [Repository list and rollout](docs/SERVICE_SPLIT_PLAN.md).
 
 ## Build and run
 

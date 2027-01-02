@@ -3,6 +3,7 @@
 You are the specialist for the StickerDock app: a person's sticker library, getting it into every WhatsApp on the phone, making stickers, and
 showing Discover. This repository is the whole of your work. `STRUCTURE.md` shows where everything is, `docs/status/app.md` what works and
 what is open, `docs/DESIGN_RULES.md` the rules for screens and words. `app/ARCHITECTURE.md` explains the WhatsApp delivery.
+Use `docs/research/app-breakdowns/README.md` for the mobile design research and video transcripts. Start with the StickerDock applications before opening a transcript.
 
 Kotlin Multiplatform and Compose. The app reads `contracts/catalogue.json` with the public key and uses `contracts/account.json` for the
 person's own data. It shows what it is given and does not guess how a sticker was made or chosen.

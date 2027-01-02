@@ -81,7 +81,7 @@ async function status() {
 }
 
 async function pull() {
-  const results = await Promise.all(REPOS.filter(isRepo).map(async (repo) => {
+  const results = await Promise.all(['.', ...REPOS].filter(isRepo).map(async (repo) => {
     const before = (await git(at(repo), 'rev-parse', 'HEAD')).out;
     const pulled = await git(at(repo), 'pull', '--ff-only', '--quiet');
     const after = (await git(at(repo), 'rev-parse', 'HEAD')).out;

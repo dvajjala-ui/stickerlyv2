@@ -5,7 +5,6 @@ What comes next across all services, and what waits for the owner. What is open 
 ## Next, in this order
 | | What | Waits for |
 |---|---|---|
-| 1 | Close the public gap and switch on the Hindi search | Item 18 |
 | 2 | Update the collector on the server, then delete the double pictures | Items 2 and 10 |
 | 3 | Find or make the Android signing key, so that every release updates the one before | [KEYS.md](KEYS.md) |
 | 4 | Look at the new screens and at everything since 23 Dec on the phone ([status/app.md](status/app.md)) | The phone |
@@ -41,14 +40,12 @@ Numbers stay the same; finished ones are gone.
 15. Four stickers were hidden for safety on 25 Dec: `75546707`, `b59613c1`, `0feb51d7`, `bdbe881f`. Restore any in the admin if you disagree.
 17. `terms.html`, `privacy.html` and `support.html` still say to report "in the app". The website has its own Report button now. May the
     text say so? An address for takedown requests is missing too.
-18. **Apply the two waiting database changes** (`python backend/supabase/migrate.py`): the public key reads only the catalogue (`20261225000002`), and
-    search in Hindi letters (`20261225000003`). Both are tested on a local database. Undoing the search is written at the top of its file.
 20. "Scan collected images" in the admin (Settings, Collection filters) is off since 20 Dec, so copies, tiny or blank pictures and clips
     that do not move are no longer refused. 45 exact copies came in that way, and some pictures are live twice. Copies are now read last, but
     they still become stickers in the end. Switch it back on? Takedowns and the safety rules work either way.
-21. **Make the six private repositories public** (asked for on 25 Dec), and make `stickerdock-main` on GitHub. Both are one click each on GitHub, by you.
+21. **Decide when to make the six service repositories public.** They still require GitHub access. The main workspace is on GitHub.
 22. The five points under "Fix now" in [KEYS.md](KEYS.md).
-23. 29 files with other people's videos as text and raw notes (`docs/research/app-breakdowns/`, `docs/research/notes/2026-12-09/`). Finished pages exist for both. Delete them?
+23. The mobile video transcript library is owned by `stickerdock-app`. The legacy checkout and raw research notes still hold the original material.
 24. Four uploaded files failed only because they hold a single frame (fixed 25 Dec): `6b1f4880` (a cartoon man) could go back in the queue;
     `a592fce3` and `32e2f843` show a real small child and `269cbba4` is a disturbing medical photo. Put only the first one back?
 25. **Sound stickers** (branch `sound-stickers` in `stickerdock-app`): record the ten lines of "Chai Bolta Hai 10" in the app "Sound test" on your phone, for the pilot pack. And may

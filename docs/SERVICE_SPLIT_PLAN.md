@@ -3,11 +3,9 @@
 The owner wants each part of StickerDock in a repository of its own, so that work on one does not need the rest, and one main repository for work on
 all of them at once.
 
-**State, 25 Dec 2026:** all repositories exist and pass their tests alone. **`stickerlyv2` is still the live one.** The new ones publish nothing until their
-variable `LIVE` is `on` (the factory: `WORKER_SCHEDULE`).
+**State, 26 Dec 2026:** Vercel builds the storefront from `stickerdock-site` and the admin from `stickerdock-admin`. The scheduled factory runs from `stickerdock-factory`. `stickerdock-app` publishes its own preview releases since 27 Dec, but it is private, so the website's download still comes from `stickerlyv2`, and its old GitHub Pages URLs still answer.
 
-**Until a service has switched over, change it in `stickerlyv2` only,** then bring the new repositories up to date with [the tool](#the-tool). Two places to edit the
-same code would drift apart. The collector is different: its code was always in `handNavigation`, so its documents are there too.
+Keep both sets of repositories available during the move. Use one source repo for changes to each service. Work on the website, admin and factory in their split repos, and keep the remaining services in `stickerlyv2` until they switch. Use [the tool](#the-tool) with `--only` for a service that still follows `stickerlyv2`. The collector has always been in `handNavigation`.
 
 ## The repositories
 All are at `https://github.com/dvajjala-ui/<name>`, and side by side on the PC in `D:\5. GitUploaded\stickerdock\`.
@@ -25,8 +23,7 @@ All are at `https://github.com/dvajjala-ui/<name>`, and side by side on the PC i
 
 The factory stays one service: its steps and the GPT editor share the same safety code, and two copies of a safety rule would drift apart.
 
-**What each repository knows:** its rules (`AGENTS.md`), how it is built (`STRUCTURE.md`), its own documents, its contracts and the shared content rules. Nothing in it
-describes the inside of another service.
+Open the individual repository for a one-service GitHub task. Its `README.md` and `AGENTS.md` lead to its setup, tests and interface contracts. For a task spanning services, open `stickerdock-main` and start with the full [architecture](ARCHITECTURE.md). The main workspace coordinates the clones. Supabase is the shared runtime, and the database repo owns its schema and shared contracts.
 
 ## Crossing a border
 `contracts/` holds everything that crosses one, with sample data, and each side tests against it. A change goes in this order: the contract, then its owner (database or
@@ -38,7 +35,7 @@ Two copies remain on purpose: the factory has the database changes, because its 
 ## Steps
 | No. | Step | State |
 |---|---|---|
-| 1 | The public key reads the catalogue and nothing behind it | Built. Waits for the owner's yes ([WORK_QUEUE.md](WORK_QUEUE.md) item 18) |
+| 1 | The public key reads the catalogue and nothing behind it | Done, live since 27 Dec |
 | 2 | Contracts and sample data | Done |
 | 3 | One guide per service | Done |
 | 4 | One key per service | Begun: the plan is in [KEYS.md](KEYS.md) |
@@ -57,11 +54,17 @@ Order: database, backend, app, website, admin, factory last. Which keys and sett
 | `stickerdock-database` | Apply database changes from here only |
 | `stickerdock-backend` | Put functions live from here only |
 | `stickerdock-app` | Raise `app/version-base.txt` to the old repository's number of commits, because a phone refuses a lower version. Then `LIVE` on. Releases from the old one stop. `APK_URL` in the website changes |
-| `stickerdock-site` | `LIVE` on. The old page stays and sends people on, because shared links point to it |
-| `stickerdock-admin` | `LIVE` on. Its new address goes into Supabase's sign-in settings |
+| `stickerdock-site` | Vercel builds from `main`. Keep the old GitHub Pages site available for shared links |
+| `stickerdock-admin` | Vercel builds from `main` at the existing admin address. Verify an owner sign-in after the move |
 | `stickerdock-factory` | `WORKER_SCHEDULE` off in the old repository **first**, then on here. Otherwise both make stickers |
 
 Without the signing key, the new app repository signs its preview builds with another test key, and people with the preview app have to install it again once.
+
+## One production environment
+
+The owner chose one production Supabase project and no shared staging deployment on 26 Dec. Use local tests and fixture data in each service repository. The main workspace holds the architecture and coordinates cross-service work. Keep production credentials in the service and host that use them.
+
+During the move, `stickerlyv2` remains the production source for services that have yet to switch. Move production ownership one service at a time using the order above. Before retiring the old repository, confirm each production entry point, the old shared links and the way to roll back. Give each service only the production credentials it needs.
 
 ## Public or private
 - The owner wants all repositories public for now (25 Dec). Then building is free without a limit, Mac builds included, and so are GitHub's web pages.

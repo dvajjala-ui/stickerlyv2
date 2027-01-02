@@ -1,8 +1,12 @@
 """migrate.py without a database: order, once each, and refusing an edited file. Run: python -m unittest test_migrate"""
+import importlib.util
+import os
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from migrate import MIGRATIONS, connection_settings, pending, with_dotenv  # noqa: E402
@@ -34,6 +38,25 @@ class Migrate(unittest.TestCase):
         file.write_text('# note\nSUPABASE_DB_HOST=file\nSUPABASE_DB_USER="u"  # who\nSUPABASE_DB_PASSWORD=p\nSUPABASE_DB_NAME=\n', encoding="utf-8")
         settings = connection_settings(with_dotenv({"SUPABASE_DB_HOST": "environment"}, file))
         self.assertEqual((settings["host"], settings["user"], settings["dbname"]), ("environment", "u", "postgres"))
+
+    def test_gmail_vault_setup_can_run_from_the_database_repo(self):
+        setup_file = Path(__file__).resolve().parents[3] / "tools" / "gmail-sender" / "setup.py"
+        spec = importlib.util.spec_from_file_location("gmail_setup", setup_file)
+        setup = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(setup)
+        connection = MagicMock()
+        connection.__enter__.return_value = connection
+        connection.execute.return_value.fetchone.side_effect = [("existing",), None]
+        driver = types.SimpleNamespace(connect=MagicMock(return_value=connection))
+        env = {"SUPABASE_DB_HOST": "example.invalid", "SUPABASE_DB_PORT": "5432", "SUPABASE_DB_NAME": "postgres",
+               "SUPABASE_DB_USER": "fixture", "SUPABASE_DB_PASSWORD": "fixture"}
+        with patch.dict(os.environ, env, clear=True), patch.dict(sys.modules, {"psycopg": driver}):
+            setup.connect("https://script.google.com/macros/s/fixture/exec", "fixture")
+        driver.connect.assert_called_once_with(host="example.invalid", port=5432, dbname="postgres", user="fixture",
+                                               password="fixture", sslmode="require", connect_timeout=15)
+        statements = [call.args[0] for call in connection.execute.call_args_list]
+        self.assertIn("vault.update_secret", statements[1])
+        self.assertIn("vault.create_secret", statements[3])
 
 
 if __name__ == "__main__":

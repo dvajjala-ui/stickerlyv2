@@ -31,8 +31,10 @@ Not made yet: an Apple Developer certificate, a Google Play upload key. Pinteres
    switched off, delete them and make the old keys invalid.
 
 ## What each repository needs when it takes over
-The main repository holds no key. The other seven have no secret and no variable on GitHub today. A repository publishes once `LIVE` is `on`, and the factory
-runs by itself once `WORKER_SCHEDULE` is `on`. "PC" is the repository's own `.env`, which Git ignores.
+The main repository holds no key. A repository publishes through GitHub once `LIVE` is `on`, and the factory runs by itself once `WORKER_SCHEDULE` is `on`.
+"PC" is the repository's own `.env`, which Git ignores.
+
+On 26 Dec the split app and admin got the production Supabase public build variables. The split factory uses the production project URL, Groq and Gemini secrets, and its own named Supabase key in GitHub Actions. Gemini metadata and embeddings passed checks from the split repo before it took over the schedule. Cloudflare's optional fallback credentials remain in the old repo. The named Supabase key can be revoked on its own and has the server role's existing database access.
 
 | Repository | GitHub secrets | GitHub variables | PC | Elsewhere |
 |---|---|---|---|---|
@@ -50,7 +52,7 @@ GitHub never shows a secret again. So the values come from this PC's `.env`, or 
 1. **Now:** the five points above.
 2. **With each switch:** fill in that repository's row, switch it on, see one good run, then delete the same secret in `stickerlyv2`. Factory last: switch
    `WORKER_SCHEDULE` off in the old one first.
-3. **One key per service,** once there is a free test project. Today one server key does the work of three: factory, editor and collector.
+3. **One key per service.** Prove restricted access with local fixtures first. Today the old factory, editor and collector use the same server key.
    - Collector: `INTAKE_TOKEN` through the backend. It then needs neither the server key nor the database password.
    - GPT editor: its own `~/stickerdock-editor/.env` and its own Linux user, so that it no longer reads the collector's file.
    - Factory: a role that may touch its queue, stickers, packs and settings, but no accounts, likes or backups.

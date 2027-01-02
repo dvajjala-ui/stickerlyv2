@@ -3,18 +3,15 @@
 The newest fact wins: correct a line instead of adding one below it. What is set on the live project, and how to undo it: [LIVE_DATA.md](../LIVE_DATA.md).
 
 ## Works
-- 25 Dec: 91 tests and 3 for `migrate.py`, 0 failed. All changes up to `20261224000005` are on the live project.
+- **27 Dec: every change up to `20261225000003` is on the live project.** The public key reads only the catalogue: the tables behind it answer
+  "permission denied". An admin still reads all stickers. `python tools/discover_smoke.py` passes.
+- 27 Dec, live: a search in Hindi letters works. "प्यार" finds as many stickers as "pyaar". The live server first refused this change, because it wants
+  pg_trgm loaded before its setting; the file now does that. The local test database does not show this difference. How to undo it is written at the top of the file.
+- 25 Dec: 91 tests and 3 for `migrate.py`, 0 failed.
 - 25 Dec, with the public key: the queue, the sources, the settings and the AI ledger give nothing.
 - 23 Dec: two people on one phone each see only their own uploads.
 - Three reports hide a sticker or pack; a takedown keeps its fingerprints, so it can't come back.
 - 23 Dec: sign-in codes go out through the owner's Gmail.
-
-## Ready, waits for the owner's yes
-- **`20261225000002_catalogue_only.sql`** closes a gap: until it is applied, anybody with the public key can read how a published sticker was made
-  (`recipe`, `source_id`, `quality_signals`, `review_note`). Checked again on 25 Dec: still open.
-- **`20261225000003_hindi_search.sql`**: a search typed in Hindi letters finds the Hinglish stickers. On a copy of the live stickers "प्यार" finds 53 and "गुस्सा"
-  64; today both find none. How to undo it is written at the top of the file.
-- `python backend/supabase/migrate.py` applies both at once; it can't leave one out. `python tools/discover_smoke.py` fails before and passes after.
 
 ## Open
 - **One key per service.** The factory, the GPT editor and the collector all use the server key, which opens everything. Limited roles have to be
@@ -29,8 +26,7 @@ The newest fact wins: correct a line instead of adding one below it. What is set
   pack, does nothing for a source, and blocks nothing for a pack.
 - Files of a deleted sync account stay in the `backups` bucket, and originals of people's uploads stay in `submissions`: no job deletes either, and how
   long they are kept is not decided. Both matter once cloud backup and uploads are on.
-- `tools/gmail-sender/setup.py connect` stops before it saves the address and key in Vault: it imports `stickerworker.migrate`, now
-  `backend/supabase/migrate.py`. Until it is repaired, do step 4 of [GMAIL_SENDER.md](../GMAIL_SENDER.md) by hand.
+- 26 Dec, `test_migrate.py` checks that the Gmail setup tool uses the database repo's connection settings and can insert or update Vault entries. A real mailbox sign-in still needs a check.
 - If the Gmail hook is ever switched off, Supabase's own "Confirm sign up" and "Magic Link" emails must contain `{{ .Token }}`, or the app's code
   screen can't be used.
 - "Start fresh" in the admin can't delete the files of stickers and sources: no storage rule allows it.
