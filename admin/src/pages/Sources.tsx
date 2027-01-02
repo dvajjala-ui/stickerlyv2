@@ -13,7 +13,7 @@ import { SearchBox } from '../components/SearchBox'
 import { Empty, ErrorNote, Kv, Pager, Pill, Spinner, StatusPill } from '../components/ui'
 import { fmtBytes, fmtDate, fmtDateTime, fmtDuration, plural, safeHref } from '../lib/format'
 import { prepareUpload } from '../lib/media'
-import { usePageFix } from '../lib/paging'
+import { keptPage, usePageFix } from '../lib/paging'
 import { useSelection, useUrlState } from '../lib/params'
 import { nsfwLabel, statusLabel } from '../lib/labels'
 import { reasonText } from '../lib/reasons'
@@ -78,8 +78,8 @@ function useUploader(onFinished: () => void) {
           const prepared = await prepareUpload(file)
           update(key, { state: 'uploading', detail: `${prepared.mime} · ${fmtBytes(prepared.bytes)}` })
           const out = await api.sources.upload(prepared)
-          if (out.status === 'created') update(key, { state: 'created', id: out.id, detail: 'queued as new' })
-          else if (out.status === 'duplicate') update(key, { state: 'duplicate', id: out.id, detail: 'already in sources' })
+          if (out.status === 'created') update(key, { state: 'created', id: out.id, detail: 'waiting to be read' })
+          else if (out.status === 'duplicate') update(key, { state: 'duplicate', id: out.id, detail: 'you already have this one' })
           else update(key, { state: 'blocked', detail: out.reason })
         } catch (e) {
           update(key, { state: 'error', detail: toError(e).message })
@@ -119,7 +119,7 @@ function UploadPanel({ items, onFiles, onClear, onOpen }: { items: UploadItem[];
           <strong>Drop images or clips here</strong> or click to choose. PNG, JPEG, WebP, GIF, MP4, WebM · max 10 MB each.
         </span>
         <span className="muted small">
-          Hashed (SHA-256) in your browser first: duplicates and taken-down images are refused before anything uploads.
+          Checked in your browser first: ones you already have and taken-down ones are refused before anything uploads.
         </span>
         <input
           type="file"
@@ -179,7 +179,7 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
     setBusy(true)
     try {
       const changed = await api.sources.apply([id], 'reanalyze')
-      if (changed.length) toast('Queued for analysis again (status screened)')
+      if (changed.length) toast('The AI will read it again')
       else toast(`Not changed: ${SKIPPED_WHY}`, 'error')
       reload()
       onChanged()
@@ -208,7 +208,7 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
 
   return (
     <Drawer
-      title={s ? <>Source · {s.site}</> : 'Source'}
+      title={s ? <>Picture · {s.site}</> : 'Picture'}
       onClose={onClose}
       wide
       footer={
@@ -219,7 +219,7 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
             </button>
             {safeHref(s.page_url) && (
               <a className="btn btn-ghost" href={safeHref(s.page_url)} target="_blank" rel="noopener noreferrer">
-                Open source page <Icon name="external" size={13} />
+                Open original page <Icon name="external" size={13} />
               </a>
             )}
             {data?.url && (
@@ -233,11 +233,11 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
     >
       {loading && !data && <Spinner label="Loading…" />}
       {error && <ErrorNote error={error} onRetry={reload} />}
-      {data === null && <Empty title="Source not found" />}
+      {data === null && <Empty title="Picture not found" />}
       {s && (
         <div className="detail">
           <div className="detail-media">
-            <SourceMedia src={data?.url ?? null} mime={s.mime} nsfw={s.nsfw} alt={s.description ?? 'source image'} controls />
+            <SourceMedia src={data?.url ?? null} mime={s.mime} nsfw={s.nsfw} alt={s.description ?? 'collected picture'} controls />
           </div>
           <div className="pill-row">
             <StatusPill status={s.status} />
@@ -253,12 +253,12 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
           {s.status === 'rejected' && <div className="note note-danger">Rejected: {reasonText(s.last_error) || 'no reason recorded'}</div>}
           {s.status !== 'rejected' && s.last_error && <div className="note note-danger">Last error: {s.last_error}</div>}
 
-          <h3>Provenance</h3>
+          <h3>Where it came from</h3>
           <Kv
             rows={[
               ['Site', s.site],
-              ['Source URL', link(s.source_url)],
-              ['Page URL', link(s.page_url)],
+              ['File link', link(s.source_url)],
+              ['Page link', link(s.page_url)],
               [s.collector === 'creator' ? 'Creator name' : 'Author', s.author],
               ['License', s.license ? <>{s.license} <span className="faint">(as reported, unverified)</span></> : null],
               ['Collection topic', s.topic_hint
@@ -270,21 +270,21 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
           {data.intake === null ? (
             <p className="faint small">How it arrived is not available: the database needs an update.</p>
           ) : data.intake.length === 0 ? (
-            <p className="faint small">No intake record for this source.</p>
+            <p className="faint small">No record of how this picture arrived.</p>
           ) : (
             <details className="json-block">
-              <summary>Intake record · as it arrived {fmtDateTime(data.intake[0].recorded_at)}</summary>
+              <summary>As it arrived · {fmtDateTime(data.intake[0].recorded_at)}</summary>
               <Kv
                 rows={[
                   ['Collector', data.intake[0].collector],
                   ['Site', data.intake[0].site],
                   ['Stored at', <code key="path">{data.intake[0].storage_bucket}/{data.intake[0].storage_path}</code>],
-                  ['Page URL', link(data.intake[0].page_url)],
-                  ['Source URL', link(data.intake[0].source_url)],
+                  ['Page link', link(data.intake[0].page_url)],
+                  ['File link', link(data.intake[0].source_url)],
                   ['Author', data.intake[0].author],
                   ['License', data.intake[0].license],
                   ['Collection topic', data.intake[0].topic_hint],
-                  ['Content hash', <code key="sha">{data.intake[0].sha256.slice(0, 16)}…</code>],
+                  ['Fingerprint', <code key="sha">{data.intake[0].sha256.slice(0, 16)}…</code>],
                 ]}
               />
             </details>
@@ -294,20 +294,20 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
           <Kv
             rows={[
               ['Collector', <span key="col" title={collectorBadge(s.collector).title}><Pill tone={collectorBadge(s.collector).tone}>{collectorBadge(s.collector).label}</Pill></span>],
-              ['Harvest score', sig.harvest ? (
+              ['Collector score', sig.harvest ? (
                 <span key="hs">
                   <span className="signal-bar" aria-hidden="true"><span style={{ width: `${Math.round(Math.min(1, Math.max(0, sig.harvest.score ?? 0)) * 100)}%` }} /></span>
                   {fmtSignal(sig.harvest.score)} <span className="faint">of 1 · 0.30 popularity, 0.30 relevance, 0.20 licence, 0.20 fit</span>
                 </span>
-              ) : <span key="hs" className="faint">not harvested (no harvest score)</span>],
+              ) : <span key="hs" className="faint">not from our own collector</span>],
               ['Found by search', sig.harvest?.arm ?? null],
               ['Popularity', sig.harvest ? fmtSignal(sig.harvest.popularity) : null],
               ['Relevance', sig.harvest ? fmtSignal(sig.harvest.relevance) : null],
               ['Licence risk', sig.harvest ? <>{fmtSignal(sig.harvest.licenseRisk)} <span className="faint">(0 safest)</span></> : null],
               ['Sticker fit', sig.harvest ? fmtSignal(sig.harvest.fit) : null],
-              ['Signal bonus', sig.signalBonus !== null ? <>{fmtBonus(sig.signalBonus)} <span className="faint">ranking points: harvest score plus this site/topic&apos;s past yield</span></> : null],
+              ['Signal bonus', sig.signalBonus !== null ? <>{fmtBonus(sig.signalBonus)} <span className="faint">points from the collector score and how well this site and topic did before</span></> : null],
               ['Text bonus', sig.textBonus !== null ? fmtBonus(sig.textBonus) : null],
-              ['Prescreen score', s.prescreen_score !== null ? <>{s.prescreen_score} <span className="faint">(ranking only; the quality gate ran on the raw score)</span></> : null],
+              ['First check score', s.prescreen_score !== null ? <>{s.prescreen_score} <span className="faint">(only used to decide what is read first)</span></> : null],
               ['Same template as', sig.templateOf ? (
                 sig.templateOf.kind === 'unknown' || !sig.templateOf.id ? sig.templateOf.raw : (
                   <Link key="tpl" to={sig.templateOf.kind === 'source' ? `/sources?id=${sig.templateOf.id}` : `/stickers?status=all&id=${sig.templateOf.id}`}>
@@ -339,11 +339,11 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
               ['Mood', s.mood.length ? s.mood.join(', ') : null],
               ['Emojis', s.emojis.length ? s.emojis.join(' ') : null],
               ['Has text', flag(s.has_text, 'yes', 'info')],
-              ['Text (OCR)', s.ocr_text],
+              ['Text read off the picture', s.ocr_text],
               ['Text (AI)', analysis.text],
               ['Text script', analysis.script],
               ['Language', sourceLanguageLabel(s.language ?? 'unknown')],
-              ['NSFW', s.nsfw],
+              ['Safety rating', s.nsfw ? nsfwLabel(s.nsfw) : null],
               ['Minors', flag(s.minors, 'yes', 'danger')],
               ['Real person', flag(s.real_person, 'yes')],
               ['Public figure', s.public_figure],
@@ -351,11 +351,11 @@ function SourceDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
             ]}
           />
           <details className="json-block">
-            <summary>analysis (raw JSON)</summary>
+            <summary>All AI notes</summary>
             <JsonView value={s.analysis} />
           </details>
           <details className="json-block">
-            <summary>prescreen (score {s.prescreen_score ?? 'none'})</summary>
+            <summary>First check notes (score {s.prescreen_score ?? 'none'})</summary>
             <JsonView value={s.prescreen} />
           </details>
 
@@ -431,7 +431,7 @@ export function Sources() {
   const openId = get('id')
   const filterKey = JSON.stringify(filter)
 
-  const list = useAsync(() => api.sources.list(filter, { offset, limit: PAGE }), [filterKey, offset])
+  const list = useAsync(() => keptPage(`sources ${filterKey}`, offset, PAGE, (req) => api.sources.list(filter, req)), [filterKey, offset])
   const sites = useAsync(() => api.sources.sites(), [])
   const rows: SourceSummary[] = useMemo(() => list.data?.rows ?? [], [list.data])
   const paths = rows.map((r) => r.storage_path).join('|')
@@ -460,7 +460,7 @@ export function Sources() {
       const changed = await api.sources.apply(sel.ids, 'reanalyze')
       const skipped = sel.count - changed.length
       toast(
-        `${plural(changed.length, 'source')} queued for analysis again` +
+        `${plural(changed.length, 'picture')} will be read again` +
           (skipped ? ` · ${skipped} not changed: ${SKIPPED_WHY}` : ''),
         skipped ? 'error' : 'ok',
       )
@@ -510,7 +510,7 @@ export function Sources() {
     <div className="page" onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={onPageDrop}>
       <div className="page-head">
         <h1>Pictures</h1>
-        <span className="muted">{list.data ? plural(list.data.total, 'source') : ''}</span>
+        <span className="muted">{list.data ? plural(list.data.total, 'picture') : ''}</span>
         <div className="spacer" />
         {list.loading && <Spinner />}
         <button className={`btn ${showUpload ? 'btn-ink' : 'btn-volt'}`} onClick={() => setShowUpload((v) => !v)}>
@@ -620,7 +620,7 @@ export function Sources() {
         uploadsView && activeFilters.length === 1 ? (
           <Empty title="No user uploads yet">Pictures app users send in appear here after the next automatic run takes them in.</Empty>
         ) : (
-          <Empty title="No sources match">
+          <Empty title="No pictures match">
             {activeFilters.length > 0 ? <button className="btn btn-sm" onClick={clearFilters}>Clear filters</button> : 'Upload pictures to get started.'}
           </Empty>
         )
@@ -668,8 +668,8 @@ export function Sources() {
                   {r.nsfw && r.nsfw !== 'none' && <Pill tone={r.nsfw === 'explicit' ? 'danger' : 'warn'}>{nsfwLabel(r.nsfw)}</Pill>}
                   {r.minors && <Pill tone="warn">Possible minor</Pill>}
                   {provenance && (
-                    <a href={provenance} target="_blank" rel="noopener noreferrer" title="Open the page this source came from">
-                      Source page <Icon name="external" size={11} />
+                    <a href={provenance} target="_blank" rel="noopener noreferrer" title="Open the page this picture came from">
+                      Original page <Icon name="external" size={11} />
                     </a>
                   )}
                 </div>

@@ -9,6 +9,8 @@ from PIL import Image, ImageOps
 
 MAX_PIXELS = 40_000_000
 MAX_FRAMES = 2000
+# All frames together. A GIF of a few KB can hold 2000 huge frames, which took minutes to read. This much takes seconds.
+MAX_TOTAL_PIXELS = 500_000_000
 
 IMAGE_MIMES = frozenset({"image/png", "image/jpeg", "image/webp", "image/gif"})
 VIDEO_MIMES = frozenset({"video/mp4", "video/webm"})
@@ -80,8 +82,14 @@ def decode_image(data: bytes) -> Decoded:
     frames = min(getattr(image, "n_frames", 1), MAX_FRAMES)
     duration = 0
     if frames > 1:
+        if image.width * image.height * frames > MAX_TOTAL_PIXELS:
+            raise DecodeError("too_many_pixels")
+        pixels = 0
         for index in range(frames):
             image.seek(index)
+            pixels += image.width * image.height  # a later GIF frame can make the picture larger
+            if pixels > MAX_TOTAL_PIXELS:
+                raise DecodeError("too_many_pixels")
             duration += int(image.info.get("duration", 100) or 100)
     frame = first_frame(image)
     return Decoded(frame, frame.width, frame.height, frames, duration if frames > 1 else 0, mime)

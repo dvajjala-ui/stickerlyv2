@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Runs the Supabase migrations on PGlite (in-process Postgres) and checks what the anonymous key can see.",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test --test-concurrency=2"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.11",

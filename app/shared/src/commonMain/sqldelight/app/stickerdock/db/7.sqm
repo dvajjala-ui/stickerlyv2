@@ -1,0 +1,6 @@
+-- The latest checked reset keeps the original rows and an independent copy of each sticker for easy recovery.
+CREATE TABLE library_reset (
+    sticker_id TEXT NOT NULL PRIMARY KEY,
+    deleted_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+);

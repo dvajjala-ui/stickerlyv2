@@ -244,3 +244,15 @@ def test_nothing_happens_before_the_migration():
     def missing(req):
         return httpx.Response(404, json={"code": "PGRST205", "message": "no table"})
     assert run(missing, Reader()) == {"skipped": "owner_packs_not_migrated"}
+
+
+def test_the_search_words_of_an_upload_hold_no_name_and_no_listed_word():
+    still = sticker(3)
+    row = row_of(still)
+    server = Server([(row, still)])
+    reading = make_analysis(tags=("gussa", "raju srivastav", "akshay kumar", "boss"), mood=("pussy", "angry"),
+                            public_figure="Raju Srivastav")
+    assert run(server, Reader(reading)) == {"public": 1}
+    done = server.done[row["id"]]
+    assert done["p_sticker"]["tags"] == ["gussa", "boss", "angry"]
+    assert "raju srivastav" in done["p_source"]["tags"]  # the stored reading stays whole for the safety rules

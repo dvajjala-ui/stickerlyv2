@@ -117,7 +117,19 @@ describe('Discover rank sort (Supabase)', () => {
   it('orders by the stored rank, best first and unranked last, then newest', async () => {
     const { api, calls } = fakeSupabase(() => json(200, [], { 'content-range': '*/0' }))
     await api.list({ status: 'published', sort: 'rank' }, { offset: 0, limit: 60 })
-    expect(calls[0].url.searchParams.get('order')).toBe('rank.desc.nullslast,created_at.desc')
+    expect(calls[0].url.searchParams.get('order')).toBe('rank.desc.nullslast,created_at.desc,id.asc')
+  })
+})
+
+describe('where a sticker comes from (Supabase)', () => {
+  it('filters by origin, and asks about a sender without changing anything', async () => {
+    const { api, calls } = fakeSupabase((call) =>
+      call.url.pathname.endsWith('/rpc/block_sender') ? json(200, { pseudonym: 'maker_1', blocked: false }) : json(200, [], { 'content-range': '*/0' }))
+    await api.list({ origin: 'person' }, { offset: 0, limit: 60 })
+    expect(calls[0].url.searchParams.get('origin')).toBe('eq.person')
+    expect(await api.sender(ids(1)[0])).toEqual({ pseudonym: 'maker_1', blocked: false })
+    await api.sender(ids(1)[0], true)
+    expect(calls.slice(1).map((c) => (c.body as { p_on: boolean | null }).p_on)).toEqual([null, true])
   })
 })
 
@@ -146,7 +158,7 @@ describe('held list request shape (Supabase)', () => {
     const [c] = calls
     expect(c.method).toBe('GET')
     expect(c.url.searchParams.get('status')).toBe('eq.held')
-    expect(c.url.searchParams.get('order')).toBe('quality_score.asc.nullslast,created_at.desc')
+    expect(c.url.searchParams.get('order')).toBe('quality_score.asc.nullslast,created_at.desc,id.asc')
     const select = c.url.searchParams.get('select') ?? ''
     // `*` carries the quality columns. Naming columns would fail the whole page while a migration is not applied.
     expect(select.startsWith('*,source:source_images(')).toBe(true)
@@ -155,7 +167,7 @@ describe('held list request shape (Supabase)', () => {
   it('keeps newest first as the default order of the held queue', async () => {
     const { api, calls } = fakeSupabase(() => json(200, [], { 'content-range': '*/0' }))
     await api.list({ status: 'held', sort: 'created' }, { offset: 0, limit: 60 })
-    expect(calls[0].url.searchParams.get('order')).toBe('created_at.desc')
+    expect(calls[0].url.searchParams.get('order')).toBe('created_at.desc,id.asc')
   })
 })
 

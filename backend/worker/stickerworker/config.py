@@ -80,6 +80,11 @@ class Env:
     out_dir: Path = field(default_factory=default_out_dir)
 
     @property
+    def caption_judge_off(self) -> bool:
+        """GROQ_SAFETY_MODEL was set to nothing: every caption is allowed unread (create.run says so)."""
+        return not self.safety_model
+
+    @property
     def has_judge(self) -> bool:
         return bool(self.judge_key)
 

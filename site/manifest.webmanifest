@@ -1,7 +1,7 @@
 {
-  "name": "StickerDock — Hinglish WhatsApp stickers",
+  "name": "StickerDock: Hinglish WhatsApp stickers",
   "short_name": "StickerDock",
-  "description": "Fresh Hinglish & Bollywood reaction sticker packs for WhatsApp, updated daily.",
+  "description": "Hinglish and Bollywood reaction sticker packs for WhatsApp.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#15150f",

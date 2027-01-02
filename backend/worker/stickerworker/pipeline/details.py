@@ -24,7 +24,7 @@ from dataclasses import replace
 from typing import Any
 
 from ..ai.metadata import FILM_KEYS, Metadata, decade, film_title, short_quote, song_title
-from ..lexicon import lexical_flags, without_gaali
+from ..lexicon import lexical_flags, public_words, without_gaali
 from ..policy import ADULT_SIGNALS, mentions_protected, name_matches
 from ..store.base import StoreError
 from ..textutil import clean_text, normalize_name, printed_words, strip_emoji, tidy_caption
@@ -70,6 +70,13 @@ def names_a_person(text: str, figures: Sequence[str]) -> bool:
     padded = f" {normalized} "
     return any(name_matches(text, name) or f" {normalize_name(name)} " in padded
                for name in figures if normalize_name(name))
+
+
+def search_words(words: Iterable[Any], *figures: Any, limit: int | None = None) -> list[str]:
+    """Tags as the public may search them: no name of the person in the picture (`figures`: `public_figure` values), no
+    known actor, no gaali or listed word. Only for stickers: the safety rules read the picture's full tags."""
+    names = [name for figure in figures for name in people(figure)]
+    return public_words((w for w in words if isinstance(w, str) and not names_a_person(w, names)), limit)
 
 
 def _allowed(text: str, rating: str, protected: Sequence[str]) -> bool:

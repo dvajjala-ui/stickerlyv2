@@ -33,6 +33,7 @@ from .copies import Copies, is_marked
 
 LEASE_SECONDS = 900
 MAX_ATTEMPTS = 3
+PREFLIGHT_SCAN_FACTOR = 4  # bound storage reads and queue claims when many inputs cannot be read
 
 # An animated source is judged on a filmstrip: a few frames sampled evenly in time, laid out as one labelled
 # grid and sent in a single vision call. Safety reports the worst frame; `frames_analyzed` is stored so create
@@ -144,7 +145,7 @@ def _retry_or_fail(ctx: Context, row: Row, error: str) -> str:
 
 
 def make_input(ctx: Context, row: Row, prepared: dict[str, VisionInput], sampled: dict[str, int | None],
-              counts: Counter[str]) -> bool:
+              counts: Counter[str], retry_later: list[tuple[Row, str]] | None = None) -> bool:
     """Make this source's vision input. False when it needs no reading; its row then already says why."""
     def drop(status: str, why: str) -> bool:
         ctx.store.update_source(row["id"], {"status": status, "locked_until": None, "last_error": why})
@@ -169,7 +170,12 @@ def make_input(ctx: Context, row: Row, prepared: dict[str, VisionInput], sampled
         counts["failed"] += 1
         return drop("failed", f"prepare:{error}")
     except Exception as error:  # noqa: BLE001 - a download/store blip retries this row, never aborts the stage (P1)
-        counts[_retry_or_fail(ctx, row, f"prepare:{type(error).__name__}:{error}")] += 1
+        why = f"prepare:{type(error).__name__}:{error}"
+        if retry_later is None:
+            counts[_retry_or_fail(ctx, row, why)] += 1
+        else:
+            # Keep the lease until the refill is done, so this row cannot take its own vacated slot.
+            retry_later.append((row, why))
         return False
     return True
 
@@ -182,11 +188,14 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
         return {"skipped": "vision_budget_exhausted"}
     # Recover any rows a previous run left in 'analyzing' past their lease (e.g. the process was killed mid-run).
     reclaimed = ctx.store.reclaim_stale("analyzing", "screened") or 0
-    queue = ctx.store.claim_sources("screened", "analyzing", min(limit, remaining), LEASE_SECONDS, by_score=True)
+    slots = min(limit, remaining)
+    queue = ctx.store.claim_sources("screened", "analyzing", slots, LEASE_SECONDS, by_score=True)
+    scan_remaining = slots * PREFLIGHT_SCAN_FACTOR - len(queue)
     counts: Counter[str] = Counter(claimed=len(queue))
     batch_size = max(1, ctx.ai.images_per_request())
     prepared: dict[str, VisionInput] = {}
     sampled: dict[str, int | None] = {}
+    retry_later: list[tuple[Row, str]] = []
     copies = Copies(ctx) if queue else None
     stopped = ""
     while queue:
@@ -204,18 +213,23 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
                     dropped.add(row["id"])
                     moved += 1
                     continue
-            if row["id"] in prepared or make_input(ctx, row, prepared, sampled, counts):
+            if row["id"] in prepared or make_input(ctx, row, prepared, sampled, counts, retry_later):
                 ready.append(row)
             else:
                 dropped.add(row["id"])
+                moved += 1
         queue = [row for row in queue if row["id"] not in dropped]
-        if moved:  # others take the places of those that went last, so the run still reads its share
-            claimed = ctx.store.claim_sources("screened", "analyzing", moved, LEASE_SECONDS, by_score=True)
+        if moved and scan_remaining > 0 and not ctx.dry_run:
+            claimed = ctx.store.claim_sources("screened", "analyzing", min(moved, scan_remaining),
+                                              LEASE_SECONDS, by_score=True)
+            scan_remaining -= len(claimed)
             more = [row for row in claimed if not is_marked(row)]
             for row in claimed:
                 if is_marked(row):  # the end of the queue: these wait for a run that finds nothing else
                     release(ctx, row)
             counts["claimed"] += len(more)
+            if more:
+                counts["preflight_refilled"] += len(more)
             queue += more
             if more and len(ready) < batch_size:
                 continue
@@ -250,6 +264,8 @@ def run(ctx: Context, limit: int) -> dict[str, Any]:
     for row in queue:
         release(ctx, row)
     counts["released"] += len(queue)
+    for row, error in retry_later:
+        counts[_retry_or_fail(ctx, row, error)] += 1
     if reclaimed:
         counts["reclaimed"] = reclaimed
     return {**counts, **({"stopped": stopped} if stopped else {})}

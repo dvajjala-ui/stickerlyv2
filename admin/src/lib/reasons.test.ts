@@ -27,6 +27,12 @@ describe('block reasons in plain words', () => {
     expect(reasonText('judge_waiting')).toBe('Waiting for the sticker judge')
   })
 
+  it('says why a newer version took its place', () => {
+    expect(reasonText('replaced:bars')).toBe('A newer version took its place: it had black bars')
+    expect(hiddenForQuality('replaced:something_new')).toBe('A newer version took its place: something new')
+    expect(reasonText('replaced')).toBe('A newer version took its place')
+  })
+
   it('tells a sticker hidden for quality from one hidden by reports', () => {
     expect(hiddenForQuality('not_a_sticker:model_skip'))
       .toBe('Not a sticker: the AI said to skip it (comic strip, screenshot, ad or text wall)')

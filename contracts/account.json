@@ -20,12 +20,16 @@
     "spare_backup_files": {"args": ["p_all"], "about": "Files no backup needs any more"},
     "forget_backup_files": {"args": [], "about": "Finish deleting those files"},
     "join_creators": {"args": [], "about": "Get a made-up name for sending in stickers"},
+    "upload_state": {"args": [], "about": "Before the upload screen opens: are pictures on, which version of the rules is needed (rules) and accepted (rules_accepted), is this person stopped, and how many uploads are left today"},
+    "accept_upload_rules": {"args": ["p_version"], "about": "The person accepted this version of the upload rules. Call it only after they did"},
     "reserve_sticker": {"args": ["p_source_url", "p_ai_generated"], "about": "Ask to send in one sticker"},
-    "my_submissions": {"args": [], "about": "What the person sent in and how it went"},
+    "reserve_upload": {"args": ["p_kind", "p_source_url", "p_ai_generated"], "about": "Ask to send in one sticker, or one picture that stickers are made from (p_kind: sticker or picture). Send the file once to the private bucket: submissions/<the answer>.webp, a still WebP of at most 500 KB, a picture at most 2048 px on a side. Refusals to show in plain words: 'daily submission limit', 'accept the upload rules', 'pictures are off', 'sending in is stopped'. The file of a picture as it was sent is deleted once it is taken in; our copy without its hidden details is private and is deleted after 30 days, unless a sticker made from it is public"},
+    "my_submissions": {"args": [], "about": "What the person sent in and how it went. kind says sticker or picture"},
     "propose_creator_pack": {"args": ["p_title", "p_sticker_ids"], "about": "Suggest a pack of their published stickers"}
   },
   "used_by_the_database_itself": {
     "my_backup_file": "Storage rules ask it who owns a backup file",
-    "moderation_threshold": "How many reports hide a sticker"
+    "moderation_threshold": "How many different people have to report a sticker or pack before it is hidden",
+    "taken_down_file": "Storage rules ask it whether an admin may delete a file"
   }
 }

@@ -34,18 +34,18 @@ export function isSlug(value: string): boolean {
 
 /** First problem with a harvest setting, or null when it is fine to save. */
 export function harvestError(h: HarvestSetting): string | null {
-  if (!whole(h.daily_images, 0, 200)) return 'Daily images must be a whole number from 0 to 200'
-  if (!whole(h.per_run, 1, 30)) return 'Images per run must be a whole number from 1 to 30'
-  if (!h.sources.length) return 'Pick at least one provider'
-  if (h.sources.some((s) => !(HARVEST_PROVIDERS as readonly string[]).includes(s))) return `Providers must be ${HARVEST_PROVIDERS.join(', ')}`
+  if (!whole(h.daily_images, 0, 200)) return 'Pictures per day must be a whole number from 0 to 200'
+  if (!whole(h.per_run, 1, 30)) return 'Pictures per run must be a whole number from 1 to 30'
+  if (!h.sources.length) return 'Pick at least one site'
+  if (h.sources.some((s) => !(HARVEST_PROVIDERS as readonly string[]).includes(s))) return `Sites must be ${HARVEST_PROVIDERS.join(', ')}`
   if (h.topics.some((t) => t.trim().length < TOPIC_MIN)) return `Topics need at least ${TOPIC_MIN} characters`
   return null
 }
 
 export function collectError(c: CollectSetting): string | null {
-  if (!whole(c.daily_images, 0, 500)) return 'Daily images must be a whole number from 0 to 500'
-  if (!whole(c.job_size, 1, 100)) return 'Job size must be a whole number from 1 to 100'
-  if (!whole(c.topics_per_job, 1, 10)) return 'Topics per job must be a whole number from 1 to 10'
+  if (!whole(c.daily_images, 0, 500)) return 'Pictures per day must be a whole number from 0 to 500'
+  if (!whole(c.job_size, 1, 100)) return 'Pictures per batch must be a whole number from 1 to 100'
+  if (!whole(c.topics_per_job, 1, 10)) return 'Topics per batch must be a whole number from 1 to 10'
   if (!c.sources.length) return 'Pick at least one source'
   if (c.sources.length > SOURCES_MAX) return `At most ${SOURCES_MAX} sources`
   if (c.sources.some((s) => !isSlug(s))) return 'Sources are short names like pinterest or reddit (letters, digits, dashes)'

@@ -1,7 +1,7 @@
 /**
- * StickerDock sign-in codes, sent from this Google account's own Gmail.
+ * StickerDock sign-in codes and answers to reports, sent from this Google account's own Gmail.
  *
- * Supabase's database (public.send_auth_email) posts { payload, sig } here. Only a payload signed with our key is
+ * Supabase's database (public.send_auth_email, public.send_report_mails) posts { payload, sig } here. Only a payload signed with our key is
  * sent, once, and only within five minutes, so knowing this web address is not enough to send email. The one Google
  * permission this needs is "Send email as you": it cannot read the mailbox.
  *
@@ -26,7 +26,11 @@ function handle(body, now) {
   var mail = JSON.parse(request.payload);
   if (!(Math.abs(now - mail.at) <= 300)) return { ok: false, error: 'expired' };
   if (mail.ping === true) return { ok: true, left: MailApp.getRemainingDailyQuota() };
-  if (!/^[0-9]{6,10}$/.test(mail.code) || !/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(mail.to)) {
+  var about = mail.report ? { received: 'We have your report', answer: 'Your report: our answer', down: 'Your report: not shown for now' }[mail.report] : null;
+  var fits = mail.report
+    ? about && /^SD-[A-Z2-9]{5}$/.test(mail.ticket) && typeof mail.text === 'string' && mail.text.length > 0 && mail.text.length <= 1500
+    : /^[0-9]{6,10}$/.test(mail.code);
+  if (!fits || !/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(mail.to)) {
     return { ok: false, error: 'content' };
   }
   var lock = LockService.getScriptLock();
@@ -37,6 +41,12 @@ function handle(body, now) {
     seen.put(mail.id, '1', 900);
   } finally {
     lock.releaseLock();
+  }
+  if (mail.report) {
+    // Plain text only, so nothing in an answer can turn into a link or a picture.
+    MailApp.sendEmail({ to: mail.to, name: 'StickerDock', subject: about + ' (' + mail.ticket + ')',
+      body: mail.text + '\n\nYour report number: ' + mail.ticket + '\nYou get this because you left your address with a report in StickerDock.' });
+    return { ok: true };
   }
   MailApp.sendEmail({
     to: mail.to,

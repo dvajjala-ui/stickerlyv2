@@ -1,6 +1,6 @@
 // Plain words for the stored technical values. Only the display changes: filters, URLs and the database keep the values.
 
-import type { ReportReason } from '../api/types'
+import type { Origin, ReportReason } from '../api/types'
 
 const pick = (table: Record<string, string>, value: string): string =>
   Object.hasOwn(table, value) ? table[value] : value.replace(/_/g, ' ')
@@ -73,3 +73,6 @@ const NSFW: Record<string, string> = {
   unknown: 'Not checked yet',
 }
 export const nsfwLabel = (level: string): string => pick(NSFW, level)
+
+/** Where a sticker comes from, in the owner's words. */
+export const ORIGIN_LABEL: Record<Origin, string> = { ours: 'Ours', collected: 'Collected', person: 'Sent in by a person' }

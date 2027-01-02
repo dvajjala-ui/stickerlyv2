@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://dvajjala-ui.github.io/stickerlyv2/sitemap.xml

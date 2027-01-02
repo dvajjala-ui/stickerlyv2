@@ -112,7 +112,9 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
                         "The StickerDock keyboard above works in other apps meanwhile.")
                     OutlinedButton(host::refreshWhatsApp, Modifier.heightIn(min = 48.dp)) { Text("Check again") }
                 }
-                state.targets.forEach { target ->
+                state.targets.filter { target ->
+                    AppFeatureVisibility.DUAL_WHATSAPP_SETUP || target.kind != TargetKind.CLONE || target.ready
+                }.forEach { target ->
                     val count = state.added.values.count { target.id in it }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -131,7 +133,7 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
             }
         }
         val dual = state.dual
-        if (!state.companionMode && dual.cloneUserId != null) item {
+        if (AppFeatureVisibility.DUAL_WHATSAPP_SETUP && !state.companionMode && dual.cloneUserId != null) item {
             PaperCard(spacing = Spacing.sm) {
                 Text("Your second WhatsApp", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 if (dual.companionInstalled && dual.crossUserAccess) {
@@ -159,9 +161,25 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
         }
         // The shelf: packs StickerDock offers to WhatsApp. Private ones (vault, or 18+ while hidden) are only counted.
         val shown = { p: PackInfo -> (!p.vault || app.vaultOpen) && (p.rating == Rating.GENERAL || app.adultEnabled) }
+        val confirmed = if (host.whatsAppFollowsEdits) packs.filter { pack ->
+            shown(pack) && state.targets.any { it.ready && it.id in state.added[pack.id].orEmpty() }
+        } else emptyList()
+        if (host.whatsAppFollowsEdits) item("in-whatsapp-title") {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                SectionTitle("In WhatsApp")
+                Text(if (confirmed.isEmpty()) "No StickerDock packs confirmed here yet. Tap Refresh after adding a pack."
+                    else "StickerDock packs confirmed in WhatsApp on this phone. Tap one to edit it.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        items(confirmed, key = { "confirmed-${it.id}" }) { pack ->
+            PackTargetsRow(app, pack, state, onOpenPack, onRemove = null)
+        }
+        val confirmedIds = confirmed.mapTo(mutableSetOf()) { it.id }
         val offered = shelf.count { it.whatsAppReady }
         val limit = host.shelfGuideline
-        if (shelf.isNotEmpty()) item {
+        val otherShelf = shelf.filter { shown(it) && it.id !in confirmedIds }
+        if (otherShelf.isNotEmpty()) item {
             Row(Modifier.padding(top = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle(if (host.whatsAppFollowsEdits) "Offered to WhatsApp" else "Sent to WhatsApp", Modifier.weight(1f))
                 if (limit != null) Text("$offered of $limit", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
@@ -175,10 +193,10 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
                     color = MaterialTheme.colorScheme.onErrorContainer)
             }
         }
-        items(shelf.filter(shown), key = { "shelf-${it.id}" }) { pack ->
+        items(otherShelf, key = { "shelf-${it.id}" }) { pack ->
             PackTargetsRow(app, pack, state, onOpenPack, onRemove = {
                 app.library.setShelf(pack.id, false)
-                scope.notify(snackbar, if (host.whatsAppFollowsEdits) "“${pack.name}” removed from WhatsApp. If it still shows in WhatsApp, delete it there."
+                scope.notify(snackbar, if (host.whatsAppFollowsEdits) "“${pack.name}” is off this list. To remove it from WhatsApp, use the steps below."
                     else "“${pack.name}” is off this list. To take it out of WhatsApp, delete it there.") {
                     app.library.setShelf(pack.id, true)
                 }
@@ -189,7 +207,7 @@ fun WhatsAppScreen(app: AppModel, modifier: Modifier, onOpenPack: (String) -> Un
             Text("+ $private private ${if (private == 1) "pack" else "packs"}. Open the vault or turn on 18+ to see them.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        val ready = packs.filter { it.whatsAppReady && !it.onShelf }
+        val ready = packs.filter { it.whatsAppReady && !it.onShelf && it.id !in confirmedIds }
         if (ready.isNotEmpty()) item { SectionTitle("Ready to add", Modifier.padding(top = Spacing.xs)) }
         items(ready, key = { it.id }) { pack -> PackTargetsRow(app, pack, state, onOpenPack, onRemove = null) }
         // Nothing offered and nothing ready: say how a pack gets here instead of ending on a blank list.
@@ -288,7 +306,7 @@ private fun PackTargetsRow(app: AppModel, pack: PackInfo, state: WhatsAppState, 
                 }
             }
             if (onRemove != null) IconButton(onRemove) {
-                Icon(Icons.Filled.Close, if (app.host.whatsAppFollowsEdits) "Remove from WhatsApp" else "Take off this list")
+                Icon(Icons.Filled.Close, "Take off this list")
             }
         }
     }

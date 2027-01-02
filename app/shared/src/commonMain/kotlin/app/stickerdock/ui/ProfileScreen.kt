@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -39,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
@@ -60,12 +58,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * The Profile tab (owner, 12 Dec, TODO 26): a Sticker.ly-shaped identity page — a tinted cover band with a tappable
- * avatar (opens a photo picker), an editable display name and photo (Edit profile: change or remove the photo), counts of packs / stickers / likes
- * (tap through to that view in Mine), a row of icon tabs into Packs / Liked / the private Vault (Sticker.ly-style),
- * then rows into WhatsApp, Find a reply and Settings. This local profile stays offline. The optional creator
- * submission entry has a separate online identity. The library lives on the Mine tab. The 18+ switch and the
- * Settings gear sit on this tab's top bar (set in HomeScreen), not on the other tabs.
+ * Profile shows an editable local name and avatar, library counts and shortcuts to Mine, WhatsApp and Settings.
+ * The optional creator account has its own online identity. The 18+ switch and Settings sit in the Profile top bar.
  */
 @Composable
 internal fun ProfileScreen(
@@ -81,8 +75,6 @@ internal fun ProfileScreen(
     onOpenPackHistory: (() -> Unit)? = null,
     creatorPanel: (@Composable () -> Unit)? = null,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val sd = MaterialTheme.sd
     val includeAdult = app.adultEnabled
     val packs by remember(includeAdult) { app.library.packsFlow(includeAdult) }.collectAsState(emptyList())
     val likedIds by remember(includeAdult) { app.library.likedDiscoverIdsFlow(includeAdult) }.collectAsState(null)
@@ -94,21 +86,15 @@ internal fun ProfileScreen(
     var editingName by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        // Cover banner with the avatar overhanging its bottom edge and the name centred below, Sticker.ly-style.
-        Box(Modifier.fillMaxWidth()) {
-            Box(Modifier.fillMaxWidth().height(104.dp)
-                .background(Brush.verticalGradient(listOf(sd.volt.copy(alpha = 0.30f), colors.background))))
-            Column(
-                Modifier.fillMaxWidth().padding(top = 60.dp)
-                    .padding(horizontal = Spacing.lg).padding(bottom = Spacing.md),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-            ) {
-                Avatar(app, size = 92.dp)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+        ) {
+            Avatar(app, size = 64.dp)
+            Column(Modifier.weight(1f)) {
                 Text(app.displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Just you, on this phone", style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant)
                 OutlinedButton(onClick = { editingName = true }) { Text("Edit profile") }
             }
         }
@@ -138,7 +124,7 @@ internal fun ProfileScreen(
             ProfileRow("Settings", "Theme, backup, 18+", DockIcons.Settings, onOpenSettings)
             creatorPanel?.invoke()
         }
-        if (app.discover.configured) TwinsSection(app, onOpenRemoteSticker,
+        if (AppFeatureVisibility.STICKER_TWINS && app.discover.configured) TwinsSection(app, onOpenRemoteSticker,
             Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md))
     }
 
@@ -213,21 +199,19 @@ private fun TwinHalf(label: String, sticker: @Composable () -> Unit) {
     }
 }
 
-/** Circular avatar: the chosen photo, or the name's first letter on volt. Tapping it (or the camera badge) picks one. */
+/** Circular avatar: a chosen photo or an original illustration. Tapping it opens the photo picker. */
 @Composable
 private fun Avatar(app: AppModel, size: Dp) {
-    val sd = MaterialTheme.sd
     val colors = MaterialTheme.colorScheme
     val avatar by app.host.avatar.collectAsState()
     Box(Modifier.size(size).semantics(mergeDescendants = true) { contentDescription = "Change profile photo" }
         .clickable(role = Role.Button) { app.host.pickAvatar() }) {
-        Box(Modifier.fillMaxSize().clip(CircleShape).background(sd.volt), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().clip(CircleShape), contentAlignment = Alignment.Center) {
             val path = avatar
             if (path != null) {
                 AsyncImage(localModel(path), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             } else {
-                Text(app.displayName.trim().take(1).uppercase().ifBlank { "Y" },
-                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = sd.onVolt)
+                DefaultAvatar(app.defaultAvatar, Modifier.fillMaxSize())
             }
         }
         Box(Modifier.align(Alignment.BottomEnd).size(24.dp).clip(CircleShape).background(colors.surface)
@@ -302,6 +286,7 @@ private fun EditProfileDialog(app: AppModel, onDismiss: () -> Unit) {
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done))
                 TextButton({ app.host.pickAvatar(); onDismiss() }) { Text(if (avatar == null) "Add photo" else "Change photo") }
                 if (avatar != null) TextButton({ app.host.removeAvatar() }) { Text("Remove photo") }
+                else TextButton({ app.cycleDefaultAvatar(); onDismiss() }) { Text("Try another avatar") }
             }
         },
         confirmButton = { TextButton({ app.setName(text); onDismiss() }) { Text("Save") } },

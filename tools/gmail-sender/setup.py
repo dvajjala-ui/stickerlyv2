@@ -1,4 +1,4 @@
-"""Connects a deployed tools/gmail-sender/Code.gs. Run from the database repository:
+"""Connects a deployed tools/gmail-sender/Code.gs. Run from the repository root. connect needs: pip install "psycopg[binary]"
 
   python tools/gmail-sender/setup.py connect URL
       Gives the new script its signing key (once), checks it, then saves the address and key in the live Vault.
@@ -70,7 +70,7 @@ def connect(url: str, secret: str) -> None:
     finally:
         sys.path.pop(0)
 
-    with psycopg.connect(**connection_settings(with_dotenv(os.environ))) as conn:
+    with psycopg.connect(**connection_settings(with_dotenv(dict(os.environ)))) as conn:
         for name, value in (("gmail_sender_url", url), ("gmail_sender_secret", secret)):
             row = conn.execute("select id from vault.secrets where name = %s", (name,)).fetchone()
             if row:

@@ -4,6 +4,12 @@ The newest fact wins: correct a line instead of adding one below it. What is bui
 sticker are in [STICKER_RULES.md](../STICKER_RULES.md).
 
 ## Works
+- 31 Dec, local: 1,634 tests passed and 14 skipped. Ruff passed. The checked fixes keep common alternate spellings of a Hindi swear word out of public tags and ignore the reader’s default top-half crop.
+- 31 Dec, local: 1,636 tests passed, 3 live Pinterest tests skipped, ruff clean (now also run on GitHub). Not yet seen in a live run:
+  a creator's mark is no longer cropped away, names are left out of new search words, news topics are filtered (Hindi too), a run no longer
+  overwrites a picture an admin changed meanwhile, and huge animations are refused. Look in the log for "was changed while this run had it".
+- 29 Dec, local: 1,541 worker tests passed and 8 were skipped. The catalogue contract checks include optional sound metadata in
+  the local store. Factory changes still need a live run.
 - 25 Dec: 1,406 tests passed on 24 Dec, and every change since then with its own tests. It runs by itself on GitHub several times a day.
 - 25 Dec: a live run made 13 stickers on the newest code of that night; the caption check answered every time.
 - 25 Dec: 444 live stickers checked against today's rules (`safety-check`): four hidden, seven left for the owner
@@ -16,9 +22,8 @@ sticker are in [STICKER_RULES.md](../STICKER_RULES.md).
 ## Better stickers (the biggest step is still open)
 - **Cut out with a white outline by default.** Built, off (`recipes.cutout_default`) until the owner has approved samples. Three captioned cut-outs
   wait to be made again on a machine with rembg.
-- **The sticker judge has never run.** It needs a key (`JUDGE_API_KEY`) and the owner's 20 good and 20 bad grades. Before the key goes in: leave users'
-  uploads out of the judge (today it would send them, and the owner's uploads as pictures, to Gemini, against the rule that an upload never goes there),
-  and set `sticker_judge` to `record` (its default `enforce` holds stickers back from the first run; the admin has no switch for it).
+- **The sticker judge has never run.** It needs a key (`JUDGE_API_KEY`) and the owner's 20 good and 20 bad grades.
+  Set `sticker_judge` to `record` first. The default `enforce` holds stickers back from the first run, and the admin has no switch for it.
 - 18+ lines are tame. Rules, examples, another model and a separate call did not help; real people limit the edge.
 - AI restyle and drawn trend stickers are built and off. First 20 samples for the owner to judge.
 - **The "Playful Reactions" pack can't be made yet:** 3 of its 24 places are covered ([REACTION_PACK_PILOT.md](../REACTION_PACK_PILOT.md)).
@@ -26,20 +31,20 @@ sticker are in [STICKER_RULES.md](../STICKER_RULES.md).
 - Make GPT better, in order: the list at the end of [GPT_EDITOR.md](../GPT_EDITOR.md).
 
 ## Look for these in the next live runs
+- **Community uploads (#45).** Local regression tests cover file and safety checks, local quality scoring only, and exclusion from
+  automatically built editorial packs. Existing manually approved creator packs stay in their lane. Guest animation and sound uploads are open.
+- **Daily output (#52).** `test_analyze.py` verifies that bad or missing inputs no longer leave available reading slots idle when
+  there are usable pictures behind them. The provider's daily limit has not changed. Look at successful readings and stickers published per day.
 - `copies_put_last` in a run's summary; about 46 pictures a day (Groq's real ceiling); `caption_safety_waiting` going down.
 - App buttons left out of a crop, the small-text rule, marks and @handles read by tesseract: tested, never confirmed live.
 - The first caption, daily review and news topic that GPT delivered on its own schedule.
 
 ## Known faults
-- **The picture reader is told to crop watermarks away** (`ai/prompts.py`), against the rule that a creator's mark stays.
-- An actor's name can still become a search word: the first reading's tags are cleaned of swear words only, though an actor is never meant to be one.
-- The words printed on a user's upload still go to Gemini as text, for the near-duplicate caption check.
-- Google Trends topics are not cleaned of politics, religion, courts or illness, and GPT's caption sheets take the top 12 from the same table.
-- `budgets.image_gen_per_day` does nothing, but the admin still shows it. `ruff` is not in the `dev` extra, so GitHub never runs it.
+- An actor's name in a sticker's description is still searchable. Our own caption can still cover a mark, and `remake --cutouts` still cuts marked pictures out.
+- `budgets.image_gen_per_day` does nothing, but the admin still shows it.
 - An empty `GROQ_SAFETY_MODEL` switches the caption judge off and captions go out on our own rules alone (the live runs on GitHub are safe: they fall
-  back to the default model). `tools/go-live.ps1` tells people to install an extra `db` that `pyproject.toml` does not have.
+  back to the default model; the run summary now says `caption_judge_off`).
 - **Credit names Pinterest's search page, not the pin** the picture came from (`pipeline/library.py` stores `source_page_url`; the collector sends no better one).
-- The factory can overwrite a picture's row that an admin has just changed (`update_source` in `store/supabase.py` looks only at the id).
 - Reading a `screened` picture again overwrites a reading made by hand (the 2,335 readings of 25 Dec, marked `metadata.by = claude`).
 - Two different pictures with the same printed line are not seen as doubles.
 - Sources of hidden or wiped stickers still count as used, which flatters their topic.
@@ -57,7 +62,7 @@ sticker are in [STICKER_RULES.md](../STICKER_RULES.md).
 - A regular check that nothing taken down has come back.
 - The making does not learn from what people use (`stickers.uses_7d` feeds only Discover's order). Film, line, song and decade are never measured for
   how often they are right (the plan asks for 100 owner-labelled stills before `film.packs` goes on).
-- `metadata.confirm`, the short extra safety check, is built, off, and has never run on the real model. Cloudflare refused us (403, last seen 23 Dec),
+- `metadata.confirm`, the short extra safety check, is on since 30 Dec at 10 a day; look at its first real run (`worker_runs`, stage `confirm`). Cloudflare refused us (403, last seen 23 Dec),
   so the Gemini stand-in and the drawing samples can't work; and the owner has still to decide on Gemini's free terms (not for apps likely used by under-18s).
 - Owner word choices that are on no other page: does the Devanagari spelling of `chutiya` count like the Latin one, and are `gandu` and `gaand` kept?
   Which language comes after Hindi (Tamil or Telugu need a new font first)? Should free drawings (OpenMoji, Noto, Twemoji) seed the catalogue?

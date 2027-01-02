@@ -9,7 +9,7 @@ import { SearchBox } from '../components/SearchBox'
 import { Empty, ErrorNote, Pager, Pill, Spinner } from '../components/ui'
 import { plural, timeAgo } from '../lib/format'
 import { PACK_TABS, draftProgress, packNote, packPill, packTab, tabStatus, type PackTab } from '../lib/packTabs'
-import { usePageFix } from '../lib/paging'
+import { keptPage, usePageFix } from '../lib/paging'
 import { useUrlState } from '../lib/params'
 import { useReference } from '../lib/reference'
 import { useAsync } from '../lib/useAsync'
@@ -32,13 +32,13 @@ function PackLine({ p, tab, publishAt }: { p: PackRow; tab: PackTab; publishAt: 
       <span className="pack-cover">{p.cover ? <StickerImage src={api.stickers.publicUrl(p.cover.file_path)} alt="" /> : <span className="media-missing">No cover</span>}</span>
       <span className="pack-title">
         <strong>{p.title}</strong>
-        <span className="muted small">{p.series ? `${p.series} · vol ${p.volume}` : p.category?.replace(/_/g, ' ') ?? ''}</span>
+        <span className="muted small">{p.series && !p.community ? `${p.series} · vol ${p.volume}` : p.category?.replace(/_/g, ' ') ?? ''}</span>
         {note && <span className="muted small">{note}</span>}
       </span>
       <span className="pack-tags">
         {p.rating === 'adult' ? <Pill tone="danger">18+</Pill> : <Pill>General</Pill>}
         <Pill tone={p.kind === 'animated' ? 'info' : 'neutral'}>{p.kind === 'animated' ? 'Moving' : 'Still'}</Pill>
-        <Pill>{p.pack_type}</Pill>
+        <Pill>{p.community ? 'Community' : p.pack_type}</Pill>
         {p.film && <Pill>{p.film}</Pill>}
       </span>
       {progress ? (
@@ -66,12 +66,18 @@ export function Packs() {
   const { get, num, set } = useUrlState()
   const ref = useReference()
   const tab = packTab(get('tab'))
+  const source = get('source')
   const filter: PackFilter = useMemo(
-    () => ({ status: tabStatus(tab), pack_type: get('type') as PackType | undefined, q: get('q') }),
-    [get, tab],
+    () => ({
+      status: tabStatus(tab),
+      pack_type: get('type') as PackType | undefined,
+      q: get('q'),
+      source: source === 'community' || source === 'stickerdock' ? source : undefined,
+    }),
+    [get, tab, source],
   )
   const offset = num('offset') ?? 0
-  const list = useAsync(() => api.packs.list(filter, { offset, limit: PAGE }), [JSON.stringify(filter), offset])
+  const list = useAsync(() => keptPage(`packs ${JSON.stringify(filter)}`, offset, PAGE, (req) => api.packs.list(filter, req)), [JSON.stringify(filter), offset])
   const rows = useMemo(() => list.data?.rows ?? [], [list.data])
   usePageFix(offset, PAGE, list, (o) => set({ offset: o || null }))
 
@@ -111,6 +117,14 @@ export function Packs() {
 
       <div className="toolbar">
         <SearchBox value={filter.q ?? ''} onSearch={(q) => set({ q })} placeholder="Search pack titles…" />
+        <label className="filter">
+          <span>Source</span>
+          <select className="select" value={filter.source ?? ''} onChange={(e) => set({ source: e.target.value })}>
+            <option value="">All sources</option>
+            <option value="stickerdock">StickerDock</option>
+            <option value="community">Community</option>
+          </select>
+        </label>
         <label className="filter">
           <span>Type</span>
           <select className="select" value={filter.pack_type ?? ''} onChange={(e) => set({ type: e.target.value })}>

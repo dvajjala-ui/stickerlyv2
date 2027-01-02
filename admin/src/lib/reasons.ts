@@ -90,6 +90,14 @@ const ART_WORDS: Record<string, string> = {
   known_character_or_brand: 'a known character, brand or artist',
 }
 
+/** Why a newer version took its place (worker pipeline/remake.py), stored as replaced:<code>. */
+const REPLACED_WORDS: Record<string, string> = {
+  no_words: 'the picture says it without our line',
+  touchy_line: 'its line joked about faith',
+  player_controls: 'it showed the buttons of a video player',
+  bars: 'it had black bars',
+}
+
 /** Prefixes that only say where the reason came from. */
 const WRAPPERS = new Set(['policy', 'no_sticker', 'rejected', 'not_a_sticker', 'safety'])
 
@@ -104,6 +112,7 @@ function words(token: string): string | null {
   const code = i < 0 ? rest : rest.slice(0, i)
   const detail = i < 0 ? '' : rest.slice(i + 1).trim()
   if (code === 'art' && detail) return `Drawn picture dropped: ${ART_WORDS[detail] ?? detail.replace(/_/g, ' ')}`
+  if (code === 'replaced') return `A newer version took its place${detail ? `: ${REPLACED_WORDS[detail] ?? detail.replace(/_/g, ' ')}` : ''}`
   const known = WORDS[code]
   if (!known) return rest.replace(/_/g, ' ')
   return code === 'protected_person' && detail ? `${known}: ${detail}` : known
@@ -115,6 +124,9 @@ export function reasonList(note: string | null | undefined): string[] {
   return [...new Set(note.split(',').map(words).filter((w): w is string => !!w))]
 }
 
+/** Hidden because of reports: three people, 24 hours without an answer, or "sexual" or "minor". */
+const BY_REPORTS = new Set(['reports', 'report_24h', 'report_urgent'])
+
 /**
  * Why a hidden sticker is hidden, in plain words, or '' when community reports hid it (stickers.hidden_reason is
  * 'reports', or empty on rows hidden before the column was read). Anything else is a worker reason code: the
@@ -122,7 +134,7 @@ export function reasonList(note: string | null | undefined): string[] {
  */
 export function hiddenForQuality(hiddenReason: string | null | undefined): string {
   const reason = (hiddenReason ?? '').trim()
-  return !reason || reason === 'reports' ? '' : reasonText(reason)
+  return !reason || BY_REPORTS.has(reason) ? '' : reasonText(reason)
 }
 
 /** True when a safety rule hid it (worker metadata stage: 'safety:<rule>'), so restoring it needs a real look. */

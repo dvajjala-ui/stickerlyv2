@@ -184,7 +184,8 @@ def run(ctx: Context, limit: int = PER_RUN) -> dict[str, Any]:
             if broken and sticker.get("status") == "published":
                 ctx.store.hide_sticker(sticker["id"], f"safety:{broken}", f"Second safety check: {broken}")
                 summary["stickers_hidden"] += 1
-            with_words = new_tags(sticker.get("tags") or [], meta)
+            with_words = details.search_words(new_tags(sticker.get("tags") or [], meta), merged.get("public_figure"),
+                                              row.get("public_figure"))
             if with_words != (sticker.get("tags") or []):
                 ctx.store.set_sticker_tags(sticker["id"], with_words)
                 summary["stickers_tagged"] += 1

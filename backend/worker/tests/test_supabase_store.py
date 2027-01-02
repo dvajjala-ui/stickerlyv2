@@ -87,7 +87,7 @@ def test_reclaim_stale_resets_expired_rows_and_decrements_attempts():
             assert request.url.params["status"] == "eq.analyzing"
             assert request.url.params["locked_until"].startswith("lt.")
             return httpx.Response(200, json=[{"id": "a", "attempts": 2}, {"id": "b", "attempts": 1}])
-        return httpx.Response(200, json=[])  # PATCH back to screened
+        return httpx.Response(200, json=[{"id": "x"}])  # PATCH back to screened, answered with the row it changed
     store, seen = make(handler)
     assert store.reclaim_stale("analyzing", "screened") == 2
     patches = [r for r in seen if r.method == "PATCH"]

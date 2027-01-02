@@ -22,7 +22,8 @@ ocr = ["pytesseract>=0.3.10"]
 # Subject cutout. The worker only ever loads birefnet-general or isnet-general-use,
 # never rembg's default (non-commercial) model.
 cutout = ["rembg[cpu]>=2.0.60"]
-dev = ["pytest>=8"]
+# ruff below the next minor version: a new one may bring new rules and turn GitHub red without a change of ours.
+dev = ["pytest>=8", "ruff>=0.17,<0.18"]
 
 [project.scripts]
 stickerworker = "stickerworker.cli:main"

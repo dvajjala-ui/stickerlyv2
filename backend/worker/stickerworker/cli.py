@@ -23,6 +23,7 @@ from .pipeline.report import write_local_report
 from .pipeline.runner import STAGES, run_stages
 from .settings import parse_settings
 from .store import DryRunStore, LocalStore, Store, StoreError, SupabaseStore
+from .store.drive_references import DriveReferences
 from .textutil import clean_text
 from .timeutil import ist_day_start, utcnow
 from .titles import TitleChecker
@@ -148,7 +149,12 @@ def _supabase(env: Env) -> SupabaseStore | None:
         print("SUPABASE_URL and SUPABASE_SECRET_KEY are required (in .env or the environment), or use --local DIR.",
               file=sys.stderr)
         return None
-    return SupabaseStore(env.supabase_url, env.supabase_key)
+    drive_mode = os.environ.get("REFERENCE_DRIVE_MODE", "off").strip().lower()
+    if drive_mode not in {"off", "read", "write"}:
+        raise StoreError("REFERENCE_DRIVE_MODE must be off, read or write")
+    drive = DriveReferences(os.environ) if drive_mode != "off" else None
+    return SupabaseStore(env.supabase_url, env.supabase_key, reference_drive=drive,
+                         write_references_to_drive=drive_mode == "write")
 
 
 def _ai(env: Env, store: Store, settings_rows: dict[str, Any], *, local: bool, dry_run: bool) -> AI | None:
@@ -508,7 +514,7 @@ def cmd_theme_gaps(args: argparse.Namespace, env: Env) -> int:
     if not themes:
         print("theme-gaps: no pack theme with reaction slots (settings.pack_themes or --themes)", file=sys.stderr)
         return 2
-    coverage = theme_gaps.preview(themes, store.published_stickers(), settings.packs.max_size)
+    coverage = theme_gaps.current_coverage(store, themes, settings.packs.max_size)
     open_gaps = theme_gaps.gaps(themes, coverage)
     pool = store.peek_sources("analyzed", theme_gaps.POOL, by_score=True) if open_gaps else []
     fills = theme_gaps.gap_sources(pool, open_gaps, len(open_gaps))

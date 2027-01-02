@@ -12,7 +12,8 @@ The newest fact wins: correct a line instead of adding one below it. The code is
 ## Open
 - **The server's key file is missing on this PC** (owner): `handnavigate_oracle_20261105` belongs in `C:\Users\dvajj\.ssh`. Everything below that touches the
   server waits for it.
-- **Update the server.** Only with the version of 25 Dec may the double copies in storage be deleted (322 MB).
+- **Verify the update on the server.** On 29 Dec a read-only count found 1,571 matching copies, 403 MB. The last collector write was at
+  10:47 IST that day. The running version and fallback are still unverified, so the files stay in place. See [reference storage](../REFERENCE_STORAGE_PLAN.md).
 - **Better topics.** The branch `stickerdock-topic-yield` (8 Dec) picks topics by how many of their pictures became stickers. It is not in `main`, and nobody knows
   whether the server runs it.
 - **Nobody fetches the factory's orders.** The factory writes what it wants into `collection_queue` (88 waiting on 25 Dec). The collector's bridge can

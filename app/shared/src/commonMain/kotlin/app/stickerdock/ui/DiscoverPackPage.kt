@@ -28,6 +28,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -198,6 +199,10 @@ internal fun DiscoverPackPage(app: AppModel, packId: String, onBack: () -> Unit,
         title = if (headerGone) current.title else "",
         onBack = onBack,
         actions = {
+            val liked = packId in app.likedPackIds
+            IconToggleButton(checked = liked, onCheckedChange = { app.toggleLikedPack(packId) }) {
+                Icon(if (liked) DockIcons.HeartFilled else DockIcons.Heart, if (liked) "Unlike pack" else "Like pack")
+            }
             IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
             DropdownMenu(menu, { menu = false }) {
                 DropdownMenuItem({ Text("Copy pack code") }, {

@@ -143,6 +143,24 @@ describe('pack tabs against the demo API', () => {
     expect(draftProgress(manual, publishAt(settings.packs))).toBeNull()
     expect(packNote(manual)).toBe(PUBLISH_YOURSELF)
   })
+
+  it('finds community packs before pagination, using the approved proposal instead of the series name', async () => {
+    const db = seedDemoDb({ now: NOW })
+    const api = createDemoApi(db)
+    const draft = db.packs.find((pack) => pack.status === 'draft')!
+    draft.series = 'renamed-later'
+    db.creatorProposals.push({
+      id: draft.id, creator_id: draft.id, submitted_at: draft.created_at, title: draft.title,
+      kind: draft.kind, rating: draft.rating, sticker_ids: [],
+      review: { decision: 'approved', pack_id: draft.id, title: draft.title, note: null, reviewed_at: draft.created_at },
+    })
+    const community = await api.packs.list({ status: 'draft', source: 'community' }, { offset: 0, limit: 1 })
+    expect(community.total).toBe(1)
+    expect(community.rows.map((pack) => [pack.id, pack.community])).toEqual([[draft.id, true]])
+    const stickerdock = await api.packs.list({ status: 'draft', source: 'stickerdock' }, PAGE)
+    expect(stickerdock.total).toBe(db.packs.filter((pack) => pack.status === 'draft').length - 1)
+    expect(stickerdock.rows.every((pack) => pack.id !== draft.id)).toBe(true)
+  })
 })
 
 describe('Archived and down request shape (Supabase)', () => {
@@ -166,5 +184,12 @@ describe('Archived and down request shape (Supabase)', () => {
 
     await supabasePacks(sb).list({ status: tabStatus('building') }, { offset: 0, limit: 50 })
     expect(urls[1].searchParams.get('status')).toBe('eq.draft')
+
+    await supabasePacks(sb).list({ source: 'community' }, { offset: 50, limit: 50 })
+    expect(urls[2].searchParams.get('select')).toContain('community_reviews:creator_pack_reviews!creator_pack_reviews_pack_id_fkey')
+    expect(urls[2].searchParams.get('community_reviews')).toBe('not.is.null')
+    expect(urls[2].searchParams.get('offset')).toBe('50')
+    await supabasePacks(sb).list({ source: 'stickerdock' }, { offset: 0, limit: 50 })
+    expect(urls[3].searchParams.get('community_reviews')).toBe('is.null')
   })
 })

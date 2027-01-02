@@ -35,7 +35,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -78,6 +78,7 @@ class PackState:
     next_position: int = 0
     metadata: dict[str, str] = field(default_factory=dict)
     positions: dict[str, int] = field(default_factory=dict)
+    removed_items: set[str] = field(default_factory=set)
 
     @property
     def id(self) -> str:
@@ -105,6 +106,8 @@ def load_packs(ctx: Context) -> list[PackState]:
             state.items.append(item["sticker_id"])
             state.positions[item["sticker_id"]] = int(item["position"])
             state.next_position = max(state.next_position, int(item["position"]) + 1)
+    for item in ctx.store.pack_item_removals(list(states)):
+        states[item["pack_id"]].removed_items.add(item["sticker_id"])
     return list(states.values())
 
 
@@ -228,15 +231,16 @@ def plan_films(ctx: Context, packs: list[PackState], stickers: list[Row], info: 
     for key, members in groups.items():
         queue = sorted(members, key=lambda s: -(s.get("quality") or 0))
         open_pack = latest.get(key)
-        room, seen = 0, set()
+        room, seen, removed_items = 0, set(), set()
         if open_pack is not None and open_pack.row.get("published_at"):
             room = max(0, size - len(open_pack.items))
             seen = {k for sid in open_pack.items for k in sticker_keys(info.get(sid, {}))}
+            removed_items = open_pack.removed_items
         while queue:
             chosen, rest = [], []
             for sticker in queue:
                 keys = sticker_keys(sticker)
-                if len(chosen) < (room or size) and not seen & keys:
+                if len(chosen) < (room or size) and sticker["id"] not in removed_items and not seen & keys:
                     chosen.append(sticker)
                     seen |= keys
                 else:
@@ -246,7 +250,7 @@ def plan_films(ctx: Context, packs: list[PackState], stickers: list[Row], info: 
             plan.update((s["id"], key[0]) for s in chosen)
             if len(chosen) < room:
                 break  # the open volume still has room; what is left repeats its pictures
-            queue, room, seen = rest, 0, set()
+            queue, room, seen, removed_items = rest, 0, set(), set()
     return FilmPlan(plan, {series: names.most_common(1)[0][0] for series, names in spellings.items()})
 
 
@@ -348,6 +352,11 @@ def pack_eligible(sticker: Row) -> bool:
     return sticker.get("status") == "published" and (sticker.get("bytes") or 0) <= limit
 
 
+def community_sticker(sticker: Row) -> bool:
+    credit = sticker.get("credit")
+    return isinstance(credit, dict) and credit.get("site") == "community"
+
+
 def prune(ctx: Context, packs: list[PackState], info: dict[str, Row]) -> int:
     removed = 0
     for pack in packs:
@@ -437,7 +446,7 @@ def sort_into_packs(ctx: Context, packs: list[PackState], stickers: list[Row], i
         if pack is not None and len(pack.items) < limit:
             if pack.id not in seen:
                 seen[pack.id] = {k for sid in pack.items for k in sticker_keys(info.get(sid, {}))}
-            if seen[pack.id] & identities:
+            if sticker["id"] in pack.removed_items or seen[pack.id] & identities:
                 waiting += 1  # one per source picture, file and caption in a pack: the next volume takes it
                 continue
         else:
@@ -455,12 +464,13 @@ def sort_into_packs(ctx: Context, packs: list[PackState], stickers: list[Row], i
 
 
 # ------------------------------------------------------------------ curated themes
-def theme_members(theme: PackTheme, kind: str, info: dict[str, Row], limit: int) -> list[str]:
+def theme_members(theme: PackTheme, kind: str, info: dict[str, Row], limit: int,
+                  removed_items: set[str]) -> list[str]:
     members: list[str] = []
     seen: set[tuple[str, str]] = set()
     for sid in theme.sticker_ids:
         sticker = info.get(sid, {})
-        if (not pack_eligible(sticker) or sticker.get("rating") != "general"
+        if (sid in removed_items or not pack_eligible(sticker) or sticker.get("rating") != "general"
                 or sticker.get("category") != theme.category or sticker.get("kind") != kind
                 or sticker.get("recipe") == "motion"):
             continue
@@ -474,13 +484,15 @@ def theme_members(theme: PackTheme, kind: str, info: dict[str, Row], limit: int)
     return members
 
 
-def reaction_members(theme: PackTheme, kind: str, info: dict[str, Row], limit: int) -> tuple[list[str], list[str]]:
+def reaction_members(theme: PackTheme, kind: str, info: dict[str, Row], limit: int,
+                     removed_items: Collection[str] = ()) -> tuple[list[str], list[str]]:
     candidates = []
     preferred = dict.fromkeys(theme.sticker_ids)
     for sid, sticker in sorted(info.items(), key=lambda item: (
         item[0] not in preferred, -(item[1].get("quality") or 0), item[0],
     )):
-        if (not pack_eligible(sticker) or sticker.get("rating") != "general"
+        if (sid in removed_items or community_sticker(sticker) or not pack_eligible(sticker)
+                or sticker.get("rating") != "general"
                 or sticker.get("category") != theme.category or sticker.get("kind") != kind
                 or sticker.get("recipe") == "motion"):
             continue
@@ -523,12 +535,14 @@ def compose_themes(ctx: Context, packs: list[PackState], info: dict[str, Row],
             pack = by_key.get((series, kind, "general"))
             if pack is not None and pack.frozen:
                 continue
+            removed_items = pack.removed_items if pack is not None else set()
+            limit = ctx.settings.packs.max_size
             if theme.reactions:
-                desired, missing = reaction_members(theme, kind, info, ctx.settings.packs.max_size)
+                desired, missing = reaction_members(theme, kind, info, limit, removed_items)
                 if missing:
                     gaps[f"{theme.id}:{kind}"] = missing
             else:
-                desired = theme_members(theme, kind, info, ctx.settings.packs.max_size)
+                desired = theme_members(theme, kind, info, limit, removed_items)
             title = theme.title if kind == "static" else f"{theme.title} Animated"
             if pack is None:
                 if not desired:
@@ -646,7 +660,8 @@ def run(ctx: Context, limit: int = 0) -> dict[str, Any]:
                for sid in p.items}
     meta = read_meta(ctx, {str(s["source_id"]) for s in stickers if s["id"] not in settled and s.get("source_id")})
     curated = {theme.category for theme in ctx.settings.pack_themes}
-    building = [s for s in stickers if s["rating"] != "general" or s["category"] not in curated]
+    building = [s for s in stickers if not community_sticker(s)
+                and (s["rating"] != "general" or s["category"] not in curated)]
     films = plan_films(ctx, packs, building, info, meta) if meta is not None else FilmPlan()
     retired, freed = refile_drafts(ctx, packs, info, meta, films) if meta is not None else (0, 0)
     added, waiting = sort_into_packs(ctx, packs, building, info, meta or {}, films)

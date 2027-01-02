@@ -3,25 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>StickerDock — Hinglish WhatsApp sticker packs</title>
-<meta name="description" content="Fresh Hinglish & Bollywood reaction sticker packs for WhatsApp — reactions, memes, movies, songs and daily moods. Free, updated daily.">
+<title>StickerDock: Hinglish WhatsApp sticker packs</title>
+<meta name="description" content="Hinglish and Bollywood reaction sticker packs for WhatsApp. Free.">
 <meta name="theme-color" content="#241b11">
-<meta property="og:title" content="StickerDock — Hinglish WhatsApp stickers">
-<meta property="og:description" content="Fresh Hinglish & Bollywood reaction sticker packs for WhatsApp. Free, updated daily.">
+<link rel="canonical" href="https://dvajjala-ui.github.io/stickerlyv2/">
+<meta property="og:title" content="StickerDock: Hinglish WhatsApp stickers">
+<meta property="og:description" content="Hinglish and Bollywood reaction sticker packs for WhatsApp. Free.">
 <meta property="og:type" content="website">
-<meta property="og:image" content="og.png">
+<meta property="og:url" content="https://dvajjala-ui.github.io/stickerlyv2/">
+<meta property="og:image" content="https://dvajjala-ui.github.io/stickerlyv2/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://dvajjala-ui.github.io/stickerlyv2/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="StickerDock — Hinglish WhatsApp stickers">
-<meta name="twitter:description" content="Fresh Hinglish & Bollywood reaction sticker packs for WhatsApp. Free, updated daily.">
-<meta name="twitter:image" content="og.png">
+<meta name="twitter:title" content="StickerDock: Hinglish WhatsApp stickers">
+<meta name="twitter:description" content="Hinglish and Bollywood reaction sticker packs for WhatsApp. Free.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23241b11'/%3E%3Crect x='7' y='7' width='8' height='8' rx='2.5' fill='%23e04a28'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=DM+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="fonts/fonts.css">
 <script>try{var _t=localStorage.getItem("sd-theme");if(_t==="dark"||_t==="light")document.documentElement.setAttribute("data-theme",_t);}catch(e){}</script>
 <style>
   /* Sticker Press identity (matches the app): cream paper, ink, vermilion accent. Layout: hero → sticky
@@ -47,6 +47,10 @@
   html, body { margin: 0; }
   body { background: var(--bg); color: var(--ink); font-family: var(--body); line-height: 1.45; -webkit-font-smoothing: antialiased; }
   img { max-width: 100%; }
+  :focus-visible { outline: 2px solid var(--volt); outline-offset: 2px; }
+  .search:focus-within { outline: 2px solid var(--volt); outline-offset: 2px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @media (prefers-reduced-motion: reduce) { .toggle, .toggle::after { transition: none !important; } }
   .wrap { max-width: 1120px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left,0px)); padding-right: max(16px, env(safe-area-inset-right,0px)); }
 
   /* Hero */
@@ -68,7 +72,7 @@
   .headline em { color: var(--volt); font-style: normal; }
   .tagline { color: #cfccbe; font-size: clamp(1rem, 2.5vw, 1.15rem); max-width: 54ch; margin: 0 0 22px; }
   .cta { display: flex; gap: 10px; flex-wrap: wrap; }
-  .btn { font: inherit; font-weight: 700; cursor: pointer; border: 0; border-radius: 999px; padding: 11px 22px; background: var(--volt); color: var(--volt-ink); text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
+  .btn { font: inherit; font-weight: 700; cursor: pointer; border: 0; border-radius: 999px; padding: 11px 22px; background: var(--tag); color: var(--volt-ink); text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
   .btn.ghost { background: transparent; color: #f3efe2; border: 1px solid rgba(255,255,255,.25); }
   .btn:hover { filter: brightness(1.05); }
 
@@ -80,7 +84,7 @@
   .search svg { flex: none; opacity: .5; }
   .tabs { display: flex; gap: 4px; background: var(--line); padding: 3px; border-radius: 999px; }
   .tabs button { font: inherit; font-weight: 600; font-size: .85rem; color: var(--on-line); background: none; border: 0; padding: 7px 15px; border-radius: 999px; cursor: pointer; }
-  .tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg); }
+  .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
   .adult { display: inline-flex; align-items: center; gap: 7px; font-size: .82rem; font-weight: 600; cursor: pointer; user-select: none; }
   .adult input { position: absolute; opacity: 0; width: 0; height: 0; }
   .toggle { width: 38px; height: 22px; border-radius: 999px; background: var(--line); position: relative; transition: background .15s; flex: none; }
@@ -88,26 +92,26 @@
   .adult input:checked + .toggle { background: var(--volt); }
   .adult input:checked + .toggle::after { transform: translateX(16px); }
   .adult input:focus-visible + .toggle { outline: 2px solid var(--ink); outline-offset: 2px; }
-  .cats { display: flex; gap: 7px; overflow-x: auto; padding-top: 10px; scrollbar-width: none; }
+  .cats { display: flex; gap: 7px; overflow-x: auto; padding: 10px 4px 4px; scrollbar-width: none; }
   .cats::-webkit-scrollbar { display: none; }
   .cats button { flex: none; font: inherit; font-size: .8rem; font-weight: 600; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
-  .cats button[aria-pressed="true"] { background: var(--volt); color: var(--volt-ink); border-color: var(--volt); }
+  .cats button[aria-pressed="true"] { background: var(--tag); color: var(--volt-ink); border-color: var(--tag); }
 
   main { padding-block: 22px 56px; }
   .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .packgrid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
   .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); display: flex; flex-direction: column; margin: 0; }
   .thumb { aspect-ratio: 1; display: grid; place-items: center; padding: 10px; background: repeating-conic-gradient(var(--line) 0% 25%, transparent 0% 50%) 50% / 18px 18px; }
-  .thumb img { max-height: 100%; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0,0,0,.18)); }
+  .thumb img { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0,0,0,.18)); }
   .tmeta { padding: 9px 11px 11px; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
   .cap { font-weight: 600; font-size: .9rem; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .cap.said { color: var(--muted); font-weight: 500; } /* no words on the picture: what it says instead */
   .credit { color: var(--muted); font-size: .74rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  a.credit:hover { color: var(--volt); }
+  a.credit:hover { color: var(--tag); }
   .tfoot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: auto; }
   .report { font: inherit; font-size: .74rem; color: var(--muted); background: none; border: 0; padding: 0; margin-left: auto; text-decoration: underline; cursor: pointer; }
   .sheet .note .report { font-size: inherit; }
-  .report:hover { color: var(--volt); }
+  .report:hover { color: var(--tag); }
   .ask { width: min(420px, calc(100vw - 32px)); max-height: 92vh; max-height: 92dvh; overflow: auto; border: 1px solid var(--line); border-radius: 18px; padding: 20px; background: var(--panel); color: var(--ink); }
   .ask::backdrop { background: rgba(10,10,6,.55); }
   .ask h2 { font-family: var(--display); font-weight: 800; font-size: 1.25rem; margin: 0 0 8px; }
@@ -150,7 +154,7 @@
   .how h2 { font-family: var(--display); font-weight: 800; font-size: clamp(1.4rem,3.5vw,2rem); letter-spacing: -.02em; margin: 0 0 24px; text-wrap: balance; }
   .steps { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
   .step { display: flex; flex-direction: column; gap: 6px; }
-  .step .n { font-family: var(--display); font-weight: 800; font-size: 1.1rem; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--volt); color: var(--volt-ink); }
+  .step .n { font-family: var(--display); font-weight: 800; font-size: 1.1rem; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--tag); color: var(--volt-ink); }
   .step h3 { margin: 4px 0 0; font-size: 1.02rem; }
   .step p { margin: 0; color: var(--muted); font-size: .9rem; }
   .why { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-top: 20px; }
@@ -224,7 +228,7 @@
       </nav>
     </div>
     <h1 class="headline">Hinglish stickers that <em>actually</em> land.</h1>
-    <p class="tagline">Fresh reaction, meme, Bollywood and daily-mood sticker packs for WhatsApp — made for how India chats. New ones every day.</p>
+    <p class="tagline">Reaction, meme, Bollywood and mood sticker packs for WhatsApp, made for how India chats.</p>
     <div class="cta">
       <a class="btn" href="#catalog">Browse packs</a>
       <a class="btn ghost" href="#how">Add to WhatsApp</a>
@@ -236,12 +240,12 @@
   <div class="wrap">
     <div class="row">
       <label class="search">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
         <input id="q" type="search" placeholder="Search captions, moods, tags…" autocomplete="off" maxlength="80" aria-label="Search stickers">
       </label>
-      <div class="tabs" role="tablist" aria-label="View">
-        <button role="tab" id="tab-packs" aria-selected="true">Packs</button>
-        <button role="tab" id="tab-stickers" aria-selected="false">Stickers</button>
+      <div class="tabs" role="group" aria-label="View">
+        <button type="button" id="tab-packs" aria-pressed="true">Packs</button>
+        <button type="button" id="tab-stickers" aria-pressed="false">Stickers</button>
       </div>
       <label class="adult" title="Show 18+ humour (no nudity)"><input type="checkbox" id="adult"><span class="toggle"></span>18+</label>
     </div>
@@ -250,16 +254,17 @@
 </div>
 
 <main class="wrap">
-  <div id="view"><div class="spin" aria-label="Loading"></div></div>
+  <h2 class="sr">Packs and stickers</h2>
+  <div id="view"><div class="spin" role="status" aria-label="Loading"></div></div>
 </main>
 
 <section class="how" id="how">
   <div class="wrap">
-    <h2>Add a pack to WhatsApp in seconds</h2>
+    <h2>Add a pack to WhatsApp</h2>
     <div class="steps">
       <div class="step"><span class="n">1</span><h3>Pick a pack</h3><p>Browse here and find one that fits your mood or group chat.</p></div>
-      <div class="step"><span class="n">2</span><h3>Open in StickerDock</h3><p>Get the StickerDock app, tap the pack, and hit Add to WhatsApp.</p></div>
-      <div class="step"><span class="n">3</span><h3>Send anywhere</h3><p>The pack lands in WhatsApp — personal and Business both — ready to send.</p></div>
+      <div class="step"><span class="n">2</span><h3>Open in StickerDock</h3><p>Get the StickerDock app, open the pack, and tap Add to WhatsApp.</p></div>
+      <div class="step"><span class="n">3</span><h3>Send anywhere</h3><p>The pack appears in WhatsApp, ready to send.</p></div>
     </div>
   </div>
 </section>
@@ -268,9 +273,9 @@
   <div class="wrap">
     <h2>Why StickerDock</h2>
     <div class="why">
-      <div class="card"><h3>Made for India</h3><p>Hinglish captions and Bollywood moments, not generic imports. Humour that reads the way you text.</p></div>
-      <div class="card"><h3>Fresh daily</h3><p>New reaction and meme packs land every day, picked for what people are actually sending.</p></div>
-      <div class="card"><h3>Two WhatsApps, one library</h3><p>Personal and Business, or a cloned WhatsApp — add your stickers to all of them from one place.</p></div>
+      <div class="card"><h3>Made for India</h3><p>Hinglish captions and Bollywood moments. Humour that reads the way you text.</p></div>
+      <div class="card"><h3>Credit and reports</h3><p>A sticker shows its source when we have one. Every sticker and pack has a Report button.</p></div>
+      <div class="card"><h3>Bring your own</h3><p>Import your sticker files or a ZIP and keep them in one library.</p></div>
       <div class="card"><h3>Yours, private</h3><p>Keep a private collection on your phone. A vault for the stuff that stays with you.</p></div>
     </div>
   </div>
@@ -278,7 +283,7 @@
 
 <footer>
   <div class="wrap">
-    <span id="foot">StickerDock — fresh WhatsApp stickers for India.</span>
+    <span id="foot">StickerDock: WhatsApp stickers for India.</span>
     <span><a href="about.html">About</a> · <a href="support.html">Support</a> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a> · <a href="#how">How it works</a></span>
   </div>
 </footer>
@@ -377,21 +382,23 @@
     try { const u = new URL(c.url); if (u.protocol === "https:" || u.protocol === "http:") url = u.href; } catch {}
     return url ? `<a class="credit" href="${esc(url)}" target="_blank" rel="noopener nofollow">${esc(name)}</a>` : `<span class="credit">${esc(name)}</span>`;
   }
+  const editorialByline = (s) => typeof s.credit?.editorial_channel === "string"
+    ? `<span class="credit editorial">${esc(s.credit.editorial_channel)}</span>` : "";
   const reportButton = (type, id, name) =>
     `<button class="report" type="button" data-type="${type}" data-id="${esc(id)}" aria-label="${esc("Report " + (name || type))}">Report</button>`;
   const tile = (s) => `
-        <figure class="tile"><div class="thumb"><img loading="lazy" src="${img(s.file_path)}" alt="${alt(s)}"></div>
-        <figcaption class="tmeta">${label(s)}<div class="row2">${chips(s)}</div><div class="tfoot">${credit(s)}${reportButton("sticker", s.id, s.caption || s.reaction)}</div></figcaption></figure>`;
+        <figure class="tile"><div class="thumb"><img loading="lazy" width="512" height="512" src="${img(s.file_path)}" alt="${alt(s)}"></div>
+        <figcaption class="tmeta">${label(s)}<div class="row2">${chips(s)}</div>${editorialByline(s)}<div class="tfoot">${credit(s)}${reportButton("sticker", s.id, s.caption || s.reaction)}</div></figcaption></figure>`;
 
   function renderCats(list) {
     const found = [...new Set(list.filter(x => adult || !isAdult(x)).map(x => (x.category||"").toLowerCase()).filter(Boolean))].sort();
     catsEl.innerHTML = [`<button data-c="" aria-pressed="${cat===""}">All</button>`]
       .concat(found.map(c => `<button data-c="${esc(c)}" aria-pressed="${cat===c}">${esc(c.replace(/_/g, " "))}</button>`)).join("");
-    catsEl.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { cat = b.dataset.c; render(); }));
+    catsEl.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { cat = b.dataset.c; catsEl.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); render(); }));
   }
   function emptyState(filtered) {
-    return `<div class="state"><h2>${filtered ? "Nothing matches that" : "The catalog is filling up"}</h2>
-      <p>${filtered ? "Try a different search, category, or turn on 18+." : "New packs are generated from the daily collection and show up here automatically — no need to reload."}</p>
+    return `<div class="state"><h2>${filtered ? "Nothing matches that" : "Nothing here yet"}</h2>
+      <p>${filtered ? "Try a different search, category, or turn on 18+." : "Nothing is published here yet. Check again later."}</p>
       ${filtered ? `<button class="btn" id="clear">Clear filters</button>` : `<button class="btn" id="again">Check again</button>`}</div>`;
   }
   function errorState() {
@@ -408,11 +415,11 @@
     if (q && found.key !== searchKey()) return void search();
     drawn = tab + adult;
     const items = visible(src);
-    if (!items.length) { view.innerHTML = emptyState(!!(q || cat)); wire(); foot.textContent = "StickerDock — fresh WhatsApp stickers for India."; return; }
+    if (!items.length) { view.innerHTML = emptyState(!!(q || cat)); wire(); foot.textContent = "StickerDock: WhatsApp stickers for India."; return; }
     if (tab === "packs") {
       view.innerHTML = `<div class="grid packgrid">` + items.map(p => `
         <button class="tile pack" data-id="${esc(p.id)}">
-          <div class="cover">${p.cover_path ? `<img loading="lazy" src="${img(p.cover_path)}" alt="">` : ""}</div>
+          <div class="cover">${p.cover_path ? `<img loading="lazy" width="512" height="512" src="${img(p.cover_path)}" alt="">` : ""}</div>
           <div class="pmeta"><div class="row2">${chips(p)}<span class="chip">${p.sticker_count ?? 0} stickers</span></div>
           <h3>${esc(p.title) || "Untitled pack"}</h3><p>${esc(p.description) || ""}</p></div>
         </button>`).join("") + `</div>`;
@@ -424,7 +431,16 @@
   }
 
   const modal = document.getElementById("modal");
-  function closeSheet() { modal.hidden = true; modal.innerHTML = ""; document.body.classList.remove("sheet-open"); }
+  let opener = null; // the pack that was opened
+  const behind = (on) => document.querySelectorAll("header, .controls, main, section, footer").forEach(el => el.inert = on);
+  function closeSheet() {
+    const open = !modal.hidden;
+    modal.hidden = true; modal.innerHTML = ""; document.body.classList.remove("sheet-open"); behind(false);
+    if (!open || !opener) return;
+    // The list may have been drawn again meanwhile.
+    (document.querySelector(`.pack[data-id="${CSS.escape(opener)}"]`) || document.getElementById("tab-packs")).focus();
+    opener = null;
+  }
   // One listener for the page: adding one per opened pack left old ones behind after a tap on Close.
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) modal.querySelector(".close")?.click(); });
   function packLink(id) { return location.origin + location.pathname + "?pack=" + encodeURIComponent(id); }
@@ -479,13 +495,14 @@
     }
     modal.hidden = false;
     document.body.classList.add("sheet-open");
+    behind(true); opener = id;
     modal.innerHTML = `<div class="sheet-bg"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(meta.title)}">
       <div class="head"><div><h2>${esc(meta.title) || "Pack"}</h2></div>
         <button class="btn ghost copy" style="padding:7px 14px">Copy link</button>
         <button class="close" aria-label="Close">✕</button></div>
       <p class="actions"><a class="btn open" href="${APP_LINK(id)}">Open in StickerDock</a>
         ${IPHONE ? "" : `<a class="btn ghost get" href="${APK_URL}">Get the app</a>`}</p>
-      <p class="note">${meta.sticker_count ?? 0} stickers · "Open in StickerDock" adds this pack to WhatsApp. ${IPHONE ? "The iPhone app isn't on the App Store yet." : "No app yet? Get it first."}
+      <p class="note">${meta.sticker_count ?? 0} stickers · Tap "Open in StickerDock", then Add to WhatsApp. ${IPHONE ? "The iPhone app isn't on the App Store yet." : "No app yet? Get it first."}
         · ${reportButton("pack", id, meta.title)}</p>
       <div id="sheetbody"><div class="spin"></div></div></div></div>`;
     const bg = modal.querySelector(".sheet-bg");
@@ -493,6 +510,7 @@
     bg.addEventListener("click", e => { if (e.target === bg) shut(); });
     modal.querySelector(".close").addEventListener("click", shut);
     const copyBtn = modal.querySelector(".copy");
+    modal.querySelector(".close").focus();
     copyBtn.addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(packLink(id)); copyBtn.textContent = "Copied!"; }
       catch { copyBtn.textContent = packLink(id); }
@@ -544,8 +562,8 @@
   }
   function setTab(t) {
     tab = t; cat = ""; store.set("sd-tab", t);
-    document.getElementById("tab-packs").setAttribute("aria-selected", t === "packs");
-    document.getElementById("tab-stickers").setAttribute("aria-selected", t === "stickers");
+    document.getElementById("tab-packs").setAttribute("aria-pressed", t === "packs");
+    document.getElementById("tab-stickers").setAttribute("aria-pressed", t === "stickers");
     renderCats(cache[t] || []); load();
   }
   document.getElementById("tab-packs").addEventListener("click", () => setTab("packs"));
@@ -565,8 +583,8 @@
   });
   age.querySelector(".yes").addEventListener("click", () => { age.close(); setAdult(true); });
   age.querySelector(".no").addEventListener("click", () => age.close());
-  document.getElementById("tab-packs").setAttribute("aria-selected", tab === "packs");
-  document.getElementById("tab-stickers").setAttribute("aria-selected", tab === "stickers");
+  document.getElementById("tab-packs").setAttribute("aria-pressed", tab === "packs");
+  document.getElementById("tab-stickers").setAttribute("aria-pressed", tab === "stickers");
 
   // Theme toggle: cycle light <-> dark, remembered per device; default follows the system.
   const themeBtn = document.getElementById("theme");

@@ -7,7 +7,7 @@ from stickerworker.settings import DEFAULT_ROWS
 from stickerworker.store import LocalStore
 
 CONTRACTS = Path(__file__).resolve().parents[3] / "contracts"
-WORKED_OUT_BY_THE_PLATFORM = {"feed_score", "uses_7d"}
+WORKED_OUT_BY_THE_PLATFORM = {"feed_score", "uses_7d", "origin"}
 
 
 def test_the_factory_stores_every_sticker_field_of_the_catalogue(tmp_path):

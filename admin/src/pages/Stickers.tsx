@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
-import { RECIPES, REPORT_REASONS, STICKER_DETAILS, STICKER_STATUSES, type Rating, type Recipe, type Sticker, type StickerDetail, type StickerFilter, type StickerKind, type StickerPatch, type StickerRow, type StickerSort, type StickerStatus } from '../api/types'
+import { ORIGINS, RECIPES, REPORT_REASONS, STICKER_DETAILS, STICKER_STATUSES, type Rating, type Recipe, type Sticker, type StickerDetail, type StickerFilter, type StickerKind, type StickerPatch, type StickerRow, type StickerSort, type StickerStatus } from '../api/types'
 import { BulkConfirm } from '../components/BulkConfirm'
 import { EmojiInput, ChipsInput } from '../components/ChipsInput'
 import { Drawer } from '../components/Drawer'
@@ -10,15 +10,16 @@ import { StartFresh } from '../components/StartFresh'
 import { StickerImage } from '../components/Media'
 import { GateScorePill, QualitySection } from '../components/Quality'
 import { SearchBox } from '../components/SearchBox'
+import { SenderBlock } from '../components/SenderBlock'
 import { Empty, ErrorNote, Field, IssueList, Kv, Pager, Pill, Segmented, Spinner, StatusPill, Toggle } from '../components/ui'
 import { canOfferAllMatching, collectAll, needsConfirm, planTakeDown, runTakeDown, takeDownConfirmText, takeDownReport } from '../lib/bulk'
 import { planStickerPublish, planTotal, runStickerPublish, stickerConfirmText, stickerSummaryText, type StickerPublishPlan } from '../lib/bulkPublish'
 import { checkEmojis } from '../lib/emoji'
 import { fmtBytes, fmtDate, fmtDateTime, plural, safeHref, timeAgo } from '../lib/format'
-import { usePageFix } from '../lib/paging'
+import { keptPage, usePageFix } from '../lib/paging'
 import { useSelection, useUrlState } from '../lib/params'
 import { GradeBar } from '../components/GradeBar'
-import { recipeLabel, reportReasonLabel } from '../lib/labels'
+import { ORIGIN_LABEL, recipeLabel, reportReasonLabel } from '../lib/labels'
 import { captionBy, hiddenForQuality, hiddenForSafety, reasonText, stickerWords, WORDS_LABEL, type StickerWords } from '../lib/reasons'
 import { announceReportsChanged, categoryOptions, useReference } from '../lib/reference'
 import { errorsOf, isPrivateClip, ratingBreaksPacks, stickerIssues, waBadge, type StickerLike } from '../lib/stickerRules'
@@ -98,7 +99,8 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
   const ref = useReference()
   const [draft, setDraft] = useState<StickerPatch | null>(null)
   const [busy, setBusy] = useState(false)
-  const [reason, setReason] = useState<string>('copyright')
+  const [reason, setReason] = useState<string>('')
+  const [confirmDown, setConfirmDown] = useState(false)
   const [loadedClip, setLoadedClip] = useState<string | null>(null)
   const [failedClip, setFailedClip] = useState<string | null>(null)
   // Edits belong to one sticker: switching (near-duplicate link) starts clean. A reload keeps them.
@@ -106,6 +108,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
   if (draftFor !== id) {
     setDraftFor(id)
     setDraft(null)
+    setConfirmDown(false)
   }
   const { data: last, error, loading, reload } = useAsync(async () => {
     const [s, packs] = await Promise.all([api.stickers.get(id), api.packs.forSticker(id)])
@@ -245,9 +248,10 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
                 {s.ai_generated ? <Pill tone="volt">AI-generated</Pill> : <Pill>as found</Pill>}
                 {captionBy(s.quality_signals) === 'gpt' && <Pill tone="info">GPT caption</Pill>}
                 <Pill>{recipeLabel(s.recipe)}</Pill>
+                {s.origin && <Pill tone={s.origin === 'person' ? 'info' : undefined}>{ORIGIN_LABEL[s.origin]}</Pill>}
                 {s.quality !== null && <Pill tone="ink">quality {s.quality}/10</Pill>}
                 {s.rank !== null && (
-                  <Pill tone="ink" title="Discover rank: 10 for words on it, 10 when the AI chose the picture, plus its 0–10 sticker score">
+                  <Pill tone="ink" title="Discover rank: 10 for words on it, 10 when the AI chose the picture, plus its sticker score out of 10">
                     rank {s.rank}/30
                   </Pill>
                 )}
@@ -314,7 +318,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
             <Field label="Caption" hint="Shown under the sticker and used for search">
               <input className="input" value={form.caption ?? ''} maxLength={140} onChange={(e) => edit({ caption: e.target.value || null })} />
             </Field>
-            <Field label="Emojis (1–3)" error={emojiCheck.ok ? null : emojiCheck.error} hint="WhatsApp uses these to suggest the sticker">
+            <Field label="Emojis (1 to 3)" error={emojiCheck.ok ? null : emojiCheck.error} hint="WhatsApp uses these to suggest the sticker">
               <EmojiInput value={form.emojis ?? []} onChange={(emojis) => edit({ emojis })} />
             </Field>
             <Field label="Tags">
@@ -361,7 +365,7 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
                 </Field>
               </details>
             )}
-            <Toggle checked={form.ai_generated ?? true} onChange={(ai_generated) => edit({ ai_generated })} label="Label as AI-generated (IT Rules: synthetic content must be labelled)" />
+            <Toggle checked={form.ai_generated ?? true} onChange={(ai_generated) => edit({ ai_generated })} label="Label as made with AI (Indian IT rules ask for it)" />
             <Field label="Note" hint="Why a sticker was blocked is written here">
               <input className="input" value={form.review_note ?? ''} onChange={(e) => edit({ review_note: e.target.value || null })} />
             </Field>
@@ -384,20 +388,39 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
             ]}
           />
 
+          {s.origin === 'person' && (
+            <>
+              <h3>Sent in by</h3>
+              <SenderBlock key={s.id} stickerId={s.id} />
+            </>
+          )}
+
           {s.status !== 'taken_down' && (
             <>
               <h3>Take down</h3>
               <div className="row">
-                <select className="select" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Takedown reason">
+                <select className="select" value={reason} onChange={(e) => { setReason(e.target.value); setConfirmDown(false) }} aria-label="Takedown reason">
+                  <option value="">Choose a reason</option>
                   {REPORT_REASONS.map((r) => (
                     <option key={r} value={r}>
                       {reportReasonLabel(r)}
                     </option>
                   ))}
                 </select>
-                <button className="btn btn-danger" disabled={locked} onClick={() => void run('Taken down · fingerprint recorded', () => api.takedowns.takeDown('sticker', id, `admin:${reason}`))}>
-                  <Icon name="shield" size={15} /> Take down
-                </button>
+                {confirmDown ? (
+                  <BulkConfirm text="Remove it for everybody, for good?" label="Take down" danger busy={locked} onCancel={() => setConfirmDown(false)}
+                    onConfirm={() => {
+                      setConfirmDown(false)
+                      void run('Taken down', async () => {
+                        await api.takedowns.takeDown('sticker', id, `admin:${reason}`)
+                        await api.takedowns.removeFiles()
+                      })
+                    }} />
+                ) : (
+                  <button className="btn btn-danger" disabled={locked || !reason} onClick={() => setConfirmDown(true)}>
+                    <Icon name="shield" size={15} /> Take down
+                  </button>
+                )}
               </div>
               <p className="muted small">Removes it from Discover and every pack, and blocks the picture from being collected again.</p>
             </>
@@ -406,9 +429,9 @@ function StickerDrawer({ id, onClose, onChanged, onOpenSticker }: { id: string; 
           <h3>File</h3>
           <Kv
             rows={[
-              ['Path', <code key="path" className="hash">stickers/{s.file_path}</code>],
-              ['SHA-256', <code key="sha" className="hash">{s.sha256}</code>],
-              ['Render pHash', s.render_phash ? <code key="rph" className="hash">{s.render_phash}</code> : null],
+              ['Stored file', <code key="path" className="hash">stickers/{s.file_path}</code>],
+              ['Fingerprint', <code key="sha" className="hash">{s.sha256}</code>],
+              ['Look-alike code', s.render_phash ? <code key="rph" className="hash">{s.render_phash}</code> : null],
               ['Created', fmtDateTime(s.created_at)],
               ['Published', fmtDateTime(s.published_at)],
             ]}
@@ -444,6 +467,7 @@ export function Stickers() {
       kind: get('kind') as StickerKind | undefined,
       recipe: get('recipe') as Recipe | undefined,
       captionBy: (['gpt', 'ai'] as const).find((v) => v === get('by')),
+      origin: ORIGINS.find((v) => v === get('origin')),
       words: (Object.keys(WORDS_LABEL) as StickerWords[]).find((v) => v === get('words')),
       details: Object.fromEntries(STICKER_DETAILS.map((key) => [key, get(key)])),
       filmSure: (['sure', 'unsure', 'none'] as const).find((v) => v === get('filmsure')),
@@ -454,7 +478,7 @@ export function Stickers() {
   )
   const offset = num('offset') ?? 0
   const openId = get('id')
-  const list = useAsync(() => api.stickers.list(filter, { offset, limit: PAGE }), [JSON.stringify(filter), offset])
+  const list = useAsync(() => keptPage(`stickers ${JSON.stringify(filter)}`, offset, PAGE, (req) => api.stickers.list(filter, req)), [JSON.stringify(filter), offset])
   const rows = useMemo(() => list.data?.rows ?? [], [list.data])
   const ids = useMemo(() => rows.map((r) => r.id), [rows])
   const sel = useSelection(ids)
@@ -538,6 +562,7 @@ export function Stickers() {
     bulk(async () => {
       setPending(null)
       const out = await runTakeDown(planTakeDown(target), (id) => api.takedowns.takeDown('sticker', id, `admin:${takedownReason}`))
+      await api.takedowns.removeFiles()
       const failed = out.failed.map((f) => f.row)
       setNotice(failed.length ? { title: `Not taken down (${failed.length})`, items: out.failed.map((f) => ({ caption: f.row.caption ?? f.row.id.slice(0, 8), reasons: [f.message] })) } : null)
       list.reload() // whatever happened, show what is down now
@@ -557,7 +582,7 @@ export function Stickers() {
   // The columns come with migration 20261224000005: without them there is nothing to filter on.
   const hasDetails = detailsOn || rows.some((r) => r.film !== undefined)
   const moreCount = ['cat', 'recipe', 'by', ...DETAIL_PARAMS].filter((k) => params.get(k)).length
-  const activeFilters = ['status', 'cat', 'rating', 'kind', 'words', 'recipe', 'by', 'q', ...DETAIL_PARAMS].filter((k) => params.get(k))
+  const activeFilters = ['status', 'cat', 'rating', 'kind', 'origin', 'words', 'recipe', 'by', 'q', ...DETAIL_PARAMS].filter((k) => params.get(k))
   const plan = confirming === 'publish' ? publishPlan() : null
   const clearFilters = () => set(Object.fromEntries(activeFilters.map((k) => [k, null])))
 
@@ -609,6 +634,13 @@ export function Stickers() {
             <option value="">Any</option>
             <option value="static">Still</option>
             <option value="animated">Moving</option>
+          </select>
+        </label>
+        <label className="filter">
+          <span>Where from</span>
+          <select className="select" value={filter.origin ?? ''} onChange={(e) => set({ origin: e.target.value })}>
+            <option value="">Any</option>
+            {ORIGINS.map((o) => <option key={o} value={o}>{ORIGIN_LABEL[o]}</option>)}
           </select>
         </label>
         <label className="filter">

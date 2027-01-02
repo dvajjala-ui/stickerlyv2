@@ -429,16 +429,16 @@ All settings: [the factory's README](../backend/worker/README.md).
 
 ## 17. Pending on 2 January 2027
 
-The list with all details is [WORK_QUEUE.md](WORK_QUEUE.md). Read it on GitHub: the copy in this folder is older.
+The list with all details is [WORK_QUEUE.md](WORK_QUEUE.md).
 
 ### Checked today on the live database (read only)
 - 747 stickers and 53 packs are public. 1,152 pictures wait to be read. No reports are open. New stickers came in today.
-- **Three database changes wait for your yes:** `20261231000001` (a second, worse report is not dropped), `20261231000002` (one address can't hide the whole catalogue), `20261231000003` (files of taken-down pictures can be deleted). The other changes named in item 18 of the queue are already live.
+- **Three database changes wait for your yes:** `20261231000001` (a second, worse report is not dropped), `20261231000002` (one address can't hide the whole catalogue), `20261231000003` (files of taken-down pictures can be deleted).
 
 ### Only you can do these
 1. Delete the blocked pictures in list 1 of the review of 25 December. Permanent.
 2. Find the server's SSH key. Without it nobody can update the collector or the GPT editor.
-3. Copy the Android signing key to a second safe place. It is on this PC since 27 December (`.stickerdock` in your user folder), but `WORK_QUEUE.md` and `KEYS.md` still call it missing. Whether it is the key your releases use was not checked.
+3. Copy the Android signing key to a second safe place. It is on this PC since 27 December (`.stickerdock` in your user folder). Whether it is the key your releases use was not checked.
 4. Make `JUDGE_API_KEY`. Your grading is done, but the sticker judge has never run without the key.
 5. Give an address for takedown requests. It is still empty on the website.
 6. Decide on the stickers in queue items 8, 9, 13, 14 and 15: keep or hide.
@@ -450,7 +450,7 @@ The list with all details is [WORK_QUEUE.md](WORK_QUEUE.md). Read it on GitHub: 
 ### Work that is open
 - Nine design rules wait for your yes or no (drop or simplify): section 4 of `docs/RULES_REVIEW_SIMPLE_ENGLISH.md` in `stickerdock-app`. The new design already settled some.
 - Back up the live database once and try a restore. This has never been done.
-- Bring six database files from this repository into `stickerdock-database`: `20261229000001` to `3` (live) and `20261231000001` to `3` (waiting).
+- Bring the three waiting database changes into `stickerdock-database` once they are live. The three live ones, `20261229000001` to `3`, are there since 2 January.
 - Update the collector on the server, then delete the double pictures. Storage is over the free 1 GB.
 - The collector's 09:00 job has been off since 26 December, as last noted on 30 December.
 - A removed sticker should also vanish from people's phones. A first try has faults and is not merged.
@@ -465,10 +465,6 @@ The list with all details is [WORK_QUEUE.md](WORK_QUEUE.md). Read it on GitHub: 
 | Built, phone or live check open | 36, 37, 41, 42, 48, 49 |
 | Partly built | 38 (voice stickers), 39 (templates), 45 (people's uploads), 46 (channels), 47 (pictures from people, switched off), 51 (test with several people) |
 | Open or waiting for your choice | 30 (name and logo), 43 (opening screen), 44 (storage), 50 (wider mix), 52 (more a day) |
-
-### In this folder
-- 21 changed files and the new folder `tools/split/next/` are not saved to Git. They come from earlier work.
-- The folder is 14 commits behind GitHub, and 11 of those 21 files were also changed there. They have to be merged by hand.
 
 ## 18. Source files
 

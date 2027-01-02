@@ -185,6 +185,7 @@ class Library(
     companion object {
         /** [addSticker] reason when `undelete = false` meets a sticker the user deleted. */
         const val DELETED_BY_USER = "You deleted this sticker"
+        private const val RESET_RETENTION = 30L * 24 * 60 * 60 * 1000
 
         /** How many of the newest stickers a search looks through for near-misses (typos). */
         const val TYPO_POOL = 2000
@@ -233,15 +234,25 @@ class Library(
         q.stickerBySha(sha).executeAsOneOrNull()?.let { existing ->
             if (existing.deleted_at != null) {
                 if (!undelete) return AddResult.Rejected(DELETED_BY_USER)
-                q.transaction {
-                    // Its old pack places were only kept for Undo; reviving them would refill (or overfill) packs.
-                    q.removeStickerFromPacks(existing.id)
-                    q.undeleteSticker(now(), existing.id)
+                val changed = q.transactionWithResult {
+                    val stamp = now()
+                    val reset = q.resetEntryById(existing.id).executeAsOneOrNull()
+                    val fromReset = reset != null && reset.deleted_at == existing.deleted_at && reset.expires_at > stamp
+                    if (fromReset) {
+                        if (files.read(existing.id)?.let(Sha256::hex) != sha) files.write(existing.id, bytes)
+                    } else {
+                        // Ordinary trash removes old pack places when a sticker comes back through import.
+                        q.removeStickerFromPacks(existing.id)
+                    }
+                    q.undeleteSticker(stamp, existing.id)
                     if (existing.dhash == null && dhash != null) q.setStickerHash(dhash, existing.id)
                     if (!existing.vault && discoverLikeMatches(existing.origin, existing.origin_ref, sha, existing.rating)) {
-                        q.setFavorite(true, now(), existing.id)
+                        q.setFavorite(true, stamp, existing.id)
                     }
+                    if (fromReset) packsOf(existing.id).also { it.forEach { pack -> q.bumpPack(stamp, pack) } }
+                    else emptyList()
                 }
+                notify(changed)
                 return AddResult.Added(existing.id, restored = true)
             }
             return AddResult.Duplicate(existing.id)
@@ -521,10 +532,96 @@ class Library(
         notify(affected)
     }
 
+    /** The latest reset is recoverable for 30 days, including pack membership and the original bytes. */
+    fun hasLibraryReset(): Boolean {
+        val stamp = now()
+        return q.resetEntries().executeAsList().any { it.expires_at > stamp }
+    }
+
+    /**
+     * Copy every live non-vault sticker and verify the stored bytes before changing visibility.
+     * Keep rows and pack positions in place so a restore can recover labels, source, likes and pack order.
+     */
+    fun clearLibraryWithBackup(): Int {
+        val copied = mutableListOf<String>()
+        val affected = mutableSetOf<String>()
+        try {
+            q.transaction {
+                val started = now()
+                clearExpiredReset(started)
+                check(q.resetEntries().executeAsList().isEmpty()) { "Restore the last backup before clearing again." }
+                val candidates = q.resetCandidates().executeAsList()
+                for (sticker in candidates) {
+                    val key = resetFile(sticker.id)
+                    val bytes = files.read(sticker.id)
+                    check(bytes != null && Sha256.hex(bytes) == sticker.sha256) { "Couldn't read every sticker." }
+                    copied += key
+                    files.write(key, bytes)
+                    check(files.read(key)?.let(Sha256::hex) == sticker.sha256) { "Couldn't verify the backup." }
+                    q.insertResetEntry(sticker.id, started, started + RESET_RETENTION)
+                }
+                for (sticker in candidates) {
+                    q.softDeleteSticker(started, sticker.id)
+                    affected += packsOf(sticker.id)
+                }
+                affected.forEach { q.bumpPack(started, it) }
+            }
+        } catch (failure: Throwable) {
+            copied.forEach(files::delete)
+            throw failure
+        }
+        notify(affected)
+        return copied.size
+    }
+
+    fun restoreLibraryReset(): Int {
+        val affected = mutableSetOf<String>()
+        val consumed = mutableListOf<String>()
+        var restored = 0
+        q.transaction {
+            val stamp = now()
+            val entries = q.resetEntries().executeAsList().filter { it.expires_at > stamp }
+            for (entry in entries) {
+                val id = entry.sticker_id
+                val row = q.stickerById(id).executeAsOneOrNull()
+                // A sticker the person already restored or changed has its own current state.
+                if (row != null && row.deleted_at == entry.deleted_at && !row.vault) {
+                    val readable = files.read(id)?.let(Sha256::hex) == row.sha256
+                    if (!readable) {
+                        val backup = files.read(resetFile(id))
+                        check(backup != null && Sha256.hex(backup) == row.sha256) { "Couldn't read the saved backup." }
+                        files.write(id, backup)
+                        check(files.read(id)?.let(Sha256::hex) == row.sha256) { "Couldn't verify the restored sticker." }
+                    }
+                    q.undeleteSticker(stamp, id)
+                    affected += packsOf(id)
+                    restored++
+                }
+                q.removeResetEntry(id)
+                consumed += resetFile(id)
+            }
+            affected.forEach { q.bumpPack(stamp, it) }
+        }
+        consumed.forEach(files::delete)
+        notify(affected)
+        return restored
+    }
+
+    private fun clearExpiredReset(stamp: Long) {
+        q.resetEntries().executeAsList().filter { it.expires_at <= stamp }.forEach { entry ->
+            files.delete(resetFile(entry.sticker_id))
+            q.removeResetEntry(entry.sticker_id)
+        }
+    }
+
+    private fun resetFile(id: String) = "reset-$id"
+
     /** Permanently removes stickers soft-deleted before [before] (epoch ms) and their files. */
     fun purgeDeleted(before: Long): Int {
-        val ids = q.purgeableStickers(before).executeAsList()
-        q.transaction { ids.forEach { q.purgeSticker(it) } }
+        val ids = q.transactionWithResult {
+            clearExpiredReset(now())
+            q.purgeableStickers(before).executeAsList().also { ids -> ids.forEach { q.purgeSticker(it) } }
+        }
         ids.forEach(files::delete)
         return ids.size
     }
@@ -909,6 +1006,15 @@ class Library(
             q.bumpPack(now(), packId)
         }
         notify(listOf(packId))
+    }
+
+    /** Checks hidden members too, so undoing a library deletion cannot restore a removed pack membership. */
+    fun packStickerIdsMatching(packId: String, remoteRefs: Set<String>, hashes: Set<String>): List<String> {
+        if (remoteRefs.isEmpty() && hashes.isEmpty()) return emptyList()
+        return q.packStickerIdentity(packId).executeAsList().filter { sticker ->
+            (sticker.origin == Origin.DISCOVER.name && sticker.origin_ref?.let(remoteRefs::contains) == true) ||
+                sticker.sha256 in hashes
+        }.map { it.id }
     }
 
     fun reorder(packId: String, orderedIds: List<String>) {

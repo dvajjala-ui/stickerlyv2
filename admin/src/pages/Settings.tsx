@@ -1,9 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '../api'
-import { type ArtSetting, type Budgets, type CategoriesSetting, type FilmSetting, type GaaliCaptions, type Iso, type PacksSetting, type PolicyChoice, type ProtectedPerson, type PublishPolicy, type QualityGate, type RecipesSetting, type ScreeningSetting, type SettingKey, type SettingValues, type SettingsBundle, type StickerFitSetting } from '../api/types'
+import { type ArtSetting, type Budgets, type CategoriesSetting, type FilmSetting, type GaaliCaptions, type Iso, type PacksSetting, type PolicyChoice, type ProtectedPerson, type PublishPolicy, type QualityGate, type RecipesSetting, type ScreeningSetting, type SettingKey, type SettingValues, type SettingsBundle, type StickerFitSetting, type Switches } from '../api/types'
 import { Icon } from '../components/Icon'
 import { PackThemesEditor } from '../components/PackThemesEditor'
-import { ErrorNote, Field, Segmented, Spinner, Toggle } from '../components/ui'
+import { ErrorNote, Field, Pill, Segmented, Spinner, Toggle } from '../components/ui'
 import { fmtDateTime } from '../lib/format'
 import { categoriesError, categoriesPayload, categoryRows } from '../lib/generationScope'
 import { PACK_MAX, PACK_MIN } from '../lib/packRules'
@@ -105,7 +105,7 @@ function PolicyCard({ s }: { s: SettingsBundle }) {
       sub="StickerDock publishes every sticker straight away. Its fixed rules still block explicit content, hate, graphic violence, court-protected people, sexualised real people and children in adult content."
       at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset}
     >
-      <Toggle checked={v.adult_lane} onChange={(adult_lane) => set({ adult_lane })} label="18+ lane on (adult humour, clothed art, age-gated in the app)" />
+      <Toggle checked={v.adult_lane} onChange={(adult_lane) => set({ adult_lane })} label="18+ lane on (adult humour, clothed art, only for people who say they are 18 or older)" />
       <Field label="Gaali in our own 18+ captions" hint="Does not change collected pictures.">
         <select className="select" value={v.gaali_captions} onChange={(e) => set({ gaali_captions: e.target.value as GaaliCaptions })}>
           <option value="masked">Masked and short (chu***a, MC)</option>
@@ -129,11 +129,11 @@ function ModerationCard({ s }: { s: SettingsBundle }) {
   return (
     <Card
       title="Reports"
-      sub="People can report a sticker or pack in the app. Enough reports from different people hide it from everyone until you restore it or take it down in Reports."
+      sub="People can report a sticker or pack in the app and on the website. One report about sexual content or a child hides it at once. A report you don't look at within 24 hours hides it too. So do enough reports from different people. You restore it or take it down in Reports."
       at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset}
       invalid={moderationError(v)}
     >
-      <Field label="Hide after N reports" hint="Reports from different people. Default 3. 0 turns hiding off.">
+      <Field label="Hide after N reports" hint="Reports from different people. Default 3. 0 turns off only this rule.">
         <WholeInput value={v.auto_hide_reports} min={0} max={AUTO_HIDE_MAX} onChange={(auto_hide_reports) => sec.setValue({ ...v, auto_hide_reports })} />
       </Field>
     </Card>
@@ -182,24 +182,23 @@ function QualityCard({ s }: { s: SettingsBundle }) {
     >
       <Toggle checked={v.enabled} onChange={(enabled) => set({ enabled })} label="Quality check" />
       <p className="muted small">
-        {v.enabled ? 'On: the vision judge below may run.' : 'Off: scores are still recorded and the vision judge never runs.'}
+        {v.enabled ? 'On: the second AI check below may run.' : 'Off: scores are still recorded and the second AI check never runs.'}
       </p>
-      <Field label="Low score line (0 to 100)" hint="Scores below this show as low, and the vision judge looks at stickers near it. Default 60.">
+      <Field label="Low score line (0 to 100)" hint="Scores below this show as low, and the second AI check looks at stickers near it. Default 60.">
         <WholeInput value={v.min_score} min={0} max={100} onChange={(min_score) => set({ min_score })} />
       </Field>
-      <Toggle checked={v.vision_judge} onChange={(vision_judge) => set({ vision_judge })} label="Ask the vision judge about borderline stickers" />
+      <Toggle checked={v.vision_judge} onChange={(vision_judge) => set({ vision_judge })} label="Ask a second AI check about borderline stickers" />
       <p className={v.vision_judge ? 'note note-warn' : 'muted small'}>
-        Spends the daily Groq vision budget: one image per judged sticker, shared with source analysis ({s.budgets.vision_per_day} images
-        a day under Daily budgets). Keep it off on the free tier.
+        Each check uses one of the {s.budgets.vision_per_day} pictures the AI can read a day (see Daily limits). Keep it off on the free plan.
       </p>
       <Field
-        label="Judge band (0 to 100)"
+        label="How close to the line (0 to 100)"
         hint={
           v.judge_band === 0
-            ? 'Band 0: the judge never runs.'
+            ? 'At 0 the second AI check never runs.'
             : range
-              ? `With the judge on, it sees stickers scoring ${range[0]} to ${range[1]} without a hard problem (a band of 100 covers all of them).`
-              : 'Stickers scoring within this many points of the low score line, without a hard problem, go to the judge.'
+              ? `With the check on, it sees stickers scoring ${range[0]} to ${range[1]} with no serious problem (100 covers all of them).`
+              : 'Stickers scoring within this many points of the low score line, with no serious problem, get the check.'
         }
       >
         <WholeInput value={v.judge_band} min={0} max={100} onChange={(judge_band) => set({ judge_band })} />
@@ -212,13 +211,13 @@ function BudgetsCard({ s }: { s: SettingsBundle }) {
   const sec = useSection('budgets', s.budgets, s.updated_at.budgets)
   const v = sec.value
   const fields: { key: keyof Budgets; label: string; hint: string }[] = [
-    { key: 'vision_per_day', label: 'Vision calls / day', hint: 'Image analysis (Groq vision)' },
-    { key: 'text_per_day', label: 'Text calls / day', hint: 'Captions, judging, pack titles, trends' },
-    { key: 'max_new_stickers_per_day', label: 'New stickers / day', hint: 'Hard cap on new stickers' },
+    { key: 'vision_per_day', label: 'Pictures read per day', hint: 'AI that looks at pictures' },
+    { key: 'text_per_day', label: 'Writing requests per day', hint: 'Captions, checks, pack titles, trends' },
+    { key: 'max_new_stickers_per_day', label: 'New stickers per day', hint: 'Never more than this' },
   ]
-  const invalid = fields.some((f) => !Number.isInteger(v[f.key]) || v[f.key] < 0) ? 'Budgets must be whole numbers, 0 or more' : null
+  const invalid = fields.some((f) => !Number.isInteger(v[f.key]) || v[f.key] < 0) ? 'Limits must be whole numbers, 0 or more' : null
   return (
-    <Card title="Daily budgets" sub="Daily limits, reset at midnight IST. The Overview compares today's usage against these." at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset} invalid={invalid}>
+    <Card title="Daily limits" sub="Daily limits, reset at midnight IST. The Overview compares today's usage against these." at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset} invalid={invalid}>
       <div className="form-grid">
         {fields.map((f) => (
           <Field key={f.key} label={f.label} hint={f.hint}>
@@ -309,7 +308,6 @@ function CreateFocusCard({ s }: { s: SettingsBundle }) {
       <p className="muted small">
         Before the usual queue, makes analysed pictures whose own reading names a reaction a curated pack theme still
         lacks (general lane, the theme&apos;s category, nothing from an 18+ topic). Every picture still passes every check.
-        Preview the gaps with <code>stickerworker theme-gaps</code>.
       </p>
     </Card>
   )
@@ -321,7 +319,7 @@ function ScreeningCard({ s }: { s: SettingsBundle }) {
   const set = (patch: Partial<ScreeningSetting>) => sec.setValue({ ...v, ...patch })
   return (
     <Card title="Collection filters"
-      sub="The non-safety checks that drop a collected picture before it is analysed. Turn one off to let those pictures through instead. Takedowns and the content rules (nudity, minors, slurs, protected people) always run — these switches never touch them."
+      sub="The non-safety checks that drop a collected picture before it is analysed. Turn one off to let those pictures through instead. Takedowns and the content rules (nudity, minors, slurs, protected people) always run. These switches never change them."
       at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset}>
       <Toggle checked={v.scan} disabled={sec.busy} label="Scan collected images"
         onChange={(scan) => set({ scan })} />
@@ -379,7 +377,7 @@ function FilmCard({ s }: { s: SettingsBundle }) {
       sub="What StickerDock reads off a picture and keeps with the sticker, so people can search for it. Actors are never named."
       at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset} invalid={filmError(v)}>
       <Toggle checked={v.fields} disabled={sec.busy || !sec.at} label="Keep film, song and line details on stickers" onChange={(fields) => set({ fields })} />
-      {!sec.at && <p className="note note-warn">These cannot be switched on yet: the database needs an update (file 20261224000005).</p>}
+      {!sec.at && <p className="note note-warn">These cannot be switched on yet: the database needs an update.</p>}
       <Toggle checked={v.wikidata} disabled={sec.busy || !sec.at} label="Check film titles on Wikidata" onChange={(wikidata) => set({ wikidata })} />
       <Toggle checked={v.packs} disabled={sec.busy || !sec.at} label="Make packs of one film" onChange={(packs) => set({ packs })} />
       <Field label="How sure the reader must be (percent)" hint="50 to 100. Default 80. Less sure answers are left out.">
@@ -395,7 +393,7 @@ function ArtCard({ s }: { s: SettingsBundle }) {
   const set = (patch: Partial<ArtSetting>) => sec.setValue({ ...v, ...patch })
   return (
     <Card title="Drawn stickers"
-      sub="Sticker art from the image model. Needs the Cloudflare keys. Drawn stickers are labelled as made with AI."
+      sub="Sticker art from the image model. Needs the Cloudflare account to be set up. Drawn stickers are labelled as made with AI."
       at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset} invalid={artError(v)}>
       <Toggle checked={v.restyle} disabled={sec.busy} label="Redraw collected pictures as sticker art" onChange={(restyle) => set({ restyle })} />
       <p className={v.restyle ? 'note note-warn' : 'muted small'}>Only for pictures you hold the rights to. The image model&apos;s terms ask for that.</p>
@@ -404,7 +402,7 @@ function ArtCard({ s }: { s: SettingsBundle }) {
         <Field label="Pictures drawn per day" hint="Both kinds together, 0 to 90. Default 10.">
           <WholeInput value={v.per_day} min={0} max={90} onChange={(per_day) => set({ per_day })} />
         </Field>
-        <Field label="Cloudflare neurons per day" hint="Stop drawing at this many of the 10000 free ones. Default 5000. One picture takes about 110.">
+        <Field label="Free drawing allowance to use per day" hint="Out of 10000 free points. Default 5000. One picture takes about 110.">
           <WholeInput value={v.neurons_per_day} min={0} max={10_000} onChange={(neurons_per_day) => set({ neurons_per_day })} />
         </Field>
       </div>
@@ -421,7 +419,7 @@ function AnimatedRecipesCard({ s }: { s: SettingsBundle }) {
     <Card title="Sticker recipes"
       sub="Which kinds of sticker StickerDock makes. The fixed content rules apply either way."
       at={sec.at} dirty={sec.dirty} busy={sec.busy} onSave={() => void sec.save()} onReset={sec.reset}>
-      <Toggle checked={v.clip} disabled={sec.busy} label="Video stickers (GIF, MP4 and WebM sources)"
+      <Toggle checked={v.clip} disabled={sec.busy} label="Moving stickers from GIFs and video clips"
         onChange={(clip) => set({ clip })} />
       <Toggle checked={v.motion} disabled={sec.busy} label="Still-image effects (pop, shake, zoom)"
         onChange={(motion) => set({ motion })} />
@@ -430,6 +428,35 @@ function AnimatedRecipesCard({ s }: { s: SettingsBundle }) {
         onChange={(cutout_default) => set({ cutout_default })} />
       <p className="muted small">Off by default. When on, a reaction face, cartoon, animal or baby picture is cut out like a Sticker.ly sticker instead of sitting on a card; if no clean cut-out comes out, the card is used.</p>
     </Card>
+  )
+}
+
+const SWITCHES: { key: keyof Switches; label: string; does: string }[] = [
+  { key: 'metadata', label: 'Extra picture details', does: 'A second AI reads collected pictures and adds search words, mood and film names.' },
+  { key: 'embeddings', label: 'Compare captions by meaning', does: 'Finds captions that say nearly the same thing.' },
+  { key: 'editor', label: 'GPT writes captions', does: 'GPT suggests the words on stickers. If it is late, StickerDock writes its own.' },
+  { key: 'cloud_backup', label: 'Cloud backup', does: 'People can back up their own stickers and packs from the app.' },
+  { key: 'stock', label: 'Stock photos', does: 'The built-in collector also takes still photos from Openverse and Wikimedia.' },
+]
+
+function SwitchesCard({ on }: { on: Switches }) {
+  return (
+    <section className="card form" aria-label="Other switches">
+      <h2>Other switches</h2>
+      <p className="muted small">These are changed outside this panel. Here you can only see them.</p>
+      <ul className="people">
+        {SWITCHES.map((s) => (
+          <li key={s.key}>
+            <span>
+              <strong>{s.label}</strong>
+              <br />
+              <span className="muted small">{s.does}</span>
+            </span>
+            <Pill tone={on[s.key] ? 'ok' : 'neutral'}>{on[s.key] ? 'On' : 'Off'}</Pill>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -541,6 +568,7 @@ export function Settings() {
           <CreateFocusCard s={loaded.data[0]} />
           <AnimatedRecipesCard s={loaded.data[0]} />
           <PackThemesCard s={loaded.data[0]} />
+          <SwitchesCard on={loaded.data[0].switches} />
           <ProtectedCard initial={loaded.data[1]} />
         </div>
       )}

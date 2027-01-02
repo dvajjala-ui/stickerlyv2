@@ -80,8 +80,7 @@ export function DemoBanner() {
   if (api.mode !== 'demo') return null
   return (
     <div className="demo-banner" role="note">
-      <strong>Demo data</strong> — no backend connected; edits live in memory and reset on reload.
-      <span className="demo-hint"> Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to go live.</span>
+      <strong>Demo data.</strong> Nothing here is real, and changes are lost on reload.
     </div>
   )
 }

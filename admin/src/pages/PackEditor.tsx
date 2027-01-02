@@ -4,6 +4,7 @@ import { api } from '../api'
 import { PACK_TYPES, type PackInput, type PackRow, type PackType, type Rating, type StickerKind, type StickerRow, type StickerStatus } from '../api/types'
 import { Icon } from '../components/Icon'
 import { StickerImage } from '../components/Media'
+import { RemoveEverywhere } from '../components/RemoveEverywhere'
 import { SearchBox } from '../components/SearchBox'
 import { Empty, ErrorNote, Field, IssueList, Pill, Segmented, Spinner, StatusPill, Toggle } from '../components/ui'
 import { fmtDateTime } from '../lib/format'
@@ -75,6 +76,7 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
   const [items, setItems] = useState<StickerRow[]>(initialItems)
   const [busy, setBusy] = useState(false)
   const [dragFrom, setDragFrom] = useState<number | null>(null)
+  const [removing, setRemoving] = useState<string | null>(null)
   const [showPublishCheck, setShowPublishCheck] = useState(false)
   // A new pack that was created but whose stickers failed to save: a retry reuses it instead of creating a duplicate.
   const [createdId, setCreatedId] = useState<string | null>(null)
@@ -85,6 +87,7 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
   const itemsDirty = ids.join(',') !== initialItems.map((s) => s.id).join(',')
   const dirty = isNew || metaDirty || itemsDirty
   const readOnly = pack?.status === 'taken_down'
+  const usePublicRemoval = pack?.status === 'published' || (pack?.status === 'hidden' && !!pack.published_at)
   // Anything worth asking about before leaving: edits to a saved pack, or a new pack with a title or stickers.
   const unsaved = isNew ? items.length > 0 || meta.title.trim() !== '' : dirty
   useLeaveGuard(unsaved && !readOnly)
@@ -110,6 +113,16 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
     })
   }
   const remove = (sid: string) => setItems((list) => list.filter((s) => s.id !== sid))
+
+  const removeFromPublicPack = (sid: string) => {
+    if (!pack || dirty || busy) return
+    if (!window.confirm('Remove this sticker from the public pack? People following this pack will get the change.')) return
+    void withBusy(async () => {
+      const result = await api.packs.removePublicSticker(pack.id, sid)
+      toast(result === 'unpublished' ? 'Sticker removed. The pack is now a draft.' : 'Sticker removed from the public pack')
+      onSaved(pack.id)
+    })
+  }
   const add = (s: StickerRow) => {
     if (items.length >= PACK_MAX) return toast(`A pack holds at most ${PACK_MAX} stickers`, 'error')
     if (ids.includes(s.id)) return
@@ -153,7 +166,7 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
   const save = () =>
     withBusy(async () => {
       const pid = await persist()
-      toast(isNew ? 'Pack created' : 'Pack saved · version bumped')
+      toast(isNew ? 'Pack created' : 'Pack saved. Phones will update it')
       onSaved(pid)
     })
 
@@ -198,7 +211,7 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
         {pack && <StatusPill status={pack.status} />}
         {pack?.film && <Pill>{pack.film}</Pill>}
         {pack && (
-          <span className="muted small" title="Phones re-sync a pack when its version changes">
+          <span className="muted small" title="Phones update a pack when this number changes">
             v{pack.version} · {pack.sticker_count} live
           </span>
         )}
@@ -230,7 +243,7 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
               </Field>
               <Field label="Category">
                 <select className="select" value={meta.category ?? ''} onChange={(e) => edit({ category: e.target.value || null })}>
-                  <option value="">—</option>
+                  <option value="">None</option>
                   {categoryOptions(ref.categories, meta.category).map((c) => (
                     <option key={c} value={c}>
                       {c.replace(/_/g, ' ')}
@@ -240,7 +253,7 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
               </Field>
             </div>
             <div className="form-row">
-              <Field label="Series key" hint="Growing series, e.g. office-pain">
+              <Field label="Series name" hint="For packs that grow, such as office-pain">
                 <input className="input" value={meta.series ?? ''} onChange={(e) => edit({ series: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') || null })} />
               </Field>
               <Field label="Volume">
@@ -317,7 +330,7 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
               Stickers <span className="muted">{items.length}/{PACK_MAX}</span>
             </h2>
             <span className="muted small">
-              {PACK_MIN}–{PACK_MAX}. Drag to reorder · ★ = cover (tray icon)
+              {PACK_MIN} to {PACK_MAX}. Drag to reorder · ★ = cover (tray icon)
             </span>
           </div>
           {items.length === 0 && <Empty title="No stickers yet">Add some from the search below.</Empty>}
@@ -369,10 +382,32 @@ function PackForm({ pack, initialItems, onSaved }: { pack: PackRow | null; initi
                       <button className="btn-icon" disabled={i === items.length - 1} onClick={() => move(i, i + 1)} aria-label="Move down">
                         <Icon name="down" size={16} />
                       </button>
-                      <button className="btn-icon" onClick={() => remove(s.id)} aria-label="Remove from pack">
-                        <Icon name="x" size={16} />
-                      </button>
+                      {usePublicRemoval ? (
+                        <button className="btn-icon" onClick={() => removeFromPublicPack(s.id)}
+                          disabled={dirty || busy} aria-label="Remove from public pack"
+                          title={dirty ? 'Save the pack before removing a sticker' : 'Remove from public pack'}>
+                          <Icon name="x" size={16} />
+                        </button>
+                      ) : (
+                        <button className="btn-icon" onClick={() => remove(s.id)} aria-label="Remove from pack">
+                          <Icon name="x" size={16} />
+                        </button>
+                      )}
+                      {pack && s.status !== 'taken_down' && (
+                        <button
+                          className="btn-icon"
+                          disabled={busy || dirty}
+                          onClick={() => setRemoving(removing === s.id ? null : s.id)}
+                          aria-label="Remove everywhere"
+                          title={dirty ? 'Save or discard your changes first' : 'Remove everywhere: from every pack, Discover and search'}
+                        >
+                          <Icon name="shield" size={16} />
+                        </button>
+                      )}
                     </span>
+                  )}
+                  {pack && removing === s.id && !dirty && (
+                    <RemoveEverywhere sticker={s} onCancel={() => setRemoving(null)} onDone={() => onSaved(pack.id)} />
                   )}
                 </li>
               )

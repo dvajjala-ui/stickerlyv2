@@ -100,8 +100,8 @@ object DiscoverRules {
     fun isId(text: String) = UUID.matches(text)
 }
 
-/** Where a sticker came from, read from the backend's `credit` JSON (`{site, url, author}`). */
-data class SourceCredit(val name: String, val url: String?) {
+/** A sticker's source and optional editorial channel, read from the public credit. */
+data class SourceCredit(val name: String, val url: String?, val editorialChannel: String? = null) {
     companion object {
         fun from(credit: JsonObject?): SourceCredit? {
             fun text(key: String) = (credit?.get(key) as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
@@ -112,7 +112,8 @@ data class SourceCredit(val name: String, val url: String?) {
             // Some sites come as a bare word ("pinterest").
             val site = text("site")?.let { if ('.' in it) it else it.replaceFirstChar(Char::uppercaseChar) } ?: url?.substringAfter("://")?.substringBefore('/')?.substringBefore('?')?.removePrefix("www.")
             val name = listOfNotNull(text("author"), site).distinct().joinToString(" · ")
-            return if (name.isEmpty()) null else SourceCredit(name.take(80), url)
+            val channel = text("editorial_channel")?.take(80)
+            return if (name.isEmpty() && channel == null) null else SourceCredit(name.take(80), url, channel)
         }
     }
 }

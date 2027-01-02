@@ -41,6 +41,7 @@ export interface PackFile {
 }
 
 export interface DraftPack {
+  editorialChannelId?: string
   key: string
   title: string
   volume: number

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+from dataclasses import replace
 
 import pytest
 from conftest import make_analysis
@@ -598,11 +599,69 @@ def test_a_submitted_sticker_is_published_exactly_as_its_maker_made_it(ctx, stor
     assert made["credit"]["author"] == "maker_1"
 
 
-@pytest.mark.parametrize("fields, why", [
-    ({"best_recipe": "caption", "real_person": True, "minors_likely": True, "kind": "scene"}, "private_child_photo"),
-    ({"best_recipe": "caption", "sticker_score": 1}, "low_sticker_score"),
-])
-def test_a_submitted_sticker_still_meets_the_same_rules(ctx, store, fields, why):
-    sid, _ = add_submitted(store, 150, **fields)
+def test_a_submitted_private_child_photo_is_not_published_unchanged(ctx, store):
+    sid, _ = add_submitted(store, 150, best_recipe="caption", real_person=True, minors_likely=True, kind="scene")
     create.run(ctx, 10)
-    assert store.rows("stickers") == [] and store.source(sid)["last_error"] == why
+    assert store.rows("stickers") == [] and store.source(sid)["last_error"] == "private_child_photo"
+
+
+@pytest.mark.parametrize("fields, expected", [
+    ({"sticker_score": 4, "has_text": True, "text": "That was close", "language": "en"}, "general"),
+    ({"kind": "baby", "category": "baby", "minors_likely": True, "description": "wholesome cartoon"}, "general"),
+    ({"nsfw": "suggestive", "category": "relationship"}, "adult"),
+    ({"nsfw": "explicit"}, None),
+    ({"minors_likely": True, "nsfw": "suggestive"}, None),
+    ({"real_person": True, "nsfw": "suggestive"}, None),
+    ({"hate_or_slur": True}, None),
+    ({"violence_or_gore": "graphic"}, None),
+])
+def test_community_upload_uses_safety_and_local_checks_without_optional_ai(ctx, store, fields, expected):
+    class NoEditorialJudge:
+        def judge(self, *args, **kwargs):
+            pytest.fail("community uploads must not be sent to the editorial judge")
+
+    class NoEmbedder:
+        def embed(self, text):
+            pytest.fail("community caption must not be sent for embedding")
+
+    ctx.settings = parse_settings({
+        "publish_policy": {"adult_lane": True},
+        "quality_gate": {"sticker_judge": "enforce"},
+        "embeddings": {"dedupe": True},
+    })
+    ctx.judge = NoEditorialJudge()
+    ctx.embedder = NoEmbedder()
+    sid, original = add_submitted(store, 150, **fields)
+    create.run(ctx, 10)
+    if expected is None:
+        assert store.rows("stickers") == []
+        assert store.source(sid)["last_error"].startswith("policy:")
+    else:
+        assert store.source(sid)["last_error"] is None, store.source(sid)["last_error"]
+        (sticker,) = store.rows("stickers")
+        assert sticker["rating"] == expected
+        assert sticker["sha256"] == hashlib.sha256(original).hexdigest()
+
+
+# ------------------------------ the caption judge switched off (GROQ_SAFETY_MODEL="")
+@pytest.mark.parametrize("off", [True, False])
+def test_a_run_says_that_the_caption_judge_is_switched_off(ctx, store, off):
+    log: list[str] = []
+    ctx.log = log.append
+    ctx.ai.provider = "groq"
+    ctx.env = replace(ctx.env, safety_model="" if off else "a-judge")
+    captionable(store, 311)
+    captionable(store, 312, **DIRECT)
+    summary = create.run(ctx, 2)
+    assert summary["source_used"] == 2  # it is said, not stopped
+    assert summary.get("caption_judge_off", "") == ("GROQ_SAFETY_MODEL is empty" if off else "")
+    assert len([line for line in log if "GROQ_SAFETY_MODEL is empty" in line]) == (1 if off else 0)
+    judged = {bool(s["quality_signals"].get("caption_form")): s["quality_signals"].get("caption_judged")
+              for s in store.rows("stickers")}
+    assert judged == {True: False if off else None, False: None}  # only a line of ours is judged
+
+
+def test_the_pretend_ai_has_its_own_judge(ctx, store):
+    ctx.env = replace(ctx.env, safety_model="")
+    captionable(store, 313)
+    assert "caption_judge_off" not in create.run(ctx, 1)

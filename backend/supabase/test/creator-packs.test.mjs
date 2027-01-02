@@ -57,7 +57,8 @@ test('only an attributed creator can propose an ordered, private pack of eligibl
   await db.exec("update source_images set status='taken_down'")
   await login(maker)
   await assert.rejects(submit(small), /invalid pack members/)
-  await db.exec("reset role; update source_images set status='used'")
+  // Taking a picture down also hides its stickers (20261231000003), so both are put back.
+  await db.exec("reset role; update source_images set status='used'; update stickers set status='published' where hidden_reason='safety:taken_down'")
   await login(maker)
   await submit(ids.slice(4,8))
   await submit(ids.slice(10,16))

@@ -35,3 +35,10 @@ def test_caption_prompt_bans_cliches_and_lists_every_style():
     from stickerworker import vocab
     assert '"Me when"' in prompts.CAPTION_SYSTEM and "never describe the picture" in prompts.CAPTION_SYSTEM
     assert all(style in prompts.CAPTION_SYSTEM for style in vocab.CAPTION_STYLES)
+
+
+def test_the_crop_keeps_a_creators_mark_and_leaves_out_borders_and_buttons():
+    crop = next(line for line in prompts.ANALYZE_SYSTEM.splitlines() if line.startswith("- crop:"))
+    inside, _, outside = crop.partition("Leave out")
+    assert "creator's mark, @handle or signature" in inside and "watermark" not in outside
+    assert "borders" in outside and "app buttons (play, mute, search image)" in outside

@@ -16,6 +16,17 @@ STICKERS_BUCKET = "stickers"
 CLIP_REVIEW_PREFIX = "clip-review/"
 
 
+Loans = dict[str, tuple[str, str]]  # source id: the status and locked_until this run's claim gave the row
+
+
+def remember_loans(loans: Loans, claimed: list[Row]) -> list[Row]:
+    """Notes how the rows a claim returned were lent out, so `update_source` can see whether they still are."""
+    for row in claimed:
+        if row.get("status") and row.get("locked_until"):
+            loans[row["id"]] = (row["status"], row["locked_until"])
+    return claimed
+
+
 class StoreError(RuntimeError):
     """A storage/database call failed. Messages never include credentials."""
 
@@ -37,6 +48,8 @@ class Store(Protocol):
     # Lease one row already read with peek_sources, if it is still where it was (same status and attempts, no live
     # lease). Returns the claimed row, or None when another run got it first.
     def claim_row(self, row: Row, status: str, next_status: str, lease_seconds: int) -> Row | None: ...
+    # A claimed row is only written while it still has the status and locked_until of the claim, until a write sets
+    # locked_until (hands it back). Otherwise an admin or another run changed it, and nothing is written.
     def update_source(self, source_id: str, fields: Row) -> None: ...
     def sources_missing_metadata(self, limit: int, *, backfill: bool = True) -> list[Row]: ...
     # Rejected stills with an analysis that shows no person, child, words or nsfw, whose last_error is one of `reasons`
@@ -111,6 +124,7 @@ class Store(Protocol):
     # packs
     def packs(self) -> list[Row]: ...
     def pack_items(self, pack_ids: Sequence[str]) -> list[Row]: ...
+    def pack_item_removals(self, pack_ids: Sequence[str]) -> list[Row]: ...
     def insert_pack(self, row: Row) -> Row: ...
     def update_pack(self, pack_id: str, fields: Row) -> None: ...
     def add_pack_items(self, rows: Sequence[Row], *, update_positions: bool = False) -> None: ...

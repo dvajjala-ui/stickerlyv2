@@ -32,6 +32,7 @@ export interface OwnerPack {
   category: string
   source_url: string | null
   ai_generated: boolean
+  editorial_channel_id?: Uuid | null
   state: 'open' | 'public' | 'refused'
   /** 'title_blocked' while it waits for another title; 'too_few' when fewer than 3 stickers passed. */
   note: string | null
@@ -56,11 +57,19 @@ export interface KnownFile {
 }
 
 export type NewOwnerPack = Pick<DraftPack, 'title' | 'volume' | 'kind' | 'rating' | 'category' | 'sourceUrl' | 'aiGenerated'> & {
+  editorialChannelId?: Uuid
   files: { sha256: string; name: string; bytes: Uint8Array }[]
+}
+
+export interface EditorialChannel {
+  id: Uuid
+  name: string
 }
 
 export interface OwnerPacksApi {
   list(): Promise<OwnerPackList>
+  listChannels(): Promise<EditorialChannel[]>
+  createChannel(name: string): Promise<Uuid>
   /** The files among these hashes that the project already knows. New ones are not in the answer. */
   check(sha256: string[]): Promise<KnownFile[]>
   /** Registers a pack and all its files at once. Returns each file's item id by hash. */
@@ -85,17 +94,28 @@ export function supabaseOwnerPacks(sb: SupabaseClient): OwnerPacksApi {
       return unwrap(await sb.rpc('list_owner_packs'), 'Load uploaded packs') as OwnerPackList
     },
 
+    async listChannels() {
+      return unwrap(await sb.rpc('list_editorial_channels'), 'Load editorial channels') as EditorialChannel[]
+    },
+
+    async createChannel(name) {
+      return unwrap(await sb.rpc('create_editorial_channel', { p_name: name }), 'Create editorial channel') as Uuid
+    },
+
     async check(sha256) {
       const parts = await Promise.all(chunk(sha256, 500).map((p_sha) => sb.rpc('check_owner_files', { p_sha })))
       return parts.flatMap((res) => unwrap(res, 'Check files') as KnownFile[])
     },
 
     async create(p) {
-      const res = await sb.rpc('create_owner_pack', {
+      const args = {
         p_title: cleanTitle(p.title), p_volume: p.volume, p_kind: p.kind, p_rating: p.rating, p_category: p.category,
         p_source_url: p.sourceUrl.trim() || null, p_ai_generated: p.aiGenerated,
         p_items: p.files.map((f) => ({ sha256: f.sha256, bytes: f.bytes.length, label: f.name })),
-      })
+      }
+      const res = p.editorialChannelId
+        ? await sb.rpc('create_channel_owner_pack', { ...args, p_channel: p.editorialChannelId })
+        : await sb.rpc('create_owner_pack', args)
       const rows = unwrap(res, 'Register pack') as { item_id: Uuid; item_sha256: string }[]
       return new Map(rows.map((r) => [r.item_sha256, r.item_id]))
     },
@@ -119,6 +139,7 @@ export function supabaseOwnerPacks(sb: SupabaseClient): OwnerPacksApi {
 
 /** The demo keeps uploads in memory: files arrive and wait, since there is no worker to read them. */
 export function demoOwnerPacks(db: DemoDb): OwnerPacksApi {
+  const channels: EditorialChannel[] = []
   const items = () => db.ownerPacks.flatMap((p) => p.items)
   const find = (sha: string) => items().find((i) => i.sha256 === sha && !['not_read', 'damaged'].includes(i.reason ?? ''))
   const known = (sha: string): KnownFile | null => {
@@ -129,6 +150,21 @@ export function demoOwnerPacks(db: DemoDb): OwnerPacksApi {
     return here ? { sha256: sha, state: 'known', item_id: null, reason: null } : null
   }
   return {
+    async listChannels() {
+      await delay(db)
+      return clone(channels).sort((a, b) => a.name.localeCompare(b.name))
+    },
+
+    async createChannel(name) {
+      await delay(db)
+      const clean = name.trim().replace(/ +/g, ' ')
+      if (clean.length < 2 || clean.length > 40 || /@|^stickerdock/i.test(clean)) throw demoError('Use a channel name of 2 to 40 characters', 'P0001')
+      if (channels.some((channel) => channel.name.toLowerCase() === clean.toLowerCase())) throw demoError('That channel already exists', '23505')
+      const id = demoUuid()
+      channels.push({ id, name: clean })
+      return id
+    },
+
     async list() {
       await delay(db)
       return {
@@ -145,11 +181,13 @@ export function demoOwnerPacks(db: DemoDb): OwnerPacksApi {
 
     async create(p) {
       await delay(db)
+      if (p.editorialChannelId && !channels.some((channel) => channel.id === p.editorialChannelId)) throw demoError('Channel not found', 'P0001')
       if (p.files.length < 3 || p.files.length > 30) throw demoError('Register pack: a pack holds 3 to 30 stickers', 'P0001')
       if (p.files.some((f) => known(f.sha256))) throw demoError('Register pack: some of these files are already here; add them again to refresh the list', 'P0001')
       const pack: OwnerPack = {
         id: demoUuid(), title: cleanTitle(p.title), volume: p.volume, kind: p.kind, rating: p.rating, category: p.category,
-        source_url: p.sourceUrl.trim() || null, ai_generated: p.aiGenerated, state: 'open', note: null, pack_id: null,
+        source_url: p.sourceUrl.trim() || null, ai_generated: p.aiGenerated, editorial_channel_id: p.editorialChannelId ?? null,
+        state: 'open', note: null, pack_id: null,
         created_at: new Date().toISOString(),
         items: p.files.map((f) => ({ id: demoUuid(), label: f.name, sha256: f.sha256, state: 'pending', reason: null, sent: false, file_path: null })),
       }

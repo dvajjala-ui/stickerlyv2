@@ -23,6 +23,7 @@ import {
   type UploadOutcome,
   type Uuid,
 } from './types'
+import { afterFilter, compareRows, cursorOf, orderBy, slicePage, type OrderKey } from '../lib/keyset'
 import { ApiError, chunk, matchesTerms, searchTerms, unwrap, unwrapCount } from './util'
 
 export type SourceAction = 'reject' | 'reanalyze'
@@ -44,6 +45,8 @@ export interface SourcesApi {
   recentOutcomes(limit: number): Promise<SourceOutcome[]>
   countSince(column: 'collected_at' | 'analyzed_at', since: Iso): Promise<number>
   countByStatus(): Promise<Record<SourceStatus, number>>
+  /** When StickerDock last copied a picture from the Pinterest collector; null when it never did. */
+  lastCollected(): Promise<Iso | null>
   /** Admin-saved collections (public.source_collections), oldest first. */
   savedCollections(): Promise<SavedSourceCollection[]>
   /** Save the given filter params under a name; a name already in use (case-insensitive) is refused. */
@@ -65,6 +68,16 @@ function collectionLabel(label: string): string {
 }
 
 const duplicateName = (label: string) => new ApiError(`A collection called “${label}” already exists`)
+
+/** The Pinterest collector. StickerDock's own small search (`harvest`) brings pictures daily and would hide its silence. */
+const PINTEREST = 'handnavigate'
+
+function sourceOrder(sort: SourceFilter['sort']): OrderKey[] {
+  const first: OrderKey[] = sort === 'score' ? [{ column: 'sticker_score', nullable: true }]
+    : sort === 'analyzed' ? [{ column: 'analyzed_at', nullable: true }]
+    : []
+  return [...first, { column: 'collected_at' }, { column: 'id', asc: true }]
+}
 
 const KNOWN_SITES = ['reddit', 'pinterest', 'imgflip', 'openverse', 'upload']
 const SIGNED_TTL_S = 3600
@@ -128,11 +141,13 @@ export function supabaseSources(sb: SupabaseClient): SourcesApi {
       if (f.scoreMin !== undefined) q = q.gte('sticker_score', f.scoreMin)
       if (f.scoreMax !== undefined) q = q.lte('sticker_score', f.scoreMax)
       for (const term of searchTerms(f.q)) q = q.ilike('search_text', `%${term}%`)
-      if (f.sort === 'score') q = q.order('sticker_score', { ascending: false, nullsFirst: false })
-      else if (f.sort === 'analyzed') q = q.order('analyzed_at', { ascending: false, nullsFirst: false })
-      q = q.order('collected_at', { ascending: false }).order('id').range(page.offset, page.offset + page.limit - 1)
-      const res = await q
-      return { rows: unwrap(res, 'Load sources') as unknown as SourceSummary[], total: res.count ?? 0 }
+      const keys = sourceOrder(f.sort)
+      if (page.after) q = q.or(afterFilter(keys, page.after))
+      const from = page.after ? 0 : page.offset
+      const res = await orderBy(q, keys).range(from, from + page.limit - 1)
+      const rows = unwrap(res, 'Load sources') as unknown as SourceSummary[]
+      const before = page.after ? page.offset : 0
+      return { rows, total: before + (res.count ?? 0), next: rows.length ? cursorOf(rows[rows.length - 1], keys) : undefined }
     },
 
     async get(id) {
@@ -176,7 +191,7 @@ export function supabaseSources(sb: SupabaseClient): SourcesApi {
 
     async upload(f) {
       const blocked = await sb.from('takedowns').select('id').eq('sha256', f.sha256).limit(1)
-      if ((unwrap(blocked, 'Check takedowns') ?? []).length) return { status: 'blocked', reason: 'Taken down before — re-upload blocked' }
+      if ((unwrap(blocked, 'Check takedowns') ?? []).length) return { status: 'blocked', reason: 'Taken down before, so it stays blocked' }
       const existing = await sb.from('source_images').select('id').eq('sha256', f.sha256).maybeSingle()
       const dupe = unwrap(existing, 'Check duplicates') as { id: string } | null
       if (dupe) return { status: 'duplicate', id: dupe.id }
@@ -215,6 +230,12 @@ export function supabaseSources(sb: SupabaseClient): SourcesApi {
     async countSince(column, since) {
       const res = await sb.from('source_images').select('id', { count: 'exact', head: true }).gte(column, since)
       return unwrapCount(res, 'Count sources')
+    },
+
+    async lastCollected() {
+      const res = await sb.from('source_images').select('collected_at').eq('collector', PINTEREST)
+        .order('collected_at', { ascending: false }).limit(1)
+      return (unwrap(res, 'Load the newest picture') as { collected_at: Iso }[])[0]?.collected_at ?? null
     },
 
     async countByStatus() {
@@ -287,16 +308,10 @@ export function demoSources(db: DemoDb): SourcesApi {
           (f.scoreMax === undefined || (s.sticker_score !== null && s.sticker_score <= f.scoreMax)) &&
           (!terms.length || matchesTerms(sourceSearchText(s), terms)),
       )
-      const key = f.sort === 'score' ? 'sticker_score' : f.sort === 'analyzed' ? 'analyzed_at' : 'collected_at'
-      rows = [...rows].sort((a, b) => {
-        const av = a[key] ?? null
-        const bv = b[key] ?? null
-        if (av === bv) return b.collected_at.localeCompare(a.collected_at) || a.id.localeCompare(b.id)
-        if (av === null) return 1
-        if (bv === null) return -1
-        return av < bv ? 1 : -1
-      })
-      return { rows: rows.slice(page.offset, page.offset + page.limit).map(summarize), total: rows.length }
+      const keys = sourceOrder(f.sort)
+      rows = [...rows].sort(compareRows(keys))
+      const out = slicePage(rows, keys, page)
+      return { ...out, rows: out.rows.map(summarize) }
     },
 
     async get(id) {
@@ -329,7 +344,7 @@ export function demoSources(db: DemoDb): SourcesApi {
 
     async upload(f) {
       await delay(db)
-      if (db.takedowns.some((t) => t.sha256 === f.sha256)) return { status: 'blocked', reason: 'Taken down before — re-upload blocked' }
+      if (db.takedowns.some((t) => t.sha256 === f.sha256)) return { status: 'blocked', reason: 'Taken down before, so it stays blocked' }
       const dupe = db.sources.find((s) => s.sha256 === f.sha256)
       if (dupe) return { status: 'duplicate', id: dupe.id }
       const path = sourceObjectPath(f.sha256, f.ext)
@@ -400,6 +415,10 @@ export function demoSources(db: DemoDb): SourcesApi {
     async countSince(column, since) {
       await delay(db)
       return db.sources.filter((s) => (s[column] ?? '') >= since).length
+    },
+
+    async lastCollected() {
+      return db.sources.filter((s) => s.collector === PINTEREST).map((s) => s.collected_at).sort().at(-1) ?? null
     },
 
     async countByStatus() {

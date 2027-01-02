@@ -1,6 +1,7 @@
 // What the database hands out is what contracts/ says, and nothing else. A new column, table or function that phones
 // could reach fails here until a contract names it.
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { after, before, describe, test } from 'node:test'
 import { asAnon, project } from './project.mjs'
@@ -40,7 +41,18 @@ describe('the public catalogue and the tables behind it', () => {
     await db.query('insert into auth.users (id, email) values ($1, $2), ($3, $4)', [PHONE, null, ADMIN, 'admin@example.test'])
     await db.query('insert into public.admins (user_id, email) values ($1, $2)', [ADMIN, 'admin@example.test'])
     for (const s of sample.stickers) {
-      await put('stickers', { ...s, status: 'published', recipe: 'caption', bytes: 1000, review_note: 'private note', quality_signals: { secret: 1 } })
+      // Where a sticker comes from is worked out by the database, so the sample's answer needs a real source behind it.
+      let source_id = null
+      if (s.origin !== 'ours') {
+        source_id = randomUUID()
+        await put('source_images', { id: source_id, sha256: 'f'.repeat(63) + s.id.at(-1), storage_path: s.id, mime: 'image/webp', bytes: 1000, site: 'x',
+          collector: s.origin === 'person' ? 'creator' : 'handnavigate' })
+      }
+      if (s.origin === 'person') {
+        await db.query('insert into public.creator_profiles (user_id) values ($1)', [PHONE])
+        await db.query('insert into public.sticker_submissions (creator_id, ai_generated, source_id) select id, $1, $2 from public.creator_profiles', [s.ai_generated, source_id])
+      }
+      await put('stickers', { ...s, source_id, status: 'published', recipe: 'caption', bytes: 1000, review_note: 'private note', quality_signals: { secret: 1 } })
     }
     await put('stickers', { id: HIDDEN, kind: 'static', rating: 'general', status: 'held', recipe: 'direct', bytes: 1000,
       caption: 'held chai', file_path: 'sample/held.webp', sha256: 'e'.repeat(64) })

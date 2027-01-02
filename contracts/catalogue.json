@@ -12,11 +12,11 @@
       "emojis": {"type": "text[]", "always": true, "about": "At most three, for WhatsApp; may be empty"},
       "file_path": {"type": "text", "always": true, "about": "Path in the public bucket: /storage/v1/object/public/stickers/<file_path>"},
       "sha256": {"type": "text", "always": true, "about": "Of the file, 64 lower-case hex characters"},
-      "credit": {"type": "jsonb", "always": false, "about": "Where the picture came from: site, url, author, licence. Any of them may be missing. Must be shown when present"},
+      "credit": {"type": "jsonb", "always": false, "about": "Source site, URL, author and licence. An editorial_channel, when present, names the StickerDock channel that published it. Show the source credit and the channel when given"},
       "ai_generated": {"type": "boolean", "always": true, "about": "Whether the picture itself was made by AI"},
       "published_at": {"type": "timestamp with time zone", "always": false, "about": "When it was published"},
       "feed_score": {"type": "integer", "always": true, "about": "Order of the feed, highest first; the number itself means nothing"},
-      "uses_7d": {"type": "integer", "always": true, "about": "Saves, WhatsApp adds and shares in the last seven days"},
+      "uses_7d": {"type": "integer", "always": true, "about": "People who saved, added or shared it in the last seven days; one person counts once a day"},
       "film": {"type": "text", "always": false, "about": "Film or show it is from"},
       "dialogue": {"type": "text", "always": false, "about": "The line it quotes"},
       "song": {"type": "text", "always": false, "about": "The song it is from"},
@@ -26,7 +26,8 @@
       "sound_path": {"type": "text", "always": false, "about": "Path in the public bucket: /storage/v1/object/public/sounds/<sound_path>. Present only when the sticker has a sound, which WhatsApp plays on tap"},
       "sound_sha256": {"type": "text", "always": false, "about": "Of the sound file, 64 lower-case hex characters. Present with sound_path"},
       "sound_ms": {"type": "integer", "always": false, "about": "How long the sound is, in milliseconds, at most 10000. Present with sound_path"},
-      "sound_format": {"type": "text", "always": false, "about": "opus or m4a. Present with sound_path"}
+      "sound_format": {"type": "text", "always": false, "about": "opus or m4a. Present with sound_path"},
+      "origin": {"type": "text", "always": true, "about": "person: somebody sent it in, or its picture. ours: we drew it or the owner uploaded it. collected: made from a picture found on the web"}
     },
     "discover_packs": {
       "id": {"type": "uuid", "always": true, "about": "Never changes"},
@@ -40,15 +41,17 @@
       "cover_path": {"type": "text", "always": false, "about": "As file_path on a sticker"},
       "updated_at": {"type": "timestamp with time zone", "always": true, "about": "Last change"},
       "film": {"type": "text", "always": false, "about": "The film or show the whole pack is from"},
-      "sound_count": {"type": "integer", "always": true, "about": "How many of the pack's published stickers have a sound; 0 if none"}
+      "sound_count": {"type": "integer", "always": true, "about": "How many of the pack's published stickers have a sound; 0 if none"},
+      "origin": {"type": "text", "always": true, "about": "person: somebody's own pack. ours: every sticker in it is ours. collected: the rest"}
     },
     "discover_creators": {
-      "sticker_id": {"type": "uuid", "always": true, "about": "A sticker somebody sent in"},
-      "pseudonym": {"type": "text", "always": true, "about": "The name they chose"}
+      "sticker_id": {"type": "uuid", "always": true, "about": "A sticker somebody sent in, or that StickerDock uploaded itself"},
+      "pseudonym": {"type": "text", "always": true, "about": "The made-up name of whoever sent it in, or the StickerDock channel that uploaded it"}
     }
   },
   "functions": {
     "discover_pack_stickers": {"args": ["p_pack"], "returns": "discover_stickers"},
+    "discover_pack_removals": {"args": ["p_pack"], "returns": ["sticker_id", "sha256"]},
     "search_stickers": {"args": ["q", "include_adult", "max_rows"], "returns": "discover_stickers"},
     "search_stickers_v2": {"args": ["q", "include_adult", "p_category", "p_kind", "max_rows", "p_offset"], "returns": "discover_stickers"},
     "search_packs": {"args": ["q", "include_adult", "p_category", "p_kind", "max_rows"], "returns": "discover_packs"},
@@ -59,6 +62,8 @@
     "pack_previews": {"args": ["p_packs", "per_pack", "include_adult"], "returns": ["pack_id", "file_path", "position"]},
     "sticker_like_counts": {"args": ["ids"], "returns": ["sticker_id", "likes"]},
     "count_sticker_use": {"args": ["p_sticker", "p_kind"], "returns": null},
-    "report_content": {"args": ["target_type", "target_id", "reason", "details"], "returns": null}
+    "report_content": {"args": ["target_type", "target_id", "reason", "details"], "returns": null},
+    "submit_report": {"args": ["target_type", "target_id", "reason", "details", "contact_email"], "returns": ["ticket", "due_at"]},
+    "report_status": {"args": ["p_ticket"], "returns": ["ticket", "state", "due_at"]}
   }
 }

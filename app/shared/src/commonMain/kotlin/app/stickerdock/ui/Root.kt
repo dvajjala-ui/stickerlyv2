@@ -70,6 +70,7 @@ import androidx.navigation.toRoute
 import app.stickerdock.core.DeepLink
 import app.stickerdock.core.DeepLinkInbox
 import app.stickerdock.core.Rating
+import app.stickerdock.core.StickerRules
 import app.stickerdock.discover.DiscoverClient
 import app.stickerdock.discover.DiscoverSaver
 import app.stickerdock.discover.RemotePack
@@ -121,6 +122,22 @@ class AppModel(val host: HostActions, val library: Library, val discover: Discov
     /** The name shown on Profile. Anonymous, local-only; defaults to "You" and the owner can change it (TODO 26). */
     var displayName by mutableStateOf(host.prefs.getString(KEY_NAME)?.takeIf { it.isNotBlank() } ?: "You")
         private set
+
+    var likedPackIds by mutableStateOf(host.prefs.getString("liked_packs").orEmpty().split(',').filter(StickerRules::validIdentifier))
+        private set
+
+    fun toggleLikedPack(id: String) {
+        if (!StickerRules.validIdentifier(id)) return
+        likedPackIds = if (id in likedPackIds) likedPackIds - id else listOf(id) + likedPackIds
+        host.prefs.putString("liked_packs", likedPackIds.joinToString(","))
+    }
+
+    var defaultAvatar by mutableStateOf(ProfileAvatars.current(host.prefs))
+        private set
+
+    fun cycleDefaultAvatar() {
+        defaultAvatar = ProfileAvatars.next(host.prefs, defaultAvatar)
+    }
 
     fun model(item: StickerItem): Any = localModel(library.files.path(item.id))
 
@@ -400,7 +417,9 @@ fun StickerDockRoot(
                             onOpenSettings = openSettings, onOpenLibrary = { showHome(HomeTab.MINE) })
                     }
                 }
-                composable<DuplicatesRoute> { DuplicatesScreen(app, onBack = goBack) }
+                if (AppFeatureVisibility.FIND_DUPLICATES) {
+                    composable<DuplicatesRoute> { DuplicatesScreen(app, onBack = goBack) }
+                }
                 composable<WhatsNewRoute> { WhatsNewScreen(app, onBack = goBack) }
                 composable<SyncRoute> { SyncScreen(app, onBack = goBack) }
                 composable<PackHistoryRoute> { PackHistoryScreen(app, onBack = goBack, onOpenPack = openPack) }
@@ -526,6 +545,8 @@ private fun HomeScreen(
                         app, content, onOpenPack, scope, if (inVault) 0 else packsRequest,
                         mineRequestView = mineRequestView,
                         onOpenRemoteSticker = onOpenRemoteSticker,
+                        onOpenWhatsApp = onOpenWhatsApp,
+                        onOpenRemotePack = onOpenRemotePack,
                     )
                     HomeTab.PROFILE -> ProfileScreen(
                         app, content, onOpenWhatsApp = onOpenWhatsApp, onOpenSettings = onOpenSettings,

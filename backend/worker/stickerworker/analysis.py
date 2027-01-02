@@ -254,6 +254,14 @@ def _no_gaali(value: Any) -> Any:
     return without_gaali(value) if isinstance(value, str) else value
 
 
+def _reader_crop(value: Any) -> Crop:
+    crop = Crop.parse(value)
+    # The reader returns this stock box when it has not found a subject. Keep the whole image.
+    if (crop.x, crop.y, crop.w, crop.h) == (0.0, 0.0, 1.0, 0.5):
+        return Crop()
+    return crop
+
+
 def normalize_analysis(item: Any, categories: Sequence[str]) -> Analysis:
     """Validate one analysis object. Raises InvalidAnalysis on safety-field problems.
 
@@ -307,7 +315,7 @@ def normalize_analysis(item: Any, categories: Sequence[str]) -> Analysis:
         politics=item.get("politics") is True or str(item.get("politics")).strip().lower() == "true",
         sticker_score=max(0, min(10, score)),
         best_recipe=best,
-        crop=Crop.parse(item.get("crop")),
+        crop=_reader_crop(item.get("crop")),
         caption_ideas=tuple(i for i in ideas if i),
         reply_context=clean_text(item.get("reply_context"), 120) if isinstance(item.get("reply_context"), str) else "",
         topic=normalize_topic(_no_gaali(item.get("topic"))),

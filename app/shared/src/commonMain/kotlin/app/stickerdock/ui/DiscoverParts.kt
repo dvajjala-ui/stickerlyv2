@@ -727,14 +727,21 @@ internal fun SourceCreditLine(credit: SourceCredit?, modifier: Modifier = Modifi
     if (credit == null) return
     val uri = LocalUriHandler.current
     val url = credit.url
-    Row(modifier.heightIn(min = if (url != null) 48.dp else 0.dp)
-        .then(if (url != null) Modifier.clip(RoundedCornerShape(Radius.sm)).clickable(role = Role.Button, onClickLabel = "Open the source") {
-            runCatching { uri.openUri(url) }
-        } else Modifier),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        Text("Source: ${credit.name}", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (url != null) Text("Open", style = MaterialTheme.typography.labelLarge, textDecoration = TextDecoration.Underline)
+    Column(modifier) {
+        credit.editorialChannel?.let { channel ->
+            Text(channel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (credit.name.isNotEmpty()) {
+            Row(Modifier.heightIn(min = if (url != null) 48.dp else 0.dp)
+                .then(if (url != null) Modifier.clip(RoundedCornerShape(Radius.sm)).clickable(role = Role.Button, onClickLabel = "Open the source") {
+                    runCatching { uri.openUri(url) }
+                } else Modifier),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text("Source: ${credit.name}", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (url != null) Text("Open", style = MaterialTheme.typography.labelLarge, textDecoration = TextDecoration.Underline)
+            }
+        }
     }
 }
 

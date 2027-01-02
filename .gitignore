@@ -6,6 +6,22 @@
 *.jks
 local.properties
 service-account*.json
+# Keys, certificates, logins and saved traffic, whatever folder they land in
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.mobileprovision
+id_rsa*
+id_ed25519*
+handnavigate_oracle_*
+release.properties
+auth.json
+cookies.txt
+*.har
+*.dump
+*.sql.gz
 # Pasted credential dumps / chat exports contain live keys in plaintext — keep them out of the public repo.
 docs/claude-chat-history.txt
 

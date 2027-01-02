@@ -12,7 +12,8 @@ import httpx
 
 from .. import vocab
 from ..timeutil import iso, parse_iso, utcnow
-from .base import Row, StoreError
+from .base import SOURCES_BUCKET, Loans, Row, StoreError, remember_loans
+from .drive_references import DriveReferences, reference_hash
 
 MAX_DOWNLOAD_BYTES = 12_000_000
 _RETRY_STATUSES = {500, 502, 503, 504}
@@ -51,7 +52,8 @@ class SupabaseStore:
     kind = "supabase"
 
     def __init__(self, url: str, key: str, *, transport: httpx.BaseTransport | None = None,
-                 timeout: float = 30.0, sleep: Callable[[float], None] = time.sleep) -> None:
+                 timeout: float = 30.0, sleep: Callable[[float], None] = time.sleep,
+                 reference_drive: DriveReferences | None = None, write_references_to_drive: bool = False) -> None:
         base = url.rstrip("/")
         if not (base.startswith("https://") or base.startswith(("http://localhost", "http://127.0.0.1"))):
             raise StoreError("SUPABASE_URL must be an https:// URL")
@@ -59,9 +61,14 @@ class SupabaseStore:
             raise StoreError("SUPABASE_SECRET_KEY is not set")
         self._http = httpx.Client(base_url=base, timeout=timeout, transport=transport, headers=auth_headers(key))
         self._sleep = sleep
+        self.reference_drive = reference_drive
+        self.write_references_to_drive = write_references_to_drive
+        self._loans: Loans = {}
 
     def close(self) -> None:
         self._http.close()
+        if self.reference_drive is not None:
+            self.reference_drive.close()
 
     # ------------------------------------------------------------ transport
     def _call(self, method: str, path: str, *, params: dict[str, str] | None = None, json_body: Any = None,
@@ -149,7 +156,7 @@ class SupabaseStore:
             rows = self._call("POST", "/rest/v1/rpc/claim_sources", json_body={
                 "p_status": status, "p_next": next_status, "p_limit": limit,
                 "p_lease_seconds": lease_seconds}).json()
-            return rows if isinstance(rows, list) else []
+            return remember_loans(self._loans, rows if isinstance(rows, list) else [])
         # The RPC does not support score ordering or a topic filter.
         claimed: list[Row] = []
         now = utcnow()
@@ -161,7 +168,7 @@ class SupabaseStore:
             updated = self._update("source_images", filters,
                 {"status": next_status, "locked_until": lease, "attempts": row["attempts"] + 1}, returning=True)
             claimed.extend(updated[:1])
-        return claimed
+        return remember_loans(self._loans, claimed)
 
     def claim_row(self, row: Row, status: str, next_status: str, lease_seconds: int) -> Row | None:
         now = utcnow()
@@ -170,7 +177,7 @@ class SupabaseStore:
         updated = self._update("source_images", filters, {
             "status": next_status, "locked_until": iso(now + timedelta(seconds=lease_seconds)),
             "attempts": row["attempts"] + 1}, returning=True)
-        return updated[0] if updated else None
+        return remember_loans(self._loans, updated)[0] if updated else None
 
     def peek_sources(self, status: str, limit: int, by_score: bool = False, *, topic: str = "",
                      animated: bool | None = None) -> list[Row]:
@@ -178,17 +185,30 @@ class SupabaseStore:
         return self._select("source_images", filters)
 
     def update_source(self, source_id: str, fields: Row) -> None:
-        self._update("source_images", {"id": f"eq.{source_id}"}, fields)
+        """A picture this run has on loan is only saved while it is still as it was lent out. When the loan ran out in
+        the meantime, an admin may have answered it or another run may have taken it; a takedown never waits."""
+        loan = self._loans.get(source_id)
+        if loan is None:
+            self._update("source_images", {"id": f"eq.{source_id}"}, fields)
+            return
+        status, until = loan
+        saved = self._update("source_images", {"id": f"eq.{source_id}", "status": f"eq.{status}",
+                                               "locked_until": f"eq.{until}", "select": "id"}, fields, returning=True)
+        if "locked_until" in fields:  # handed back, or left waiting until then
+            del self._loans[source_id]
+        if not saved:
+            print(f"warning: source {source_id} was changed while this run had it; that change stays", file=sys.stderr)
 
     def reclaim_stale(self, status: str, back_to: str) -> int:
         now = iso(utcnow())
         stale = self._select("source_images", {"select": "id,attempts", "status": f"eq.{status}",
                                                "locked_until": f"lt.{now}", "limit": "500"})
-        for row in stale:
-            self._update("source_images", {"id": f"eq.{row['id']}"},
-                         {"status": back_to, "locked_until": None,
-                          "attempts": max(0, int(row.get("attempts", 1)) - 1)})
-        return len(stale)
+        # An admin may answer one of these, or another run take it, while the ones before it are written.
+        return sum(len(self._update("source_images", {"id": f"eq.{row['id']}", "status": f"eq.{status}",
+                                                      "locked_until": f"lt.{now}", "select": "id"},
+                                    {"status": back_to, "locked_until": None,
+                                     "attempts": max(0, int(row.get("attempts", 1)) - 1)}, returning=True))
+                   for row in stale)
 
     def insert_source(self, row: Row) -> Row | None:
         rows = self._insert("source_images", [row], on_conflict="sha256", ignore_duplicates=True)
@@ -263,13 +283,33 @@ class SupabaseStore:
                 for status in ("new", "screened", "analyzed")}
 
     # ------------------------------------------------------------ files
+    def reference_archive_record(self, path: str) -> Row:
+        digest = reference_hash(path)
+        if digest is None:
+            raise StoreError("Reference does not have an eligible editorial source path")
+        rows = self._select("source_images", {
+            "select": "sha256,phash,source_url,page_url,status,mime,minors,nsfw", "storage_path": f"eq.{path}",
+            "sha256": f"eq.{digest}", "limit": "1",
+        })
+        if not rows or rows[0]["status"] != "used" or rows[0]["minors"] is not False or rows[0]["nsfw"] != "none":
+            raise StoreError("Choose a used general reference with no minors")
+        return rows[0]
+
     def download(self, bucket: str, path: str) -> bytes:
+        if bucket == SOURCES_BUCKET and self.reference_drive is not None and reference_hash(path) is not None:
+            archived = self.reference_drive.download(path)
+            if archived is not None:
+                return archived
         data = self._call("GET", f"/storage/v1/object/{bucket}/{quote(path, safe='/')}").content
         if len(data) > MAX_DOWNLOAD_BYTES:
             raise StoreError("download exceeds size limit")
         return data
 
     def upload(self, bucket: str, path: str, data: bytes, content_type: str, cache_seconds: int = 3600) -> None:
+        if (bucket == SOURCES_BUCKET and self.write_references_to_drive
+                and self.reference_drive is not None and reference_hash(path) is not None):
+            self.reference_drive.upload(path, data, content_type)
+            return
         self._call("POST", f"/storage/v1/object/{bucket}/{quote(path, safe='/')}", content=data, headers={
             "Content-Type": content_type, "x-upsert": "true", "cache-control": f"max-age={cache_seconds}"})
 
@@ -322,7 +362,7 @@ class SupabaseStore:
         # built on a live project even though the column is populated. (store/local.py selects * so it was fine.)
         return self._select_all("stickers", {
             "select": "id,kind,rating,category,quality,caption,language,tags,description,topic,trend_id,file_path,"
-                      "published_at,created_at,status,source_id,sha256,phash,recipe,bytes",
+                      "published_at,created_at,status,source_id,sha256,phash,recipe,bytes,credit",
             "status": "eq.published", "order": "published_at.desc,id.desc"}, cap=limit)
 
     def stickers_by_id(self, ids: Sequence[str]) -> list[Row]:
@@ -330,7 +370,7 @@ class SupabaseStore:
         for batch in _batches(list(ids), 50):
             rows += self._select("stickers", {"select": "id,status,quality,kind,rating,category,topic,file_path,"
                                                         "source_id,sha256,phash,caption,language,tags,description,"
-                                                        "recipe,bytes,published_at,quality_signals",
+                                                        "recipe,bytes,published_at,quality_signals,credit",
                                               "id": _in(batch)})
         return rows
 
@@ -357,6 +397,20 @@ class SupabaseStore:
             # across pages.
             rows += self._select_all("pack_items", {"select": "pack_id,sticker_id,position", "pack_id": _in(batch),
                                                     "order": "pack_id.asc,position.asc"})
+        return rows
+
+    def pack_item_removals(self, pack_ids: Sequence[str]) -> list[Row]:
+        rows: list[Row] = []
+        for batch in _batches(pack_ids, 40):
+            try:
+                rows += self._select_all("pack_item_removals", {
+                    "select": "pack_id,sticker_id", "pack_id": _in(batch),
+                    "order": "pack_id.asc,sticker_id.asc",
+                })
+            except StoreError as error:
+                if "HTTP 404 PGRST205" in str(error):
+                    return []  # The add-only migration has not been applied to this project yet.
+                raise
         return rows
 
     def insert_pack(self, row: Row) -> Row:
@@ -559,6 +613,7 @@ class SupabaseStore:
         rows = self._select("stickers", {
             "select": "id,caption,category,status,published_at,sticker_embeddings(sticker_id)",
             "status": "eq.published", "caption": "not.is.null",
+            "or": "(credit->>site.is.null,credit->>site.neq.community)",
             "order": "published_at.desc,id.desc", "limit": str(max(limit * 5, 200))})
         out = []
         for r in rows:

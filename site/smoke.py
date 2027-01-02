@@ -51,7 +51,7 @@ STICKERS = rows("discover_stickers", [
      "tags": ["wow"], "emojis": [], "file_path": "a.webp", "published_at": FRESH},
     {"id": "s2", "kind": "static", "rating": "general", "category": "reactions", "tags": [], "emojis": [],
      "file_path": "b.webp", "published_at": OLD, "reaction": "facepalm", "situation": "when the plan fails",
-     "credit": {"site": "pinterest", "url": "https://example.org/pin/1"}},
+     "credit": {"site": "pinterest", "url": "https://example.org/pin/1", "editorial_channel": "StickerDock · <Chai>"}},
     {"id": "s3", "caption": "bas", "kind": "static", "rating": "general", "category": "reactions", "tags": [], "emojis": [],
      "file_path": "c.webp", "published_at": OLD, "credit": {"author": "<b>Asha</b>", "url": "javascript:alert(1)"}},
 ])
@@ -100,6 +100,72 @@ def check_search(browser, route, base, failures):
     if (got := search("plan fails")) != ["facepalm"]: failures.append(f"without the platform's search the page finds {got}")
     pg.close()
 
+# The address the site is published at (.github/workflows/pages.yml), for canonical links, social tags and the sitemap.
+ADDRESS = "https://dvajjala-ui.github.io/stickerlyv2/"
+PAGES = ("index.html", "about.html", "support.html", "privacy.html", "terms.html")
+# Said once, not true today: packs come when a theme has enough stickers, and a cloned WhatsApp is paused.
+NOT_TRUE = ("every day", "daily", "clone", "dual-messenger", "checked for quality", "no need to reload")
+
+def check_pages(browser, route, base, failures):
+    """11) What a search engine, a screen reader and a keyboard meet on every page; no file from anybody else's server."""
+    root = base.rsplit("/", 1)[0] + "/"
+    sitemap = (SITE / "sitemap.xml").read_text(encoding="utf-8") if (SITE / "sitemap.xml").exists() else ""
+    robots = (SITE / "robots.txt").read_text(encoding="utf-8") if (SITE / "robots.txt").exists() else ""
+    if ADDRESS + "sitemap.xml" not in robots: failures.append("robots.txt does not name the sitemap")
+    for name in PAGES:
+        url = ADDRESS + ("" if name == "index.html" else name)
+        pg = browser.new_page(); pg.route("**/*", route); away = []
+        pg.on("request", lambda r: away.append(r.url) if not r.url.startswith((root, "data:")) and "supabase.co" not in r.url else None)
+        pg.goto(root + name, wait_until="networkidle"); pg.wait_for_timeout(150)
+        if away: failures.append(f"{name}: loads from another server: {away[0]}")
+        attr = lambda selector, a="content": pg.get_attribute(selector, a) if pg.query_selector(selector) else None
+        if attr("link[rel=canonical]", "href") != url: failures.append(f"{name}: canonical address missing or wrong")
+        if attr("meta[property='og:url']") != url: failures.append(f"{name}: og:url missing or wrong")
+        if attr("meta[property='og:image']") != ADDRESS + "og.png": failures.append(f"{name}: og:image is not a full address")
+        for tag in ("meta[name=description]", "meta[property='og:title']", "meta[property='og:description']", "meta[property='og:type']"):
+            if not attr(tag): failures.append(f"{name}: no {tag}")
+        if f"<loc>{url}</loc>" not in sitemap: failures.append(f"{name}: not in sitemap.xml")
+        levels = pg.eval_on_selector_all("h1, h2, h3, h4", "els => els.filter(e => e.getClientRects().length).map(e => +e.tagName[1])")
+        if levels[:1] != [1] or any(b > a + 1 for a, b in zip(levels, levels[1:])): failures.append(f"{name}: headings out of order {levels}")
+        said = (pg.inner_text("body") + " " + pg.title() + " " + (attr("meta[name=description]") or "")).lower()
+        for words in NOT_TRUE:
+            if words in said and name not in ("privacy.html", "terms.html"): failures.append(f"{name}: says {words!r}")
+        # The legal pages' own words are the owner's to change.
+        if "\u2014" in said and name not in ("privacy.html", "terms.html"): failures.append(f"{name}: has a long dash")
+        pg.close()
+    if "daily" in (SITE / "manifest.webmanifest").read_text(encoding="utf-8"): failures.append("the manifest promises daily packs")
+
+def check_use(browser, route, base, failures):
+    """12) Text contrast of 4.5:1, a chosen category that shows, a pack that takes and gives back the keyboard."""
+    for scheme in ("light", "dark"):
+        ctx = browser.new_context(color_scheme=scheme); pg = ctx.new_page(); pg.route("**/*", route)
+        pg.goto(base, wait_until="networkidle"); pg.wait_for_timeout(200)
+        spots = [".hero .btn", ".nav a", ".tagline", ".tabs button[aria-selected=false], .tabs button[aria-pressed=false]",
+                 ".cats button[aria-pressed=true]", ".cats button[aria-pressed=false]", ".pack p", ".pack .chip", ".chip.new",
+                 ".why p", ".step .n", "footer #foot"]
+        def measure(list_):
+            for spot in list_:
+                if not pg.query_selector(spot): failures.append(f"{scheme}: {spot} is missing"); continue
+                if (seen := pg.evaluate(CONTRAST, spot)) < 4.5: failures.append(f"{scheme}: {spot} has {seen:.2f}:1")
+        measure(spots)
+        pg.click(".pack"); pg.wait_for_timeout(300)
+        if not pg.evaluate("!!document.activeElement.closest('.sheet')"): failures.append("an opened pack does not get the keyboard")
+        measure([".sheet .note", ".sheet .btn.open", ".sheet .credit", ".sheet .report", ".sheet .chip.volt, .sheet .chip"])
+        for _ in range(30):
+            pg.keyboard.press("Tab")
+            if not pg.evaluate("document.activeElement === document.body || !!document.activeElement.closest('.sheet')"):
+                failures.append("the keyboard leaves an open pack"); break
+        pg.keyboard.press("Escape"); pg.wait_for_timeout(150)
+        if not pg.evaluate("document.activeElement.matches('.pack')"): failures.append("closing a pack loses the keyboard's place")
+        pg.click("#tab-stickers"); pg.wait_for_timeout(300)
+        pg.click("#cats button[data-c=reactions]"); pg.wait_for_timeout(200)
+        if pg.get_attribute("#cats button[data-c=reactions]", "aria-pressed") != "true": failures.append("the chosen category is not marked")
+        if pg.eval_on_selector_all("main img", "els => els.some(e => !e.getAttribute('width') || !e.getAttribute('height'))"):
+            failures.append("a picture has no width and height")
+        pg.focus("#q")
+        if pg.evaluate("getComputedStyle(document.querySelector('.search')).outlineStyle") == "none": failures.append("the search field shows no focus")
+        ctx.close()
+
 def main():
     httpd, port = serve()
     base = f"http://127.0.0.1:{port}/index.html"
@@ -117,10 +183,6 @@ def main():
             if "/rest/v1/discover_packs" in u: r.fulfill(status=200, content_type="application/json", body=json.dumps(PACKS))
             elif "/rest/v1/discover_stickers" in u: r.fulfill(status=200, content_type="application/json", body=json.dumps(STICKERS))
             elif "/rest/v1/rpc/discover_pack_stickers" in u: r.fulfill(status=200, content_type="application/json", body=json.dumps(STICKERS))
-            # The restyle added a Google Fonts stylesheet. Stubbing it as JSON makes Chromium log
-            # "Refused to apply style ... MIME type" as a console error, which fails this test, so stub it as CSS.
-            elif "fonts.googleapis.com" in u: r.fulfill(status=200, content_type="text/css", body="")
-            elif "fonts.gstatic.com" in u: r.fulfill(status=200, content_type="font/woff2", body="")
             elif "/rest/v1/rpc/search_" in u: r.fulfill(status=200, content_type="application/json", body=json.dumps(found(r.request)))
             elif "/storage/v1/object/public/" in u: r.fulfill(status=200, content_type="image/png", body=PIXEL)
             elif "/rest/v1/rpc/report_content" in u:
@@ -204,6 +266,8 @@ def main():
             if (tiles[1].query_selector("img").get_attribute("alt") or "") != "facepalm: when the plan fails":
                 failures.append("wordless sticker's picture is not described")
             if tiles[1].query_selector("a.credit[href='https://example.org/pin/1']") is None: failures.append("credit does not link to its source")
+            channel = tiles[1].query_selector(".editorial")
+            if channel is None or channel.inner_text() != "StickerDock · <Chai>": failures.append("editorial byline is missing or unsafe")
             if by is None or by.inner_text() != "By <b>Asha</b>" or by.get_attribute("href"): failures.append("a credit's name or link is not safe")
             page.fill("#q", "plan fails"); page.wait_for_timeout(300)
             if len(page.query_selector_all("figure.tile")) != 1: failures.append("search does not read what a sticker says without words")
@@ -294,6 +358,8 @@ def main():
         if pg.query_selector(".sheet a.open") is None or pg.query_selector(".sheet a[href$='.apk']") is not None:
             failures.append("an iPhone is offered the Android download, or has no Open button")
         ctx.close()
+        check_pages(browser, route, base, failures)
+        check_use(browser, route, base, failures)
         browser.close()
     # 0) The page asked the platform only for what the contract names
     outside = asked - set(CONTRACT["views"]) - set(CONTRACT["functions"])

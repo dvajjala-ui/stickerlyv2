@@ -21,6 +21,7 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.encodedPath
 import io.ktor.http.isSuccess
@@ -85,6 +86,9 @@ private data class SearchArgs(val q: String, @SerialName("include_adult") val in
 private data class PackArgs(@SerialName("p_pack") val pack: String)
 
 @Serializable
+internal data class RemotePackRemoval(@SerialName("sticker_id") val stickerId: String, val sha256: String)
+
+@Serializable
 private data class ReportArgs(
     @SerialName("target_type") val targetType: String,
     @SerialName("target_id") val targetId: String,
@@ -144,8 +148,29 @@ class DiscoverClient private constructor(internal val base: String, private val 
         client().get("$base/rest/v1/discover_packs") { parameter("select", "*"); parameter("id", "eq.$id") }
             .body<List<RemotePack>>().firstOrNull()
 
+    internal suspend fun packsByIds(ids: Collection<String>, includeAdult: Boolean): List<RemotePack> {
+        val valid = ids.filter(StickerRules::validIdentifier).distinct()
+        return valid.chunked(80).flatMap { chunk ->
+            client().get("$base/rest/v1/discover_packs") {
+                parameter("select", "*")
+                parameter("id", "in.(${chunk.joinToString(",")})")
+                if (!includeAdult) parameter("rating", "eq.general")
+            }.body<List<RemotePack>>()
+        }
+    }
+
     suspend fun packStickers(packId: String): List<RemoteSticker> =
         client().post("$base/rest/v1/rpc/discover_pack_stickers") { contentType(ContentType.Application.Json); setBody(PackArgs(packId)) }.body()
+
+    internal suspend fun packRemovals(packId: String): List<RemotePackRemoval> {
+        val response = client().post("$base/rest/v1/rpc/discover_pack_removals") {
+            contentType(ContentType.Application.Json)
+            setBody(PackArgs(packId))
+        }
+        if (response.status == HttpStatusCode.NotFound) return emptyList() // Older catalogue without pack removals.
+        check(response.status.isSuccess()) { "Pack removals unavailable" }
+        return response.body()
+    }
 
     suspend fun search(query: String, includeAdult: Boolean, limit: Int = 60): List<RemoteSticker> =
         client().post("$base/rest/v1/rpc/search_stickers") {
@@ -257,17 +282,41 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
      * Pulls new stickers into followed packs whose published version moved on. Each change bumps the local
      * pack version, so WhatsApp reloads it without the user doing anything. Only stickers the pack never offered
      * before arrive, and a sticker the user deleted stays deleted, so the user's edits hold (review A7).
-     * Returns packs updated.
+     * Publisher removals apply to linked packs even if they have stopped following new stickers or the pack is
+     * now too small to show in Discover. Returns packs updated.
      */
     suspend fun refreshFollowed(): Int {
         var updated = 0
-        val followed = library.packs(includeAdult = true).filter { it.followUpdates && it.fromDiscover }
-        for (local in followed) {
-            val remote = runCatching { client.pack(requireNotNull(local.remoteId)) }.getOrNull() ?: continue
-            if (remote.version <= (library.remoteVersion(local.id) ?: 0L)) continue
+        val linked = library.packs(includeAdult = true).filter { it.fromDiscover }
+        for (local in linked) {
+            val remoteId = requireNotNull(local.remoteId)
             val offered = library.remoteOffered(local.id)
+            val removed = try {
+                client.packRemovals(remoteId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Leave the version unchanged so a failed moderation check is retried.
+                continue
+            }
+            val removedRefs = removed.mapTo(mutableSetOf()) { it.stickerId }
+            val removedHashes = removed.filter { it.stickerId in offered }.mapTo(mutableSetOf()) { it.sha256 }
+            val removedMembers = library.packStickerIdsMatching(local.id, removedRefs, removedHashes)
+            if (removedMembers.isNotEmpty()) {
+                library.removeFromPack(local.id, removedMembers)
+                updated++
+            }
+            if (!local.followUpdates) continue
+            val remote = try {
+                client.pack(remoteId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                continue
+            } ?: continue
+            if (remote.version <= (library.remoteVersion(local.id) ?: 0L)) continue
             val newOnes = client.packStickers(remote.id)
-                .filter { it.id !in offered && it.adult == remote.adult && it.animated == remote.animated }
+                .filter { it.id !in offered && it.id !in removedRefs && it.adult == remote.adult && it.animated == remote.animated }
             val fetched = mutableListOf<String>()
             val ids = newOnes.mapNotNull { s ->
                 val bytes = runCatching { client.download(s.filePath) }.getOrNull()?.let(::repairAnimated) ?: return@mapNotNull null
@@ -286,7 +335,7 @@ class DiscoverSaver(private val library: Library, private val client: DiscoverCl
             library.recordRemoteOffered(local.id, fetched)
             // A failed download is tried again next time instead of being skipped for good.
             if (fetched.size == newOnes.size) library.setRemoteVersion(local.id, remote.version)
-            updated++
+            if (removedMembers.isEmpty()) updated++
         }
         return updated
     }

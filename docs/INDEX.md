@@ -7,6 +7,7 @@ New here? Read [PRODUCT.md](PRODUCT.md), [ARCHITECTURE.md](ARCHITECTURE.md) and 
 |---|---|
 | [WORK_QUEUE.md](WORK_QUEUE.md) | What comes next, and what waits for the owner |
 | [STATUS.md](STATUS.md) | What works and what is open, one page per service |
+| [REFERENCE_STORAGE_PLAN.md](REFERENCE_STORAGE_PLAN.md) | Private Drive pilot, collector cutover and restore checks |
 | [WORKLOG.md](WORKLOG.md) | What changed lately |
 | [TODO.md](TODO.md) | The owner's numbered requests and links to each service's current work |
 | [KEYS.md](KEYS.md) | Which key exists, where it is kept, what has to move |
@@ -21,6 +22,7 @@ New here? Read [PRODUCT.md](PRODUCT.md), [ARCHITECTURE.md](ARCHITECTURE.md) and 
 | [DESIGN_RULES.md](DESIGN_RULES.md) | How the app looks, reads and behaves |
 | [STICKER_RULES.md](STICKER_RULES.md) | What a good sticker, caption and pack are |
 | `AGENTS.md` in every service's folder | How to work there |
+| [ALL_RULES.md](ALL_RULES.md) | All rules of all services in one place, a summary to read, and what was pending on 2 Jan 2027 |
 
 ## By service
 | Service | Documents |

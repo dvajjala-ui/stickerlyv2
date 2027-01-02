@@ -6,7 +6,7 @@ import { Icon } from '../components/Icon'
 import { ErrorNote, Pill, Spinner, StatusPill } from '../components/ui'
 import { fmtDateTime, fmtDay, fmtDuration, istDate, istDayStart, plural, timeAgo } from '../lib/format'
 import { tally } from '../lib/grading'
-import { needsYou, workerHealth } from '../lib/health'
+import { headline, needsYou, quietWarnings, workerHealth } from '../lib/health'
 import { stageLabel } from '../lib/labels'
 import { autoPublishes } from '../lib/packTabs'
 import { useAsync } from '../lib/useAsync'
@@ -47,7 +47,7 @@ export function Overview() {
   const [now, setNow] = useState(() => new Date())
   const since = istDayStart(now).toISOString()
   const { data, error, loading, reload } = useAsync(async () => {
-    const [created, published, packsToday, packsLive, openReports, pipeline, usage, settings, runs, uploads, proposals, drafts, grades] =
+    const [created, published, packsToday, packsLive, openReports, pipeline, usage, settings, runs, uploads, proposals, drafts, grades, lastCollected, lastPack] =
       await Promise.all([
         api.stickers.countSince('created_at', since),
         api.stickers.countSince('published_at', since),
@@ -62,25 +62,28 @@ export function Overview() {
         optional(api.creatorPacks.proposals()),
         optional(api.packs.list({ status: 'draft' }, { offset: 0, limit: 200 })),
         optional(api.grades.list()),
+        api.sources.lastCollected().catch(() => undefined),
+        api.packs.lastPublished().catch(() => undefined),
       ])
-    return { created, published, packsToday, packsLive, openReports, pipeline, usage, settings, runs, uploads, proposals, drafts, grades }
+    return { created, published, packsToday, packsLive, openReports, pipeline, usage, settings, runs, uploads, proposals, drafts, grades, lastCollected, lastPack }
   }, [since])
 
   const waiting = data ? WAITING_STATUSES.reduce((n, s) => n + data.pipeline[s], 0) : 0
   const uploadsToday = data?.uploads ? data.uploads.rows.filter((r) => Date.parse(r.collected_at) >= Date.parse(since)).length : null
   const proposals = data?.proposals ? data.proposals.filter((p) => !p.review).length : null
   const ownDrafts = data?.drafts ? data.drafts.rows.filter((p) => !autoPublishes(p.pack_type)).length : null
-  const health = data ? workerHealth(data.runs) : null
+  const quiet = data ? quietWarnings(data) : []
+  const health = data ? headline(workerHealth(data.runs), quiet) : null
   const todo = data
     ? needsYou({ openReports: data.openReports, proposals, ownDrafts, failedSources: data.pipeline.failed, grades: data.grades && tally(data.grades) })
     : []
   const tiles: { label: string; value: number | string; to: string; sub?: string; alert?: boolean }[] = data
     ? [
         { label: 'Pictures waiting', value: waiting, sub: `${data.pipeline.analyzed} ready to make`, to: '/sources?status=waiting' },
-        { label: 'New user uploads', value: uploadsToday ?? '—', sub: data.uploads ? `${data.uploads.total} in total` : undefined, to: '/sources?collector=creator' },
+        { label: 'New user uploads', value: uploadsToday ?? '-', sub: data.uploads ? `${data.uploads.total} in total` : undefined, to: '/sources?collector=creator' },
         { label: 'Published today', value: data.published, sub: `${plural(data.created, 'sticker')} made`, to: '/stickers?status=published&sort=published' },
         { label: 'Open reports', value: data.openReports, to: '/reports', alert: data.openReports > 0 },
-        { label: 'Packs to review', value: proposals === null && ownDrafts === null ? '—' : (proposals ?? 0) + (ownDrafts ?? 0), to: '/packs?tab=building' },
+        { label: 'Packs to review', value: proposals === null && ownDrafts === null ? '-' : (proposals ?? 0) + (ownDrafts ?? 0), to: '/packs?tab=building' },
         { label: 'Packs live', value: data.packsLive, sub: `${data.packsToday} published today`, to: '/packs' },
       ]
     : []
@@ -111,6 +114,15 @@ export function Overview() {
           </span>
         </div>
       )}
+
+      {quiet.map((w) => (
+        <div key={w.to} className="note health note-warn" role="status">
+          <Icon name="alert" size={18} />
+          <span>
+            <strong>{w.title}</strong> <span className="small">{w.detail}</span> <Link to={w.to}>{w.action}</Link>
+          </span>
+        </div>
+      ))}
 
       {data && (
         <section className="card">
@@ -174,7 +186,7 @@ export function Overview() {
       {data && (
         <section className="card">
           <details>
-          <summary className="summary-head">Automatic runs (technical detail)</summary>
+          <summary className="summary-head">Automatic runs, step by step</summary>
           {data.runs.length === 0 ? (
             <p className="muted">No runs recorded yet.</p>
           ) : (
@@ -196,7 +208,7 @@ export function Overview() {
                         <strong>{stageLabel(r.stage)}</strong>
                       </td>
                       <td title={fmtDateTime(r.started_at)}>{timeAgo(r.started_at)}</td>
-                      <td>{r.finished_at ? fmtDuration(new Date(r.finished_at).getTime() - new Date(r.started_at).getTime()) : '—'}</td>
+                      <td>{r.finished_at ? fmtDuration(new Date(r.finished_at).getTime() - new Date(r.started_at).getTime()) : '-'}</td>
                       <td>
                         {r.ok === null ? <Pill tone="warn">Running</Pill> : r.ok ? <Pill tone="ok">Done</Pill> : <Pill tone="danger">Failed</Pill>}
                       </td>

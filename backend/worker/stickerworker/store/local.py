@@ -17,7 +17,7 @@ from typing import Any
 from .. import vocab
 from ..settings import DEFAULT_PROTECTED_PEOPLE, DEFAULT_ROWS
 from ..timeutil import iso, ist_day, parse_iso, utcnow
-from .base import CLIP_REVIEW_PREFIX, Row, StoreError
+from .base import CLIP_REVIEW_PREFIX, Loans, Row, StoreError, remember_loans
 
 SCHEMA = """
 create table if not exists settings (key text primary key, value text not null);
@@ -43,7 +43,8 @@ create table if not exists stickers (
   quality_score integer, quality_reasons text not null default '[]', quality_signals text, render_phash text,
   topic text, search_text text, rank integer, published_at text, created_at text not null, updated_at text not null,
   film text, film_confidence real, dialogue text, song text, era text, occasion text, reaction text, situation text,
-  picture_text text, details_at text);
+  picture_text text, details_at text, sound_path text, sound_sha256 text, sound_ms integer, sound_bytes integer,
+  sound_format text);
 create table if not exists packs (
   id text primary key, slug text unique, title text not null, description text, kind text not null,
   rating text not null, category text, pack_type text not null, series text, volume integer not null default 1,
@@ -54,6 +55,8 @@ create table if not exists title_checks (kind text not null, name text not null,
   checked_at text not null, primary key (kind, name));
 create table if not exists pack_items (pack_id text not null, sticker_id text not null, position integer not null,
   added_at text not null, primary key (pack_id, sticker_id));
+create table if not exists pack_item_removals (pack_id text not null, sticker_id text not null,
+  primary key (pack_id, sticker_id));
 create table if not exists trends (
   id text primary key, day text not null, title text not null, summary text, keywords text not null default '[]',
   category text, source text not null default 'owner', source_urls text not null default '[]',
@@ -82,7 +85,8 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
                  "quality_signals": "text", "render_phash": "text", "topic": "text", "rank": "integer",
                  "film": "text", "film_confidence": "real", "dialogue": "text", "song": "text", "era": "text",
                  "occasion": "text", "reaction": "text", "situation": "text", "picture_text": "text",
-                 "details_at": "text", "hidden_reason": "text"},
+                 "details_at": "text", "hidden_reason": "text", "sound_path": "text", "sound_sha256": "text",
+                 "sound_ms": "integer", "sound_bytes": "integer", "sound_format": "text"},
     "packs": {"film": "text"},
     "ai_calls": {"units": "integer not null default 1"},
 }
@@ -113,6 +117,7 @@ class LocalStore:
         self.files = self.root / "storage"
         self.root.mkdir(parents=True, exist_ok=True)
         self._now = now
+        self._loans: Loans = {}
         self.db = sqlite3.connect(self.root / "local.sqlite3")
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
@@ -244,7 +249,7 @@ class LocalStore:
                 )
                 if updated.rowcount:
                     ids.append(row["id"])
-        return [self.source(i) for i in ids]
+        return remember_loans(self._loans, [self.source(i) for i in ids])
 
     def claim_row(self, row: Row, status: str, next_status: str, lease_seconds: int) -> Row | None:
         lease = iso(self._now() + timedelta(seconds=lease_seconds))
@@ -253,7 +258,7 @@ class LocalStore:
                 "update source_images set status = ?, locked_until = ?, attempts = attempts + 1, updated_at = ? "
                 "where id = ? and status = ? and attempts = ? and (locked_until is null or locked_until < ?)",
                 (next_status, lease, self._stamp(), row["id"], status, row["attempts"], self._stamp()))
-        return self.source(row["id"]) if updated.rowcount else None
+        return remember_loans(self._loans, [self.source(row["id"])])[0] if updated.rowcount else None
 
     def reclaim_stale(self, status: str, back_to: str) -> int:
         with self.db:
@@ -283,6 +288,13 @@ class LocalStore:
         return rows[0]
 
     def update_source(self, source_id: str, fields: Row) -> None:
+        loan = self._loans.get(source_id)
+        if loan is not None:
+            if "locked_until" in fields:
+                del self._loans[source_id]
+            if not self.db.execute("select 1 from source_images where id = ? and status = ? and locked_until = ?",
+                                   (source_id, *loan)).fetchone():
+                return  # an admin or another run changed it since the claim
         self._update("source_images", "id", source_id, {**fields, "updated_at": self._stamp()})
 
     def insert_source(self, row: Row) -> Row | None:
@@ -454,6 +466,7 @@ class LocalStore:
         return self._select("stickers",
                             "select s.* from stickers s left join sticker_embeddings e on e.sticker_id = s.id "
                             "where s.status = 'published' and s.caption is not null and s.caption != '' "
+                            "and json_extract(s.credit, '$.site') is not 'community' "
                             "and e.sticker_id is null order by s.published_at desc, s.id desc limit ?", (limit,))
 
     def set_sticker_embedding(self, sticker_id: str, model: str, vector: Sequence[float]) -> None:
@@ -580,6 +593,14 @@ class LocalStore:
         marks = ",".join("?" for _ in ids)
         return self._select("pack_items", f"select pack_id, sticker_id, position from pack_items where pack_id in "
                                           f"({marks}) order by position asc", ids)
+
+    def pack_item_removals(self, pack_ids: Sequence[str]) -> list[Row]:
+        if not pack_ids:
+            return []
+        marks = ",".join("?" for _ in pack_ids)
+        return self._select("pack_item_removals",
+                            f"select pack_id, sticker_id from pack_item_removals where pack_id in ({marks})",
+                            pack_ids)
 
     def insert_pack(self, row: Row) -> Row:
         stamp = self._stamp()

@@ -4,10 +4,12 @@
     python tools/split/split.py <folder> --only app   make one
     python tools/split/split.py <folder> --env        also give each its own .env, with only its settings
     python tools/split/split.py <folder> --update     bring repositories made before to today's state; look at them, then commit there
+    ... --update --only app --replace FILE            take the version from here for a file that was changed there
 
-It works on this computer only: nothing is uploaded, no GitHub repository is made. A repository that exists is never replaced, and an update
-leaves one alone that has open changes. Only files Git tracks, or would track, are copied, so .env and other ignored files stay out. Each
-repository starts with one commit: the history stays here.
+Nothing is uploaded, no GitHub repository is made. A repository that exists is never replaced. An update asks its GitHub copy for new commits and
+leaves it alone if it is behind, has open changes, or holds work the update would undo: each repository keeps a record of what this tool wrote in
+it, and a file that no longer matches was changed there. Only files Git tracks, or would track, are copied, so .env and other ignored files stay
+out. Each repository starts with one commit: the history stays here.
 """
 from __future__ import annotations
 
@@ -29,6 +31,10 @@ COMMON = [".gitignore", ".gitattributes", "contracts/README.md", "contracts/RULE
 CATALOGUE = ["contracts/catalogue.json", "contracts/catalogue.sample.json"]
 FLOW = ".github/workflows/"
 GITHUB = "https://github.com/dvajjala-ui/"
+# In every repository this tool writes: file -> Git's id of what the tool put there. Committed with the files.
+RECORD = ".split-record.json"
+# In the message of the one commit the tool makes itself.
+SPLIT_FROM = "Split from stickerlyv2 at"
 
 # own: what the service's repository holds. borrowed: files another service owns, copied to build or test against.
 # env: the settings its own .env.example names. extra: file in the new repository -> template here.
@@ -54,7 +60,7 @@ SERVICES: dict[str, dict] = {
     "database": {
         "guide": "backend/supabase/AGENTS.md", "about": "StickerDock's database",
         "own": ["backend/supabase/migrations", "backend/supabase/demo", "backend/supabase/migrate.py", "backend/supabase/test",
-                FLOW + "schema.yml", "contracts/account.json", "contracts/admin-actions.json", *CATALOGUE, "tools/gmail-sender",
+                FLOW + "schema.yml", "contracts/account.json", "contracts/admin-actions.json", *CATALOGUE, "tools/gmail-sender", "tools/db-backup",
                 "tools/discover_smoke.py", "docs/GMAIL_SENDER.md", "docs/COMMUNITY_MODERATION.md", "docs/CONTENT_POLICY.md",
                 "docs/LIVE_DATA.md", "docs/status/database.md", "docs/research/anonymous-accounts.md"],
         "borrowed": [],
@@ -274,7 +280,7 @@ def loose_ends(name: str, target: Path) -> list[str]:
     names = git("ls-files", cwd=target).splitlines()
     found = []
     for file in names:
-        if file.startswith("backend/supabase/migrations/") or file in ("contracts/README.md", ".gitignore") or (name == "main" and file.startswith("tools/")):
+        if file.startswith("backend/supabase/migrations/") or file in ("contracts/README.md", ".gitignore", RECORD) or (name == "main" and file.startswith("tools/")):
             continue
         try:
             text = (target / file).read_text(encoding="utf-8")
@@ -355,7 +361,7 @@ def build(name: str, target: Path, where: dict[str, str]) -> list[str]:
 
 
 def stage(target: Path, names: list[str]) -> None:
-    subprocess.run(["git", "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"], cwd=target, check=True, capture_output=True,
+    subprocess.run(["git", "add", "-A", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"], cwd=target, check=True, capture_output=True,
                    input="\0".join(names).encode())
     # Windows keeps no "may be run" mark, and app.yml starts ./gradlew directly.
     for line in git("ls-files", "-s").splitlines():
@@ -363,11 +369,75 @@ def stage(target: Path, names: list[str]) -> None:
             git("update-index", "--chmod=+x", line.split("\t", 1)[1], cwd=target)
 
 
+def ids(folder: Path, store: Path) -> dict[str, str]:
+    """The id Git would give each file in a folder. `store` is a scratch Git directory beside it."""
+    for args in (["init", "-q"], ["--work-tree", str(folder), "add", "-A", "-f"]):
+        git("--git-dir", str(store), *args, cwd=folder)
+    listed = git("--git-dir", str(store), "ls-files", "-s", "-z", cwd=folder)
+    return {name: meta.split()[1] for meta, name in (entry.split("\t", 1) for entry in listed.split("\0") if entry)}
+
+
+def committed(target: Path, commit: str) -> dict[str, str]:
+    listed = git("ls-tree", "-r", "-z", commit, cwd=target)
+    return {name: meta.split()[2] for meta, name in (entry.split("\t", 1) for entry in listed.split("\0") if entry)}
+
+
+def record(target: Path, wrote: dict[str, str]) -> None:
+    write(target / RECORD, json.dumps(wrote, indent=0, sort_keys=True) + "\n")
+
+
+def written(target: Path, head: dict[str, str]) -> tuple[dict[str, str], str]:
+    """What the tool last wrote there, and the commit that holds it. A repository made before there was a record has its first commit."""
+    if RECORD in head:
+        return json.loads(git("show", f"HEAD:{RECORD}", cwd=target)), git("log", "-1", "--format=%H", "--", RECORD, cwd=target).strip()
+    first = git("log", "--max-parents=0", f"--grep={SPLIT_FROM}", "--format=%H", cwd=target).split()
+    return (committed(target, first[0]), first[0]) if first else ({}, "")
+
+
+def behind(target: Path) -> str:
+    """Why this copy is not the newest one, or nothing. Asks the repository's remote, and sends nothing to it."""
+    if git("remote", cwd=target).strip():
+        quiet = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}
+        try:
+            subprocess.run(["git", "fetch", "-q", "--all"], cwd=target, check=True, capture_output=True, env=quiet, timeout=120)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            return "could not ask its GitHub copy for new commits. Try again when it answers."
+    for branch in ("@{u}", "refs/remotes/origin/main", "refs/heads/main"):
+        try:
+            newer = git("rev-list", "--count", f"HEAD..{branch}", cwd=target).strip()
+        except subprocess.CalledProcessError:  # there is no such branch
+            continue
+        if newer != "0":
+            return f"is behind {branch.replace('@{u}', 'its GitHub copy')} by {newer} commits. Switch to main and pull there first."
+    return ""
+
+
+def few(lines: list[str]) -> list[str]:
+    return [f"  {line}" for line in lines[:20]] + ([f"  and {len(lines) - 20} more"] if len(lines) > 20 else [])
+
+
+def refusal(name: str, target: Path, files: list[str], since: str) -> list[str]:
+    """Says which files were changed in the other repository, by which commits, and what to do."""
+    log = git("-c", "core.quotepath=off", "log", "--no-renames", "--name-only", "--date=short", "--format=%x01%H%x02%h %ad %s%x02%b%x02", cwd=target)
+    commits = []
+    for entry in log.split("\x01")[1:]:
+        full, line, body, names = entry.split("\x02")
+        if SPLIT_FROM not in body and set(files) & set(names.split("\n")):
+            commits.append(line)
+        if full == since:
+            break
+    return [f"{name}: NOTHING was changed. {len(files)} files there are not as this tool left them, and an update would undo that work:", *few(files),
+            *(["Commits there that changed them:", *few(commits)] if commits else []),
+            f"What to do: bring that work into stickerlyv2 first and run --update again, or leave this repository out and work in it. "
+            f"For a file you have compared and want from here: --update --only {name} --replace FILE"]
+
+
 def make(name: str, target: Path, where: dict[str, str], env: bool) -> list[str]:
     if (target / ".git").exists() or (name != "main" and target.exists()):
         raise SystemExit(f"{target} exists already. Nothing was changed there; use --update, or choose another folder.")
     with tempfile.TemporaryDirectory() as box:
         lost = build(name, fresh := Path(box) / name, where)
+        record(fresh, ids(fresh, Path(box) / "ids"))
         names = listing(fresh)
         if taken := [f for f in names if (target / f).exists()]:
             raise SystemExit(f"{target} already holds {', '.join(taken)}. Nothing was changed there.")
@@ -380,30 +450,42 @@ def make(name: str, target: Path, where: dict[str, str], env: bool) -> list[str]
     for key in ("user.name", "user.email"):
         git("config", key, git("config", key).strip(), cwd=target)
     about = "StickerDock, all services at once" if name == "main" else SERVICES[name]["about"]
-    git("commit", "-q", "-m", f"{about}: its own repository\n\nSplit from stickerlyv2 at {git('rev-parse', '--short', 'HEAD').strip()}; the history stays there.", cwd=target)
+    git("commit", "-q", "-m", f"{about}: its own repository\n\n{SPLIT_FROM} {git('rev-parse', '--short', 'HEAD').strip()}; the history stays there.", cwd=target)
     return [*said, f"{name}: {target} ({len(names)} files)", *lost, *loose_ends(name, target)]
 
 
-def update(name: str, target: Path, where: dict[str, str]) -> list[str]:
+def update(name: str, target: Path, where: dict[str, str], replace: tuple[str, ...] = ()) -> list[str]:
     """Brings a repository made before to today's state. The changes wait there, staged, for a look and a commit."""
     if not (target / ".git").exists():
         return [f"{name}: not there, skipped"]
-    if git("status", "--porcelain", cwd=target).strip():
+    if git("status", "--porcelain", "--untracked-files=all", cwd=target).strip():
         return [f"{name}: has open changes, left as it is"]
-    before = {f for f in git("ls-files", "-z", cwd=target).split("\0") if f}
+    if why := behind(target):
+        return [f"{name}: {why} Nothing was changed."]
+    head = committed(target, "HEAD")
+    base, since = written(target, head)
     with tempfile.TemporaryDirectory() as box:
         lost = build(name, fresh := Path(box) / name, where)
-        now = set(listing(fresh))
-        for file in now:
+        ours = ids(fresh, Path(box) / "ids")
+        theirs = dict(head)
+        for file in ours:  # a file Git ignores there is in no commit, and is theirs all the same
+            if file not in theirs and (target / file).is_file():
+                theirs[file] = git("hash-object", f"--path={file}", file, cwd=target).strip()
+        # Changed there: neither what the tool wrote nor what it would write now. A file only they have is not among these: it stays.
+        changed = sorted(f for f in {*base, *ours} - {RECORD} if theirs.get(f) not in (base.get(f), ours.get(f)))
+        if blocked := [f for f in changed if f not in replace]:
+            return refusal(name, target, blocked, since)
+        for file in ours:
             if not (target / file).is_file() or (target / file).read_bytes() != (fresh / file).read_bytes():
                 (target / file).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(fresh / file, target / file)
-    for file in sorted(before - now):
-        if git("log", "-1", "--format=%h", "--", file).strip():  # it was here once and is not now, so it goes there too
+    for file in sorted(set(head) - set(ours) - {RECORD}):
+        if head[file] == base.get(file):  # the tool put it there, nobody touched it, and it is not here now
             (target / file).unlink()
         else:
             lost.append(f"{name}: {file} exists only there and was kept")
-    stage(target, sorted(before | now))
+    record(target, ours)
+    stage(target, sorted({*head, *ours, RECORD}))
     return [f"{name}: {git('diff', '--cached', '--shortstat', cwd=target).strip() or 'already the same'}", *lost, *loose_ends(name, target)]
 
 
@@ -412,8 +494,12 @@ def main() -> int:
     parser.add_argument("folder", type=Path)
     parser.add_argument("--only", choices=[*SERVICES, "main"])
     parser.add_argument("--update", action="store_true", help="bring repositories made before to today's state, without committing there")
+    parser.add_argument("--replace", action="append", default=[], metavar="FILE",
+                        help="with --update and --only: take the version from here for this file, though it was changed there. Never deletes it")
     parser.add_argument("--env", action="store_true", help="also fill each new repository's git-ignored .env with its own settings from the one here")
     args = parser.parse_args()
+    if args.replace and not (args.update and args.only):
+        parser.error("--replace needs --update and --only, so that it names one repository")
     folder = args.folder.resolve()
     if folder == ROOT or ROOT in folder.parents:
         raise SystemExit("Choose a folder outside this repository.")
@@ -421,7 +507,7 @@ def main() -> int:
 
     def one(name: str) -> list[str]:
         target = folder if name == "main" else folder / f"stickerdock-{name}"
-        return update(name, target, where) if args.update else make(name, target, where, args.env)
+        return update(name, target, where, tuple(args.replace)) if args.update else make(name, target, where, args.env)
     with ThreadPoolExecutor() as pool:
         for said in pool.map(one, [args.only] if args.only else [*SERVICES, "main"]):
             print("\n".join(said))

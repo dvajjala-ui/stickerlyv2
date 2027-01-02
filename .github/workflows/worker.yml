@@ -55,6 +55,7 @@ jobs:
           bash tools/apt-install.sh ffmpeg libfribidi0
           ffmpeg -hide_banner -version | head -1
       - run: python -m pip install ".[dev]"
+      - run: python -m ruff check .
       - run: python -m pytest -q
 
   run:

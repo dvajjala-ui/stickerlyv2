@@ -53,9 +53,9 @@ describe('quality reason labels', () => {
   })
 
   it('labels vision judge issues and keeps unknown codes readable', () => {
-    expect(describeReason('judge:pixelated')).toMatchObject({ label: 'Judge: pixelated', judge: true, hard: false })
-    expect(describeReason('judge:text_covers_subject').label).toBe('Judge: text covers the subject')
-    expect(describeReason('judge:new_issue').label).toBe('Judge: new issue')
+    expect(describeReason('judge:pixelated')).toMatchObject({ label: 'AI check: pixelated', judge: true, hard: false })
+    expect(describeReason('judge:text_covers_subject').label).toBe('AI check: text covers the subject')
+    expect(describeReason('judge:new_issue').label).toBe('AI check: new issue')
     expect(describeReason('fancy_new_check')).toMatchObject({ label: 'Fancy new check', hard: false, judge: false })
   })
 
@@ -87,7 +87,7 @@ describe('worker notes and signals', () => {
       'a two-part joke: setup on top, punchline at the bottom',
     )
     expect(captionSummary({ caption_form: 'bottom', caption_judged: false })).toBe(
-      'a reply, at the bottom · the AI caption judge was unavailable',
+      'a reply, at the bottom · the AI caption check did not answer',
     )
     expect(captionSummary({ sharpness: 8.7 })).toBeNull()
     expect(captionSummary(null)).toBeNull()
@@ -97,7 +97,7 @@ describe('worker notes and signals', () => {
     expect(judgeSummary({ judge: { score: 3, issues: ['pixelated'] }, local_score: 76 })).toEqual({
       state: 'scored', score: 3, issues: ['pixelated'], localScore: 76,
     })
-    expect(judgeSummary({ judge: { skipped: 'vision_budget_exhausted' } })).toEqual({ state: 'skipped', why: "today's vision budget was spent" })
+    expect(judgeSummary({ judge: { skipped: 'vision_budget_exhausted' } })).toEqual({ state: 'skipped', why: "today's picture limit was used up" })
     expect(judgeSummary({ sharpness: 8.7 })).toBeNull()
     expect(judgeSummary(null)).toBeNull()
     expect(duplicateOf({ duplicate_of: 'abc', duplicate_distance: 4 })).toEqual({ id: 'abc', distance: 4 })
@@ -118,7 +118,7 @@ describe('quality_gate settings', () => {
 
   it('rejects out-of-range, fractional, empty and non-numeric values', () => {
     for (const min_score of [-1, 101, 60.5, Number.NaN]) expect(qualityGateError({ ...ok, min_score })).toMatch(/Low score line/)
-    for (const judge_band of [-5, 120, 2.5, Number.NaN]) expect(qualityGateError({ ...ok, judge_band })).toMatch(/Judge band/)
+    for (const judge_band of [-5, 120, 2.5, Number.NaN]) expect(qualityGateError({ ...ok, judge_band })).toMatch(/How close to the line/)
     expect(qualityGateError({ ...ok, min_score: '60' as unknown as number })).toMatch(/Low score line/)
     expect(qualityGateError({ ...ok, vision_judge: 'yes' as unknown as boolean })).toMatch(/on or off/)
   })

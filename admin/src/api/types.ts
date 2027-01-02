@@ -1,5 +1,7 @@
 // Row types of the platform tables listed in contracts/admin-actions.json. `embedding` and `search_text` are never selected.
 
+import type { Cursor } from '../lib/keyset'
+
 export type Uuid = string
 export type Iso = string
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json }
@@ -7,10 +9,14 @@ export type Json = string | number | boolean | null | Json[] | { [key: string]: 
 export interface PageReq {
   offset: number
   limit: number
+  /** Start after this row instead of skipping `offset` rows (lib/keyset); `offset` then only numbers the page. */
+  after?: Cursor
 }
 export interface Page<T> {
   rows: T[]
   total: number
+  /** The cursor of the last row, for the lists that have one (sources, stickers, packs). */
+  next?: Cursor
 }
 
 /** Filter for nullable booleans: any value, true, false or null. */
@@ -185,11 +191,23 @@ export interface Credit {
   license?: string | null
 }
 
+/** Where a sticker comes from (20261230000002): made by us, made from a picture found on the web, or sent in by a person. */
+export const ORIGINS = ['ours', 'collected', 'person'] as const
+export type Origin = (typeof ORIGINS)[number]
+
+/** Who sent in a sticker: only their made-up name, never an account. */
+export interface Sender {
+  pseudonym: string
+  blocked: boolean
+}
+
 export interface Sticker extends Partial<Record<StickerDetail, string | null>> {
   id: Uuid
   /** How sure the reader was of the film, 0 to 1. Null with a film: an admin typed it, so it is certain. */
   film_confidence?: number | null
   source_id: Uuid | null
+  /** Absent while its migration is not applied. */
+  origin?: Origin
   recipe: Recipe
   kind: StickerKind
   rating: Rating
@@ -258,6 +276,7 @@ export interface StickerFilter {
   rating?: Rating
   kind?: StickerKind
   recipe?: Recipe
+  origin?: Origin
   excludeRecipe?: Recipe
   /** Who wrote the caption: 'gpt' (the GPT editor) or 'ai' (the worker's own writer). */
   captionBy?: 'gpt' | 'ai'
@@ -322,6 +341,7 @@ export interface Pack {
 
 export interface PackRow extends Pack {
   cover: Pick<Sticker, 'id' | 'file_path' | 'kind'> | null
+  community?: boolean
 }
 
 export interface PackItemRow {
@@ -333,6 +353,7 @@ export interface PackItemRow {
 
 export interface PackFilter {
   pack_type?: PackType
+  source?: 'community' | 'stickerdock'
   /** One status, or any of several (filtered by the database, so paging stays right). */
   status?: PackStatus | PackStatus[]
   q?: string
@@ -366,6 +387,14 @@ export interface Report {
    * count distinct reporters, the same way the auto-hide trigger does. Absent before that migration is applied.
    */
   reporter?: string | null
+  /** The number the person sees, such as SD-7K3QX. */
+  ticket?: string | null
+  /** Only if they want the answer by mail. */
+  contact_email?: string | null
+  first_seen_at?: Iso | null
+  answered_at?: Iso | null
+  /** When it goes down by itself; null on reports from before 30 Dec 2026. */
+  due_at?: Iso | null
 }
 
 export interface Takedown {
@@ -593,7 +622,17 @@ export interface SettingValues {
 }
 export type SettingKey = keyof SettingValues
 
+/** Switches the panel only shows: rows `metadata`, `embeddings`, `editor`, `cloud_backup` and `harvest.stock`. */
+export interface Switches {
+  metadata: boolean
+  embeddings: boolean
+  editor: boolean
+  cloud_backup: boolean
+  stock: boolean
+}
+
 export interface SettingsBundle extends SettingValues {
+  switches: Switches
   updated_at: Partial<Record<SettingKey, Iso>>
 }
 

@@ -31,9 +31,9 @@ export interface SourceCollection {
  */
 export const SOURCE_COLLECTIONS: readonly SourceCollection[] = [
   { id: 'uploads', label: 'User uploads', hint: 'Pictures app users sent in, under their creator names', params: { collector: 'creator' } },
-  { id: 'baby', label: 'Wholesome baby photos', hint: 'Baby and kid pictures rated clean — kept out of every adult lane', params: { kind: 'baby', nsfw: 'none' } },
+  { id: 'baby', label: 'Wholesome baby photos', hint: 'Baby and kid pictures rated clean. Kept out of every 18+ lane', params: { kind: 'baby', nsfw: 'none' } },
   { id: 'clips', label: 'Moving clips', hint: 'Video sources for motion stickers', params: { format: 'video' } },
-  { id: 'srk', label: 'SRK & film', hint: "Searches 'srk' — edit the search for other actors or films", params: { q: 'srk' } },
+  { id: 'srk', label: 'SRK & film', hint: "Searches 'srk'. Edit the search for other actors or films", params: { q: 'srk' } },
   { id: 'reactions', label: 'Reaction faces', hint: 'Faces and reactions, the core of a reply pack', params: { kind: 'reaction' } },
   { id: 'couples', label: 'Couples & romance', hint: 'Couple and romance pictures', params: { kind: 'couple' } },
   { id: 'animated', label: 'Animated images', hint: 'GIF and animated-WebP sources', params: { format: 'animated' } },

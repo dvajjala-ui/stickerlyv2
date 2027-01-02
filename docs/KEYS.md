@@ -10,7 +10,7 @@ Names only. **Never write a value here, in Git, in a chat or in a screenshot.** 
 | `SUPABASE_DB_PASSWORD` (with `_HOST`, `_PORT`, `_USER`, `_NAME`) | Every table, and changing their shape | Database changes from this PC; collector | `.env` of `stickerlyv2` and `stickerdock-database`; the server |
 | `SUPABASE_SECRET_KEY` (server key; old name `SUPABASE_SERVICE_ROLE_KEY`) | Read, change and delete everything, past every access rule | Factory, GPT editor, collector | GitHub `stickerlyv2`; `.env` of `stickerlyv2` and `stickerdock-factory`; the server |
 | `SUPABASE_ACCESS_TOKEN` | Change the Supabase project itself | Putting the backend live | Nowhere yet. Make one when needed, delete it afterwards |
-| Android signing key: `release.jks` and `release.properties`, four `ANDROID_...` secrets | An app update that phones accept as ours | App releases | **Not found:** not on this PC, not in `stickerlyv2`'s GitHub secrets. See below |
+| Android signing key: `release.jks` and `release.properties`, four `ANDROID_...` secrets | An app update that phones accept as ours | App releases | `C:\Users\<name>\.stickerdock` on this PC since 27 Dec; not in `stickerlyv2`'s GitHub secrets. See below |
 | ChatGPT login, `~/.codex/auth.json` on the server | The owner's ChatGPT plan | GPT editor | The server only. It never leaves it |
 | Gmail script key | Sending sign-in codes from the owner's Gmail | Database | Supabase Vault; the script's own settings; `stickerlyv2/tools/gmail-sender/ready/` on this PC |
 | `GROQ_API_KEYS`, `GEMINI_API_KEY`, `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` | Our AI allowance | Factory | GitHub `stickerlyv2`; Groq's also in `.env` of `stickerlyv2` and `stickerdock-factory` |
@@ -22,9 +22,9 @@ Not made yet: an Apple Developer certificate, a Google Play upload key. Pinteres
 
 ## Fix now (owner)
 1. **Find the server's SSH key** on the other computer and copy it to this PC and to one safe place. Without it nobody can update the collector or the editor.
-2. **Find or make the Android signing key.** If `C:\Users\<name>\.stickerdock\release.jks` exists on the other computer, copy both files here and to a safe
-   place. If it never existed, `tools/release.ps1` makes it. Then run `tools/ci-signing.ps1` once. **Phones refuse an update signed with another key,** so a
-   lost key means that everybody has to reinstall. Today preview builds use a key that GitHub's build cache drops after 7 days without an app build.
+2. **Copy the Android signing key to a second safe place.** `release.jks` and `release.properties` are in `C:\Users\<name>\.stickerdock` on this PC (seen on
+   2 Jan 2027, made on 27 Dec). Not checked: whether the releases of `stickerdock-app` are signed with it. **Phones refuse an update signed with another key,** so a
+   lost key means that everybody has to reinstall.
 3. **Delete the GitHub secret `NVIDIABUILD_AUTOGEN_27`** in `stickerlyv2`. NVIDIA's free models are for tests on a PC, and no workflow uses it.
 4. **Close GitHub's one key alert** as "used in tests". It is an invented Telegram token from a test that is gone.
 5. **The old app's repository `stickerdock`** still holds ten secrets, among them a server key, a database password and a signing key. When the old app is

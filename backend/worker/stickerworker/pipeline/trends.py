@@ -1,7 +1,7 @@
 """Stage 0 (`trends`): a small India brief from Google Trends IN and PIB RSS, plus owner topics.
 
 Only titles, keywords and links are stored; never article bodies or images.
-Tragedies and protected people are skipped. Fetched trends older than 48 h are
+Tragedies, politics, religion, courts, illness and protected people are skipped. Fetched trends older than 48 h are
 deactivated; owner topics (source=owner) are left for the owner to manage.
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ from typing import Any
 
 import httpx
 
-from ..policy import mentions_protected
+from ..policy import POLITICS_RE, mentions_protected
 from ..store.base import Row
 from ..textutil import clean_text, tokens, unique
 from ..timeutil import ist_day
@@ -45,6 +45,42 @@ CATEGORY_WORDS = {
     "movies": {"movie", "film", "trailer", "teaser", "boxoffice", "bollywood", "ott", "release", "series"},
     "songs": {"song", "album", "music", "concert", "singer"},
 }
+# What a fetched trend is never about, on top of SENSITIVE (docs/STICKER_RULES.md, "Topics"). Read over the search and
+# its headlines, so only words that mean it wherever they stand. Ordinary trends use "injury", "stroke", "party",
+# "voting" (Bigg Boss), "verdict" (film reviews), "Pakistan" (a match) and "police" (exams);
+# artrules.py adds those for drawing.
+_OFF_LIMITS = {
+    "politics": {"politics", "political", "politician", "politicians", "minister", "ministers", "mla", "mlas", "mps",
+                 "parliament", "assembly", "sabha", "congress", "tmc", "dmk", "aiadmk", "sena", "protest", "protests",
+                 "voter", "voters", "polls", "bypoll", "bypolls", "manifesto", "caste", "waqf", "communal", "neta",
+                 "netas", "trump", "putin", "netanyahu"},
+    "court_case": {"court", "courts", "arrest", "arrested", "arrests", "bail", "cbi", "nia", "petition", "lawsuit",
+                   "accused", "custody", "convicted", "sentenced", "tribunal", "chargesheet", "jail", "jailed",
+                   "prison", "crime", "scam", "fraud", "extortion", "kidnapped", "kidnapping", "stabbed", "stabbing",
+                   "molested", "molestation", "harassment", "pocso", "dowry", "lynching", "mms"},
+    "religion": {"religion", "religious", "temple", "temples", "mandir", "masjid", "mosque", "church", "gurudwara",
+                 "dargah", "allah", "quran", "hindu", "hindus", "muslim", "muslims", "islam", "islamic", "christians",
+                 "sikh", "sikhs", "buddhist", "namaz", "hajj", "kumbh", "ekadashi", "vrat", "panchang", "darshan",
+                 "yatra"},
+    "illness": {"hospital", "hospitalised", "hospitalized", "cancer", "tumour", "tumor", "disease", "virus",
+                "outbreak", "dengue", "malaria", "cholera", "covid", "nipah", "hmpv", "pandemic", "epidemic", "icu",
+                "ventilator", "surgery", "illness", "ailment", "coma", "paralysis"},
+}
+OFF_LIMITS = {word: why for why, words in _OFF_LIMITS.items() for word in words}
+# The same in Hindi headlines, found inside a word.
+HINDI_OFF_LIMITS = {
+    "मौत": "tragedy", "निधन": "tragedy", "हत्या": "tragedy", "हादस": "tragedy", "दुर्घटना": "tragedy",
+    "हमल": "tragedy", "घायल": "tragedy", "बलात्कार": "tragedy", "चुनाव": "politics", "मंत्री": "politics",
+    "कोर्ट": "court_case", "अदालत": "court_case", "गिरफ्तार": "court_case", "मंदिर": "religion",
+    "मस्जिद": "religion", "अस्पताल": "illness", "कैंसर": "illness", "बीमारी": "illness"}
+# Only in capitals, and no hour or length: "7 PM", "160 cm", "aap" (you) and "fir" (again) are everyday words.
+_IN_CAPITALS = ((re.compile(r"(?<!\d)(?<!\d )\b(?:PM|CM)\b|\bAAP\b"), "politics"),
+                (re.compile(r"\bFIR\b|\bED (?:raid|summon|case|probe|arrest)"), "court_case"))
+# Grounds named after politicians: a match there is cricket.
+_STADIUM_RE = re.compile(r"\b(?:\w+ )?(?:modi|nehru) (?:international )?(?:cricket )?stadium\b", re.IGNORECASE)
+_FESTIVALS = CATEGORY_WORDS["festivals"] | {
+    "ganpati", "deepavali", "dhanteras", "navami", "shivratri", "दिवाली", "दीपावली", "ईद", "नवरात्रि", "दुर्गा", "गणेश",
+    "होली", "छठ", "दशहरा"}
 _STOP = {"the", "and", "for", "with", "from", "after", "about", "this", "that", "will", "has", "have", "are", "was",
          "new", "news", "today", "live", "update", "updates", "latest", "india", "indian", "says", "said", "over"}
 _PHRASE_STOP = _STOP | {"hai", "kya", "aur", "bhi"}
@@ -136,6 +172,21 @@ def is_sensitive(text: str) -> bool:
     return bool(set(tokens(text)) & SENSITIVE) or any(p in lowered for p in SENSITIVE_PHRASES)
 
 
+def off_limits(text: str) -> str:
+    """Why a fetched trend with these words is left out ("politics", "court_case", "religion", "illness", "tragedy"),
+    or "". A festival is no religion here: news about Eid or Durga Puja names temples, prayers and who celebrates."""
+    text = _STADIUM_RE.sub(" ", text)
+    words = set(tokens(text))
+    found = {OFF_LIMITS[word] for word in words if word in OFF_LIMITS}
+    found |= {why for stem, why in HINDI_OFF_LIMITS.items() if stem in text}
+    found |= {why for pattern, why in _IN_CAPITALS if pattern.search(text)}
+    if POLITICS_RE.search(text):
+        found.add("politics")
+    if words & _FESTIVALS:
+        found.discard("religion")
+    return min(found, default="")
+
+
 def category_for(text: str, allowed: tuple[str, ...]) -> str:
     words = set(tokens(text))
     for category, vocabulary in CATEGORY_WORDS.items():
@@ -171,10 +222,11 @@ def parse_google_trends(data: bytes, now: datetime, allowed: tuple[str, ...]) ->
             if url:
                 urls.append(url)
         text = " ".join([query, *headlines])
-        if is_sensitive(text):
+        if is_sensitive(text) or off_limits(text):
             continue
+        plain = [_STADIUM_RE.sub(" ", headline) for headline in headlines]  # no politician's name for a caption
         traffic = parse_traffic(entry.findtext(f"{TRENDS_NS}approx_traffic"))
-        items.append(TrendItem(query, " | ".join(headlines[:2])[:240] or None, keywords_for(query, headlines),
+        items.append(TrendItem(query, " | ".join(headlines[:2])[:240] or None, keywords_for(query, plain),
                                category_for(text, allowed), "google_trends_in", tuple(urls[:3]),
                                round(math.log10(traffic + 1), 2) if traffic else 1.0))
     return items

@@ -61,13 +61,13 @@ export function QualitySection({ s, minScore, onOpenSticker }: { s: StickerRow; 
   ]
   if (judge) {
     rows.push([
-      'Vision judge',
+      'Second AI check',
       judge.state === 'skipped'
         ? `not asked: ${judge.why}`
         : [
             `${judge.score}/10`,
-            judge.issues.length ? judge.issues.map((i) => describeReason(`judge:${i}`).label.replace(/^Judge: /, '')).join(', ') : null,
-            judge.localScore !== null ? `blended 50/50 with the local score ${judge.localScore}` : null,
+            judge.issues.length ? judge.issues.map((i) => describeReason(`judge:${i}`).label.replace(/^AI check: /, '')).join(', ') : null,
+            judge.localScore !== null ? `mixed half and half with the first score ${judge.localScore}` : null,
           ]
             .filter(Boolean)
             .join(' · '),
@@ -78,7 +78,7 @@ export function QualitySection({ s, minScore, onOpenSticker }: { s: StickerRow; 
     rows.push([
       'Near-duplicate of',
       <button key="dup" type="button" className="btn-link" onClick={() => onOpenSticker(dup.id)}>
-        open that sticker{dup.distance !== null && ` (${dup.distance} bit${dup.distance === 1 ? '' : 's'} apart)`}
+        open that sticker{dup.distance !== null && ` (difference ${dup.distance}, 0 is the same)`}
       </button>,
     ])
   }
@@ -86,7 +86,7 @@ export function QualitySection({ s, minScore, onOpenSticker }: { s: StickerRow; 
     <>
       <Kv rows={rows} />
       <details className="json-block">
-        <summary>quality_signals (raw JSON)</summary>
+        <summary>All check notes</summary>
         <JsonView value={s.quality_signals} />
       </details>
     </>

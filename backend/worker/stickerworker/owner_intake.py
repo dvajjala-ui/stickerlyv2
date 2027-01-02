@@ -34,13 +34,14 @@ from .naming import volume_title
 from .pipeline.analyze import analysis_fields, filmstrip, sample_clip_frames
 from .pipeline.context import Context
 from .pipeline.create import STICKER_CACHE_SECONDS
+from .pipeline.details import search_words
 from .pipeline.packs import safe_name, upload_tray
 from .pipeline.rank import feed_rank
 from .pipeline.stickerfit import words_on_picture
 from .policy import decide, involves_minor, private_child_photo, screen_source
 from .store.base import SOURCES_BUCKET, STICKERS_BUCKET, Row, StoreError
 from .store.supabase import SupabaseStore
-from .textutil import printed_words, unique
+from .textutil import printed_words
 
 DEFAULT_READS = 20  # a day; about 34 to 52 pictures can be read in all (Groq's daily token limit, Dec 2026)
 MAX_READS = 1000
@@ -177,7 +178,8 @@ def sticker_fields(ready: Ready, analysis: Analysis, path: str) -> Row:
     text = without_gaali(printed_words(analysis.text[:200])).strip() if analysis.has_text else ""
     fields: Row = {
         "file_path": path, "caption": text or None, "language": analysis.language if text else None,
-        "tags": list(unique([*analysis.tags, *analysis.mood], 20)), "emojis": list(analysis.emojis[:3]),
+        "tags": search_words([*analysis.tags, *analysis.mood], analysis.public_figure, limit=20),
+        "emojis": list(analysis.emojis[:3]),
         "description": analysis.description or None, "topic": analysis.topic or None,
         "quality": max(0, min(10, int(analysis.sticker_score))), "rank": feed_rank(analysis, None),
     }

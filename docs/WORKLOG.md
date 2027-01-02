@@ -2,6 +2,50 @@
 
 What changed, how it was checked, what is next. Entries stay about two weeks; older ones, back to 5 Nov 2026: `git show db2e7af:docs/WORKLOG.md`.
 
+## 2027-01-02: all rules in one file, open work saved, notes corrected
+
+- New: [ALL_RULES.md](ALL_RULES.md), from the rule files of all repositories, with 12 places where they disagree.
+- The work left unsaved in the folder since 26 Dec is merged: the split tool, notes, and the Hindi search file as it was applied to the live database.
+- Looked at the live database without changing it: 43 changes are in, `20261231000001` to `3` are not. Notes that said otherwise are corrected, also about the signing key.
+- 127 database tests, 4 for `migrate.py`, 9 for the split tool, 5 for the workspace tool and 1 for the mail setup passed.
+
+## 2026-12-31 factory branch fixes
+
+- Kept the newer factory code and brought over two tested fixes for public search words and the reader’s default top-half crop. See [factory status](status/factory.md).
+
+## 2027-01-01: checked the branches that are not in main, merged none
+
+- This repository: `claude/todo-owner-upload-rule` is replaced by a later owner decision; `codex/sticker-factory-pilot` is an older copy of a research page in main.
+- `stickerdock-app`: `claude/app-redesign-26e4cb` holds only older design rules; `wip/found-rules-review-jan1` is an older draft of the rules review.
+- `stickerdock-app`, `fix/saved-discover-credit-takedown` (`c2d910e`): not merged. The owner has since taken the source off every screen, and the
+  takedown half has faults (`docs/CODEX_MOBILE_UX_REVIEW.md` there), no test run and no server function yet.
+- The newest builds and releases of both repositories passed on GitHub.
+
+## 2026-12-31: a round of fixes by parallel agents
+
+- Admin: long lists no longer skip or repeat rows, clearer words, warnings when collecting or packs stop. 346 tests, lint, types, build.
+- Factory: marks kept, names out of search words, news filter, no overwriting of an admin change, size limit for animations. 1,636 tests, ruff.
+- Database: three migrations written and tested locally (120 tests), **not applied**. A backup script, never run on live.
+- Website: claims, fonts, contrast, keyboard, sitemap. `site/smoke.py`.
+- App (in `stickerdock-app`, pushed as `47d284f` and released): a report is sent once and listed under "My reports"; debug entry points closed. 513 + 59 tests.
+- Nothing was checked on a phone or on the live system.
+
+## 2026-12-29: private Drive reference pilot
+
+- One private reference was copied to an owner-only Drive folder, restored byte for byte, and used to make one offline sticker with mock AI. The Supabase original stayed in place.
+- The factory has an opt-in Drive reference adapter and a copy-only pilot command. Routing, checksums, privacy and collector copy tests pass locally. The running collector fallback still needs verification before the approved duplicate cleanup. See [REFERENCE_STORAGE_PLAN.md](REFERENCE_STORAGE_PLAN.md).
+
+## 2026-12-29: app, community packs, editorial channels and catalogue capacity
+
+- App: hid unfinished entry points, made Profile smaller with default drawings, added photo frames and undo and redo in the maker, and labelled sticker sources in Mine.
+  Added local pack bookmarks, clearer WhatsApp pack status, and a backup before clearing the library. Phone checks are still open.
+- Admin and database: named editorial channels on owner uploads, a Community pack filter, and removal of one public pack member. Local tests cover
+  admin access, source credit and removal during pack refresh. Later pack exports use the new membership.
+- Factory: community uploads keep the mandatory checks and stay out of automatic editorial packs. The image reader uses other queued pictures when
+  an input fails before reading. See [factory status](status/factory.md) for the local tests and the checks for the next live run.
+- Database: guest, signed-in and moderation checks pass on generated profiles. A local catalogue with 250,000 stickers took about one second for
+  common and Hindi search. See [database status](status/database.md) and the [test cases](TEST_MATRIX.md#accounts-sticker-types-and-moderation-todo-51).
+
 ## 2026-12-27: sound stickers researched, planned and built for Android, not released
 
 - WhatsApp lets every sticker app put a sound on its stickers since 10 Dec 2026. Research, rules and the plan for each service are in `stickerdock-app`,

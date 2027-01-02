@@ -15,7 +15,6 @@ import {
   statusFor,
   takeDownConfirmText,
   takeDownReport,
-  takenDownText,
 } from './bulk'
 
 const ids = (n: number, from = 0) => Array.from({ length: n }, (_, i) => `id-${from + i}`)
@@ -215,14 +214,5 @@ describe('bulk take down', () => {
     expect(down.review_note).toBe(downNote)
     // Read again, the whole first selection is down and would all be skipped.
     expect(planTakeDown(await api.stickers.byIds(selected.map((s) => s.id))).skipped).toHaveLength(6)
-  })
-})
-
-describe('take down wording', () => {
-  it('keeps the sticker wording and never claims a fingerprint for a pack', () => {
-    expect(takenDownText('sticker', 1)).toBe('Taken down · fingerprint recorded · 1 report closed')
-    expect(takenDownText('sticker', 3)).toBe('Taken down · fingerprint recorded · 3 reports closed')
-    expect(takenDownText('pack', 2)).toBe('Pack taken down · its stickers stay as they are · 2 reports closed')
-    expect(takenDownText('pack', 1)).not.toMatch(/fingerprint/)
   })
 })

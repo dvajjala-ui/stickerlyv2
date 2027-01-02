@@ -63,7 +63,7 @@ export function SourceMedia({
             setRevealed(true)
           }}
         >
-          Explicit — click to reveal
+          Explicit. Click to show
         </button>
       )}
     </div>

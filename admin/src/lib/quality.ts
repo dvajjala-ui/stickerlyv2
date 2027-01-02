@@ -18,9 +18,9 @@ export interface ReasonInfo {
 
 const REASONS: Record<string, Omit<ReasonInfo, 'code' | 'judge'>> = {
   blank: { label: 'Blank', hint: 'Nothing visible, or an empty flat card', hard: true },
-  mostly_transparent: { label: 'Mostly transparent', hint: 'Under 8% of the canvas is visible', hard: true },
-  tiny_subject: { label: 'Tiny subject', hint: 'The subject covers under 12% of the canvas', hard: true },
-  small_subject: { label: 'Small subject', hint: 'The subject covers 12–30% of the canvas', hard: false },
+  mostly_transparent: { label: 'Mostly transparent', hint: 'Under 8% of the picture is visible', hard: true },
+  tiny_subject: { label: 'Tiny subject', hint: 'The subject covers under 12% of the picture', hard: true },
+  small_subject: { label: 'Small subject', hint: 'The subject covers 12 to 30% of the picture', hard: false },
   blurry: { label: 'Blurry', hint: 'Almost no sharp detail inside the subject', hard: false },
   soft: { label: 'Slightly soft', hint: 'Less sharp detail inside the subject than a crisp sticker', hard: false },
   caption_clipped: { label: 'Caption cut off', hint: 'The caption runs past the edge of the canvas', hard: true },
@@ -34,7 +34,7 @@ const REASONS: Record<string, Omit<ReasonInfo, 'code' | 'judge'>> = {
   animation_few_frames: { label: 'Too few frames', hint: 'The animation has 2 frames or fewer', hard: false },
   animation_choppy: { label: 'Choppy animation', hint: 'Middle frames last over 250 ms (under 4 fps)', hard: false },
   // Not in the worker's HARD set, but its cap is 0, which is just as final.
-  quality_check_failed: { label: 'Check failed', hint: 'The worker could not decode or score the file', hard: true },
+  quality_check_failed: { label: 'Check failed', hint: 'The file could not be opened or scored', hard: true },
   low_score: { label: 'Low score', hint: 'Scored below the minimum without a specific reason', hard: false },
 }
 
@@ -64,11 +64,11 @@ export function describeReason(code: string): ReasonInfo {
   if (code.startsWith('judge:')) {
     const issue = code.slice('judge:'.length)
     const text = JUDGE_ISSUES[issue] ?? humanize(issue).toLowerCase()
-    return { code, label: `Judge: ${text}`, hint: `The vision judge (Groq) reported: ${text}`, hard: false, judge: true }
+    return { code, label: `AI check: ${text}`, hint: `The second AI check reported: ${text}`, hard: false, judge: true }
   }
   const known = REASONS[code]
   if (known) return { code, ...known, judge: false }
-  return { code, label: humanize(code), hint: `Worker reason “${code}”`, hard: false, judge: false }
+  return { code, label: humanize(code), hint: `Reason “${code.replace(/_/g, ' ')}”`, hard: false, judge: false }
 }
 
 export function reasonLabels(codes: readonly string[]): string[] {
@@ -103,10 +103,10 @@ function asObject(v: Json | null | undefined): { [key: string]: Json } | null {
 }
 
 const JUDGE_SKIPS: Record<string, string> = {
-  vision_budget_exhausted: "today's vision budget was spent",
-  no_ai_provider: 'no AI provider was configured',
-  ai_unavailable: 'the AI provider was unavailable',
-  judge_error: 'the judge returned an error',
+  vision_budget_exhausted: "today's picture limit was used up",
+  no_ai_provider: 'no AI was set up',
+  ai_unavailable: 'the AI did not answer',
+  judge_error: 'the check failed',
 }
 
 export type JudgeSummary =
@@ -144,7 +144,7 @@ export function captionSummary(signals: Json | null | undefined): string | null 
   const parts = [
     form,
     s.caption_ranked === true ? "picked from a ranking of the picture's lines" : null,
-    s.caption_judged === false ? 'the AI caption judge was unavailable' : null,
+    s.caption_judged === false ? 'the AI caption check did not answer' : null,
   ].filter((part): part is string => part !== null)
   return parts.length ? parts.join(' · ') : null
 }
@@ -166,7 +166,7 @@ function isScore(v: unknown): v is number {
 export function qualityGateError(v: QualityGate): string | null {
   if (typeof v.enabled !== 'boolean' || typeof v.vision_judge !== 'boolean') return 'Switches must be on or off'
   if (!isScore(v.min_score)) return 'Low score line must be a whole number from 0 to 100'
-  if (!isScore(v.judge_band)) return 'Judge band must be a whole number from 0 to 100'
+  if (!isScore(v.judge_band)) return 'How close to the line must be a whole number from 0 to 100'
   return null
 }
 

@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -43,6 +45,51 @@ class LibraryTest {
         files = MemoryFiles()
         lib = Library(StickerDatabase(driver), files, now = { clock++ }, newId = { "id-${++seq}" })
         lib.listener = app.stickerdock.library.PackChangeListener { changed += it }
+    }
+
+    @Test fun resettingRestoresTheSameFilesAndPackMembershipAfterNormalTrashExpiry() {
+        val ids = listOf(addStatic(1), addStatic(2), addStatic(3))
+        val pack = lib.autoPack(ids, "After reset").single()
+        val expected = lib.packStickers(pack).map { it.id }
+        val originals = ids.associateWith { files.read(it)!!.copyOf() }
+
+        assertEquals(3, lib.clearLibraryWithBackup())
+        assertTrue(lib.stickers(StickerFilter()).isEmpty())
+        assertTrue(lib.packStickers(pack).isEmpty())
+        clock += 8L * 24 * 60 * 60 * 1000
+        assertEquals(0, lib.purgeDeleted(clock - 7L * 24 * 60 * 60 * 1000))
+        assertTrue(lib.hasLibraryReset())
+        files.delete(ids.first()) // the independent copy must be able to repair a missing original
+
+        assertEquals(3, lib.restoreLibraryReset())
+        assertEquals(expected, lib.packStickers(pack).map { it.id })
+        for (id in ids) assertContentEquals(originals[id], files.read(id))
+        assertFalse(lib.hasLibraryReset())
+    }
+
+    @Test fun reimportingAfterResetKeepsPackPlacesAndLeavesTheVaultUntouched() {
+        val ids = listOf(addStatic(6), addStatic(7), addStatic(8))
+        val vault = (lib.addSticker(TestWebp.vp8(salt = 9), Origin.IMPORT, vault = true) as AddResult.Added).id
+        val pack = lib.autoPack(ids, "Still ours").single()
+        val bytes = files.read(ids.first())!!.copyOf()
+        assertEquals(3, lib.clearLibraryWithBackup())
+        assertEquals(listOf(vault), lib.stickers(StickerFilter(vault = true)).map { it.id })
+
+        val imported = assertIs<AddResult.Added>(lib.addSticker(bytes, Origin.IMPORT))
+        assertEquals(ids.first(), imported.id)
+        assertEquals(listOf(ids.first()), lib.packStickers(pack).map { it.id })
+        assertEquals(2, lib.restoreLibraryReset())
+        assertEquals(ids, lib.packStickers(pack).map { it.id })
+    }
+
+    @Test fun missingStickerAbortsResetAndLeavesTheOtherStickersVisible() {
+        val first = addStatic(4)
+        val missing = addStatic(5)
+        files.delete(missing)
+        assertFailsWith<IllegalStateException> { lib.clearLibraryWithBackup() }
+        assertEquals(setOf(first, missing), lib.stickers(StickerFilter()).map { it.id }.toSet())
+        assertFalse(lib.hasLibraryReset())
+        assertEquals(setOf(first), files.data.keys)
     }
 
     @Test fun anArchiveOpenedAgainCompletesItsPacksAndThePackOfAnOlderVersion() {

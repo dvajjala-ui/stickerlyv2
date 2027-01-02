@@ -85,6 +85,12 @@ private fun Editor(tools: CreatorTools, photo: Subject?, onDone: (ByteArray, Str
     val textOnly = photo == null
     val blank = remember { CreateRecipe(textOnly = textOnly) }
     var recipe by remember { mutableStateOf(blank) }
+    val history = remember { StickerEditHistory<CreateRecipe>() }
+    fun edit(next: CreateRecipe, group: StickerEditGroup? = null) {
+        if (next == recipe) return
+        history.record(recipe, group)
+        recipe = next
+    }
     var cutOut by remember { mutableStateOf<CutOut?>(null) }
     var useCutOut by remember { mutableStateOf(false) }
     var cutting by remember { mutableStateOf(false) }
@@ -158,11 +164,15 @@ private fun Editor(tools: CreatorTools, photo: Subject?, onDone: (ByteArray, Str
     }
 
     CreatorLayout(topBar = { CreatorTopBar(if (textOnly) "Make a text sticker" else "Make a sticker", leave) },
-        picture = { StickerPreview(subject, recipe, movable = !textOnly && !saving) { recipe = it(recipe) } }) {
+        picture = { StickerPreview(subject, recipe, movable = !textOnly && !saving) { edit(it(recipe), StickerEditGroup.PHOTO_POSITION) } }) {
         if (!textOnly) Text("Pinch to zoom, drag to move", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         problem?.let { Problem(it) }
-        LooksRow(tools, subject, recipe) { recipe = it.applyTo(recipe) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ history.undo(recipe)?.let { recipe = it } }, enabled = !saving && history.canUndo) { Text("Undo") }
+            OutlinedButton({ history.redo(recipe)?.let { recipe = it } }, enabled = !saving && history.canRedo) { Text("Redo") }
+        }
+        LooksRow(tools, subject, recipe) { edit(it.applyTo(recipe)) }
         if (!textOnly) {
             SwitchRow(if (cutting) "Removing background…" else "Remove background", useCutOut, enabled = !cutting && !saving) { useCutOut = it }
             if (useCutOut && cutOut != null && !cutting) {
@@ -171,15 +181,21 @@ private fun Editor(tools: CreatorTools, photo: Subject?, onDone: (ByteArray, Str
                 }
             }
             // Only a cut-out or a clear picture has a shape to trace.
-            if (subject?.seeThrough == true) SwitchRow("White outline", recipe.outline) { recipe = recipe.copy(outline = it) }
+            if (subject?.seeThrough == true) SwitchRow("White outline", recipe.outline) { edit(recipe.copy(outline = it)) }
         }
-        OutlinedTextField(recipe.caption, { recipe = recipe.copy(caption = it.take(80)) }, Modifier.fillMaxWidth(),
+        OutlinedTextField(recipe.caption, { edit(recipe.copy(caption = it.take(80)), StickerEditGroup.CAPTION) }, Modifier.fillMaxWidth(),
             label = { Text(if (textOnly) "Your text (Hinglish welcome)" else "Caption (Hinglish welcome)") },
             singleLine = false, maxLines = if (textOnly) 5 else 3)
-        if (recipe.caption.isNotBlank()) CaptionControls(recipe, textOnly) { recipe = it }
-        ChoiceRow("Backdrop", Backdrop.labels, recipe.backdrop) { recipe = recipe.copy(backdrop = it) }
+        if (recipe.caption.isNotBlank()) CaptionControls(recipe, textOnly) { next ->
+            val group = StickerEditGroup.TEXT_SIZE.takeIf { next.captionScale != recipe.captionScale }
+            edit(next, group)
+        }
+        if (!textOnly) ChoiceRow("Frame", PhotoFrame.entries.map { it.title }, recipe.frame.ordinal) {
+            edit(recipe.copy(frame = PhotoFrame.entries[it]))
+        }
+        ChoiceRow("Backdrop", Backdrop.labels, recipe.backdrop) { edit(recipe.copy(backdrop = it)) }
         ChoiceRow("Stamp", STAMPS.map { it.ifEmpty { "None" } }, STAMPS.indexOf(recipe.stamp).coerceAtLeast(0)) {
-            recipe = recipe.copy(stamp = STAMPS[it])
+            edit(recipe.copy(stamp = STAMPS[it]))
         }
         if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
         Button(save, Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -251,7 +267,7 @@ private fun LooksRow(tools: CreatorTools, subject: Subject?, recipe: CreateRecip
         value = drawn
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Looks", style = MaterialTheme.typography.labelLarge)
+        Text(if (recipe.textOnly) "Looks" else "Templates", style = MaterialTheme.typography.labelLarge)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Look.ALL.forEachIndexed { index, look ->
                 val chosen = look.matches(recipe)
